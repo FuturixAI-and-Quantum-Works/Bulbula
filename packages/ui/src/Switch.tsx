@@ -175,10 +175,7 @@ const labelSizeStyles = {
   lg: styles.labelLg,
 } satisfies Record<SwitchSize, stylex.StyleXStyles>;
 
-export type SwitchProps = Omit<
-  PolymorphicProps<"input">,
-  "type" | "size" | "children" | "role"
-> & {
+export type SwitchProps = Omit<PolymorphicProps<"input">, "type" | "size" | "children" | "role"> & {
   /** The visible text, and the control's accessible name. */
   label: React.ReactNode;
   /**

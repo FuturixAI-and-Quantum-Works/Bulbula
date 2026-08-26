@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  # A new push to the same branch makes the previous run's answer irrelevant, so
+  # cancel it rather than paying for both.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm turbo run typecheck
+
+      - name: Lint
+        run: npx oxlint
+
+      - name: Format check
+        run: pnpm prettier --check "**/*.{ts,tsx,md,json,yaml,yml}"
+
+      # Runs last because it is the slowest, and because it catches a class of
+      # error the earlier steps cannot: tsc does not run StyleX's Babel pass, so
+      # a style that type-checks can still fail to compile or emit nothing.
+      - name: Build
+        run: pnpm turbo run build
+
+      - name: Test
+        run: pnpm turbo run test

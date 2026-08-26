@@ -78,8 +78,8 @@ export default function PrimitivesPage() {
           </Text>
           <Heading level={1}>Primitives</Heading>
           <Text tone="muted" prose>
-            Every primitive in every state. This page exists so the build compiles all of them
-            and so states that are hard to reach in the product can be reviewed side by side.
+            Every primitive in every state. This page exists so the build compiles all of them and
+            so states that are hard to reach in the product can be reviewed side by side.
           </Text>
         </Stack>
 
@@ -270,7 +270,14 @@ export default function PrimitivesPage() {
                   hint="Silence the agent waits for before deciding the caller has finished."
                 >
                   {(control) => (
-                    <Slider {...control} min={50} max={1000} step={10} defaultValue={200} unit="ms" />
+                    <Slider
+                      {...control}
+                      min={50}
+                      max={1000}
+                      step={10}
+                      defaultValue={200}
+                      unit="ms"
+                    />
                   )}
                 </Field>
               </Fieldset>

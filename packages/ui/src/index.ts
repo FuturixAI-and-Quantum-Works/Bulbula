@@ -12,23 +12,11 @@
 
 // Layout
 export { Box, type BoxProps } from "./Box";
-export {
-  Stack,
-  type StackProps,
-  type StackGap,
-  type StackAlign,
-  type StackJustify,
-} from "./Stack";
+export { Stack, type StackProps, type StackGap, type StackAlign, type StackJustify } from "./Stack";
 export { Row, type RowProps, type RowGap, type RowAlign, type RowJustify } from "./Row";
 
 // Surfaces
-export {
-  Card,
-  type CardProps,
-  type CardPadding,
-  type CardElevation,
-  type CardTone,
-} from "./Card";
+export { Card, type CardProps, type CardPadding, type CardElevation, type CardTone } from "./Card";
 export { Divider, type DividerProps } from "./Divider";
 
 // Display

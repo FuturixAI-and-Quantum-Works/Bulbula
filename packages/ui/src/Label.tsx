@@ -73,11 +73,7 @@ export function Label({
   ...rest
 }: LabelProps) {
   return (
-    <label
-      {...rest}
-      htmlFor={htmlFor}
-      {...stylex.props(styles.root, sizeStyles[size], style)}
-    >
+    <label {...rest} htmlFor={htmlFor} {...stylex.props(styles.root, sizeStyles[size], style)}>
       {children}
       {required ? (
         <>

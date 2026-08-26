@@ -228,9 +228,7 @@ export function Slider({
   const currentValue = value ?? internalValue;
 
   const readout =
-    formatValue === undefined
-      ? `${currentValue}${unit ?? ""}`
-      : formatValue(currentValue);
+    formatValue === undefined ? `${currentValue}${unit ?? ""}` : formatValue(currentValue);
 
   return (
     <div {...stylex.props(styles.row, rowStyle)}>

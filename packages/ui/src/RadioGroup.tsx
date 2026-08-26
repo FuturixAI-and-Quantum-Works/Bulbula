@@ -273,9 +273,7 @@ export function RadioGroup({
                 {...stylex.props(styles.dot)}
               />
               <span {...stylex.props(styles.optionText)}>
-                <span
-                  {...stylex.props(styles.label, isDisabled && styles.labelDisabled)}
-                >
+                <span {...stylex.props(styles.label, isDisabled && styles.labelDisabled)}>
                   {option.label}
                 </span>
                 {option.hint === undefined ? null : <HelpText>{option.hint}</HelpText>}

@@ -167,10 +167,7 @@ const labelSizeStyles = {
   lg: styles.labelLg,
 } satisfies Record<CheckboxSize, stylex.StyleXStyles>;
 
-export type CheckboxProps = Omit<
-  PolymorphicProps<"input">,
-  "type" | "size" | "children"
-> & {
+export type CheckboxProps = Omit<PolymorphicProps<"input">, "type" | "size" | "children"> & {
   /** The visible text beside the box, and the control's accessible name. */
   label: React.ReactNode;
   /**

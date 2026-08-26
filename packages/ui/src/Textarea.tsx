@@ -203,10 +203,7 @@ export function Textarea({
           // Polite rather than assertive: the count updates on every keystroke,
           // and an assertive region would interrupt the user constantly.
           aria-live="polite"
-          {...stylex.props(
-            styles.counter,
-            characterCount >= maxLength && styles.counterAtLimit,
-          )}
+          {...stylex.props(styles.counter, characterCount >= maxLength && styles.counterAtLimit)}
         >
           {characterCount} / {maxLength}
         </span>

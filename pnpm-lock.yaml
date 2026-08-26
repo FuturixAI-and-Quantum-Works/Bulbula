@@ -74,6 +74,31 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/ui:
+    dependencies:
+      '@stylexjs/stylex':
+        specifier: 0.19.0
+        version: 0.19.0
+      '@voxai/tokens':
+        specifier: workspace:*
+        version: link:../tokens
+      react:
+        specifier: ^19.0.0
+        version: 19.2.8
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.2.8(react@19.2.8)
+    devDependencies:
+      '@types/react':
+        specifier: 19.2.7
+        version: 19.2.7
+      '@types/react-dom':
+        specifier: 19.2.4
+        version: 19.2.4(@types/react@19.2.7)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
 packages:
 
   '@babel/code-frame@7.29.7':

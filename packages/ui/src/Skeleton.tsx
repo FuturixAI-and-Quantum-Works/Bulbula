@@ -25,7 +25,7 @@ const pulse = stylex.keyframes({
 });
 
 const styles = stylex.create({
-  shape: {
+  placeholder: {
     backgroundColor: color.bgSunken,
     borderRadius: radius.sm,
     // Never lets a skeleton collapse to nothing inside a flex parent.
@@ -81,7 +81,7 @@ export function Skeleton({ variant = "block", width, height, style, ...rest }: S
     <div
       {...rest}
       {...stylex.props(
-        styles.shape,
+        styles.placeholder,
         variant === "text" && styles.text,
         variant === "circle" && styles.circle,
         style,
@@ -114,7 +114,7 @@ export function SkeletonText({ lines = 3, label = "Loading", style, ...rest }: S
         <div
           key={index}
           {...stylex.props(
-            styles.shape,
+            styles.placeholder,
             styles.text,
             index === lines - 1 && lines > 1 && styles.textLast,
           )}

@@ -2,8 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { alpha, amber, green, neutral, red, signal, violet } from "./palette.stylex";
 
 /**
- * Semantic color tokens. This is the only color surface components are allowed
- * to touch.
+ * Semantic color tokens. Components may reference these and nothing else.
  *
  * Each token answers "what is this for", never "what color is it". A component
  * asks for `color.textMuted`; it never learns that muted text is `n500` in

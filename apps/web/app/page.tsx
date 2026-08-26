@@ -7,7 +7,7 @@ import { media } from "@voxai/tokens/media.stylex";
 /**
  * Placeholder home page. It exists to prove the StyleX pipeline compiles
  * tokens, themes, media queries, and pseudo-states end to end; the real
- * marketing and dashboard surfaces replace it.
+ * marketing and dashboard pages replace it.
  */
 
 const styles = stylex.create({

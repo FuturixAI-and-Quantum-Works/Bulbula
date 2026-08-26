@@ -87,7 +87,7 @@ const styles = stylex.create({
   },
 
   field: {
-    // The input is a bare text surface: the wrapper owns every visual affordance
+    // The input paints nothing itself. The wrapper owns every visual affordance,
     // so the two can never disagree about the field's state.
     appearance: "none",
     backgroundColor: "transparent",

@@ -56,7 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   // merged into it rather than passed as a separate prop. Spreading the result
   // after a `className` silently drops the font variables, and because
   // `font.sans` then resolves `var(--font-sans)` to nothing, the whole
-  // font-family declaration becomes invalid and every surface falls back to the
+  // font-family declaration becomes invalid and every page falls back to the
   // browser's default serif.
   const htmlProps = stylex.props(styles.html);
   const bodyProps = stylex.props(styles.body);

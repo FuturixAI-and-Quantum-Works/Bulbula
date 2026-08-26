@@ -1,0 +1,31 @@
+{
+  "name": "@voxai/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "node --import tsx --watch src/index.ts",
+    "build": "node build.mjs",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "smoke:store": "node --import tsx scripts/smoke-store.mjs"
+  },
+  "dependencies": {
+    "@voxai/core": "workspace:*",
+    "@voxai/db": "workspace:*",
+    "@voxai/providers": "workspace:*",
+    "drizzle-orm": "0.45.2",
+    "pg": "8.23.0",
+    "ws": "8.21.3",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.3.0",
+    "@types/ws": "8.18.1",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,256 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { defaultAgentConfig, type AgentConfig } from "@voxai/core";
+import { buildMessages, fillVariables, spokenPrefix, systemPrompt, type Exchange } from "./prompt.js";
+
+const config: AgentConfig = defaultAgentConfig;
+
+// ------------------------------------------------------------------ variables
+
+test("fills variables in a prompt", () => {
+  assert.equal(
+    fillVariables("Hello {firstName}, calling about order {orderId}.", {
+      firstName: "Priya",
+      orderId: "A-1234",
+    }),
+    "Hello Priya, calling about order A-1234.",
+  );
+});
+
+test("an unknown variable is left standing rather than blanked", () => {
+  // "Hello {firstName}" is obviously broken to whoever hears it; "Hello " sounds like a bug
+  // we chose not to notice.
+  assert.equal(fillVariables("Hello {firstName}.", {}), "Hello {firstName}.");
+});
+
+test("a variable's value cannot introduce another placeholder", () => {
+  // Single-pass, same as the tool templater: a campaign CSV must not be able to reach a
+  // variable it was not given.
+  assert.equal(
+    fillVariables("Note: {note}", { note: "{secret}", secret: "leaked" }),
+    "Note: {secret}",
+  );
+});
+
+// -------------------------------------------------------------- system prompt
+
+test("the suffix is appended after the agent's own prompt", () => {
+  // `systemPromptSuffix` is documented as extra instructions appended after the system
+  // prompt. Its whole purpose is to override what came before, and an instruction that
+  // precedes the thing it modifies is routinely ignored.
+  const prompt = systemPrompt({
+    basePrompt: "You are a support agent.",
+    localizedPrompts: {},
+    language: "en-US",
+    config: { ...config, llm: { ...config.llm, systemPromptSuffix: "Keep replies to one sentence." } },
+    variables: {},
+  });
+
+  assert.equal(prompt, "You are a support agent.\n\nKeep replies to one sentence.");
+});
+
+test("no suffix leaves the prompt untouched", () => {
+  const prompt = systemPrompt({
+    basePrompt: "You are a support agent.",
+    localizedPrompts: {},
+    language: "en-US",
+    config,
+    variables: {},
+  });
+
+  assert.equal(prompt, "You are a support agent.");
+});
+
+test("a localized prompt replaces the base for that language", () => {
+  const prompt = systemPrompt({
+    basePrompt: "You are a support agent.",
+    localizedPrompts: { "hi-IN": "आप एक सहायक हैं।" },
+    language: "hi-IN",
+    config,
+    variables: {},
+  });
+
+  assert.equal(prompt, "आप एक सहायक हैं।");
+});
+
+test("a bare-language override serves a regional variant", () => {
+  // An agent with an `en` override should serve a caller detected as `en-IN`: the
+  // alternative is falling back to a prompt in the wrong language entirely.
+  const prompt = systemPrompt({
+    basePrompt: "fallback",
+    localizedPrompts: { en: "English prompt" },
+    language: "en-IN",
+    config,
+    variables: {},
+  });
+
+  assert.equal(prompt, "English prompt");
+});
+
+test("an exact tag beats the bare language", () => {
+  const prompt = systemPrompt({
+    basePrompt: "fallback",
+    localizedPrompts: { en: "generic English", "en-IN": "Indian English" },
+    language: "en-IN",
+    config,
+    variables: {},
+  });
+
+  assert.equal(prompt, "Indian English");
+});
+
+test("variables are filled in the system prompt too", () => {
+  const prompt = systemPrompt({
+    basePrompt: "You are calling {firstName} about {orderId}.",
+    localizedPrompts: {},
+    language: "en-US",
+    config,
+    variables: { firstName: "Priya", orderId: "A-1" },
+  });
+
+  assert.equal(prompt, "You are calling Priya about A-1.");
+});
+
+// ------------------------------------------------------------------- messages
+
+test("the system prompt is always exactly one leading message", () => {
+  // Providers differ on whether they accept several, and the ones that do concatenate them
+  // anyway, so one message is the only form that behaves identically everywhere.
+  const messages = buildMessages({ systemPrompt: "You are an agent.", history: [] });
+
+  assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0], { role: "system", content: "You are an agent." });
+});
+
+test("history alternates into user and assistant messages", () => {
+  const history: readonly Exchange[] = [
+    { role: "user", text: "what are your hours?" },
+    { role: "agent", text: "We're open nine to five.", interrupted: false },
+    { role: "user", text: "and on Sunday?" },
+  ];
+
+  const messages = buildMessages({ systemPrompt: "sys", history });
+
+  assert.deepEqual(messages, [
+    { role: "system", content: "sys" },
+    { role: "user", content: "what are your hours?" },
+    { role: "assistant", content: "We're open nine to five." },
+    { role: "user", content: "and on Sunday?" },
+  ]);
+});
+
+test("an interrupted agent turn is marked so the model knows it was cut off", () => {
+  // Without the marker the model sees a reply trailing off mid-sentence and often simply
+  // continues it next turn, talking past whatever the caller interrupted to say.
+  const messages = buildMessages({
+    systemPrompt: "sys",
+    history: [
+      { role: "user", text: "tell me about your returns policy" },
+      { role: "agent", text: "Of course, our policy is that", interrupted: true },
+      { role: "user", text: "actually never mind" },
+    ],
+  });
+
+  assert.equal(messages[2]?.role, "assistant");
+  assert.equal(
+    messages[2]?.role === "assistant" && messages[2].content,
+    "Of course, our policy is that —",
+  );
+});
+
+test("an agent turn that produced no audio is dropped entirely", () => {
+  // Several providers reject an empty assistant message, and it carries no information.
+  const messages = buildMessages({
+    systemPrompt: "sys",
+    history: [
+      { role: "user", text: "hello" },
+      { role: "agent", text: "", interrupted: true },
+      { role: "user", text: "are you there?" },
+    ],
+  });
+
+  assert.deepEqual(messages, [
+    { role: "system", content: "sys" },
+    { role: "user", content: "hello" },
+    { role: "user", content: "are you there?" },
+  ]);
+});
+
+test("a tool call and its result round-trip into the history", () => {
+  const messages = buildMessages({
+    systemPrompt: "sys",
+    history: [
+      { role: "user", text: "where is order A-1?" },
+      {
+        role: "agent",
+        text: "",
+        interrupted: false,
+        toolCalls: [{ id: "call_1", name: "lookup_order", argumentsJson: '{"orderId":"A-1"}' }],
+      },
+      {
+        role: "tool",
+        toolCallId: "call_1",
+        toolName: "lookup_order",
+        content: '{"status":"shipped"}',
+      },
+    ],
+  });
+
+  // An assistant turn carrying only tool calls keeps its empty content rather than being
+  // dropped: the tool result that follows references its id, and removing the call would
+  // leave an orphaned `tool` message that every provider rejects.
+  assert.equal(messages[2]?.role, "assistant");
+  assert.equal(
+    messages[2]?.role === "assistant" && messages[2].toolCalls?.[0]?.name,
+    "lookup_order",
+  );
+  assert.deepEqual(messages[3], {
+    role: "tool",
+    toolCallId: "call_1",
+    toolName: "lookup_order",
+    content: '{"status":"shipped"}',
+  });
+});
+
+// -------------------------------------------------------------- spoken prefix
+
+test("a reply cut off early reports only what was heard", () => {
+  const text = "We are open from nine in the morning until five in the afternoon.";
+  // Roughly a second of speech at a natural pace.
+  const heard = spokenPrefix({ text, spokenMs: 1_000, speed: 1 });
+
+  assert.equal(text.startsWith(heard), true);
+  assert.equal(heard.length < text.length, true);
+  assert.equal(heard.length > 0, true);
+});
+
+test("a reply that finished reports the whole text", () => {
+  const text = "We're open nine to five.";
+  assert.equal(spokenPrefix({ text, spokenMs: 30_000, speed: 1 }), text);
+});
+
+test("nothing spoken reports nothing heard", () => {
+  // The caller interrupted before any audio reached them, so the model must not be told it
+  // said anything — otherwise it believes it already answered and will not repeat itself.
+  assert.equal(spokenPrefix({ text: "We're open nine to five.", spokenMs: 0, speed: 1 }), "");
+});
+
+test("the prefix is cut at a word boundary", () => {
+  const text = "We are open from nine until five";
+  const heard = spokenPrefix({ text, spokenMs: 900, speed: 1 });
+
+  // Mid-word truncation reads to the model as a typo and occasionally provokes it to
+  // "correct" the word on its next turn.
+  assert.equal(heard.endsWith(" "), false);
+  assert.equal(text.startsWith(heard), true);
+  const nextCharacter = text.slice(heard.length, heard.length + 1);
+  assert.equal(nextCharacter === "" || nextCharacter === " ", true);
+});
+
+test("a faster speaking rate means more was heard in the same time", () => {
+  const text = "We are open from nine in the morning until five in the afternoon.";
+  const normal = spokenPrefix({ text, spokenMs: 1_000, speed: 1 });
+  const fast = spokenPrefix({ text, spokenMs: 1_000, speed: 1.5 });
+
+  assert.equal(fast.length > normal.length, true);
+});

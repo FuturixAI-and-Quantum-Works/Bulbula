@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // `DOM` for `WebSocket`, `MessageEvent`, and the streaming Fetch types, matching
+    // `@voxai/providers`. The adapters we consume are typed against the DOM
+    // `WebSocket`, so the engine has to speak the same vocabulary when it hands a
+    // socket to `attachMediaSocket` — see `media/socket.ts` for the one place the
+    // `ws` implementation is bridged onto that interface.
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts"]
+}

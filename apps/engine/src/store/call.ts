@@ -1,0 +1,644 @@
+import { and, eq } from "drizzle-orm";
+import {
+  appError,
+  err,
+  isTerminalStatus,
+  ok,
+  type CallStatus,
+  type CostBreakdown,
+  type HangupReason,
+  type JsonValue,
+  type Result,
+  type ToolInvocation,
+  type TurnRole,
+} from "@voxai/core";
+import { getDb, schema } from "@voxai/db";
+import { z } from "zod";
+import { completeTurnLatency, type PartialTurnLatency } from "../conversation/latency.js";
+import { log, logError } from "../log.js";
+
+/**
+ * Reading and writing the call row and its transcript.
+ *
+ * ## Why turns are written as they finalise, not at the end
+ *
+ * A call that crashes must not lose its transcript. That is not a hypothetical: the engine
+ * holds a socket open for minutes, and a deploy, an OOM, or a provider taking down the
+ * process ends it mid-conversation. Buffering forty turns in memory and flushing on hangup
+ * means the calls most worth reading — the ones that went wrong — are the ones with no
+ * transcript.
+ *
+ * So each turn is inserted the moment it finalises. `transcript_turn` is described in the
+ * schema as "the highest-volume table in the product", and this is the write path that
+ * makes it so.
+ *
+ * ## Why every write is workspace-scoped
+ *
+ * A call row's primary key is a UUID, so `where id = $1` would be *correct*. It is still
+ * written with the workspace predicate, because correctness that depends on a UUID being
+ * unguessable is one refactor away from an IDOR, and the index covers it anyway.
+ */
+
+/** A turn ready to be persisted. */
+export type TurnRecord = {
+  readonly callId: string;
+  readonly sequence: number;
+  readonly role: TurnRole;
+  readonly text: string;
+  /** Milliseconds from call start, so a turn lines up with the recording. */
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly interrupted: boolean;
+  /** Present on agent turns, and only when all four stages were measured. */
+  readonly latency?: PartialTurnLatency;
+  readonly toolCalls?: readonly ToolInvocation[];
+  readonly confidence?: number;
+  readonly language?: string;
+};
+
+/**
+ * Appends one turn.
+ *
+ * `onConflictDoNothing` against `transcript_turn_call_sequence_key`, which makes this
+ * idempotent on retry. Without it, a write that succeeded but whose acknowledgement was
+ * lost gets retried and fails the unique index, and the error handling then has to
+ * distinguish "already written" from "genuinely broken" at the worst possible moment.
+ *
+ * Never throws. A transcript write failing must not end a call that is otherwise fine:
+ * the caller is mid-conversation, and losing one turn is a smaller harm than dropping the
+ * line. Failures are logged and swallowed deliberately, which is the one place in this
+ * service where that is the right call.
+ */
+export async function appendTurn(turn: TurnRecord): Promise<void> {
+  const db = getDb();
+
+  // Only a complete latency record is written. `transcriptTurnSchema` validates all four
+  // stages when `latency` is present, so a turn interrupted before the first token is
+  // persisted without latency rather than rejected — the text is what matters most.
+  const latency = turn.latency === undefined ? null : completeTurnLatency(turn.latency);
+
+  try {
+    await db
+      .insert(schema.transcriptTurn)
+      .values({
+        callId: turn.callId,
+        sequence: turn.sequence,
+        role: turn.role,
+        text: turn.text,
+        startMs: Math.max(0, Math.round(turn.startMs)),
+        endMs: Math.max(0, Math.round(turn.endMs)),
+        interrupted: turn.interrupted,
+        latencyTranscriberMs: latency?.transcriberMs ?? null,
+        latencyLlmMs: latency?.llmMs ?? null,
+        latencySynthesizerMs: latency?.synthesizerMs ?? null,
+        latencyTotalMs: latency?.totalMs ?? null,
+        // `toolCalls` is a `JsonValue[]` column. `ToolInvocation` is structurally a JSON
+        // object, but TypeScript will not accept the readonly array as one without help,
+        // so it goes through a round-trip that also strips any `undefined` an optional
+        // field left behind — Postgres rejects `undefined` inside jsonb.
+        toolCalls:
+          turn.toolCalls === undefined || turn.toolCalls.length === 0
+            ? null
+            : toJsonArray(turn.toolCalls),
+        confidence: turn.confidence ?? null,
+        language: turn.language ?? null,
+      })
+      .onConflictDoNothing({
+        target: [schema.transcriptTurn.callId, schema.transcriptTurn.sequence],
+      });
+  } catch (cause) {
+    // Swallowed on purpose. See the note above: the alternative is dropping a live call
+    // because one insert failed.
+    log.error("A transcript turn could not be written.", {
+      callId: turn.callId,
+      sequence: turn.sequence,
+      // The text is not logged: it is the caller's own words, and a log is not the place
+      // for conversation content.
+      reason: cause instanceof Error ? cause.name : "unknown",
+    });
+  }
+}
+
+/**
+ * Serialises tool invocations for the jsonb column.
+ *
+ * Through `JSON.parse(JSON.stringify(...))` rather than a cast, because that is what
+ * actually removes the `undefined` values an absent `result` or `errorMessage` leaves in
+ * the object. Postgres rejects `undefined` inside jsonb, so a cast would typecheck and
+ * then fail at runtime on exactly the tool calls that failed.
+ */
+function toJsonArray(invocations: readonly ToolInvocation[]): JsonValue[] {
+  // SAFETY: `ToolInvocation` is validated by `toolInvocationSchema`, whose every field is
+  // a JSON value, so the round-trip produces a `JsonValue[]` by construction. Re-parsing
+  // with `jsonValueSchema` here would walk every tool result on every turn to prove what
+  // the source schema already established.
+  return JSON.parse(JSON.stringify(invocations)) as JsonValue[];
+}
+
+/** What the engine knows about a call it is running. */
+export type CallRow = {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly agentId: string;
+  readonly agentVersion: number;
+  readonly status: CallStatus;
+  readonly direction: "inbound" | "outbound" | "web";
+  readonly telephonyProvider: string;
+  readonly providerCallId: string | null;
+  readonly fromNumber: string | null;
+  readonly toNumber: string | null;
+  readonly variables: Readonly<Record<string, string>>;
+  readonly startedAt: Date | null;
+};
+
+const variablesSchema = z.record(z.string(), z.string());
+
+/** Loads a call by id, scoped to nothing — the media socket has only the id. */
+export async function loadCall(callId: string): Promise<Result<CallRow>> {
+  const db = getDb();
+
+  const rows = await db
+    .select({
+      id: schema.call.id,
+      workspaceId: schema.call.workspaceId,
+      agentId: schema.call.agentId,
+      agentVersion: schema.call.agentVersion,
+      status: schema.call.status,
+      direction: schema.call.direction,
+      telephonyProvider: schema.call.telephonyProvider,
+      providerCallId: schema.call.providerCallId,
+      fromNumber: schema.call.fromNumber,
+      toNumber: schema.call.toNumber,
+      variables: schema.call.variables,
+      startedAt: schema.call.startedAt,
+    })
+    .from(schema.call)
+    .where(eq(schema.call.id, callId))
+    .limit(1);
+
+  const row = rows[0];
+  if (row === undefined) {
+    return err(
+      appError("not_found", "This call does not exist.", {
+        details: { callId },
+        retryable: false,
+      }),
+    );
+  }
+
+  const variables = variablesSchema.safeParse(row.variables);
+
+  return ok({
+    ...row,
+    // A malformed variables blob becomes empty rather than failing the call. The prompt
+    // then renders `{name}` unfilled, which is a worse greeting but still a working call.
+    variables: variables.success ? variables.data : {},
+  });
+}
+
+/**
+ * Finds which agent answers calls to one of our numbers.
+ *
+ * The inbound webhook's hot path: a call has arrived and the caller is listening to
+ * silence until this returns, which is why `phone_number_inbound_idx` exists on
+ * (e164, inbound_agent_id).
+ *
+ * Note the deliberate absence of a workspace predicate. There is none available — the
+ * carrier tells us a dialled number and nothing else — and that is safe here precisely
+ * because `phone_number_e164_key` is unique platform-wide: the number *is* the tenant
+ * identifier, and the workspace it resolves to is then used to scope everything after.
+ */
+export async function findInboundAgent(
+  dialledNumber: string,
+): Promise<Result<{ readonly workspaceId: string; readonly agentId: string }>> {
+  const db = getDb();
+
+  const rows = await db
+    .select({
+      workspaceId: schema.phoneNumber.workspaceId,
+      inboundAgentId: schema.phoneNumber.inboundAgentId,
+      releasedAt: schema.phoneNumber.releasedAt,
+    })
+    .from(schema.phoneNumber)
+    .where(eq(schema.phoneNumber.e164, dialledNumber))
+    .limit(1);
+
+  const row = rows[0];
+  if (row === undefined || row.releasedAt !== null) {
+    return err(
+      appError(
+        "not_found",
+        "No agent is configured for the number that was dialled.",
+        // The dialled number is one of *our* numbers, not the caller's, so it is not
+        // personal data and naming it is what makes this diagnosable.
+        { details: { dialledNumber }, retryable: false },
+      ),
+    );
+  }
+
+  if (row.inboundAgentId === null) {
+    return err(
+      appError("invalid_state", "This number has no agent bound to it.", {
+        details: { dialledNumber },
+        retryable: false,
+      }),
+    );
+  }
+
+  return ok({ workspaceId: row.workspaceId, agentId: row.inboundAgentId });
+}
+
+/**
+ * Finds which workspace a carrier's call id belongs to.
+ *
+ * Needed before a status webhook's signature can be verified: the auth token to verify
+ * against is the workspace's, and the workspace is not known until the call is found. Scoped
+ * by provider as well as id, because two carriers can mint the same id string and matching on
+ * the id alone would let one carrier's webhook resolve to another's call.
+ */
+export async function findCallWorkspace(params: {
+  readonly providerCallId: string;
+  readonly telephonyProvider: string;
+}): Promise<Result<{ readonly callId: string; readonly workspaceId: string }>> {
+  const db = getDb();
+
+  const rows = await db
+    .select({ id: schema.call.id, workspaceId: schema.call.workspaceId })
+    .from(schema.call)
+    .where(
+      and(
+        eq(schema.call.providerCallId, params.providerCallId),
+        eq(schema.call.telephonyProvider, params.telephonyProvider),
+      ),
+    )
+    .limit(1);
+
+  const row = rows[0];
+  if (row === undefined) {
+    return err(
+      appError("not_found", "No call matches this provider call id.", {
+        details: { provider: params.telephonyProvider },
+        retryable: false,
+      }),
+    );
+  }
+
+  return ok({ callId: row.id, workspaceId: row.workspaceId });
+}
+
+/** Creates the call row for an inbound call, which has no prior record. */
+export async function createInboundCall(params: {
+  readonly workspaceId: string;
+  readonly agentId: string;
+  readonly agentVersion: number;
+  readonly telephonyProvider: string;
+  readonly providerCallId: string;
+  readonly fromNumber: string;
+  readonly toNumber: string;
+}): Promise<Result<{ readonly callId: string }>> {
+  const db = getDb();
+
+  const rows = await db
+    .insert(schema.call)
+    .values({
+      workspaceId: params.workspaceId,
+      agentId: params.agentId,
+      agentVersion: params.agentVersion,
+      direction: "inbound",
+      // `in_progress` immediately: for an inbound call the carrier has already connected
+      // the caller, so there is no ringing state to report and audio is about to flow.
+      status: "in_progress",
+      telephonyProvider: params.telephonyProvider,
+      providerCallId: params.providerCallId,
+      fromNumber: params.fromNumber,
+      toNumber: params.toNumber,
+      startedAt: new Date(),
+    })
+    .returning({ id: schema.call.id });
+
+  const row = rows[0];
+  if (row === undefined) {
+    return err(appError("internal", "The call record was not created.", { retryable: true }));
+  }
+  return ok({ callId: row.id });
+}
+
+/** Creates the queued row for an outbound call, before the carrier is asked to dial. */
+export async function createOutboundCall(params: {
+  readonly workspaceId: string;
+  readonly agentId: string;
+  readonly agentVersion: number;
+  readonly telephonyProvider: string;
+  readonly fromNumber: string;
+  readonly toNumber: string;
+  readonly variables: Readonly<Record<string, string>>;
+  readonly idempotencyKey?: string;
+}): Promise<Result<{ readonly callId: string; readonly reused: boolean }>> {
+  const db = getDb();
+
+  // The idempotency path exists because "a retried request with the same key returns the
+  // original call rather than dialling the recipient twice, which is the kind of bug that
+  // gets an account reported."
+  if (params.idempotencyKey !== undefined) {
+    const existing = await db
+      .select({ id: schema.call.id })
+      .from(schema.call)
+      .where(
+        and(
+          eq(schema.call.workspaceId, params.workspaceId),
+          eq(schema.call.idempotencyKey, params.idempotencyKey),
+        ),
+      )
+      .limit(1);
+
+    const row = existing[0];
+    if (row !== undefined) return ok({ callId: row.id, reused: true });
+  }
+
+  const rows = await db
+    .insert(schema.call)
+    .values({
+      workspaceId: params.workspaceId,
+      agentId: params.agentId,
+      agentVersion: params.agentVersion,
+      direction: "outbound",
+      // Queued rather than initiated: "queued means our worker has it, initiated means
+      // the carrier accepted it", and the carrier has not been asked yet.
+      status: "queued",
+      telephonyProvider: params.telephonyProvider,
+      fromNumber: params.fromNumber,
+      toNumber: params.toNumber,
+      variables: { ...params.variables },
+      idempotencyKey: params.idempotencyKey ?? null,
+    })
+    .returning({ id: schema.call.id });
+
+  const row = rows[0];
+  if (row === undefined) {
+    return err(appError("internal", "The call record was not created.", { retryable: true }));
+  }
+  return ok({ callId: row.id, reused: false });
+}
+
+/** Records the carrier's own call id, once it has accepted the call. */
+export async function attachProviderCallId(params: {
+  readonly callId: string;
+  readonly workspaceId: string;
+  readonly providerCallId: string;
+}): Promise<void> {
+  const db = getDb();
+  await db
+    .update(schema.call)
+    .set({ providerCallId: params.providerCallId, status: "initiated" })
+    .where(
+      and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)),
+    );
+}
+
+/**
+ * Applies a carrier status change.
+ *
+ * The mapping from the provider's own string lives here rather than in the adapter,
+ * because `TelephonyWebhook` documents it that way: "Mapping to our `CallStatus` belongs
+ * to the engine, which knows what state the call was already in — a 'completed' after a
+ * 'failed' means something different than after a 'ringing'."
+ *
+ * A terminal status is never overwritten, which is the load-bearing rule. Carriers send
+ * `completed` after `no-answer` on the same call, and letting the later one win would
+ * turn every unanswered call into a successful one in the dashboard.
+ */
+export async function applyProviderStatus(params: {
+  readonly providerCallId: string;
+  readonly telephonyProvider: string;
+  readonly providerStatus: string;
+  readonly durationSec?: number;
+  readonly recordingUrl?: string;
+}): Promise<Result<{ readonly callId: string; readonly status: CallStatus }>> {
+  const db = getDb();
+
+  const rows = await db
+    .select({
+      id: schema.call.id,
+      workspaceId: schema.call.workspaceId,
+      status: schema.call.status,
+      startedAt: schema.call.startedAt,
+    })
+    .from(schema.call)
+    .where(
+      and(
+        eq(schema.call.providerCallId, params.providerCallId),
+        // Scoped by provider as well as id: two carriers can mint the same id string, and
+        // matching on the id alone would let one carrier's webhook update another's call.
+        eq(schema.call.telephonyProvider, params.telephonyProvider),
+      ),
+    )
+    .limit(1);
+
+  const row = rows[0];
+  if (row === undefined) {
+    return err(
+      appError("not_found", "No call matches this provider call id.", {
+        details: { provider: params.telephonyProvider },
+        retryable: false,
+      }),
+    );
+  }
+
+  const mapped = mapProviderStatus(params.providerStatus);
+  if (mapped === null) {
+    // An unrecognised status is not an error: carriers add them, and the ones we do not
+    // map are progress updates that change nothing about how the call is handled.
+    return ok({ callId: row.id, status: row.status });
+  }
+
+  if (isTerminalStatus(row.status)) {
+    // Already finished. A later `completed` after a `no_answer` must not promote the call
+    // to answered — the duration and recording are still worth taking, since they arrive
+    // on the final webhook.
+    const updates = terminalExtras(params);
+    if (updates !== null) {
+      await db
+        .update(schema.call)
+        .set(updates)
+        .where(
+          and(eq(schema.call.id, row.id), eq(schema.call.workspaceId, row.workspaceId)),
+        );
+    }
+    return ok({ callId: row.id, status: row.status });
+  }
+
+  // Assigned one field at a time rather than spread conditionally. Each of these is
+  // genuinely absent on most webhooks — a `ringing` carries no duration — and an explicit
+  // `undefined` in a Drizzle `set` writes SQL NULL, which would erase a duration a
+  // previous webhook already recorded.
+  const updates: CallStatusUpdate = { status: mapped };
+  if (mapped === "in_progress" && row.startedAt === null) updates.startedAt = new Date();
+  if (isTerminalStatus(mapped)) updates.endedAt = new Date();
+  if (params.durationSec !== undefined) updates.durationSec = params.durationSec;
+  if (params.recordingUrl !== undefined) updates.recordingUrl = params.recordingUrl;
+
+  await db
+    .update(schema.call)
+    .set(updates)
+    .where(and(eq(schema.call.id, row.id), eq(schema.call.workspaceId, row.workspaceId)));
+
+  return ok({ callId: row.id, status: mapped });
+}
+
+/** The columns a status webhook may write. */
+type CallStatusUpdate = {
+  status?: CallStatus;
+  startedAt?: Date;
+  endedAt?: Date;
+  durationSec?: number;
+  recordingUrl?: string;
+};
+
+/** The fields still worth taking from a webhook for an already-terminal call. */
+function terminalExtras(params: {
+  readonly durationSec?: number;
+  readonly recordingUrl?: string;
+}): CallStatusUpdate | null {
+  const updates: CallStatusUpdate = {};
+  if (params.durationSec !== undefined) updates.durationSec = params.durationSec;
+  if (params.recordingUrl !== undefined) updates.recordingUrl = params.recordingUrl;
+  return Object.keys(updates).length === 0 ? null : updates;
+}
+
+/**
+ * Maps carrier status strings onto `CallStatus`.
+ *
+ * Lowercased and with separators normalised, because the same state is spelled
+ * `no-answer` by Twilio, `no_answer` by Plivo, and `NO_ANSWER` by others. Returns null
+ * for anything unrecognised rather than guessing: `failed` would be the tempting default
+ * and is wrong, since `retryableCallStatuses` deliberately excludes `failed` and a
+ * misfiled status would stop a campaign retrying a call it should.
+ */
+export function mapProviderStatus(providerStatus: string): CallStatus | null {
+  const normalised = providerStatus.toLowerCase().replace(/[\s-]+/g, "_");
+
+  switch (normalised) {
+    case "queued":
+      return "queued";
+    case "initiated":
+    case "ringing_initiated":
+      return "initiated";
+    case "ringing":
+    case "early_media":
+      return "ringing";
+    case "in_progress":
+    case "answered":
+    case "in_progress_answered":
+      return "in_progress";
+    case "completed":
+    case "hangup":
+      return "completed";
+    case "no_answer":
+    case "timeout":
+      return "no_answer";
+    case "busy":
+      return "busy";
+    case "rejected":
+    case "declined":
+      return "rejected";
+    case "canceled":
+    case "cancelled":
+      return "canceled";
+    case "failed":
+      return "failed";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Writes the final state of a call: how it ended, what it cost, how it went.
+ *
+ * One statement rather than several. This runs during shutdown as well as on an ordinary
+ * hangup, and a multi-statement finalise can be interrupted between writes — leaving a
+ * call marked `completed` with no cost, which is a silent revenue leak rather than a
+ * visible failure.
+ */
+export async function finaliseCall(params: {
+  readonly callId: string;
+  readonly workspaceId: string;
+  readonly status: CallStatus;
+  readonly hangupReason: HangupReason;
+  readonly cost: CostBreakdown;
+  readonly durationSec: number;
+  readonly turnCount: number;
+  readonly userInterruptedAgent: number;
+  readonly agentInterruptedUser: number;
+  readonly medianResponseMs: number;
+  readonly p95ResponseMs: number;
+  readonly talkToListenRatio: number;
+  readonly answeredByVoicemail: boolean;
+  readonly errorMessage?: string;
+}): Promise<void> {
+  const db = getDb();
+
+  try {
+    await db
+      .update(schema.call)
+      .set({
+        status: params.status,
+        hangupReason: params.hangupReason,
+        endedAt: new Date(),
+        durationSec: Math.max(0, Math.round(params.durationSec)),
+        // Micro-dollars as integers throughout. The columns are `bigint` in `mode:
+        // "number"`, which is exact here: a call costing nine billion dollars would be
+        // needed to reach 2^53.
+        costTranscriberMicros: params.cost.transcriber,
+        costLlmMicros: params.cost.llm,
+        costSynthesizerMicros: params.cost.synthesizer,
+        costTelephonyMicros: params.cost.telephony,
+        costPlatformMicros: params.cost.platform,
+        turnCount: params.turnCount,
+        userInterruptedAgent: params.userInterruptedAgent,
+        agentInterruptedUser: params.agentInterruptedUser,
+        medianResponseMs: params.medianResponseMs,
+        p95ResponseMs: params.p95ResponseMs,
+        talkToListenRatio: params.talkToListenRatio,
+        answeredByVoicemail: params.answeredByVoicemail,
+        errorMessage: params.errorMessage ?? null,
+      })
+      .where(
+        and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)),
+      );
+  } catch (cause) {
+    // Logged rather than rethrown: this is the last thing that happens on a call, and
+    // throwing here would take down a worker that has nothing left to do for it. The
+    // consequence is a call stuck in `in_progress`, which a reaper can find later —
+    // strictly better than an unhandled rejection during shutdown.
+    logError(
+      "A call could not be finalised.",
+      appError("internal", "The final call record was not written.", {
+        details: { callId: params.callId },
+        retryable: true,
+        cause,
+      }),
+    );
+  }
+}
+
+/** Marks a call failed before it ever connected. */
+export async function failCall(params: {
+  readonly callId: string;
+  readonly workspaceId: string;
+  readonly message: string;
+}): Promise<void> {
+  const db = getDb();
+  await db
+    .update(schema.call)
+    .set({
+      status: "failed",
+      hangupReason: "provider_failure",
+      endedAt: new Date(),
+      // Written for a user rather than a log, per the column's own comment. Truncated to
+      // the schema's ceiling.
+      errorMessage: params.message.slice(0, 2000),
+    })
+    .where(
+      and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)),
+    );
+}

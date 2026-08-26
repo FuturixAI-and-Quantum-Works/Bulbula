@@ -239,18 +239,57 @@ export function socketMessages(
     // is the reason. The rule is right in general: a `typeof` check narrows a
     // representation without establishing a contract, and the fix is to parse at
     // the I/O boundary. This *is* the I/O boundary. The DOM types `event.data` as
-    // `any` because a socket can deliver a string, an ArrayBuffer, or a Blob
-    // depending on `binaryType` and on whether the runtime is Node or a browser,
-    // and nothing but a runtime check can tell them apart. Parsing happens one
-    // layer up, per provider, once the frame is known to be text or bytes.
+    // `any` because a socket can deliver a string, an ArrayBuffer, a typed-array
+    // view, or a Blob depending on `binaryType` and on whether the runtime is Node
+    // or a browser, and nothing but a runtime check can tell them apart. Parsing
+    // happens one layer up, per provider, once the frame is known to be text or
+    // bytes.
     const data: unknown = event.data;
-    if (typeof data === "string" || data instanceof ArrayBuffer) {
+
+    if (typeof data === "string") {
       queue.push(data);
       notify();
+      return;
     }
-    // A Blob is dropped rather than guessed at. Every adapter requests
-    // `arraybuffer`, so a Blob here means a misconfigured socket, and quietly
-    // converting it would hide that.
+
+    if (data instanceof ArrayBuffer) {
+      queue.push(data);
+      notify();
+      return;
+    }
+
+    /*
+      A typed-array view, which is what Node actually delivers. This branch was
+      missing, and its absence was a silent total failure: `ws` hands a binary frame
+      over as a `Buffer`, a `Buffer` is a `Uint8Array` and therefore neither a string
+      nor an `ArrayBuffer`, so every frame fell through the checks above and was
+      dropped. The socket connected, the call ran, and no audio ever arrived — with
+      nothing logged, because dropping was the documented behaviour for a shape we
+      did not recognise. Found while wiring the engine's media bridge.
+
+      `slice` rather than handing over `data.buffer`, and that is the second half of
+      the bug. Node allocates small Buffers as views into a shared pool, so
+      `buffer` is the whole pool with this frame at some `byteOffset` — passing it
+      on yields several kilobytes of unrelated audio instead of the frame. Slicing
+      by the view's own offset and length copies out exactly this frame.
+    */
+    if (ArrayBuffer.isView(data)) {
+      // SAFETY: `ArrayBuffer.isView` has already established this is a typed-array
+      // view; the assertion only names the shape TypeScript does not narrow to.
+      const view = data as ArrayBufferView;
+      // Copied through a fresh `Uint8Array` rather than `view.buffer.slice(...)`,
+      // because a view's backing store may be a `SharedArrayBuffer`, whose `slice`
+      // returns another `SharedArrayBuffer` and not the `ArrayBuffer` consumers
+      // expect. Constructing over the view and taking `.buffer` of the copy gives a
+      // plain `ArrayBuffer` in every case, and the copy is what escapes the pool.
+      queue.push(new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice().buffer);
+      notify();
+      return;
+    }
+
+    // A Blob is dropped rather than guessed at: reading one is async, and awaiting
+    // here would reorder frames against the queue. Every adapter requests
+    // `arraybuffer`, so a Blob means a misconfigured socket.
   });
   socket.addEventListener("close", finish);
   socket.addEventListener("error", finish);

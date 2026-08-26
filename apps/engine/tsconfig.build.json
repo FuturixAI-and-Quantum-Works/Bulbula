@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // `start` runs the built output, so unlike every other package here this one
+    // actually emits. `module: NodeNext` rather than the base's `Preserve`, because
+    // the base is written for bundlers and Node has to resolve the emitted imports
+    // itself at runtime.
+    "module": "NodeNext",
+    "moduleResolution": "nodenext",
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src",
+    "declaration": false,
+    "declarationMap": false
+  },
+  // Tests are typechecked by `typecheck` but never shipped: `dist` is what Render
+  // runs, and a test file in there would pull `node:test` into production.
+  "exclude": ["src/**/*.test.ts"]
+}

@@ -1,0 +1,124 @@
+import { z } from "zod";
+
+/**
+ * The engine's configuration, parsed once at startup.
+ *
+ * Parsed rather than read ad hoc, and parsed *eagerly*, because every failure mode
+ * here is one the process cannot recover from at request time. A missing
+ * `PUBLIC_ENGINE_URL` does not surface as an error — it surfaces as a telephony
+ * provider being told to dial `wss://undefined/media/...`, which fails silently at
+ * the carrier and looks like a Twilio outage.
+ *
+ * Nothing in here is a secret except `CREDENTIAL_ENCRYPTION_KEY`, and that value is
+ * never read outside `secrets.ts`.
+ */
+
+/**
+ * Normalises whatever Render gave us into an origin with a scheme.
+ *
+ * Render's `fromService.property: host` yields a bare hostname
+ * (`voxai-engine.onrender.com`), not a URL, so a config that reads it straight
+ * produces `voxai-engine.onrender.com/media/...` with no scheme — which `new URL()`
+ * rejects and a carrier silently refuses to dial. A full URL is also accepted so a
+ * developer can point at an ngrok tunnel without special-casing.
+ */
+function toOrigin(value: string): string {
+  const withScheme = /^https?:\/\//.test(value) ? value : `https://${value}`;
+  // Trailing slash removed here rather than at every join site, so building a URL is
+  // always `${origin}${path}` and never produces a double slash.
+  return withScheme.replace(/\/+$/, "");
+}
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+
+  /**
+   * Render assigns the port and expects the service to bind it. Hardcoding a port
+   * makes the health check fail with no log line explaining why.
+   */
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+
+  /**
+   * Our own public origin, which is the one piece of config the engine cannot infer.
+   *
+   * Telephony providers dial *us*: the media stream URL and the status callback URL
+   * we hand them both have to be reachable from the carrier's network, so they must
+   * be built from the public origin rather than from the request that happens to be
+   * in flight. Behind Render's proxy the inbound `Host` header is right, but for an
+   * outbound call there is no inbound request to read it from.
+   */
+  PUBLIC_ENGINE_URL: z.string().min(1).transform(toOrigin),
+
+  /**
+   * Master key material, used only to derive the engine's own signing keys.
+   *
+   * Shared with the web app, which needs it to read provider credentials. See
+   * `secrets.ts` for why deriving rather than adding two more secrets to the
+   * blueprint is the safe version of that reuse.
+   */
+  CREDENTIAL_ENCRYPTION_KEY: z.string().min(1),
+
+  /**
+   * How long the engine keeps serving live calls after SIGTERM.
+   *
+   * Must stay below `maxShutdownDelaySeconds` in `render.yaml` (240). Render kills
+   * the process at that ceiling regardless, so a value above it means transcripts
+   * are being flushed when the SIGKILL lands, which is the one outcome draining
+   * exists to prevent. 210 leaves half a minute of headroom for the final writes.
+   */
+  DRAIN_TIMEOUT_SEC: z.coerce.number().int().min(1).max(230).default(210),
+
+  /**
+   * Ceiling on concurrent calls this instance accepts.
+   *
+   * A voice call is not a request: it holds a socket, three provider sessions, and
+   * an audio pipeline for minutes. Past a few hundred the event loop latency starts
+   * showing up as audible jitter, and the right answer is another instance rather
+   * than a fuller one. Refusing the call is better than degrading every call in
+   * progress.
+   */
+  MAX_CONCURRENT_CALLS: z.coerce.number().int().min(1).max(2000).default(200),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Reads and validates the environment.
+ *
+ * Throws rather than returning a `Result`, which is the documented exception in
+ * `result.ts`: a process that cannot build a reachable stream URL should not finish
+ * starting, and crashing at boot is far better than accepting a call and failing
+ * halfway through it. Every *runtime* failure in this service is still a value.
+ *
+ * The Zod message names the offending variables and never their values, so this is
+ * safe to let reach a crash log.
+ */
+export function readEnv(): Env {
+  const parsed = envSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const fields = parsed.error.issues
+      .map((issue) => issue.path.join("."))
+      .filter((path) => path !== "")
+      .join(", ");
+    throw new Error(`The engine cannot start: check these environment variables: ${fields}`);
+  }
+  return parsed.data;
+}
+
+/** The `wss://` URL a provider should open its media stream to, for one call. */
+export function mediaStreamUrl(env: Env, callId: string, token: string): string {
+  // `wss` derived from the origin's own scheme rather than hardcoded: a local
+  // developer on `http://localhost:3000` needs `ws://`, and a hardcoded `wss` there
+  // fails the TLS handshake against a plain HTTP server.
+  const socketOrigin = env.PUBLIC_ENGINE_URL.replace(/^http/, "ws");
+  const url = new URL(`${socketOrigin}/media/${encodeURIComponent(callId)}`);
+  url.searchParams.set("token", token);
+  return url.toString();
+}
+
+/** Where a provider should POST status changes for one call. */
+export function statusCallbackUrl(env: Env, provider: string): string {
+  return `${env.PUBLIC_ENGINE_URL}/webhook/${encodeURIComponent(provider)}/status`;
+}

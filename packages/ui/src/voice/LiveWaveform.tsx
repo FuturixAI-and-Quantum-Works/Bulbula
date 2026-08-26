@@ -110,11 +110,20 @@ const styles = stylex.create({
 
 export type LiveWaveformTone = "user" | "agent" | "live";
 
+/**
+ * The tone rules set only custom properties, which `stylex.StyleXStyles` does
+ * not describe: that type covers real CSS properties. Deriving the element type
+ * from the style object itself keeps the map exhaustive over the union without
+ * widening what each entry is.
+ */
+type WaveformToneStyle = (typeof styles)["toneAgent"];
+
 const toneStyles = {
+  // `user` is the base rule's own palette, so it needs no override.
   user: null,
   agent: styles.toneAgent,
   live: styles.toneLive,
-} satisfies Record<LiveWaveformTone, stylex.StyleXStyles | null>;
+} satisfies Record<LiveWaveformTone, WaveformToneStyle | null>;
 
 /** The three colors the drawing code needs, resolved to real color strings. */
 type WaveformPalette = {
@@ -288,6 +297,10 @@ export function LiveWaveform({
 
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
+    // Allocated once per analyser rather than per frame: a fresh 512-byte array
+    // sixty times a second is pure garbage-collector pressure.
+    const dataArray = new Uint8Array(activeAnalyser?.frequencyBinCount ?? FFT_SIZE / 2);
+
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       cssWidth = rect.width;
@@ -312,7 +325,14 @@ export function LiveWaveform({
       context.fill();
     };
 
-    const drawBars = (colors: WaveformPalette, source: AnalyserNode, data: Uint8Array) => {
+    // The buffer parameter is pinned to `ArrayBuffer` rather than left as the
+    // default `ArrayBufferLike`, because `getByteFrequencyData` will not accept a
+    // view that might be backed by a `SharedArrayBuffer`.
+    const drawBars = (
+      colors: WaveformPalette,
+      source: AnalyserNode,
+      data: Uint8Array<ArrayBuffer>,
+    ) => {
       const { bars: barCount, barGap: gap, sensitivity: gain } = tuningRef.current;
       context.clearRect(0, 0, cssWidth, cssHeight);
 
@@ -375,8 +395,6 @@ export function LiveWaveform({
       }
       drawBars(palette, activeAnalyser, dataArray);
     };
-
-    const dataArray = new Uint8Array(activeAnalyser?.frequencyBinCount ?? FFT_SIZE / 2);
 
     resize();
     // A ResizeObserver rather than a window resize listener, because this

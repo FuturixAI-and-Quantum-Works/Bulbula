@@ -252,9 +252,7 @@ export function AgentStateIndicator({
           <span {...stylex.props(styles.layer, styles.haloListening)} />
         ) : null}
         {state === "idle" ? <span {...stylex.props(styles.layer, styles.haloIdle)} /> : null}
-        {state === "thinking" ? (
-          <span {...stylex.props(styles.layer, styles.sweepLayer)} />
-        ) : null}
+        {state === "thinking" ? <span {...stylex.props(styles.layer, styles.sweepLayer)} /> : null}
         {state === "talking" ? (
           <span
             {...stylex.props(

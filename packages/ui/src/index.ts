@@ -73,5 +73,38 @@ export { HelpText, type HelpTextProps, type HelpTextTone } from "./HelpText";
 // Accessibility
 export { VisuallyHidden, type VisuallyHiddenProps } from "./VisuallyHidden";
 
+// Voice
+//
+// `CallStatus` is re-exported as `CallStatusValue` because `@voxai/core` exports
+// a `CallStatus` of its own, and a screen importing both would otherwise have to
+// alias one at every call site. Core's is the domain enum and wins the name.
+export {
+  AgentStateIndicator,
+  AudioLevelMeter,
+  CallStatusDot,
+  DtmfKeypad,
+  LiveWaveform,
+  TranscriptTurn,
+  TranscriptView,
+  VoiceOrb,
+  WaveformScrubber,
+  type AgentState,
+  type AgentStateIndicatorProps,
+  type AudioLevelMeterOrientation,
+  type AudioLevelMeterProps,
+  type CallStatus as CallStatusValue,
+  type CallStatusDotProps,
+  type DtmfKey,
+  type DtmfKeypadProps,
+  type LiveWaveformProps,
+  type LiveWaveformTone,
+  type TranscriptRole,
+  type TranscriptTurnProps,
+  type TranscriptViewProps,
+  type VoiceOrbProps,
+  type VoiceOrbSize,
+  type WaveformScrubberProps,
+} from "./voice";
+
 // Shared contracts
 export type { BaseProps, ContainerProps, PolymorphicProps, StyleProp } from "./style-props";

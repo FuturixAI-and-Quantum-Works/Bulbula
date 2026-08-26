@@ -143,8 +143,37 @@ export const size = stylex.defineVars({
   sliderTrack: "6px",
   sliderThumb: "20px",
 
+  /**
+   * The voice orb, at the three places it appears: beside a status line, on a
+   * call panel, and as the hero of a web-call screen.
+   *
+   * Its own scale rather than the page measures it first borrowed. An orb sized
+   * from `measureForm` would change diameter the next time someone retuned how
+   * wide a form should be, which has nothing to do with it.
+   */
+  orbSm: "160px",
+  orbMd: "280px",
+  orbLg: "420px",
+
   /** Comfortable measure for long-form text, ~70 characters. */
   measureText: "68ch",
+  /**
+   * Measure for a chat or transcript bubble, ~45 characters.
+   *
+   * Much narrower than `measureText` on purpose. A bubble is read in short
+   * bursts while something else is happening, and its ragged right edge is part
+   * of how a reader tracks turn boundaries, so it wants roughly half the measure
+   * of a paragraph rather than the full one.
+   */
+  measureBubble: "44ch",
+  /**
+   * Measure for an inline annotation between turns, ~52 characters.
+   *
+   * A step wider than a bubble because a system note is centred, and a centred
+   * line reads as a label rather than as speech only if it is visibly a
+   * different width from the bubbles above and below it.
+   */
+  measureNote: "52ch",
   /** Max width of a centered form or dialog body. */
   measureForm: "480px",
   /** Max width of a page's content column. */

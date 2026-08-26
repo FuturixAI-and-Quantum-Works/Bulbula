@@ -30,6 +30,12 @@ export {
   type CardTone,
 } from "./Card";
 
+export { Divider, type DividerProps } from "./Divider";
+
+// Display
+export { Badge, type BadgeProps, type BadgeTone, type BadgeSize } from "./Badge";
+export { Spinner, type SpinnerProps, type SpinnerSize, type SpinnerTone } from "./Spinner";
+
 // Typography
 export { Text, type TextProps, type TextSize, type TextWeight, type TextTone } from "./Text";
 export {

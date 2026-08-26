@@ -66,3 +66,19 @@ export const stagger = stylex.defineVars({
   step: "60ms",
   stepSlow: "100ms",
 });
+
+/**
+ * Durations for animations that loop rather than transition between two states.
+ *
+ * These are much longer than the interaction durations above, and separate from
+ * them, because they measure a full cycle rather than a change. A spinner that
+ * completed a rotation in 200ms would read as a blur.
+ */
+export const loop = stylex.defineVars({
+  /** One full rotation of a spinner. Fast enough to feel active, slow enough to track. */
+  spin: "700ms",
+  /** A pulse cycle, for a live indicator or a skeleton placeholder. */
+  pulse: "1600ms",
+  /** A shimmer sweep across a skeleton. */
+  shimmer: "1800ms",
+});

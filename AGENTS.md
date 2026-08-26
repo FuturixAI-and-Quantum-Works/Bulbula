@@ -57,18 +57,46 @@ it is a feature component, and it must be assembled purely from things that pass
   and merges it last, so a caller can adjust layout without the component growing a prop
   for every possible margin.
 
-### Watch the Tailwind 4 theme namespaces
+### Three Tailwind 4 traps, each of which fails silently
 
-Getting one wrong emits a variable and no utility, so the class silently does nothing.
-Both of these have already bitten us:
+None of these is a build error. Each produces a class that compiles and does nothing, which
+is worse than a crash. All three have already cost us time.
 
-| For                                                       | Use                          | Not                 |
-| --------------------------------------------------------- | ---------------------------- | ------------------- |
-| Durations                                                 | `--transition-duration-fast` | `--duration-fast`   |
-| Control heights, any length used by `h-`/`w-`/`p-`/`gap-` | `--spacing-control-md`       | `--size-control-md` |
+**1. Namespaces.** Getting one wrong emits a variable and no utility.
 
-When adding a token, compile the theme and confirm the utility actually appears in the
-output before using it.
+| For                                              | Use                          | Not                          |
+| ------------------------------------------------ | ---------------------------- | ---------------------------- |
+| Durations                                        | `--transition-duration-fast` | `--duration-fast`            |
+| Any length used by `h-`/`w-`/`p-`/`gap-`/`size-` | `--spacing-control-md`       | `--size-control-md`          |
+| Line heights                                     | `--leading-snug`             | only `--text-*--line-height` |
+
+`animation-duration-*` is a fourth: it reads `--animation-duration-*`, not our
+`--transition-duration-*`. Use `duration-*` instead.
+
+**2. Only the `:root` names exist at runtime.** `@theme inline` emits utilities _without_
+re-declaring the variables, so `bg-accent` compiles to `background-color: var(--accent)` and
+`--color-accent` is never declared. When you need a raw `var()`, reference the `:root` name:
+
+```
+bg-[var(--accent)]        /* works */
+bg-[var(--color-accent)]  /* compiles, resolves to nothing */
+```
+
+Values in the plain `@theme` block, such as `--spacing-*`, _are_ declared and safe to
+reference either way.
+
+**3. The scanner reads raw source text.** A class assembled from a variable never appears
+literally in the file, so Tailwind never sees it and emits no CSS:
+
+```ts
+const FILL = "bg-accent";
+`[&::-webkit-slider-runnable-track]:${FILL}`; // emits nothing
+```
+
+Write composed classes out in full. This silently removed the slider's entire fill.
+
+**When adding or referencing a token, compile the theme and confirm the utility appears in
+the output with the value you expect.** Reading the file is not sufficient.
 
 ## 4. Types
 

@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import type { PolymorphicProps } from "./style-props";
+import type { ContainerProps } from "./style-props";
 
 /**
  * The lowest primitive: a styled block with no appearance of its own.
@@ -24,7 +24,7 @@ const styles = stylex.create({
   },
 });
 
-export type BoxProps = PolymorphicProps<"div"> & {
+export type BoxProps = ContainerProps & {
   /**
    * The element to render. Use this to keep markup semantic without a second
    * primitive: a `Box` that wraps a page region should be a `section`, and one

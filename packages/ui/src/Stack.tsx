@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { space } from "@voxai/tokens/space.stylex";
-import type { PolymorphicProps } from "./style-props";
+import type { ContainerProps } from "./style-props";
 
 /**
  * Vertical layout. The workhorse primitive: most of a page is a `Stack` of
@@ -75,7 +75,7 @@ const justifyStyles = {
   between: styles.justifyBetween,
 } satisfies Record<StackJustify, stylex.StyleXStyles>;
 
-export type StackProps = PolymorphicProps<"div"> & {
+export type StackProps = ContainerProps & {
   /**
    * The element to render, so markup stays semantic without a second
    * primitive. Limited to elements whose props are compatible with a `div`:

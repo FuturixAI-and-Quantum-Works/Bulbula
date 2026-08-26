@@ -2,6 +2,12 @@ packages:
   - "apps/*"
   - "packages/*"
 
+allowBuilds:
+  # drizzle-kit bundles esbuild, whose postinstall fetches the platform binary.
+  # Without this the CLI installs but cannot run, so migrations fail at deploy
+  # time rather than at install time.
+  esbuild: true
+
 minimumReleaseAgeExclude:
   - "@turbo/darwin-64@2.10.12"
   - "@turbo/darwin-arm64@2.10.12"

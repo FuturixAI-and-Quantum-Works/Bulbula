@@ -110,6 +110,35 @@ export {
 } from "./call";
 
 export {
+  type CampaignContactInput,
+  type CampaignProgress,
+  type CampaignStatus,
+  type ContactStatus,
+  type CreateCampaign,
+  type RetryConfig,
+  campaignContactInputSchema,
+  campaignProgressSchema,
+  campaignStatuses,
+  campaignStatusSchema,
+  contactStatuses,
+  contactStatusSchema,
+  createCampaignSchema,
+  retryConfigSchema,
+} from "./campaign";
+
+export {
+  type IvrConfig,
+  type IvrOption,
+  type IvrStep,
+  type IvrStepKind,
+  ivrConfigSchema,
+  ivrOptionSchema,
+  ivrStepKinds,
+  ivrStepKindSchema,
+  ivrStepSchema,
+} from "./ivr";
+
+export {
   type ConversationMetrics,
   type ToolInvocation,
   type TranscriptTurn,

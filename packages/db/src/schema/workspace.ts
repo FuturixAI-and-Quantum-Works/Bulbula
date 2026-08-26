@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import { bigint, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { organization } from "./auth";
 
 /**
  * Workspaces: the tenant boundary.
@@ -22,11 +23,23 @@ export const workspace = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
 
     /**
-     * The Better Auth organization this workspace mirrors. Text rather than uuid
-     * because Better Auth generates its own id format, and coercing it here would
-     * break the join the moment that format changes.
+     * The Better Auth organization this workspace mirrors.
+     *
+     * `text` rather than `uuid` because Better Auth generates its own id format,
+     * and coercing it here would break the join the moment that format changes.
+     *
+     * The cascade is load-bearing. This column carried no foreign key at all until
+     * `schema/auth.ts` existed — there was no `organization` table in our schema to
+     * point at — and the consequence was that deleting an organization left this
+     * row behind. An orphaned workspace still owns its `provider_credential` rows,
+     * so a deleted tenant's encrypted API keys survived indefinitely with no owner
+     * and no way to reach them: precisely the liability the note on that table
+     * says cascade exists to prevent. Found by a smoke test leaving a workspace
+     * whose organization was gone.
      */
-    organizationId: text("organization_id").notNull(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
 
     name: text("name").notNull(),
     /** URL segment. Lowercase, unique across the platform. */

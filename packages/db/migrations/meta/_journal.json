@@ -15,6 +15,20 @@
       "when": 1787746271512,
       "tag": "0001_solid_lilandra",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1787749513405,
+      "tag": "0002_pink_sentinels",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1787750086291,
+      "tag": "0003_sticky_james_howlett",
+      "breakpoints": true
     }
   ]
 }

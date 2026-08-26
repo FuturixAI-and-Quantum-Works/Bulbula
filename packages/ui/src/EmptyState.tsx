@@ -1,9 +1,6 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { radius, size, space } from "@voxai/tokens/space.stylex";
+import { cn } from "./cn";
 import { Heading } from "./Heading";
 import { Text } from "./Text";
-import type { BaseProps } from "./style-props";
 
 /**
  * What a surface shows when it has nothing to show.
@@ -16,50 +13,10 @@ import type { BaseProps } from "./style-props";
  * leaves the user to hunt for the button themselves.
  */
 
-const styles = stylex.create({
-  root: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    textAlign: "center",
-    gap: space.md,
-    paddingBlock: space.huge,
-    paddingInline: space.lg,
-  },
-
-  /** Inside a card or panel that already has its own padding. */
-  compact: {
-    paddingBlock: space.xxl,
-  },
-
-  icon: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: size.controlLg,
-    height: size.controlLg,
-    borderRadius: radius.full,
-    backgroundColor: color.bgSunken,
-    color: color.textSubtle,
-    marginBlockEnd: space.xs,
-  },
-
-  body: {
-    // Narrower than the reading measure: a centered paragraph is hard to scan
-    // past a few lines, so the constraint keeps it to two or three.
-    maxWidth: "34rem",
-  },
-
-  actions: {
-    display: "flex",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    gap: space.sm,
-    marginBlockStart: space.sm,
-  },
-});
-
-export type EmptyStateProps = BaseProps & {
+export type EmptyStateProps = Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "className" | "children"
+> & {
   /** What is missing, as a short noun phrase: "No agents yet". */
   title: string;
   /**
@@ -73,6 +30,8 @@ export type EmptyStateProps = BaseProps & {
   action?: React.ReactNode;
   /** Less vertical room, for an empty state nested inside a panel. */
   compact?: boolean;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function EmptyState({
@@ -81,13 +40,24 @@ export function EmptyState({
   icon,
   action,
   compact = false,
-  style,
+  className,
   ...rest
 }: EmptyStateProps) {
   return (
-    <div {...rest} {...stylex.props(styles.root, compact && styles.compact, style)}>
+    <div
+      {...rest}
+      className={cn(
+        "flex flex-col items-center text-center gap-3 px-4",
+        // Inside a card or panel that already has its own padding.
+        compact ? "py-8" : "py-16",
+        className,
+      )}
+    >
       {icon === undefined ? null : (
-        <div {...stylex.props(styles.icon)} aria-hidden="true">
+        <div
+          className="flex items-center justify-center size-control-lg rounded-full bg-background-sunken text-subtle-foreground mb-1"
+          aria-hidden="true"
+        >
           {icon}
         </div>
       )}
@@ -95,11 +65,15 @@ export function EmptyState({
         {title}
       </Heading>
       {description === undefined ? null : (
-        <Text tone="muted" size="sm" style={styles.body}>
+        // Narrower than the reading measure: a centered paragraph is hard to
+        // scan past a few lines, so the constraint keeps it to two or three.
+        <Text tone="muted" size="sm" className="max-w-lg">
           {description}
         </Text>
       )}
-      {action === undefined ? null : <div {...stylex.props(styles.actions)}>{action}</div>}
+      {action === undefined ? null : (
+        <div className="flex flex-wrap justify-center gap-2 mt-2">{action}</div>
+      )}
     </div>
   );
 }

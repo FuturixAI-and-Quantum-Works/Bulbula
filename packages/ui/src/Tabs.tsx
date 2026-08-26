@@ -1,12 +1,7 @@
 "use client";
 
 import * as RadixTabs from "@radix-ui/react-tabs";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { font, fontSize, fontWeight, lineHeight } from "@voxai/tokens/type.stylex";
-import type { StyleProp } from "./style-props";
+import { cn } from "./cn";
 
 /**
  * Tabbed panels.
@@ -19,105 +14,6 @@ import type { StyleProp } from "./style-props";
  * Tabs are for alternate views of one subject. If the panels are unrelated, or a
  * user needs two of them at once, the answer is navigation rather than tabs.
  */
-
-const styles = stylex.create({
-  list: {
-    display: "flex",
-    alignItems: "stretch",
-    gap: space.xs,
-    // A row of tabs must scroll rather than wrap: wrapping changes the header's
-    // height and pushes the panel down as the window narrows.
-    overflowX: "auto",
-    overflowY: "hidden",
-    scrollbarWidth: "none",
-    "::-webkit-scrollbar": { display: "none" },
-
-    borderBlockEndWidth: border.thin,
-    borderBlockEndStyle: "solid",
-    borderBlockEndColor: color.border,
-  },
-
-  trigger: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: space.sm,
-    flexShrink: 0,
-
-    minHeight: size.controlMd,
-    paddingBlock: space.sm,
-    paddingInline: space.md,
-
-    fontFamily: font.sans,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-    lineHeight: lineHeight.none,
-    whiteSpace: "nowrap",
-
-    backgroundColor: {
-      default: "transparent",
-      ":hover": color.surfaceHover,
-    },
-    color: {
-      default: color.textMuted,
-      ":hover": color.text,
-    },
-    borderWidth: 0,
-    borderStartStartRadius: radius.sm,
-    borderStartEndRadius: radius.sm,
-    cursor: "pointer",
-
-    // The selected underline, drawn as a bottom border that sits on the list's
-    // own rule. Transparent when unselected so the tab never changes height.
-    borderBlockEndWidth: border.marker,
-    borderBlockEndStyle: "solid",
-    borderBlockEndColor: "transparent",
-    // Pulls the tab down so its border covers the list's rule rather than
-    // stacking below it.
-    marginBlockEnd: `calc(-1 * ${border.thin})`,
-
-    transitionProperty: "color, background-color, border-color",
-    transitionDuration: duration.instant,
-    transitionTimingFunction: easing.out,
-
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-    },
-    outlineWidth: border.thick,
-    outlineColor: color.focusRing,
-    outlineOffset: `calc(-1 * ${border.thick})`,
-
-    // Radix sets this on the selected tab. Weight and color change together
-    // with the underline so selection survives without color vision.
-    ":is([data-state='active'])": {
-      color: color.accentText,
-      fontWeight: fontWeight.semibold,
-      borderBlockEndColor: color.accent,
-    },
-
-    ":disabled": {
-      color: color.textDisabled,
-      cursor: "not-allowed",
-      backgroundColor: "transparent",
-    },
-  },
-
-  panel: {
-    paddingBlockStart: space.xl,
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-    },
-    outlineWidth: border.thick,
-    outlineColor: color.focusRing,
-    outlineOffset: space.xs,
-  },
-
-  count: {
-    color: color.textSubtle,
-    fontVariantNumeric: "tabular-nums",
-  },
-});
 
 export type TabDefinition = {
   /** Stable identifier, used as the value and in the URL when tabs are routed. */
@@ -143,7 +39,8 @@ export type TabsProps = {
   children: React.ReactNode;
   /** Names the tab list for assistive technology, for example "Agent settings". */
   label: string;
-  style?: StyleProp;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function Tabs({
@@ -153,7 +50,7 @@ export function Tabs({
   defaultValue,
   children,
   label,
-  style,
+  className,
 }: TabsProps) {
   const firstTab = tabs[0];
   const resolvedDefault = defaultValue ?? firstTab?.value;
@@ -163,20 +60,53 @@ export function Tabs({
       {...(value === undefined ? {} : { value })}
       {...(onValueChange === undefined ? {} : { onValueChange })}
       {...(resolvedDefault === undefined ? {} : { defaultValue: resolvedDefault })}
-      {...stylex.props(style)}
+      {...(className === undefined ? {} : { className })}
     >
-      <RadixTabs.List aria-label={label} {...stylex.props(styles.list)}>
+      <RadixTabs.List
+        aria-label={label}
+        className={cn(
+          "flex items-stretch gap-1",
+          // A row of tabs must scroll rather than wrap: wrapping changes the
+          // header's height and pushes the panel down as the window narrows.
+          "overflow-x-auto overflow-y-hidden",
+          "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "border-b border-b-border-default",
+        )}
+      >
         {tabs.map((tab) => (
           <RadixTabs.Trigger
             key={tab.value}
             value={tab.value}
             disabled={tab.disabled ?? false}
-            {...stylex.props(styles.trigger)}
+            className={cn(
+              "inline-flex items-center gap-2 shrink-0",
+              "min-h-control-md py-2 px-3",
+              "font-sans text-sm font-medium leading-none whitespace-nowrap",
+              "bg-transparent hover:bg-surface-hover",
+              "text-muted-foreground hover:text-foreground",
+              "rounded-t-sm cursor-pointer",
+              // The selected underline, drawn as a bottom border that sits on the
+              // list's own rule. Transparent when unselected so the tab never
+              // changes height.
+              "border-b-3 border-b-transparent",
+              // Pulls the tab down so its border covers the list's rule rather
+              // than stacking below it.
+              "-mb-px",
+              "transition-[color,background-color,border-color] duration-instant ease-out",
+              // The focus ring is inset, because an outset ring on a tab sitting
+              // on the list's rule is clipped by the scroll container.
+              "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+              // Radix sets this on the selected tab. Weight and color change
+              // together with the underline so selection survives without color
+              // vision.
+              "data-[state=active]:text-accent-foreground data-[state=active]:font-semibold data-[state=active]:border-b-accent",
+              "disabled:text-disabled-foreground disabled:cursor-not-allowed disabled:bg-transparent",
+            )}
           >
             {tab.icon}
             {tab.label}
             {tab.count === undefined ? null : (
-              <span {...stylex.props(styles.count)}>{tab.count}</span>
+              <span className="text-subtle-foreground tabular-nums">{tab.count}</span>
             )}
           </RadixTabs.Trigger>
         ))}
@@ -189,12 +119,20 @@ export function Tabs({
 export type TabPanelProps = {
   value: string;
   children: React.ReactNode;
-  style?: StyleProp;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
-export function TabPanel({ value, children, style }: TabPanelProps) {
+export function TabPanel({ value, children, className }: TabPanelProps) {
   return (
-    <RadixTabs.Content value={value} {...stylex.props(styles.panel, style)}>
+    <RadixTabs.Content
+      value={value}
+      className={cn(
+        "pt-6",
+        "outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
+        className,
+      )}
+    >
       {children}
     </RadixTabs.Content>
   );

@@ -1,23 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { fontSize, lineHeight } from "@voxai/tokens/type.stylex";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "./cn";
 import { VisuallyHidden } from "./VisuallyHidden";
-import type { PolymorphicProps } from "./style-props";
 
 /**
  * A real `<input type="checkbox">`, restyled rather than replaced.
  *
- * The input itself carries the visual box via `appearance: none`, instead of
- * being hidden behind a decorative sibling. StyleX has no sibling combinator, so
- * a sibling box could not react to `:checked` at all without the marker API;
- * styling the input directly keeps every state, including `:indeterminate`, in
- * plain CSS and makes it impossible for the painted box to disagree with the
- * control's real value.
+ * The input itself carries the visual box via `appearance-none`, instead of being
+ * hidden behind a decorative sibling. Tailwind could style a sibling with `peer`,
+ * unlike StyleX, but the input keeps painting itself anyway: the box the user
+ * clicks is the control, so it cannot desync from the real value, and
+ * `:indeterminate` stays plain CSS rather than a prop threaded into a sibling.
  *
  * The glyphs are mask images rather than child elements, because a pseudo-element
  * cannot hold an SVG and a real child would have to be positioned over an input
@@ -25,149 +20,101 @@ import type { PolymorphicProps } from "./style-props";
  */
 
 /**
- * Check and dash stencils. Only the alpha channel is used, so the `stroke` color
- * here is arbitrary and is not a design value: the visible color comes from
- * `backgroundColor: currentColor` on the pseudo-element.
+ * Check and dash stencils. Only the alpha channel is used, so the `stroke` here
+ * is arbitrary and is not a design value: the visible color comes from
+ * `after:bg-current` on the pseudo-element.
+ *
+ * These are passed as custom properties through `style` rather than written into
+ * an arbitrary class value, because Tailwind does not decode the `_` that its
+ * arbitrary-value syntax requires in place of a space when the value is a
+ * `url()`. A class would emit `<svg_xmlns=` and render nothing. Verified by
+ * compiling both.
  */
 const CHECK_MASK = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M13 4.5 6.5 11.5 3 8' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/></svg>")`;
 const DASH_MASK = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 8h8' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round'/></svg>")`;
 
-const styles = stylex.create({
-  row: {
-    display: "inline-flex",
-    // Top-aligned rather than centered: a label that wraps to two lines should
-    // keep the box beside its first line, not floating in the middle.
-    alignItems: "flex-start",
-    gap: space.sm,
-    // The whole row is the hit target, since a `<label>` forwards its clicks to
-    // the control. 44px tall even when the box itself is 16px, which is what
-    // makes a dense checkbox list usable with a finger.
-    minHeight: size.touchTarget,
-    paddingBlock: space.sm,
-    cursor: "pointer",
-  },
-
-  rowDisabled: {
-    cursor: "not-allowed",
-  },
-
-  box: {
-    appearance: "none",
-    margin: 0,
-    flexShrink: 0,
+/**
+ * Only the unprefixed `mask-*` properties are written. The prefixed ones would be
+ * needed for Safari below 15.4, but `theme.css` is built on `oklch()` and `:has()`,
+ * which land in that same version, so the baseline is already above it.
+ */
+const box = cva(
+  [
+    "appearance-none m-0 shrink-0 inline-block relative",
     // Square regardless of the surrounding line height.
-    aspectRatio: "1",
-    display: "inline-block",
-    position: "relative",
-
-    borderRadius: radius.xs,
-    borderStyle: "solid",
-    borderWidth: border.thin,
-    borderColor: {
-      default: color.borderStrong,
-      ":checked": color.accent,
-      ":indeterminate": color.accent,
-      ":hover:not(:disabled)": color.accentBorder,
-      ":disabled": color.border,
-    },
-
-    backgroundColor: {
-      default: color.surface,
-      ":checked": color.accent,
-      ":indeterminate": color.accent,
-      ":disabled": color.bgSunken,
-    },
-
+    "aspect-square",
+    "rounded-xs border border-border-strong",
+    "checked:border-accent indeterminate:border-accent",
+    "not-disabled:hover:border-accent-border",
+    "disabled:border-border-default",
+    "bg-surface checked:bg-accent indeterminate:bg-accent disabled:bg-background-sunken",
     // The glyph inherits this, so one declaration colors both states.
-    color: color.textOnSolid,
-
-    cursor: "inherit",
-
-    transitionProperty: "background-color, border-color, box-shadow",
-    transitionDuration: duration.instant,
-    transitionTimingFunction: easing.out,
-
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-    },
-    outlineWidth: border.thick,
-    outlineColor: color.focusRing,
-    outlineOffset: border.thick,
-
+    "text-on-solid",
+    // The row owns the cursor, and the box follows it rather than stating it twice.
+    "[cursor:inherit]",
+    "transition-[background-color,border-color,box-shadow] duration-instant ease-out",
+    "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
     // Centers the box on the first line of the label rather than on the whole
     // block, so a wrapping label still lines up.
-    marginBlockStart: space.xs,
+    "mt-1",
+    // The glyph. Hidden until checked by opacity rather than display, so it can
+    // fade instead of appearing instantly.
+    "after:content-[''] after:absolute after:inset-0",
+    "after:[mask-image:var(--voxai-checkbox-check)]",
+    "indeterminate:after:[mask-image:var(--voxai-checkbox-dash)]",
+    "after:[mask-size:contain] after:[mask-repeat:no-repeat] after:[mask-position:center]",
+    "after:bg-current",
+    "after:opacity-0 checked:after:opacity-100 indeterminate:after:opacity-100",
+    "after:transition-opacity after:duration-fast after:ease-out",
+  ],
+  {
+    variants: {
+      size: {
+        sm: "size-4",
+        md: "size-5",
+        lg: "size-6",
+      },
+      invalid: {
+        // Thicker as well as red so the state is not carried by hue alone.
+        true: "border-2 border-danger-border",
+        false: "",
+      },
+    },
+    defaultVariants: { size: "md", invalid: false },
+  },
+);
 
-    "::after": {
-      content: "",
-      position: "absolute",
-      inset: 0,
-      maskImage: {
-        default: CHECK_MASK,
-        ":indeterminate": DASH_MASK,
-      },
-      WebkitMaskImage: {
-        default: CHECK_MASK,
-        ":indeterminate": DASH_MASK,
-      },
-      maskSize: "contain",
-      maskRepeat: "no-repeat",
-      maskPosition: "center",
-      backgroundColor: "currentColor",
-      // Hidden until checked. Opacity rather than display, so the glyph can fade
-      // instead of appearing instantly.
-      opacity: {
-        default: 0,
-        ":checked": 1,
-        ":indeterminate": 1,
-      },
-      transitionProperty: "opacity",
-      transitionDuration: duration.fast,
-      transitionTimingFunction: easing.out,
+const labelText = cva("select-none", {
+  variants: {
+    size: {
+      sm: "text-sm",
+      md: "text-base",
+      lg: "text-base",
+    },
+    disabled: {
+      true: "text-disabled-foreground",
+      false: "text-foreground",
     },
   },
-
-  boxSm: { width: size.iconSm },
-  boxMd: { width: size.iconMd },
-  boxLg: { width: size.iconLg },
-
-  invalid: {
-    borderColor: color.dangerBorder,
-    // Thicker as well as red so the state is not carried by hue alone.
-    borderWidth: border.thick,
-  },
-
-  label: {
-    color: color.text,
-    lineHeight: lineHeight.normal,
-    userSelect: "none",
-  },
-
-  labelDisabled: {
-    color: color.textDisabled,
-  },
-
-  labelSm: { fontSize: fontSize.sm },
-  labelMd: { fontSize: fontSize.md },
-  labelLg: { fontSize: fontSize.md },
+  defaultVariants: { size: "md", disabled: false },
 });
 
-export type CheckboxSize = "sm" | "md" | "lg";
+export type CheckboxSize = NonNullable<VariantProps<typeof box>["size"]>;
 
-const boxSizeStyles = {
-  sm: styles.boxSm,
-  md: styles.boxMd,
-  lg: styles.boxLg,
-} satisfies Record<CheckboxSize, stylex.StyleXStyles>;
+/**
+ * The stencils reach CSS as custom properties. Typed as an intersection rather
+ * than asserted, because `React.CSSProperties` deliberately has no index
+ * signature and a custom property is not one of its keys.
+ */
+type GlyphStyle = React.CSSProperties & {
+  "--voxai-checkbox-check": string;
+  "--voxai-checkbox-dash": string;
+};
 
-const labelSizeStyles = {
-  sm: styles.labelSm,
-  md: styles.labelMd,
-  lg: styles.labelLg,
-} satisfies Record<CheckboxSize, stylex.StyleXStyles>;
-
-export type CheckboxProps = Omit<PolymorphicProps<"input">, "type" | "size" | "children"> & {
+export type CheckboxProps = Omit<
+  React.ComponentPropsWithRef<"input">,
+  "type" | "size" | "children" | "className" | "style"
+> & {
   /** The visible text beside the box, and the control's accessible name. */
   label: React.ReactNode;
   /**
@@ -186,19 +133,20 @@ export type CheckboxProps = Omit<PolymorphicProps<"input">, "type" | "size" | "c
   indeterminate?: boolean;
   /** Failed validation, for a checkbox that must be ticked to continue. */
   invalid?: boolean;
-  /** Styles for the label row, for placement. `style` targets the box. */
-  rowStyle?: PolymorphicProps<"label">["style"];
+  /** Classes for the label row, for placement. `className` targets the box. */
+  rowClassName?: string;
+  className?: string;
 };
 
 export function Checkbox({
   label,
   labelHidden = false,
-  size: controlSize = "md",
+  size,
   indeterminate = false,
   invalid = false,
   disabled = false,
-  style,
-  rowStyle,
+  className,
+  rowClassName,
   ...rest
 }: CheckboxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -212,28 +160,38 @@ export function Checkbox({
     }
   }, [indeterminate]);
 
+  const glyphStyle: GlyphStyle = {
+    "--voxai-checkbox-check": CHECK_MASK,
+    "--voxai-checkbox-dash": DASH_MASK,
+  };
+
   return (
-    <label {...stylex.props(styles.row, disabled && styles.rowDisabled, rowStyle)}>
+    <label
+      className={cn(
+        // The whole row is the hit target, since a `<label>` forwards its clicks
+        // to the control. 44px tall even when the box itself is 16px, which is
+        // what makes a dense checkbox list usable with a finger.
+        //
+        // Top-aligned rather than centered: a label that wraps to two lines should
+        // keep the box beside its first line, not floating in the middle.
+        "inline-flex items-start gap-2 min-h-touch py-2",
+        disabled ? "cursor-not-allowed" : "cursor-pointer",
+        rowClassName,
+      )}
+    >
       <input
         {...rest}
         ref={inputRef}
         type="checkbox"
         disabled={disabled}
         aria-invalid={invalid || undefined}
-        {...stylex.props(styles.box, boxSizeStyles[controlSize], invalid && styles.invalid, style)}
+        style={glyphStyle}
+        className={cn(box({ size, invalid }), className)}
       />
       {labelHidden ? (
         <VisuallyHidden>{label}</VisuallyHidden>
       ) : (
-        <span
-          {...stylex.props(
-            styles.label,
-            labelSizeStyles[controlSize],
-            disabled && styles.labelDisabled,
-          )}
-        >
-          {label}
-        </span>
+        <span className={labelText({ size, disabled })}>{label}</span>
       )}
     </label>
   );

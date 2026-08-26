@@ -1,8 +1,6 @@
 "use client";
 
-import * as stylex from "@stylexjs/stylex";
-import { space } from "@voxai/tokens/space.stylex";
-import type { PolymorphicProps } from "./style-props";
+import { cn } from "./cn";
 
 /**
  * The only primitive that renders a `<form>`.
@@ -21,18 +19,13 @@ import type { PolymorphicProps } from "./style-props";
  * is a different primitive.
  */
 
-const styles = stylex.create({
-  root: {
-    display: "flex",
-    flexDirection: "column",
-    // The gap between distinct groups in a form. Individual fields inside a
-    // `Fieldset` sit closer together, so the two levels read as a hierarchy.
-    gap: space.xl,
-    minWidth: 0,
-  },
-});
+/**
+ * `gap-6` is the distance between distinct groups in a form. Individual fields
+ * inside a `Fieldset` sit closer together, so the two levels read as a hierarchy.
+ */
+const form = "flex flex-col gap-6 min-w-0";
 
-export type FormProps = Omit<PolymorphicProps<"form">, "onSubmit"> & {
+export type FormProps = Omit<React.ComponentPropsWithRef<"form">, "onSubmit" | "className"> & {
   /**
    * Called on submit, after the default navigation is already prevented. Return
    * a promise and await it in the caller if the submission is async; this
@@ -40,9 +33,10 @@ export type FormProps = Omit<PolymorphicProps<"form">, "onSubmit"> & {
    * knows what is being submitted.
    */
   onSubmit?: (event: React.FormEvent<HTMLFormElement>) => void;
+  className?: string;
 };
 
-export function Form({ onSubmit, style, children, ...rest }: FormProps) {
+export function Form({ onSubmit, className, children, ...rest }: FormProps) {
   return (
     <form
       {...rest}
@@ -50,7 +44,7 @@ export function Form({ onSubmit, style, children, ...rest }: FormProps) {
         event.preventDefault();
         onSubmit?.(event);
       }}
-      {...stylex.props(styles.root, style)}
+      className={cn(form, className)}
     >
       {children}
     </form>

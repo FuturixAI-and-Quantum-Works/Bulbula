@@ -1,8 +1,5 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { font, fontSize, fontWeight, letterSpacing, lineHeight } from "@voxai/tokens/type.stylex";
-import { media } from "@voxai/tokens/media.stylex";
-import type { ContainerProps } from "./style-props";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "./cn";
 
 /**
  * Headings. The only primitive that renders `h1` through `h6`.
@@ -17,81 +14,52 @@ import type { ContainerProps } from "./style-props";
  * text set at body-copy metrics looks loose and unfinished.
  */
 
-const styles = stylex.create({
-  root: {
-    margin: 0,
-    fontFamily: font.sans,
-    color: color.text,
-    overflowWrap: "anywhere",
+const heading = cva(
+  [
+    "m-0 font-sans text-foreground wrap-anywhere",
     // Avoid a heading breaking with one short word alone on the last line.
-    textWrap: "balance",
+    "text-balance",
+  ],
+  {
+    variants: {
+      /**
+       * Each `text-*` step carries the theme's own line height, which is already
+       * correct for most heading sizes. Where it is not, the leading is pinned
+       * to the step that holds the value this size wants: `--text-xl` carries
+       * the 1.3 a heading needs and `--text-3xl` the 1.15 a display size needs.
+       * The theme has no named `--leading-*` scale, and Tailwind's stock
+       * `leading-snug` would quietly resolve to 1.375 rather than ours.
+       */
+      size: {
+        sm: "text-lg leading-(--text-xl--line-height) tracking-normal",
+        md: "text-xl tracking-tight",
+        lg: "text-xl md:text-2xl tracking-tight",
+        xl: "text-2xl md:text-3xl leading-(--text-3xl--line-height) tracking-tighter",
+        display: "text-3xl md:text-4xl tracking-tighter",
+      },
+      weight: {
+        medium: "font-medium",
+        semibold: "font-semibold",
+        bold: "font-bold",
+      },
+      tone: {
+        default: "text-foreground",
+        muted: "text-muted-foreground",
+        inherit: "text-inherit",
+      },
+      truncate: {
+        true: "truncate",
+        false: "",
+      },
+    },
+    defaultVariants: { weight: "semibold", tone: "default", truncate: false },
   },
-
-  sm: {
-    fontSize: fontSize.lg,
-    lineHeight: lineHeight.snug,
-    letterSpacing: letterSpacing.normal,
-  },
-  md: {
-    fontSize: fontSize.xl,
-    lineHeight: lineHeight.snug,
-    letterSpacing: letterSpacing.tight,
-  },
-  lg: {
-    fontSize: { default: fontSize.xl, [media.md]: fontSize.xxl },
-    lineHeight: lineHeight.snug,
-    letterSpacing: letterSpacing.tight,
-  },
-  xl: {
-    fontSize: { default: fontSize.xxl, [media.md]: fontSize.xxxl },
-    lineHeight: lineHeight.tight,
-    letterSpacing: letterSpacing.tighter,
-  },
-  display: {
-    fontSize: { default: fontSize.xxxl, [media.md]: fontSize.display },
-    lineHeight: lineHeight.tight,
-    letterSpacing: letterSpacing.tighter,
-  },
-
-  medium: { fontWeight: fontWeight.medium },
-  semibold: { fontWeight: fontWeight.semibold },
-  bold: { fontWeight: fontWeight.bold },
-
-  toneDefault: { color: color.text },
-  toneMuted: { color: color.textMuted },
-  toneInherit: { color: "inherit" },
-
-  truncate: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-});
+);
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
-export type HeadingSize = "sm" | "md" | "lg" | "xl" | "display";
-export type HeadingWeight = "medium" | "semibold" | "bold";
-export type HeadingTone = "default" | "muted" | "inherit";
-
-const sizeStyles = {
-  sm: styles.sm,
-  md: styles.md,
-  lg: styles.lg,
-  xl: styles.xl,
-  display: styles.display,
-} satisfies Record<HeadingSize, stylex.StyleXStyles>;
-
-const weightStyles = {
-  medium: styles.medium,
-  semibold: styles.semibold,
-  bold: styles.bold,
-} satisfies Record<HeadingWeight, stylex.StyleXStyles>;
-
-const toneStyles = {
-  default: styles.toneDefault,
-  muted: styles.toneMuted,
-  inherit: styles.toneInherit,
-} satisfies Record<HeadingTone, stylex.StyleXStyles>;
+export type HeadingSize = NonNullable<VariantProps<typeof heading>["size"]>;
+export type HeadingWeight = NonNullable<VariantProps<typeof heading>["weight"]>;
+export type HeadingTone = NonNullable<VariantProps<typeof heading>["tone"]>;
 
 /**
  * Default visual size per level, so `<Heading level={2}>` looks right without
@@ -107,24 +75,27 @@ const defaultSizeForLevel = {
   6: "sm",
 } satisfies Record<HeadingLevel, HeadingSize>;
 
-export type HeadingProps = Omit<ContainerProps, "children"> & {
-  /** Document outline position. Pick this from the page structure, not the look. */
-  level: HeadingLevel;
-  /** Visual size. Defaults to the conventional size for the level. */
-  size?: HeadingSize;
-  weight?: HeadingWeight;
-  tone?: HeadingTone;
-  truncate?: boolean;
-  children: React.ReactNode;
-};
+export type HeadingProps = Omit<
+  React.HTMLAttributes<HTMLHeadingElement>,
+  "className" | "color" | "children"
+> &
+  Omit<VariantProps<typeof heading>, "size"> & {
+    /** Document outline position. Pick this from the page structure, not the look. */
+    level: HeadingLevel;
+    /** Visual size. Defaults to the conventional size for the level. */
+    size?: HeadingSize;
+    children: React.ReactNode;
+    /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+    className?: string;
+  };
 
 export function Heading({
   level,
   size,
-  weight = "semibold",
-  tone = "default",
-  truncate = false,
-  style,
+  weight,
+  tone,
+  truncate,
+  className,
   children,
   ...rest
 }: HeadingProps) {
@@ -134,14 +105,7 @@ export function Heading({
   return (
     <Element
       {...rest}
-      {...stylex.props(
-        styles.root,
-        sizeStyles[resolvedSize],
-        weightStyles[weight],
-        toneStyles[tone],
-        truncate && styles.truncate,
-        style,
-      )}
+      className={cn(heading({ size: resolvedSize, weight, tone, truncate }), className)}
     >
       {children}
     </Element>

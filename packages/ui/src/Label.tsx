@@ -1,9 +1,6 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { space } from "@voxai/tokens/space.stylex";
-import { fontSize, fontWeight, lineHeight } from "@voxai/tokens/type.stylex";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "./cn";
 import { VisuallyHidden } from "./VisuallyHidden";
-import type { PolymorphicProps } from "./style-props";
 
 /**
  * The accessible name for a control.
@@ -13,71 +10,65 @@ import type { PolymorphicProps } from "./style-props";
  * "Temperature" focuses the slider next to it.
  */
 
-const styles = stylex.create({
-  root: {
-    display: "inline-flex",
+const label = cva(
+  [
     // Baseline-ish alignment for the required marker without a magic offset.
-    alignItems: "center",
-    gap: space.xs,
-    color: color.text,
+    "inline-flex items-center gap-1",
+    "text-foreground",
     // Medium rather than regular so a label is distinguishable from the help
     // text below it at a glance, without shouting like semibold does.
-    fontWeight: fontWeight.medium,
-    lineHeight: lineHeight.snug,
+    "font-medium leading-snug",
     // A label sits directly above its control, so it should not stretch the row
     // it is in.
-    alignSelf: "flex-start",
+    "self-start",
+  ],
+  {
+    variants: {
+      size: {
+        sm: "text-xs",
+        md: "text-sm",
+        lg: "text-base",
+      },
+    },
+    defaultVariants: { size: "md" },
   },
-  sizeSm: { fontSize: fontSize.xs },
-  sizeMd: { fontSize: fontSize.sm },
-  sizeLg: { fontSize: fontSize.md },
+);
 
-  marker: {
-    // Danger tone draws the eye, but the adjacent visually hidden word is what
-    // actually conveys the requirement, so this is decoration only.
-    color: color.dangerText,
-    // The glyph is punctuation, so it must not be read as content by a screen
-    // reader that ignores `aria-hidden` on inline text.
-    userSelect: "none",
-    lineHeight: lineHeight.none,
-  },
-});
+export type LabelSize = NonNullable<VariantProps<typeof label>["size"]>;
 
-export type LabelSize = "sm" | "md" | "lg";
-
-const sizeStyles = {
-  sm: styles.sizeSm,
-  md: styles.sizeMd,
-  lg: styles.sizeLg,
-} satisfies Record<LabelSize, stylex.StyleXStyles>;
-
-export type LabelProps = PolymorphicProps<"label"> & {
-  /** The `id` of the control this names. */
-  htmlFor?: string | undefined;
-  /**
-   * Marks the control as required. Renders an asterisk for sighted users and
-   * the word "required" for screen readers, because an asterisk alone is a
-   * convention rather than an accessible cue, and color alone is never enough.
-   */
-  required?: boolean;
-  /** Matches the control's size scale. Defaults to `md`. */
-  size?: LabelSize;
-};
+export type LabelProps = Omit<React.ComponentPropsWithRef<"label">, "className"> &
+  VariantProps<typeof label> & {
+    /** The `id` of the control this names. */
+    htmlFor?: string | undefined;
+    /**
+     * Marks the control as required. Renders an asterisk for sighted users and
+     * the word "required" for screen readers, because an asterisk alone is a
+     * convention rather than an accessible cue, and color alone is never enough.
+     */
+    required?: boolean;
+    className?: string;
+  };
 
 export function Label({
   htmlFor,
   required = false,
-  size = "md",
-  style,
+  size,
+  className,
   children,
   ...rest
 }: LabelProps) {
   return (
-    <label {...rest} htmlFor={htmlFor} {...stylex.props(styles.root, sizeStyles[size], style)}>
+    <label {...rest} htmlFor={htmlFor} className={cn(label({ size }), className)}>
       {children}
       {required ? (
         <>
-          <span aria-hidden="true" {...stylex.props(styles.marker)}>
+          {/*
+            Danger tone draws the eye, but the adjacent visually hidden word is
+            what actually conveys the requirement, so this is decoration only.
+            `select-none` keeps the glyph out of a copied selection, since it is
+            punctuation rather than content.
+          */}
+          <span aria-hidden="true" className="text-danger-foreground select-none leading-none">
             *
           </span>
           <VisuallyHidden>(required)</VisuallyHidden>

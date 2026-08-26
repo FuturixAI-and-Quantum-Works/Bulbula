@@ -1,11 +1,9 @@
 "use client";
 
 import { useId } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { space } from "@voxai/tokens/space.stylex";
+import { cn } from "./cn";
 import { HelpText } from "./HelpText";
 import { Label } from "./Label";
-import type { PolymorphicProps } from "./style-props";
 
 /**
  * Wires a label, a control, a hint, and an error message into one accessible
@@ -23,16 +21,11 @@ import type { PolymorphicProps } from "./style-props";
  * silently. A function argument is impossible to ignore.
  */
 
-const styles = stylex.create({
-  root: {
-    display: "flex",
-    flexDirection: "column",
-    // Tight: a label, its control, and its message are one thing, and a larger
-    // gap makes them read as three.
-    gap: space.xs,
-    minWidth: 0,
-  },
-});
+/**
+ * Tight: a label, its control, and its message are one thing, and a larger gap
+ * makes them read as three.
+ */
+const field = "flex flex-col gap-1 min-w-0";
 
 /**
  * The wiring a control needs to be described by its label, hint, and error.
@@ -53,7 +46,7 @@ export type FieldControlProps = {
   required: boolean | undefined;
 };
 
-export type FieldProps = Omit<PolymorphicProps<"div">, "children"> & {
+export type FieldProps = Omit<React.ComponentPropsWithRef<"div">, "children" | "className"> & {
   /** The control's visible name. */
   label: React.ReactNode;
   /**
@@ -70,6 +63,7 @@ export type FieldProps = Omit<PolymorphicProps<"div">, "children"> & {
   required?: boolean;
   /** Renders the control, given the ids and ARIA it must carry. */
   children: (field: FieldControlProps) => React.ReactNode;
+  className?: string;
 };
 
 export function Field({
@@ -77,7 +71,7 @@ export function Field({
   hint,
   error,
   required = false,
-  style,
+  className,
   children,
   ...rest
 }: FieldProps) {
@@ -97,7 +91,7 @@ export function Field({
     .join(" ");
 
   return (
-    <div {...rest} {...stylex.props(styles.root, style)}>
+    <div {...rest} className={cn(field, className)}>
       <Label htmlFor={controlId} required={required}>
         {label}
       </Label>

@@ -1,7 +1,5 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { fontSize, lineHeight } from "@voxai/tokens/type.stylex";
-import type { PolymorphicProps } from "./style-props";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "./cn";
 
 /**
  * Secondary text under a control: a hint about what to enter, or the reason a
@@ -12,44 +10,35 @@ import type { PolymorphicProps } from "./style-props";
  * hint rendered on its own cannot silently become unannounced text.
  */
 
-const styles = stylex.create({
-  root: {
+const helpText = cva(
+  [
     // Smaller than body text so it reads as subordinate to the control's label
     // without needing a second color to say so.
-    fontSize: fontSize.xs,
-    // Help text often wraps to two lines under a narrow field, so it gets a
-    // reading line height rather than the tight one controls use.
-    lineHeight: lineHeight.normal,
-    margin: 0,
+    "text-xs m-0",
+  ],
+  {
+    variants: {
+      tone: {
+        muted: "text-muted-foreground",
+        // Paired with the thicker border on the control itself, so the error is
+        // never carried by this color alone.
+        error: "text-danger-foreground",
+      },
+    },
+    defaultVariants: { tone: "muted" },
   },
-  muted: {
-    color: color.textMuted,
-  },
-  error: {
-    // Paired with the icon and the thicker border on the control itself, so the
-    // error is never carried by this color alone.
-    color: color.dangerText,
-  },
-});
+);
 
-export type HelpTextTone = "muted" | "error";
+export type HelpTextTone = NonNullable<VariantProps<typeof helpText>["tone"]>;
 
-const toneStyles = {
-  muted: styles.muted,
-  error: styles.error,
-} satisfies Record<HelpTextTone, stylex.StyleXStyles>;
+export type HelpTextProps = Omit<React.ComponentPropsWithRef<"p">, "className"> &
+  VariantProps<typeof helpText> & {
+    className?: string;
+  };
 
-export type HelpTextProps = PolymorphicProps<"p"> & {
-  /**
-   * `muted` for guidance, `error` for a validation failure. Defaults to
-   * `muted`.
-   */
-  tone?: HelpTextTone;
-};
-
-export function HelpText({ tone = "muted", style, children, ...rest }: HelpTextProps) {
+export function HelpText({ tone, className, children, ...rest }: HelpTextProps) {
   return (
-    <p {...rest} {...stylex.props(styles.root, toneStyles[tone], style)}>
+    <p {...rest} className={cn(helpText({ tone }), className)}>
       {children}
     </p>
   );

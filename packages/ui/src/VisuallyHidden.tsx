@@ -1,5 +1,4 @@
-import * as stylex from "@stylexjs/stylex";
-import type { PolymorphicProps } from "./style-props";
+import { cn } from "./cn";
 
 /**
  * Text that is available to a screen reader but not painted on screen.
@@ -14,45 +13,43 @@ import type { PolymorphicProps } from "./style-props";
  * `RadioGroup`, and the "required" cue on a `Label`.
  */
 
-const styles = stylex.create({
-  root: {
-    // A 1px box rather than zero size: some screen readers skip elements with
-    // no layout box at all, and clipping handles the visual removal.
-    position: "absolute",
-    width: 1,
-    height: 1,
-    // `clip-path` is what actually hides it in current browsers; the legacy
-    // `clip` rect stays for older assistive technology that still honours it.
-    clipPath: "inset(50%)",
-    clip: "rect(0 0 0 0)",
-    overflow: "hidden",
-    // Without this, a long label collapses to one character per line and some
-    // readers announce it letter by letter.
-    whiteSpace: "nowrap",
-    // A clipped element still participates in layout, so it can otherwise push
-    // its siblings apart by a pixel and add a stray gap to a flex row.
-    margin: -1,
-    padding: 0,
-    borderWidth: 0,
-  },
-});
+/**
+ * Tailwind's own `sr-only` is exactly this technique, and it compiles to the
+ * same declarations the StyleX version wrote by hand: a 1px box rather than zero
+ * size, because some screen readers skip an element with no layout box at all;
+ * `clip-path: inset(50%)` to hide it; `white-space: nowrap` so a long label is
+ * not collapsed to one character per line and announced letter by letter; and
+ * `margin: -1px` so a clipped element that still participates in layout cannot
+ * push its siblings apart and add a stray gap to a flex row.
+ *
+ * The legacy `clip` rect is added on top, because `sr-only` omits it and older
+ * assistive technology still honours it.
+ */
+const visuallyHidden = "sr-only [clip:rect(0_0_0_0)]";
 
-export type VisuallyHiddenProps = PolymorphicProps<"span"> & {
+/**
+ * `ComponentPropsWithoutRef` rather than `WithRef`, unlike the other primitives:
+ * this one renders three different elements, and a `ref` typed for one of them is
+ * not assignable to the others. A caller needing a ref should wrap the content in
+ * its own element.
+ */
+export type VisuallyHiddenProps = Omit<React.ComponentPropsWithoutRef<"span">, "className"> & {
   /**
    * The element to render. `span` suits inline label text; `div` is for the
    * rare block-level case such as a hidden live region.
    */
   as?: "span" | "div" | "legend";
+  className?: string;
 };
 
 export function VisuallyHidden({
   as: Element = "span",
-  style,
+  className,
   children,
   ...rest
 }: VisuallyHiddenProps) {
   return (
-    <Element {...rest} {...stylex.props(styles.root, style)}>
+    <Element {...rest} className={cn(visuallyHidden, className)}>
       {children}
     </Element>
   );

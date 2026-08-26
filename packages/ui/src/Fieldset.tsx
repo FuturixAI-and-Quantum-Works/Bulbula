@@ -1,13 +1,9 @@
 "use client";
 
 import { useId } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { space } from "@voxai/tokens/space.stylex";
-import { fontSize, fontWeight, lineHeight } from "@voxai/tokens/type.stylex";
+import { cn } from "./cn";
 import { HelpText } from "./HelpText";
 import { VisuallyHidden } from "./VisuallyHidden";
-import type { PolymorphicProps } from "./style-props";
 
 /**
  * A group of related fields under one heading.
@@ -18,47 +14,23 @@ import type { PolymorphicProps } from "./style-props";
  * all once the user has tabbed past it.
  */
 
-const styles = stylex.create({
-  fieldset: {
-    // The browser default border and padding are reset: grouping is expressed by
-    // the legend and by spacing, not by a box drawn around the fields, which
-    // competes with the card the form usually already sits in.
-    borderStyle: "none",
-    margin: 0,
-    padding: 0,
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-    gap: space.lg,
-  },
+/**
+ * The browser default border and padding are reset: grouping is expressed by the
+ * legend and by spacing, not by a box drawn around the fields, which competes
+ * with the card the form usually already sits in.
+ */
+const fieldset = "border-0 m-0 p-0 min-w-0 flex flex-col gap-4";
 
-  header: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.xs,
-  },
+/**
+ * A legend is not a flex child of its fieldset, so it cannot rely on the parent's
+ * gap and carries its own spacing.
+ *
+ * Larger than a field label so the hierarchy reads correctly: this names a group,
+ * and the labels inside name single controls.
+ */
+const legendClass = "p-0 text-foreground text-lg font-semibold leading-snug";
 
-  legend: {
-    // A legend is not a flex child of its fieldset, so it cannot rely on the
-    // parent's gap and carries its own spacing.
-    padding: 0,
-    color: color.text,
-    // Larger than a field label so the hierarchy reads correctly: this names a
-    // group, and the labels inside name single controls.
-    fontSize: fontSize.lg,
-    fontWeight: fontWeight.semibold,
-    lineHeight: lineHeight.snug,
-  },
-
-  fields: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.lg,
-    minWidth: 0,
-  },
-});
-
-export type FieldsetProps = Omit<PolymorphicProps<"fieldset">, "form"> & {
+export type FieldsetProps = Omit<React.ComponentPropsWithRef<"fieldset">, "form" | "className"> & {
   /** The group's name, rendered as the legend. */
   legend: React.ReactNode;
   /**
@@ -70,13 +42,14 @@ export type FieldsetProps = Omit<PolymorphicProps<"fieldset">, "form"> & {
   hint?: React.ReactNode;
   /** The fields in the group. */
   children?: React.ReactNode;
+  className?: string;
 };
 
 export function Fieldset({
   legend,
   legendHidden = false,
   hint,
-  style,
+  className,
   children,
   ...rest
 }: FieldsetProps) {
@@ -87,20 +60,20 @@ export function Fieldset({
     <fieldset
       {...rest}
       aria-describedby={hasHint ? hintId : undefined}
-      {...stylex.props(styles.fieldset, style)}
+      className={cn(fieldset, className)}
     >
       {legendHidden ? (
         <VisuallyHidden as="legend">{legend}</VisuallyHidden>
       ) : (
-        <div {...stylex.props(styles.header)}>
-          <legend {...stylex.props(styles.legend)}>{legend}</legend>
+        <div className="flex flex-col gap-1">
+          <legend className={legendClass}>{legend}</legend>
           {hasHint ? <HelpText id={hintId}>{hint}</HelpText> : null}
         </div>
       )}
 
       {legendHidden && hasHint ? <HelpText id={hintId}>{hint}</HelpText> : null}
 
-      <div {...stylex.props(styles.fields)}>{children}</div>
+      <div className="flex flex-col gap-4 min-w-0">{children}</div>
     </fieldset>
   );
 }

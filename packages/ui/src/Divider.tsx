@@ -1,8 +1,4 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, space } from "@voxai/tokens/space.stylex";
-import { fontSize, fontWeight } from "@voxai/tokens/type.stylex";
-import type { BaseProps } from "./style-props";
+import { cn } from "./cn";
 
 /**
  * A rule separating content.
@@ -17,62 +13,7 @@ import type { BaseProps } from "./style-props";
  * exist to fake depth.
  */
 
-const styles = stylex.create({
-  horizontal: {
-    borderWidth: 0,
-    borderTopWidth: border.thin,
-    borderTopStyle: "solid",
-    borderTopColor: color.border,
-    margin: 0,
-    width: "100%",
-    flexShrink: 0,
-  },
-  vertical: {
-    borderWidth: 0,
-    borderLeftWidth: border.thin,
-    borderLeftStyle: "solid",
-    borderLeftColor: color.border,
-    margin: 0,
-    alignSelf: "stretch",
-    // A vertical divider inside a row of controls needs a minimum height when
-    // the row's items are shorter than the row itself.
-    minHeight: "1em",
-    flexShrink: 0,
-  },
-  subtle: {
-    borderTopColor: color.borderSubtle,
-    borderLeftColor: color.borderSubtle,
-  },
-
-  /** Labelled variant: a rule on each side of centered text. */
-  labelled: {
-    display: "flex",
-    alignItems: "center",
-    gap: space.md,
-    width: "100%",
-  },
-  labelLine: {
-    height: border.thin,
-    backgroundColor: color.border,
-    flexGrow: 1,
-  },
-  /**
-   * The labelled variant draws its rules as backgrounds rather than borders, so
-   * it needs its own subtle style; the border-based one above has no effect here.
-   */
-  labelLineSubtle: {
-    backgroundColor: color.borderSubtle,
-  },
-  labelText: {
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.medium,
-    color: color.textMuted,
-    whiteSpace: "nowrap",
-    flexShrink: 0,
-  },
-});
-
-export type DividerProps = BaseProps & {
+export type DividerProps = {
   /** Defaults to horizontal. */
   orientation?: "horizontal" | "vertical";
   /** A fainter rule, for dividing rows inside an already-bordered card. */
@@ -82,25 +23,36 @@ export type DividerProps = BaseProps & {
    * labelled group, since a labelled divider names the content that follows.
    */
   label?: string;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function Divider({
   orientation = "horizontal",
   subtle = false,
   label,
-  style,
-  ...rest
+  className,
 }: DividerProps) {
   if (label !== undefined) {
     return (
-      <div {...rest} {...stylex.props(styles.labelled, style)} role="separator" aria-label={label}>
+      <div
+        className={cn("flex items-center gap-3 w-full", className)}
+        role="separator"
+        aria-label={label}
+      >
         <span
-          {...stylex.props(styles.labelLine, subtle && styles.labelLineSubtle)}
+          className={cn("h-px grow", subtle ? "bg-border-subtle" : "bg-border-default")}
           aria-hidden="true"
         />
-        <span {...stylex.props(styles.labelText)}>{label}</span>
+        {/*
+          The rules are backgrounds rather than borders here, so the `subtle`
+          border colors above do not reach them and each side sets its own fill.
+        */}
+        <span className="text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0">
+          {label}
+        </span>
         <span
-          {...stylex.props(styles.labelLine, subtle && styles.labelLineSubtle)}
+          className={cn("h-px grow", subtle ? "bg-border-subtle" : "bg-border-default")}
           aria-hidden="true"
         />
       </div>
@@ -109,11 +61,17 @@ export function Divider({
 
   return (
     <hr
-      {...rest}
-      {...stylex.props(
-        orientation === "vertical" ? styles.vertical : styles.horizontal,
-        subtle && styles.subtle,
-        style,
+      className={cn(
+        "m-0 shrink-0 border-0",
+        orientation === "vertical"
+          ? // A vertical rule inside a row of controls needs a minimum height for
+            // when the row's items are shorter than the row itself. `1lh` ties
+            // that floor to the inherited line box rather than a fixed length.
+            "border-l self-stretch min-h-[1lh]"
+          : "border-t w-full",
+        subtle &&
+          (orientation === "vertical" ? "border-l-border-subtle" : "border-t-border-subtle"),
+        className,
       )}
       // A vertical rule needs this explicitly; `hr` is announced as a
       // horizontal separator by default.

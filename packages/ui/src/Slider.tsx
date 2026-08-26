@@ -1,12 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { font, fontSize, lineHeight } from "@voxai/tokens/type.stylex";
-import type { PolymorphicProps } from "./style-props";
+import { cn } from "./cn";
 
 /**
  * A native `<input type="range">` restyled to match the rest of the form.
@@ -23,143 +18,72 @@ import type { PolymorphicProps } from "./style-props";
  */
 
 /**
- * Where the fill ends. Set as a dynamic style so the value can change per render,
- * and read by the track pseudo-elements below, which inherit it.
+ * WebKit and Gecko expose the track and thumb as separate pseudo-elements with no
+ * shared selector, so every rule is written twice. There is no way to avoid the
+ * duplication without giving up the native element.
+ *
+ * The four track-fill classes are written out in full rather than composed from a
+ * shared gradient constant. Tailwind's scanner extracts candidates from raw source
+ * text, so an interpolated `[&::-webkit-slider-runnable-track]:${FILL}` is never
+ * seen, emits no CSS, and leaves the slider with no fill at all. Verified against
+ * the real scanner, which found every other class in this file and none of those.
+ *
+ * The gradient is a hard stop rather than two position values, so the fill has a
+ * crisp edge at the thumb instead of a one-pixel blend. Its colors are the `:root`
+ * semantic names, not the `--color-*` utility names: `theme.css` declares those
+ * inside `@theme inline`, which emits utilities without re-declaring the
+ * variables, so `var(--color-accent)` compiles and then resolves to nothing at
+ * runtime. `var(--accent)` is the one that exists.
  */
-const dynamic = stylex.create({
-  progress: (percent: string) => ({
-    "--voxai-slider-progress": percent,
-  }),
-});
+const range = [
+  "appearance-none bg-transparent m-0 p-0",
+  // Fills the row so the draggable area is the whole width, not the thumb.
+  "grow min-w-0",
+  // The control is only a few pixels of visible track, but a pointer needs the
+  // full 44px to grab it, so the element's own box provides the target while the
+  // track inside stays thin.
+  "h-touch",
+  "cursor-pointer disabled:cursor-not-allowed",
+  "outline-none",
 
-/**
- * The track gradient. A hard stop rather than two position values, so the fill
- * has a crisp edge at the thumb instead of a one-pixel blend.
- */
-const TRACK_FILL = `linear-gradient(to right, ${color.accent} var(--voxai-slider-progress), ${color.meterTrack} var(--voxai-slider-progress))`;
-const TRACK_FILL_DISABLED = `linear-gradient(to right, ${color.borderStrong} var(--voxai-slider-progress), ${color.meterTrack} var(--voxai-slider-progress))`;
+  // Track.
+  "[&::-webkit-slider-runnable-track]:h-slider-track [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:[background-repeat:no-repeat]",
+  "[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--accent)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
+  "[&::-moz-range-track]:h-slider-track [&::-moz-range-track]:rounded-full [&::-moz-range-track]:[background-repeat:no-repeat]",
+  "[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--accent)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
 
-const styles = stylex.create({
-  row: {
-    display: "flex",
-    alignItems: "center",
-    gap: space.lg,
-    minWidth: 0,
-  },
+  // Thumb. WebKit aligns it to the top of the track rather than centering it, so
+  // it is pulled back by half the difference between the two heights: the track
+  // is 0.375rem and the thumb 1.25rem, so the offset is -0.4375rem, which is
+  // spacing step 1.75. A `calc()` over the two tokens would be self-maintaining,
+  // but `--spacing-slider-*` is not declared at runtime for the same
+  // `@theme inline` reason as the colors above.
+  "[&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-slider-thumb",
+  "[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-surface",
+  "[&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-accent",
+  "[&::-webkit-slider-thumb]:-mt-1.75",
+  "[&::-webkit-slider-thumb]:transition-[border-color,box-shadow]",
+  "[&::-webkit-slider-thumb]:duration-instant [&::-webkit-slider-thumb]:ease-out",
+  // Gecko centers the thumb itself, so it needs no offset.
+  "[&::-moz-range-thumb]:size-slider-thumb",
+  "[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-surface",
+  "[&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-accent",
+  "[&::-moz-range-thumb]:transition-[border-color,box-shadow]",
+  "[&::-moz-range-thumb]:duration-instant [&::-moz-range-thumb]:ease-out",
 
-  range: {
-    appearance: "none",
-    backgroundColor: "transparent",
-    margin: 0,
-    padding: 0,
-    // Fills the row so the draggable area is the whole width, not the thumb.
-    flexGrow: 1,
-    minWidth: 0,
-    // The control is only a few pixels of visible track, but a pointer needs the
-    // full 44px to grab it, so the element's own box provides the target while
-    // the track inside stays thin.
-    height: size.touchTarget,
-    cursor: {
-      default: "pointer",
-      ":disabled": "not-allowed",
-    },
+  // The ring goes on the thumb rather than the whole 44px box, so focus points at
+  // the part the arrow keys actually move. `ring` rather than `outline`, because
+  // an outline on a slider thumb is not painted in WebKit.
+  "focus-visible:[&::-webkit-slider-thumb]:ring-2 focus-visible:[&::-webkit-slider-thumb]:ring-ring",
+  "focus-visible:[&::-moz-range-thumb]:ring-2 focus-visible:[&::-moz-range-thumb]:ring-ring",
 
-    outlineStyle: "none",
-
-    // WebKit and Gecko expose the track and thumb as separate pseudo-elements
-    // with no shared selector, so every rule below is written twice. There is no
-    // way to avoid the duplication without giving up the native element.
-    "::-webkit-slider-runnable-track": {
-      height: size.sliderTrack,
-      borderRadius: radius.full,
-      backgroundImage: TRACK_FILL,
-      backgroundRepeat: "no-repeat",
-    },
-    "::-moz-range-track": {
-      height: size.sliderTrack,
-      borderRadius: radius.full,
-      backgroundImage: TRACK_FILL,
-      backgroundRepeat: "no-repeat",
-    },
-
-    "::-webkit-slider-thumb": {
-      appearance: "none",
-      width: size.sliderThumb,
-      height: size.sliderThumb,
-      borderRadius: radius.full,
-      backgroundColor: color.surface,
-      borderStyle: "solid",
-      borderWidth: border.thick,
-      borderColor: color.accent,
-      // WebKit aligns the thumb to the top of the track rather than centering
-      // it, so it is pulled back by half the difference between the two heights.
-      // Both come from the slider scale, so the offset stays correct if either
-      // is retuned.
-      marginTop: `calc((${size.sliderTrack} - ${size.sliderThumb}) / 2)`,
-      transitionProperty: "border-color, box-shadow, scale",
-      transitionDuration: duration.instant,
-      transitionTimingFunction: easing.out,
-    },
-    // Gecko centers the thumb itself, so it needs no offset.
-    "::-moz-range-thumb": {
-      width: size.sliderThumb,
-      height: size.sliderThumb,
-      borderRadius: radius.full,
-      backgroundColor: color.surface,
-      borderStyle: "solid",
-      borderWidth: border.thick,
-      borderColor: color.accent,
-      transitionProperty: "border-color, box-shadow, scale",
-      transitionDuration: duration.instant,
-      transitionTimingFunction: easing.out,
-    },
-
-    // The ring goes on the thumb rather than the whole 44px box, so focus points
-    // at the part the arrow keys actually move.
-    ":focus-visible::-webkit-slider-thumb": {
-      boxShadow: `0 0 0 ${border.thick} ${color.focusRing}`,
-    },
-    ":focus-visible::-moz-range-thumb": {
-      boxShadow: `0 0 0 ${border.thick} ${color.focusRing}`,
-    },
-
-    ":disabled::-webkit-slider-runnable-track": {
-      backgroundImage: TRACK_FILL_DISABLED,
-    },
-    ":disabled::-moz-range-track": {
-      backgroundImage: TRACK_FILL_DISABLED,
-    },
-    ":disabled::-webkit-slider-thumb": {
-      borderColor: color.borderStrong,
-      backgroundColor: color.bgSunken,
-    },
-    ":disabled::-moz-range-thumb": {
-      borderColor: color.borderStrong,
-      backgroundColor: color.bgSunken,
-    },
-  },
-
-  readout: {
-    // Never squeezed by the track, and never wrapped mid-number.
-    flexShrink: 0,
-    whiteSpace: "nowrap",
-    // Tabular figures so the row does not shift as the number's digits change
-    // width during a drag, which is the whole reason this is not the body font.
-    fontVariantNumeric: "tabular-nums",
-    fontFamily: font.sans,
-    fontSize: fontSize.sm,
-    lineHeight: lineHeight.none,
-    color: color.text,
-    // A minimum width keeps the track's right edge still while the value grows
-    // from one digit to three.
-    minWidth: size.iconXl,
-    textAlign: "end",
-  },
-
-  readoutDisabled: {
-    color: color.textDisabled,
-  },
-});
+  "disabled:[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--border-strong)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
+  "disabled:[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--border-strong)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
+  "disabled:[&::-webkit-slider-thumb]:border-border-strong",
+  "disabled:[&::-webkit-slider-thumb]:bg-background-sunken",
+  "disabled:[&::-moz-range-thumb]:border-border-strong",
+  "disabled:[&::-moz-range-thumb]:bg-background-sunken",
+].join(" ");
 
 /** Fraction of the way from `min` to `max`, as a CSS percentage. */
 function progressPercent(value: number, min: number, max: number): string {
@@ -171,9 +95,27 @@ function progressPercent(value: number, min: number, max: number): string {
   return `${clamped * 100}%`;
 }
 
+/**
+ * Where the fill ends. A custom property rather than a class, because it changes
+ * on every drag frame and a class per percentage would be a new rule each time.
+ */
+type ProgressStyle = React.CSSProperties & {
+  "--voxai-slider-progress": string;
+};
+
 export type SliderProps = Omit<
-  PolymorphicProps<"input">,
-  "type" | "size" | "value" | "defaultValue" | "onChange" | "min" | "max" | "step" | "children"
+  React.ComponentPropsWithRef<"input">,
+  | "type"
+  | "size"
+  | "value"
+  | "defaultValue"
+  | "onChange"
+  | "min"
+  | "max"
+  | "step"
+  | "children"
+  | "className"
+  | "style"
 > & {
   /** Lowest selectable value. */
   min: number;
@@ -203,8 +145,9 @@ export type SliderProps = Omit<
    * slider with no number is unusable for tuning a value that matters.
    */
   showValue?: boolean;
-  /** Styles for the row holding the track and readout. `style` targets the input. */
-  rowStyle?: PolymorphicProps<"div">["style"];
+  /** Classes for the row holding the track and readout. `className` targets the input. */
+  rowClassName?: string;
+  className?: string;
 };
 
 export function Slider({
@@ -218,8 +161,8 @@ export function Slider({
   formatValue,
   showValue = true,
   disabled = false,
-  style,
-  rowStyle,
+  className,
+  rowClassName,
   ...rest
 }: SliderProps) {
   // Mirrors the value for the fill and the readout without taking ownership of
@@ -230,8 +173,12 @@ export function Slider({
   const readout =
     formatValue === undefined ? `${currentValue}${unit ?? ""}` : formatValue(currentValue);
 
+  const progressStyle: ProgressStyle = {
+    "--voxai-slider-progress": progressPercent(currentValue, min, max),
+  };
+
   return (
-    <div {...stylex.props(styles.row, rowStyle)}>
+    <div className={cn("flex items-center gap-4 min-w-0", rowClassName)}>
       <input
         {...rest}
         type="range"
@@ -245,11 +192,8 @@ export function Slider({
           setInternalValue(next);
           onChange?.(next);
         }}
-        {...stylex.props(
-          styles.range,
-          dynamic.progress(progressPercent(currentValue, min, max)),
-          style,
-        )}
+        style={progressStyle}
+        className={cn(range, className)}
       />
       {showValue ? (
         // Hidden from assistive technology because the range input already
@@ -257,7 +201,15 @@ export function Slider({
         // every arrow press.
         <span
           aria-hidden="true"
-          {...stylex.props(styles.readout, disabled && styles.readoutDisabled)}
+          className={cn(
+            // Never squeezed by the track, and never wrapped mid-number. Tabular
+            // figures so the row does not shift as the number's digits change
+            // width during a drag, and a minimum width so the track's right edge
+            // stays still as the value grows from one digit to three.
+            "shrink-0 whitespace-nowrap tabular-nums font-sans text-sm leading-none",
+            "min-w-8 text-end",
+            disabled ? "text-disabled-foreground" : "text-foreground",
+          )}
         >
           {readout}
         </span>

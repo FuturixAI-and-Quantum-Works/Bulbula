@@ -1,15 +1,10 @@
 "use client";
 
 import * as RadixDialog from "@radix-ui/react-dialog";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { layer, radius, shadow, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing, exit } from "@voxai/tokens/motion.stylex";
-import { media } from "@voxai/tokens/media.stylex";
+import { cn } from "./cn";
 import { Heading } from "./Heading";
 import { IconButton } from "./IconButton";
 import { Text } from "./Text";
-import type { StyleProp } from "./style-props";
 
 /**
  * A modal dialog.
@@ -24,132 +19,6 @@ import type { StyleProp } from "./style-props";
  * Requires a `title`. A dialog with no accessible name announces as an unlabelled
  * group, leaving a screen reader user inside a focus trap with no idea what for.
  */
-
-const fadeIn = stylex.keyframes({
-  from: { opacity: 0 },
-  to: { opacity: 1 },
-});
-
-const fadeOut = stylex.keyframes({
-  from: { opacity: 1 },
-  to: { opacity: 0 },
-});
-
-const contentEnter = stylex.keyframes({
-  from: { opacity: 0, scale: "0.96" },
-  to: { opacity: 1, scale: "1" },
-});
-
-/**
- * The exit fades and settles slightly rather than shrinking back to where it
- * came from. Reversing the entrance exactly reads as the dialog retreating,
- * which draws attention to something the user has just finished with.
- */
-const contentExit = stylex.keyframes({
-  from: { opacity: 1, scale: "1" },
-  to: { opacity: 0, scale: "0.98" },
-});
-
-const styles = stylex.create({
-  overlay: {
-    position: "fixed",
-    inset: 0,
-    zIndex: layer.overlay,
-    backgroundColor: color.surfaceOverlay,
-    // The scrim fades rather than appearing, so the page dimming reads as the
-    // dialog arriving rather than as a flash.
-    //
-    // Radix keeps the element mounted while `data-state` is "closed", which is
-    // the only hook for animating the exit. Without it the dialog vanishes
-    // instantly while the page behind it is still dimmed, and the dismissal
-    // reads as a glitch rather than a close.
-    animationName: {
-      default: fadeIn,
-      ":is([data-state='closed'])": fadeOut,
-    },
-    animationDuration: {
-      default: duration.normal,
-      ":is([data-state='closed'])": exit.slow,
-    },
-    animationTimingFunction: easing.out,
-    animationFillMode: "forwards",
-  },
-
-  content: {
-    position: "fixed",
-    zIndex: layer.dialog,
-    left: "50%",
-
-    display: "flex",
-    flexDirection: "column",
-    gap: space.lg,
-
-    backgroundColor: color.surfaceRaised,
-    boxShadow: shadow.xl,
-    padding: space.xl,
-
-    width: "100%",
-    maxHeight: "calc(100dvh - 2rem)",
-    overflowY: "auto",
-
-    outlineStyle: "none",
-
-    // Below `sm` the dialog docks to the bottom as a sheet, where a thumb can
-    // reach it, and squares off its bottom corners against the viewport edge.
-    //
-    // Every responsive value is written per property rather than as one nested
-    // media block. StyleX only accepts a conditional as the value of a
-    // property, so a media query used as a block of properties fails the build
-    // with "Invalid pseudo or at-rule".
-    top: { default: "50%", [media.belowSm]: "auto" },
-    bottom: { default: "auto", [media.belowSm]: 0 },
-    translate: { default: "-50% -50%", [media.belowSm]: "-50% 0" },
-    // Never wider than a readable measure on a monitor, full width on a phone.
-    maxWidth: { default: size.measureForm, [media.belowSm]: "100%" },
-    borderStartStartRadius: radius.xl,
-    borderStartEndRadius: radius.xl,
-    borderEndEndRadius: { default: radius.xl, [media.belowSm]: 0 },
-    borderEndStartRadius: { default: radius.xl, [media.belowSm]: 0 },
-
-    // Scales up from slightly small as it fades in. A dialog that only fades
-    // reads as a flat image appearing; the scale gives it a direction.
-    animationName: {
-      default: contentEnter,
-      ":is([data-state='closed'])": contentExit,
-    },
-    animationDuration: {
-      default: duration.normal,
-      ":is([data-state='closed'])": exit.slow,
-    },
-    animationTimingFunction: easing.out,
-    animationFillMode: "forwards",
-  },
-
-  wide: {
-    maxWidth: size.measurePage,
-  },
-
-  header: {
-    display: "flex",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: space.lg,
-  },
-
-  headerText: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.xs,
-    minWidth: 0,
-  },
-
-  footer: {
-    display: "flex",
-    flexWrap: "wrap",
-    justifyContent: "flex-end",
-    gap: space.sm,
-  },
-});
 
 /** Close glyph. Inline so the package has no icon-set dependency. */
 function CloseIcon() {
@@ -206,7 +75,8 @@ export type DialogProps = {
    * a destructive confirmation where an accidental click should not dismiss.
    */
   dismissible?: boolean;
-  style?: StyleProp;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function Dialog({
@@ -219,18 +89,54 @@ export function Dialog({
   wide = false,
   hideCloseButton = false,
   dismissible = true,
-  style,
+  className,
 }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay {...stylex.props(styles.overlay)} />
+        <RadixDialog.Overlay
+          className={cn(
+            "fixed inset-0 z-400 bg-overlay",
+            // The scrim fades rather than appearing, so the page dimming reads
+            // as the dialog arriving rather than as a flash.
+            //
+            // Radix keeps the element mounted while `data-state` is "closed",
+            // which is the only hook for animating the exit. Without it the
+            // dialog vanishes instantly while the page behind it is still
+            // dimmed, and the dismissal reads as a glitch rather than a close.
+            "ease-out fill-mode-forwards",
+            "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-normal",
+            "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-exit-slow",
+          )}
+        />
         <RadixDialog.Content
-          {...stylex.props(styles.content, wide && styles.wide, style)}
+          className={cn(
+            "fixed z-500 left-1/2 -translate-x-1/2",
+            "flex flex-col gap-4",
+            "bg-surface-raised shadow-xl p-6",
+            "w-full max-h-[calc(100dvh---spacing(8))] overflow-y-auto",
+            "outline-none",
+            // Centered on a monitor, and never wider than a readable measure.
+            "top-1/2 -translate-y-1/2 max-w-form rounded-xl",
+            // Below `sm` it docks to the bottom as a sheet, where a thumb can
+            // reach it, and squares off its bottom corners against the viewport
+            // edge.
+            "max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:max-w-full max-sm:rounded-b-none",
+            // Scales up from slightly small as it fades in. A dialog that only
+            // fades reads as a flat image appearing; the scale gives it a
+            // direction. The exit settles to 0.98 rather than reversing to 0.96,
+            // because retreating the way it came draws attention back to
+            // something the user has just finished with.
+            "ease-out fill-mode-forwards",
+            "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-96 data-[state=open]:duration-normal",
+            "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-98 data-[state=closed]:duration-exit-slow",
+            wide && "max-w-page",
+            className,
+          )}
           {...(dismissible ? {} : blockDismissal)}
         >
-          <div {...stylex.props(styles.header)}>
-            <div {...stylex.props(styles.headerText)}>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col gap-1 min-w-0">
               <RadixDialog.Title asChild>
                 <Heading level={2} size="md">
                   {title}
@@ -253,7 +159,9 @@ export function Dialog({
 
           {children}
 
-          {footer === undefined ? null : <div {...stylex.props(styles.footer)}>{footer}</div>}
+          {footer === undefined ? null : (
+            <div className="flex flex-wrap justify-end gap-2">{footer}</div>
+          )}
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>

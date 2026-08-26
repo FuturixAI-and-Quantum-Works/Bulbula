@@ -1,9 +1,4 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { radius, space } from "@voxai/tokens/space.stylex";
-import { easing, loop } from "@voxai/tokens/motion.stylex";
-import { media } from "@voxai/tokens/media.stylex";
-import type { BaseProps } from "./style-props";
+import { cn } from "./cn";
 
 /**
  * A placeholder in the shape of the content that is loading.
@@ -18,54 +13,30 @@ import type { BaseProps } from "./style-props";
  * is worse than silence.
  */
 
-const pulse = stylex.keyframes({
-  "0%": { opacity: 1 },
-  "50%": { opacity: 0.45 },
-  "100%": { opacity: 1 },
-});
+/**
+ * The shared placeholder surface and its pulse.
+ *
+ * A pulsing placeholder is decoration rather than information, so it stops
+ * entirely when motion is unwelcome and holds a dimmed state instead. The
+ * global reduced-motion rule in `theme.css` collapses the animation but leaves
+ * the shape at full opacity, which reads as solid content rather than a
+ * placeholder, so the dimmed resting state is set here as well.
+ */
+const placeholder = [
+  "bg-background-sunken rounded-sm",
+  // Never lets a skeleton collapse to nothing inside a flex parent.
+  "shrink-0",
+  "animate-pulse animation-duration-[var(--transition-duration-pulse)]",
+  "motion-reduce:animate-none motion-reduce:opacity-70",
+];
 
-const styles = stylex.create({
-  placeholder: {
-    backgroundColor: color.bgSunken,
-    borderRadius: radius.sm,
-    // Never lets a skeleton collapse to nothing inside a flex parent.
-    flexShrink: 0,
+/** A line of text. Height follows the line box rather than the glyph. */
+const textLine = "h-3 rounded-xs";
 
-    // A pulsing placeholder is decoration rather than information, so it stops
-    // entirely when motion is unwelcome and holds a dimmed state instead.
-    //
-    // Written per property rather than as one nested media block: StyleX accepts
-    // a conditional only as the value of a property, and a media query used as a
-    // block of properties fails the build with "Invalid pseudo or at-rule".
-    animationName: { default: pulse, [media.reducedMotion]: "none" },
-    opacity: { default: null, [media.reducedMotion]: 0.7 },
-    animationDuration: loop.pulse,
-    animationTimingFunction: easing.inOut,
-    animationIterationCount: "infinite",
-  },
-
-  /** A line of text. Height follows the line box rather than the glyph. */
-  text: {
-    height: space.md,
-    borderRadius: radius.xs,
-  },
-  /** The last line of a paragraph, short so the block reads as prose. */
-  textLast: {
-    width: "60%",
-  },
-
-  circle: {
-    borderRadius: radius.full,
-  },
-
-  group: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.sm,
-  },
-});
-
-export type SkeletonProps = BaseProps & {
+export type SkeletonProps = Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "className" | "style" | "children"
+> & {
   /**
    * `text` for a line of copy, `block` for a card or image, `circle` for an
    * avatar. Defaults to `block`.
@@ -75,49 +46,67 @@ export type SkeletonProps = BaseProps & {
   width?: string;
   /** CSS height. Required for `block` and `circle`; `text` derives its own. */
   height?: string;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
-export function Skeleton({ variant = "block", width, height, style, ...rest }: SkeletonProps) {
+export function Skeleton({ variant = "block", width, height, className, ...rest }: SkeletonProps) {
   return (
     <div
       {...rest}
-      {...stylex.props(
-        styles.placeholder,
-        variant === "text" && styles.text,
-        variant === "circle" && styles.circle,
-        style,
+      className={cn(
+        placeholder,
+        variant === "text" && textLine,
+        variant === "circle" && "rounded-full",
+        className,
       )}
       // Sizes come from the caller as CSS values rather than tokens, because a
       // skeleton traces the shape of specific content: a name column is 40% of
-      // a row, not `space.xl`. Inline width and height are the only way to say
-      // that, and they carry no color or spacing decision with them.
+      // a row, not a spacing step. Inline width and height are the only way to
+      // say that, and they carry no color or spacing decision with them.
       style={{ width, height }}
       aria-hidden="true"
     />
   );
 }
 
-export type SkeletonTextProps = BaseProps & {
+export type SkeletonTextProps = Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "className" | "children"
+> & {
   /** Number of lines. The last one is shortened so the block reads as prose. */
   lines?: number;
   /** Announced to assistive technology in place of the individual shapes. */
   label?: string;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 /**
  * Several text lines as one announced group, for a loading paragraph or a
  * loading list row.
  */
-export function SkeletonText({ lines = 3, label = "Loading", style, ...rest }: SkeletonTextProps) {
+export function SkeletonText({
+  lines = 3,
+  label = "Loading",
+  className,
+  ...rest
+}: SkeletonTextProps) {
   return (
-    <div {...rest} {...stylex.props(styles.group, style)} role="status" aria-label={label}>
+    <div
+      {...rest}
+      className={cn("flex flex-col gap-2", className)}
+      role="status"
+      aria-label={label}
+    >
       {Array.from({ length: lines }, (_, index) => (
         <div
           key={index}
-          {...stylex.props(
-            styles.placeholder,
-            styles.text,
-            index === lines - 1 && lines > 1 && styles.textLast,
+          className={cn(
+            placeholder,
+            textLine,
+            // The last line of a paragraph, short so the block reads as prose.
+            index === lines - 1 && lines > 1 && "w-3/5",
           )}
           aria-hidden="true"
         />

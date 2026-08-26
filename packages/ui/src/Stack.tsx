@@ -1,6 +1,5 @@
-import * as stylex from "@stylexjs/stylex";
-import { space } from "@voxai/tokens/space.stylex";
-import type { ContainerProps } from "./style-props";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "./cn";
 
 /**
  * Vertical layout. The workhorse primitive: most of a page is a `Stack` of
@@ -12,109 +11,73 @@ import type { ContainerProps } from "./style-props";
  * of the two existing steps, not a new value.
  */
 
-const styles = stylex.create({
-  root: {
-    display: "flex",
-    flexDirection: "column",
-    minWidth: 0,
+const stack = cva("flex flex-col min-w-0", {
+  variants: {
+    gap: {
+      none: "gap-0",
+      xs: "gap-1",
+      sm: "gap-2",
+      md: "gap-3",
+      lg: "gap-4",
+      xl: "gap-6",
+      xxl: "gap-8",
+      xxxl: "gap-12",
+    },
+    align: {
+      start: "items-start",
+      center: "items-center",
+      end: "items-end",
+      stretch: "items-stretch",
+    },
+    justify: {
+      start: "justify-start",
+      center: "justify-center",
+      end: "justify-end",
+      between: "justify-between",
+    },
+    /** Fill the available main-axis space. Common enough to deserve a prop. */
+    grow: {
+      true: "grow",
+      false: "",
+    },
   },
-  gapNone: { gap: 0 },
-  gapXs: { gap: space.xs },
-  gapSm: { gap: space.sm },
-  gapMd: { gap: space.md },
-  gapLg: { gap: space.lg },
-  gapXl: { gap: space.xl },
-  gapXxl: { gap: space.xxl },
-  gapXxxl: { gap: space.xxxl },
-
-  alignStart: { alignItems: "flex-start" },
-  alignCenter: { alignItems: "center" },
-  alignEnd: { alignItems: "flex-end" },
-  alignStretch: { alignItems: "stretch" },
-
-  justifyStart: { justifyContent: "flex-start" },
-  justifyCenter: { justifyContent: "center" },
-  justifyEnd: { justifyContent: "flex-end" },
-  justifyBetween: { justifyContent: "space-between" },
-
-  /** Fill the available cross-axis space. Common enough to deserve a prop. */
-  grow: { flexGrow: 1 },
+  defaultVariants: { gap: "md", grow: false },
 });
 
-export type StackGap = "none" | "xs" | "sm" | "md" | "lg" | "xl" | "xxl" | "xxxl";
-export type StackAlign = "start" | "center" | "end" | "stretch";
-export type StackJustify = "start" | "center" | "end" | "between";
+export type StackGap = NonNullable<VariantProps<typeof stack>["gap"]>;
+export type StackAlign = NonNullable<VariantProps<typeof stack>["align"]>;
+export type StackJustify = NonNullable<VariantProps<typeof stack>["justify"]>;
 
 /**
- * Variant name to style. `satisfies` rather than an annotation, so the exact
- * style type of each entry survives inference while a missing or misspelled
- * variant is still a compile error.
+ * Attributes are typed against `HTMLElement` rather than a concrete element so
+ * `as` stays sound: an `onCopy` typed for `HTMLDivElement` is not assignable to
+ * every element `as` might render, because handler parameters are checked
+ * contravariantly.
  */
-const gapStyles = {
-  none: styles.gapNone,
-  xs: styles.gapXs,
-  sm: styles.gapSm,
-  md: styles.gapMd,
-  lg: styles.gapLg,
-  xl: styles.gapXl,
-  xxl: styles.gapXxl,
-  xxxl: styles.gapXxxl,
-} satisfies Record<StackGap, stylex.StyleXStyles>;
-
-const alignStyles = {
-  start: styles.alignStart,
-  center: styles.alignCenter,
-  end: styles.alignEnd,
-  stretch: styles.alignStretch,
-} satisfies Record<StackAlign, stylex.StyleXStyles>;
-
-const justifyStyles = {
-  start: styles.justifyStart,
-  center: styles.justifyCenter,
-  end: styles.justifyEnd,
-  between: styles.justifyBetween,
-} satisfies Record<StackJustify, stylex.StyleXStyles>;
-
-export type StackProps = ContainerProps & {
-  /**
-   * The element to render, so markup stays semantic without a second
-   * primitive. Limited to elements whose props are compatible with a `div`:
-   * a `form` needs its own primitive because its event handlers and attributes
-   * genuinely differ.
-   */
-  as?: "div" | "section" | "article" | "aside" | "header" | "footer" | "main" | "nav";
-  /** Space between children, from the spacing scale. Defaults to `md`. */
-  gap?: StackGap;
-  /** Cross-axis alignment. Defaults to the browser's `stretch`. */
-  align?: StackAlign;
-  /** Main-axis distribution. */
-  justify?: StackJustify;
-  /** Grow to fill the parent's main axis. */
-  grow?: boolean;
-};
+export type StackProps = Omit<React.HTMLAttributes<HTMLElement>, "className" | "color"> &
+  VariantProps<typeof stack> & {
+    /**
+     * The element to render, so markup stays semantic without a second
+     * primitive. A `form` needs its own primitive because its event handlers
+     * and attributes genuinely differ.
+     */
+    as?: "div" | "section" | "article" | "aside" | "header" | "footer" | "main" | "nav";
+    /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+    className?: string;
+  };
 
 export function Stack({
   as: Element = "div",
-  gap = "md",
+  gap,
   align,
   justify,
-  grow = false,
-  style,
+  grow,
+  className,
   children,
   ...rest
 }: StackProps) {
   return (
-    <Element
-      {...rest}
-      {...stylex.props(
-        styles.root,
-        gapStyles[gap],
-        align && alignStyles[align],
-        justify && justifyStyles[justify],
-        grow && styles.grow,
-        style,
-      )}
-    >
+    <Element {...rest} className={cn(stack({ gap, align, justify, grow }), className)}>
       {children}
     </Element>
   );

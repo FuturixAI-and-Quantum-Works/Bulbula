@@ -1,10 +1,6 @@
 "use client";
 
 import { Toaster as SonnerToaster, toast as sonnerToast } from "sonner";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, shadow, space } from "@voxai/tokens/space.stylex";
-import { font, fontSize, fontWeight, lineHeight } from "@voxai/tokens/type.stylex";
 
 /**
  * Transient confirmations and failures.
@@ -21,57 +17,35 @@ import { font, fontSize, fontWeight, lineHeight } from "@voxai/tokens/type.style
  * with a cap.
  */
 
-const styles = stylex.create({
-  toast: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: space.md,
-    width: "100%",
+const toastClass = [
+  "flex items-start gap-3 w-full",
+  "bg-surface-raised text-foreground",
+  "rounded-lg border border-border-default shadow-lg p-4",
+  "font-sans text-sm",
+].join(" ");
 
-    backgroundColor: color.surfaceRaised,
-    color: color.text,
-    borderRadius: radius.lg,
-    borderWidth: border.thin,
-    borderStyle: "solid",
-    borderColor: color.border,
-    boxShadow: shadow.lg,
-    padding: space.lg,
-
-    fontFamily: font.sans,
-    fontSize: fontSize.sm,
-    lineHeight: lineHeight.normal,
-  },
-
-  title: {
-    fontWeight: fontWeight.medium,
-  },
-
-  description: {
-    color: color.textMuted,
-    fontSize: fontSize.xs,
-  },
-
-  // Tone comes from a left border rather than a tinted background, so the text
-  // keeps the same contrast in every tone and only the marker changes.
-  success: { borderInlineStartWidth: border.marker, borderInlineStartColor: color.success },
-  error: { borderInlineStartWidth: border.marker, borderInlineStartColor: color.danger },
-  warning: { borderInlineStartWidth: border.marker, borderInlineStartColor: color.warning },
-  info: { borderInlineStartWidth: border.marker, borderInlineStartColor: color.info },
-});
+/**
+ * Tone comes from a left border rather than a tinted background, so the text
+ * keeps the same contrast in every tone and only the marker changes.
+ *
+ * Each entry carries only the marker. Sonner merges the `toast` class with the
+ * per-type class, so repeating the base here would be redundant.
+ */
+const toneClass = {
+  success: "border-s-3 border-s-success",
+  error: "border-s-3 border-s-danger",
+  warning: "border-s-3 border-s-warning",
+  info: "border-s-3 border-s-info",
+} satisfies Record<"success" | "error" | "warning" | "info", string>;
 
 /**
  * Mount once near the root of the app.
  *
- * Sonner styles its own container, so the class names below are how our tokens
- * reach it. This is the one place in the codebase that passes StyleX output to a
- * third-party component's className API, because Sonner offers no other way to
- * restyle the toast it renders internally.
+ * Sonner styles its own container, so these class names are how our tokens reach
+ * it. `unstyled` drops its defaults so the design system owns the appearance
+ * rather than layering over a second set of opinions.
  */
 export function Toaster() {
-  const toastClass = stylex.props(styles.toast).className ?? "";
-  const titleClass = stylex.props(styles.title).className ?? "";
-  const descriptionClass = stylex.props(styles.description).className ?? "";
-
   return (
     <SonnerToaster
       position="bottom-right"
@@ -84,12 +58,9 @@ export function Toaster() {
         unstyled: true,
         classNames: {
           toast: toastClass,
-          title: titleClass,
-          description: descriptionClass,
-          success: stylex.props(styles.toast, styles.success).className ?? "",
-          error: stylex.props(styles.toast, styles.error).className ?? "",
-          warning: stylex.props(styles.toast, styles.warning).className ?? "",
-          info: stylex.props(styles.toast, styles.info).className ?? "",
+          title: "font-medium",
+          description: "text-muted-foreground text-xs",
+          ...toneClass,
         },
       }}
     />

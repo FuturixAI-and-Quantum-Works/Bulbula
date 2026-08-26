@@ -1,9 +1,5 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { font, fontSize, lineHeight } from "@voxai/tokens/type.stylex";
-import type { PolymorphicProps } from "./style-props";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "./cn";
 
 /**
  * A native `<select>` with the platform chevron replaced by our own.
@@ -18,137 +14,41 @@ import type { PolymorphicProps } from "./style-props";
  * chips, or per-option icons.
  */
 
-const styles = stylex.create({
-  wrapper: {
-    // Establishes the containing block for the chevron.
-    position: "relative",
-    display: "flex",
-    alignItems: "center",
-    minWidth: 0,
-  },
-
-  field: {
+const select = cva(
+  [
     // Removes the platform chevron and the OS bezel so the control matches the
     // rest of the form. The replacement chevron is rendered below, and the
     // control keeps working with the keyboard because the element is unchanged.
-    appearance: "none",
-    width: "100%",
-    boxSizing: "border-box",
-
-    backgroundColor: {
-      default: color.surface,
-      ":disabled": color.bgSunken,
+    "appearance-none w-full box-border",
+    "bg-surface disabled:bg-background-sunken",
+    "rounded-md border border-border-default",
+    "hover:not-focus:not-disabled:border-border-strong focus:border-ring",
+    "font-sans leading-none",
+    "text-foreground disabled:text-disabled-foreground",
+    "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
+    "transition-[border-color,background-color] duration-instant ease-out",
+    "cursor-pointer disabled:cursor-not-allowed",
+    "disabled:[-webkit-text-fill-color:var(--disabled-foreground)]",
+  ],
+  {
+    variants: {
+      // Inline padding is asymmetric: the trailing side reserves room for the
+      // chevron so a long option label can never run underneath it.
+      size: {
+        sm: "h-control-sm ps-2 pe-8 text-sm rounded-sm",
+        md: "h-control-md ps-3 pe-8 text-base",
+        lg: "h-control-lg ps-4 pe-12 text-base",
+      },
+      invalid: {
+        true: "border-2 border-danger-border",
+        false: "",
+      },
     },
-
-    borderRadius: radius.md,
-    borderStyle: "solid",
-    borderWidth: border.thin,
-    borderColor: {
-      default: color.border,
-      ":hover:not(:focus):not(:disabled)": color.borderStrong,
-      ":focus": color.focusRing,
-    },
-
-    fontFamily: font.sans,
-    lineHeight: lineHeight.none,
-    color: {
-      default: color.text,
-      ":disabled": color.textDisabled,
-    },
-
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-    },
-    outlineWidth: border.thick,
-    outlineColor: color.focusRing,
-    outlineOffset: border.thin,
-
-    transitionProperty: "border-color, background-color",
-    transitionDuration: duration.instant,
-    transitionTimingFunction: easing.out,
-
-    cursor: {
-      default: "pointer",
-      ":disabled": "not-allowed",
-    },
-
-    ":disabled": {
-      WebkitTextFillColor: color.textDisabled,
-    },
+    defaultVariants: { size: "md", invalid: false },
   },
+);
 
-  // Inline padding is asymmetric: the trailing side reserves room for the
-  // chevron so a long option label can never run underneath it.
-  fieldSm: {
-    height: size.controlSm,
-    paddingInlineStart: space.sm,
-    paddingInlineEnd: space.xxl,
-    fontSize: fontSize.sm,
-    borderRadius: radius.sm,
-  },
-  fieldMd: {
-    height: size.controlMd,
-    paddingInlineStart: space.md,
-    paddingInlineEnd: space.xxl,
-    fontSize: fontSize.md,
-  },
-  fieldLg: {
-    height: size.controlLg,
-    paddingInlineStart: space.lg,
-    paddingInlineEnd: space.xxxl,
-    fontSize: fontSize.md,
-  },
-
-  invalid: {
-    borderColor: color.dangerBorder,
-    borderWidth: border.thick,
-  },
-
-  /**
-   * Shown while the placeholder option is selected, so an unset select reads as
-   * empty rather than as a real choice the user made.
-   */
-  placeholderSelected: {
-    color: color.textSubtle,
-  },
-
-  chevron: {
-    position: "absolute",
-    // Sits inside the padding reserved above.
-    insetInlineEnd: space.md,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    // Clicks must reach the select underneath, which owns the picker.
-    pointerEvents: "none",
-    color: color.textMuted,
-    lineHeight: lineHeight.none,
-  },
-
-  chevronDisabled: {
-    color: color.textDisabled,
-  },
-
-  /**
-   * The glyph is sized in CSS rather than through the SVG `width`/`height`
-   * attributes, because a token is a CSS custom property and an SVG geometry
-   * attribute cannot resolve `var()`.
-   */
-  chevronIcon: {
-    width: size.iconSm,
-    height: size.iconSm,
-    display: "block",
-  },
-});
-
-export type SelectSize = "sm" | "md" | "lg";
-
-const fieldSizeStyles = {
-  sm: styles.fieldSm,
-  md: styles.fieldMd,
-  lg: styles.fieldLg,
-} satisfies Record<SelectSize, stylex.StyleXStyles>;
+export type SelectSize = NonNullable<VariantProps<typeof select>["size"]>;
 
 /**
  * The sentinel value for the placeholder option. The empty string is what a
@@ -157,7 +57,10 @@ const fieldSizeStyles = {
  */
 const PLACEHOLDER_VALUE = "";
 
-export type SelectProps = Omit<PolymorphicProps<"select">, "size" | "multiple"> & {
+export type SelectProps = Omit<
+  React.ComponentPropsWithRef<"select">,
+  "size" | "multiple" | "className"
+> & {
   /** Height from the shared control scale. Defaults to `md`. */
   size?: SelectSize;
   /** Failed validation. Sets `aria-invalid` and thickens the border. */
@@ -170,19 +73,20 @@ export type SelectProps = Omit<PolymorphicProps<"select">, "size" | "multiple"> 
   placeholder?: string;
   /** `<option>` and `<optgroup>` elements. */
   children?: React.ReactNode;
-  /** Styles for the positioning wrapper, for width and placement. */
-  wrapperStyle?: PolymorphicProps<"div">["style"];
+  /** Classes for the positioning wrapper, for width and placement. */
+  wrapperClassName?: string;
+  className?: string;
 };
 
 export function Select({
-  size: controlSize = "md",
+  size,
   invalid = false,
   placeholder,
   disabled = false,
   value,
   defaultValue,
-  style,
-  wrapperStyle,
+  className,
+  wrapperClassName,
   children,
   ...rest
 }: SelectProps) {
@@ -196,19 +100,20 @@ export function Select({
   const showsPlaceholder = value === PLACEHOLDER_VALUE;
 
   return (
-    <div {...stylex.props(styles.wrapper, wrapperStyle)}>
+    // `relative` establishes the containing block for the chevron.
+    <div className={cn("relative flex items-center min-w-0", wrapperClassName)}>
       <select
         {...rest}
         disabled={disabled}
         value={value}
         defaultValue={resolvedDefaultValue}
         aria-invalid={invalid || undefined}
-        {...stylex.props(
-          styles.field,
-          fieldSizeStyles[controlSize],
-          invalid && styles.invalid,
-          showsPlaceholder && styles.placeholderSelected,
-          style,
+        className={cn(
+          select({ size, invalid }),
+          // Shown while the placeholder option is selected, so an unset select
+          // reads as empty rather than as a real choice the user made.
+          showsPlaceholder && "text-subtle-foreground",
+          className,
         )}
       >
         {placeholder === undefined ? null : (
@@ -223,7 +128,12 @@ export function Select({
       </select>
       <span
         aria-hidden="true"
-        {...stylex.props(styles.chevron, disabled && styles.chevronDisabled)}
+        className={cn(
+          // `end-3` sits inside the padding reserved above. Clicks must reach the
+          // select underneath, which owns the picker.
+          "absolute end-3 inline-flex items-center justify-center pointer-events-none leading-none",
+          disabled ? "text-disabled-foreground" : "text-muted-foreground",
+        )}
       >
         <svg
           viewBox="0 0 16 16"
@@ -234,7 +144,10 @@ export function Select({
           strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"
-          {...stylex.props(styles.chevronIcon)}
+          // Sized with a utility rather than the SVG geometry attributes, because
+          // a token is a CSS custom property and an SVG attribute cannot resolve
+          // `var()`.
+          className="size-4 block"
         >
           <path d="M4 6l4 4 4-4" />
         </svg>

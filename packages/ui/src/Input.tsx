@@ -1,9 +1,5 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { font, fontSize, lineHeight } from "@voxai/tokens/type.stylex";
-import type { PolymorphicProps } from "./style-props";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "./cn";
 
 /**
  * The only primitive that renders a text `<input>`.
@@ -17,136 +13,84 @@ import type { PolymorphicProps } from "./style-props";
  * field, which an input with a separately-bordered icon beside it does not.
  */
 
-const styles = stylex.create({
-  wrapper: {
-    display: "flex",
-    alignItems: "center",
-    gap: space.sm,
-
-    backgroundColor: {
-      default: color.surface,
-      ":has(:disabled)": color.bgSunken,
+const wrapper = cva(
+  [
+    "flex items-center gap-2",
+    "bg-surface",
+    // `has-disabled` reads the state of the input inside, which is what lets the
+    // wrapper paint a disabled field without the caller passing the flag twice.
+    "has-disabled:bg-background-sunken",
+    "border border-border-default",
+    "transition-[border-color,box-shadow,background-color] duration-instant ease-out",
+    // Lets a caller put the field in a flex row without it overflowing on a long
+    // value.
+    "min-w-0",
+    // `focus-within` rather than `focus` because focus lands on the inner input
+    // while the ring belongs to the wrapper that draws the box.
+    //
+    // A ring drawn with `outline` on the wrapper would be clipped by an
+    // adornment's own background, so the emphasis is a border color change plus
+    // an outline offset outward from the box.
+    "focus-within:border-ring focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-1",
+    "hover:not-focus-within:border-border-strong",
+  ],
+  {
+    variants: {
+      // Height lives on the wrapper so the border is included in the control
+      // height and a field lines up with a button of the same size.
+      size: {
+        sm: "min-h-control-sm px-2 rounded-sm",
+        md: "min-h-control-md px-3 rounded-md",
+        lg: "min-h-control-lg px-4 rounded-md",
+      },
+      invalid: {
+        // Thicker as well as red, so the invalid state survives a red-green color
+        // deficiency and a greyscale screenshot. Color is never the only channel.
+        true: "border-2 border-danger-border",
+        false: "",
+      },
     },
-
-    borderRadius: radius.md,
-    borderStyle: "solid",
-    borderWidth: border.thin,
-    borderColor: color.border,
-
-    transitionProperty: "border-color, box-shadow, background-color",
-    transitionDuration: duration.instant,
-    transitionTimingFunction: easing.out,
-
-    // Lets a caller put the field in a flex row without it overflowing on a
-    // long value.
-    minWidth: 0,
-
-    // `:focus-within` rather than `:focus` because focus lands on the inner
-    // input while the ring belongs to the wrapper that draws the box.
-    ":focus-within": {
-      borderColor: color.focusRing,
-      // A ring drawn with `outline` on the wrapper would be clipped by an
-      // adornment's own background, so the emphasis is a border color change
-      // plus an outline offset outward from the box.
-      outlineStyle: "solid",
-      outlineWidth: border.thick,
-      outlineColor: color.focusRing,
-      outlineOffset: border.thin,
-    },
-
-    ":hover:not(:focus-within)": {
-      borderColor: color.borderStrong,
-    },
+    defaultVariants: { size: "md", invalid: false },
   },
+);
 
-  invalid: {
-    borderColor: color.dangerBorder,
-    // Thicker as well as red, so the invalid state survives a red-green color
-    // deficiency and a greyscale screenshot. Color is never the only channel.
-    borderWidth: border.thick,
-  },
-
-  disabled: {
-    cursor: "not-allowed",
-  },
-
-  // Height lives on the wrapper so the border is included in the control height
-  // and a field lines up with a button of the same size.
-  wrapperSm: {
-    minHeight: size.controlSm,
-    paddingInline: space.sm,
-    borderRadius: radius.sm,
-  },
-  wrapperMd: {
-    minHeight: size.controlMd,
-    paddingInline: space.md,
-  },
-  wrapperLg: {
-    minHeight: size.controlLg,
-    paddingInline: space.lg,
-  },
-
-  field: {
+const field = cva(
+  [
     // The input paints nothing itself. The wrapper owns every visual affordance,
     // so the two can never disagree about the field's state.
-    appearance: "none",
-    backgroundColor: "transparent",
-    borderStyle: "none",
-    outlineStyle: "none",
-    padding: 0,
-    margin: 0,
-
+    "appearance-none bg-transparent border-0 outline-none p-0 m-0",
     // Fills the wrapper so clicking anywhere in the box focuses the text, rather
     // than only the glyph-width of the current value.
-    flexGrow: 1,
+    "grow",
     // Without this an input refuses to shrink below its default size and forces
     // the wrapper wider than its container.
-    minWidth: 0,
-    width: "100%",
+    "min-w-0 w-full",
     // Stretches to the wrapper's height so the click target is the full box.
-    alignSelf: "stretch",
-
-    fontFamily: font.sans,
-    // `none` so the text sits exactly on the control's height rather than being
-    // pushed off-center by a multiplier.
-    lineHeight: lineHeight.none,
-    color: {
-      default: color.text,
-      ":disabled": color.textDisabled,
+    "self-stretch",
+    // `leading-none` so the text sits exactly on the control's height rather than
+    // being pushed off-center by a multiplier.
+    "font-sans leading-none",
+    "text-foreground",
+    // Subtle rather than muted: placeholder text must be clearly lighter than a
+    // real value, or an empty field looks filled in.
+    "placeholder:text-subtle-foreground",
+    "disabled:cursor-not-allowed disabled:text-disabled-foreground",
+    // Safari otherwise overrides the color of a disabled input with its own.
+    "disabled:[-webkit-text-fill-color:var(--disabled-foreground)]",
+  ],
+  {
+    variants: {
+      size: {
+        sm: "text-sm",
+        md: "text-base",
+        lg: "text-base",
+      },
     },
-
-    "::placeholder": {
-      // Subtle rather than muted: placeholder text must be clearly lighter than
-      // a real value, or an empty field looks filled in.
-      color: color.textSubtle,
-    },
-
-    ":disabled": {
-      cursor: "not-allowed",
-      // Safari otherwise overrides the color of a disabled input with its own.
-      WebkitTextFillColor: color.textDisabled,
-    },
+    defaultVariants: { size: "md" },
   },
+);
 
-  fieldSm: { fontSize: fontSize.sm },
-  fieldMd: { fontSize: fontSize.md },
-  fieldLg: { fontSize: fontSize.md },
-
-  adornment: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    // Never squeezed by a long value, never stretched by a short one.
-    flexShrink: 0,
-    color: color.textMuted,
-    // An adornment is decoration or a unit label; clicks belong to the input
-    // behind it, which the label's `htmlFor` already targets.
-    pointerEvents: "none",
-    lineHeight: lineHeight.none,
-  },
-});
-
-export type InputSize = "sm" | "md" | "lg";
+export type InputSize = NonNullable<VariantProps<typeof wrapper>["size"]>;
 
 /**
  * Text-entry types only. `checkbox`, `radio`, and `range` have their own
@@ -155,19 +99,10 @@ export type InputSize = "sm" | "md" | "lg";
  */
 export type InputType = "text" | "email" | "password" | "tel" | "url" | "search" | "number";
 
-const wrapperSizeStyles = {
-  sm: styles.wrapperSm,
-  md: styles.wrapperMd,
-  lg: styles.wrapperLg,
-} satisfies Record<InputSize, stylex.StyleXStyles>;
-
-const fieldSizeStyles = {
-  sm: styles.fieldSm,
-  md: styles.fieldMd,
-  lg: styles.fieldLg,
-} satisfies Record<InputSize, stylex.StyleXStyles>;
-
-export type InputProps = Omit<PolymorphicProps<"input">, "type" | "size"> & {
+export type InputProps = Omit<
+  React.ComponentPropsWithRef<"input">,
+  "type" | "size" | "className"
+> & {
   /** Height from the shared control scale. Defaults to `md`. */
   size?: InputSize;
   /**
@@ -182,35 +117,38 @@ export type InputProps = Omit<PolymorphicProps<"input">, "type" | "size"> & {
   /** Text-entry type. Defaults to `text`. */
   type?: InputType;
   /**
-   * Styles applied to the outer box rather than the input, for width and
-   * placement. `style` targets the input itself.
+   * Classes for the outer box rather than the input, for width and placement.
+   * `className` targets the input itself.
    */
-  wrapperStyle?: PolymorphicProps<"div">["style"];
+  wrapperClassName?: string;
+  className?: string;
 };
 
+/**
+ * An adornment is decoration or a unit label, never squeezed by a long value and
+ * never stretched by a short one. Clicks belong to the input behind it, which the
+ * label's `htmlFor` already targets.
+ */
+const adornment =
+  "inline-flex items-center justify-center shrink-0 text-muted-foreground leading-none pointer-events-none";
+
 export function Input({
-  size: controlSize = "md",
+  size,
   invalid = false,
   startAdornment,
   endAdornment,
   type = "text",
   disabled = false,
-  style,
-  wrapperStyle,
+  className,
+  wrapperClassName,
   ...rest
 }: InputProps) {
   return (
     <div
-      {...stylex.props(
-        styles.wrapper,
-        wrapperSizeStyles[controlSize],
-        invalid && styles.invalid,
-        disabled && styles.disabled,
-        wrapperStyle,
-      )}
+      className={cn(wrapper({ size, invalid }), disabled && "cursor-not-allowed", wrapperClassName)}
     >
       {startAdornment === undefined ? null : (
-        <span aria-hidden="true" {...stylex.props(styles.adornment)}>
+        <span aria-hidden="true" className={adornment}>
           {startAdornment}
         </span>
       )}
@@ -219,10 +157,10 @@ export function Input({
         type={type}
         disabled={disabled}
         aria-invalid={invalid || undefined}
-        {...stylex.props(styles.field, fieldSizeStyles[controlSize], style)}
+        className={cn(field({ size }), className)}
       />
       {endAdornment === undefined ? null : (
-        <span aria-hidden="true" {...stylex.props(styles.adornment)}>
+        <span aria-hidden="true" className={adornment}>
           {endAdornment}
         </span>
       )}

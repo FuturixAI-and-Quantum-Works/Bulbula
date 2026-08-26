@@ -1,14 +1,9 @@
 "use client";
 
 import { useId } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { fontSize, fontWeight, lineHeight } from "@voxai/tokens/type.stylex";
+import { cn } from "./cn";
 import { HelpText } from "./HelpText";
 import { VisuallyHidden } from "./VisuallyHidden";
-import type { PolymorphicProps } from "./style-props";
 
 /**
  * A set of mutually exclusive choices, built on real `<input type="radio">`
@@ -24,142 +19,40 @@ import type { PolymorphicProps } from "./style-props";
  * produce a set of independent checkboxes-in-radio-clothing.
  */
 
-const styles = stylex.create({
-  fieldset: {
-    // A fieldset carries a default border and padding in every browser, and it
-    // is the group's legend that should communicate grouping here, not a box.
-    borderStyle: "none",
-    margin: 0,
-    padding: 0,
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-    gap: space.sm,
-  },
+/**
+ * A fieldset carries a default border and padding in every browser, and it is the
+ * group's legend that should communicate grouping here, not a box.
+ */
+const fieldset = "border-0 m-0 p-0 min-w-0 flex flex-col gap-2";
 
-  legend: {
-    // A legend is not a flex item of its fieldset, so its spacing has to come
-    // from its own margin rather than the fieldset's gap.
-    padding: 0,
-    marginBlockEnd: space.xs,
-    color: color.text,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-    lineHeight: lineHeight.snug,
-  },
+/**
+ * A legend is not a flex item of its fieldset, so its spacing has to come from
+ * its own margin rather than the fieldset's gap.
+ */
+const legendClass = "p-0 mb-1 text-foreground text-sm font-medium leading-snug";
 
-  options: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.xs,
-  },
-
-  optionsHorizontal: {
-    flexDirection: "row",
-    // Wraps rather than overflowing when the options do not fit the row.
-    flexWrap: "wrap",
-    columnGap: space.lg,
-  },
-
-  row: {
-    display: "inline-flex",
-    alignItems: "flex-start",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    paddingBlock: space.sm,
-    cursor: "pointer",
-  },
-
-  rowDisabled: {
-    cursor: "not-allowed",
-  },
-
-  dot: {
-    appearance: "none",
-    margin: 0,
-    marginBlockStart: space.xs,
-    flexShrink: 0,
-    aspectRatio: "1",
-    width: size.iconMd,
-    position: "relative",
-    display: "inline-block",
-
-    // Circular, which is the only reliable way a user tells a radio from a
-    // checkbox before reading anything.
-    borderRadius: radius.full,
-    borderStyle: "solid",
-    borderWidth: border.thin,
-    borderColor: {
-      default: color.borderStrong,
-      ":checked": color.accent,
-      ":hover:not(:disabled)": color.accentBorder,
-      ":disabled": color.border,
-    },
-    backgroundColor: {
-      default: color.surface,
-      ":checked": color.accent,
-      ":disabled": color.bgSunken,
-    },
-
-    cursor: "inherit",
-
-    transitionProperty: "background-color, border-color",
-    transitionDuration: duration.instant,
-    transitionTimingFunction: easing.out,
-
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-    },
-    outlineWidth: border.thick,
-    outlineColor: color.focusRing,
-    outlineOffset: border.thick,
-
-    /**
-     * The inner dot. A scaled pseudo-element rather than a border trick, so it
-     * can animate from nothing to full size on selection.
-     */
-    "::after": {
-      content: "",
-      position: "absolute",
-      top: "50%",
-      left: "50%",
-      backgroundColor: {
-        default: color.textOnSolid,
-        ":disabled": color.textDisabled,
-      },
-      borderRadius: radius.full,
-      width: space.xs,
-      height: space.xs,
-      scale: {
-        default: "0",
-        ":checked": "1",
-      },
-      translate: "-50% -50%",
-      transitionProperty: "scale",
-      transitionDuration: duration.fast,
-      transitionTimingFunction: easing.out,
-    },
-  },
-
-  label: {
-    color: color.text,
-    fontSize: fontSize.md,
-    lineHeight: lineHeight.normal,
-    userSelect: "none",
-  },
-
-  labelDisabled: {
-    color: color.textDisabled,
-  },
-
-  optionText: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.xs,
-    minWidth: 0,
-  },
-});
+/**
+ * Like `Checkbox`, the input paints itself. The inner dot is a scaled
+ * pseudo-element rather than a border trick, so it can animate from nothing to
+ * full size on selection.
+ */
+const dot = [
+  "appearance-none m-0 mt-1 shrink-0 aspect-square size-5 relative inline-block",
+  // Circular, which is the only reliable way a user tells a radio from a checkbox
+  // before reading anything.
+  "rounded-full border border-border-strong",
+  "checked:border-accent not-disabled:hover:border-accent-border disabled:border-border-default",
+  "bg-surface checked:bg-accent disabled:bg-background-sunken",
+  "[cursor:inherit]",
+  "transition-[background-color,border-color] duration-instant ease-out",
+  "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
+  "after:content-[''] after:absolute after:top-1/2 after:left-1/2",
+  "after:-translate-x-1/2 after:-translate-y-1/2",
+  "after:size-1 after:rounded-full",
+  "after:bg-on-solid disabled:after:bg-disabled-foreground",
+  "after:scale-0 checked:after:scale-100",
+  "after:transition-transform after:duration-fast after:ease-out",
+].join(" ");
 
 /**
  * One choice in the group. `value` is what the form submits; `label` is what the
@@ -175,8 +68,8 @@ export type RadioOption = {
 };
 
 export type RadioGroupProps = Omit<
-  PolymorphicProps<"fieldset">,
-  "children" | "onChange" | "form"
+  React.ComponentPropsWithRef<"fieldset">,
+  "children" | "onChange" | "form" | "className"
 > & {
   /** The group's accessible name, rendered as the legend. */
   label: React.ReactNode;
@@ -205,6 +98,7 @@ export type RadioGroupProps = Omit<
   horizontal?: boolean;
   /** Disables every option in the group. */
   disabled?: boolean;
+  className?: string;
 };
 
 export function RadioGroup({
@@ -218,7 +112,7 @@ export function RadioGroup({
   hint,
   horizontal = false,
   disabled = false,
-  style,
+  className,
   ...rest
 }: RadioGroupProps) {
   const generatedName = useId();
@@ -233,23 +127,32 @@ export function RadioGroup({
       // 1 of 3" rather than reading it as a generic grouping.
       role="radiogroup"
       aria-describedby={hint === undefined ? undefined : hintId}
-      {...stylex.props(styles.fieldset, style)}
+      className={cn(fieldset, className)}
     >
       {labelHidden ? (
         <VisuallyHidden as="legend">{label}</VisuallyHidden>
       ) : (
-        <legend {...stylex.props(styles.legend)}>{label}</legend>
+        <legend className={legendClass}>{label}</legend>
       )}
 
       {hint === undefined ? null : <HelpText id={hintId}>{hint}</HelpText>}
 
-      <div {...stylex.props(styles.options, horizontal && styles.optionsHorizontal)}>
+      <div
+        className={cn(
+          "flex flex-col gap-1",
+          // Wraps rather than overflowing when the options do not fit the row.
+          horizontal && "flex-row flex-wrap gap-x-4",
+        )}
+      >
         {options.map((option) => {
           const isDisabled = disabled || option.disabled === true;
           return (
             <label
               key={option.value}
-              {...stylex.props(styles.row, isDisabled && styles.rowDisabled)}
+              className={cn(
+                "inline-flex items-start gap-2 min-h-touch py-2",
+                isDisabled ? "cursor-not-allowed" : "cursor-pointer",
+              )}
             >
               <input
                 type="radio"
@@ -270,10 +173,15 @@ export function RadioGroup({
                     onChange?.(option.value);
                   }
                 }}
-                {...stylex.props(styles.dot)}
+                className={dot}
               />
-              <span {...stylex.props(styles.optionText)}>
-                <span {...stylex.props(styles.label, isDisabled && styles.labelDisabled)}>
+              <span className="flex flex-col gap-1 min-w-0">
+                <span
+                  className={cn(
+                    "text-base leading-normal select-none",
+                    isDisabled ? "text-disabled-foreground" : "text-foreground",
+                  )}
+                >
                   {option.label}
                 </span>
                 {option.hint === undefined ? null : <HelpText>{option.hint}</HelpText>}

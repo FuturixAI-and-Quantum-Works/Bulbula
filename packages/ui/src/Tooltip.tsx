@@ -1,12 +1,7 @@
 "use client";
 
 import * as RadixTooltip from "@radix-ui/react-tooltip";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { layer, radius, shadow, space } from "@voxai/tokens/space.stylex";
-import { duration, easing, exit } from "@voxai/tokens/motion.stylex";
-import { font, fontSize, lineHeight } from "@voxai/tokens/type.stylex";
-import type { StyleProp } from "./style-props";
+import { cn } from "./cn";
 
 /**
  * A hover and focus hint.
@@ -22,63 +17,6 @@ import type { StyleProp } from "./style-props";
  * an icon button; `IconButton` requires a real label for that reason.
  */
 
-const tooltipEnter = stylex.keyframes({
-  from: { opacity: 0, scale: "0.96" },
-  to: { opacity: 1, scale: "1" },
-});
-
-/**
- * The exit only fades. Scaling back down on the way out draws the eye to
- * something the user has already finished reading.
- */
-const tooltipExit = stylex.keyframes({
-  from: { opacity: 1 },
-  to: { opacity: 0 },
-});
-
-const styles = stylex.create({
-  content: {
-    zIndex: layer.tooltip,
-    maxWidth: "18rem",
-
-    backgroundColor: color.surfaceRaised,
-    color: color.text,
-    borderRadius: radius.md,
-    boxShadow: shadow.lg,
-    paddingBlock: space.sm,
-    paddingInline: space.md,
-
-    fontFamily: font.sans,
-    fontSize: fontSize.xs,
-    lineHeight: lineHeight.normal,
-    // Tooltips explaining a setting run to a sentence or two, so they have to
-    // wrap rather than push off screen.
-    textWrap: "pretty",
-
-    // Radix sets `data-state` on the content, which is the only hook for giving
-    // the exit its own timing. Without it the tooltip fades out as slowly as it
-    // faded in, and because a tooltip is tied to the pointer, that reads as the
-    // hint trailing behind the cursor.
-    animationName: {
-      default: tooltipEnter,
-      ":is([data-state='closed'])": tooltipExit,
-    },
-    animationDuration: {
-      default: duration.fast,
-      ":is([data-state='closed'])": exit.tooltip,
-    },
-    animationTimingFunction: easing.out,
-    animationFillMode: "forwards",
-    // Grows from the edge nearest its trigger, so the motion points back at
-    // what the tooltip is describing.
-    transformOrigin: "var(--radix-tooltip-content-transform-origin)",
-  },
-
-  arrow: {
-    fill: color.surfaceRaised,
-  },
-});
-
 export type TooltipProps = {
   /** The hint text. Keep it to a sentence or two. */
   content: React.ReactNode;
@@ -93,7 +31,8 @@ export type TooltipProps = {
    * short enough that deliberately resting on a control feels responsive.
    */
   delayMs?: number;
-  style?: StyleProp;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function Tooltip({
@@ -102,7 +41,7 @@ export function Tooltip({
   side = "top",
   align = "center",
   delayMs = 400,
-  style,
+  className,
 }: TooltipProps) {
   return (
     <RadixTooltip.Root delayDuration={delayMs}>
@@ -112,10 +51,32 @@ export function Tooltip({
           side={side}
           align={align}
           sideOffset={6}
-          {...stylex.props(styles.content, style)}
+          className={cn(
+            "z-700 max-w-2xs",
+            "bg-surface-raised text-foreground rounded-md shadow-lg py-2 px-3",
+            "font-sans text-xs",
+            // Tooltips explaining a setting run to a sentence or two, so they
+            // have to wrap rather than push off screen.
+            "text-pretty",
+            // Grows from the edge nearest its trigger, so the motion points back
+            // at what the tooltip is describing.
+            "origin-(--radix-tooltip-content-transform-origin)",
+            // Radix sets `data-state` on the content, which is the only hook for
+            // giving the exit its own timing. Without it the tooltip fades out as
+            // slowly as it faded in, and because a tooltip is tied to the
+            // pointer, that reads as the hint trailing behind the cursor.
+            //
+            // The exit only fades. Scaling back down on the way out draws the eye
+            // to something the user has already finished reading.
+            "ease-out fill-mode-forwards",
+            "data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-96 data-[state=delayed-open]:duration-fast",
+            "data-[state=instant-open]:animate-in data-[state=instant-open]:fade-in-0 data-[state=instant-open]:zoom-in-96 data-[state=instant-open]:duration-fast",
+            "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-exit-tooltip",
+            className,
+          )}
         >
           {content}
-          <RadixTooltip.Arrow {...stylex.props(styles.arrow)} width={10} height={5} />
+          <RadixTooltip.Arrow className="fill-surface-raised" width={10} height={5} />
         </RadixTooltip.Content>
       </RadixTooltip.Portal>
     </RadixTooltip.Root>

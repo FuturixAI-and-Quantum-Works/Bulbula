@@ -1,12 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { font, fontSize, lineHeight } from "@voxai/tokens/type.stylex";
-import type { PolymorphicProps } from "./style-props";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "./cn";
 
 /**
  * The only primitive that renders a `<textarea>`. Used for agent prompts and
@@ -18,112 +14,47 @@ import type { PolymorphicProps } from "./style-props";
  * viewport.
  */
 
-const styles = stylex.create({
-  wrapper: {
-    display: "flex",
-    flexDirection: "column",
-    minWidth: 0,
-  },
-
-  field: {
-    appearance: "none",
-    display: "block",
-    width: "100%",
-    boxSizing: "border-box",
-
-    backgroundColor: {
-      default: color.surface,
-      ":disabled": color.bgSunken,
-    },
-
-    borderRadius: radius.md,
-    borderStyle: "solid",
-    borderWidth: border.thin,
-    borderColor: {
-      default: color.border,
-      ":hover:not(:focus):not(:disabled)": color.borderStrong,
-      ":focus": color.focusRing,
-    },
-
-    padding: space.md,
-
-    fontFamily: font.sans,
+const textarea = cva(
+  [
+    "appearance-none block w-full box-border",
+    "bg-surface disabled:bg-background-sunken",
+    "rounded-md border border-border-default",
+    "hover:not-focus:not-disabled:border-border-strong focus:border-ring",
+    "p-3",
     // Prose, unlike a single-line control, needs a reading line height.
-    lineHeight: lineHeight.normal,
-    color: {
-      default: color.text,
-      ":disabled": color.textDisabled,
+    "font-sans leading-normal",
+    "text-foreground disabled:text-disabled-foreground",
+    "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
+    "transition-[border-color,background-color] duration-instant ease-out",
+    "placeholder:text-subtle-foreground",
+    "disabled:cursor-not-allowed",
+    "disabled:[-webkit-text-fill-color:var(--disabled-foreground)]",
+  ],
+  {
+    variants: {
+      size: {
+        sm: "text-sm rounded-sm",
+        md: "text-base",
+        lg: "text-lg",
+      },
+      resize: {
+        none: "resize-none",
+        // Horizontal resize is never offered: widening a textarea past its column
+        // breaks the form's layout, and no user wants that.
+        vertical: "resize-y",
+      },
+      invalid: {
+        // Width as well as color, so the state is not carried by hue alone.
+        true: "border-2 border-danger-border",
+        false: "",
+      },
     },
-
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-    },
-    outlineWidth: border.thick,
-    outlineColor: color.focusRing,
-    outlineOffset: border.thin,
-
-    transitionProperty: "border-color, background-color",
-    transitionDuration: duration.instant,
-    transitionTimingFunction: easing.out,
-
-    "::placeholder": {
-      color: color.textSubtle,
-    },
-
-    ":disabled": {
-      cursor: "not-allowed",
-      WebkitTextFillColor: color.textDisabled,
-    },
+    defaultVariants: { size: "md", resize: "vertical", invalid: false },
   },
+);
 
-  sizeSm: { fontSize: fontSize.sm, borderRadius: radius.sm },
-  sizeMd: { fontSize: fontSize.md },
-  sizeLg: { fontSize: fontSize.lg },
-
-  invalid: {
-    borderColor: color.dangerBorder,
-    // Width as well as color, so the state is not carried by hue alone.
-    borderWidth: border.thick,
-  },
-
-  resizeNone: { resize: "none" },
-  // Horizontal resize is never offered: widening a textarea past its column
-  // breaks the form's layout, and no user wants that.
-  resizeVertical: { resize: "vertical" },
-
-  counter: {
-    // Right-aligned under the field, where it reads as metadata about the box
-    // above rather than as a label for something below.
-    alignSelf: "flex-end",
-    marginBlockStart: space.xs,
-    fontSize: fontSize.xs,
-    lineHeight: lineHeight.none,
-    color: color.textMuted,
-    // Tabular figures so the count does not jitter the layout as digits change
-    // width while typing.
-    fontVariantNumeric: "tabular-nums",
-  },
-
-  counterAtLimit: {
-    // The user has hit the ceiling, which is worth more than muted grey.
-    color: color.dangerText,
-  },
-});
-
-export type TextareaSize = "sm" | "md" | "lg";
-export type TextareaResize = "none" | "vertical";
-
-const sizeStyles = {
-  sm: styles.sizeSm,
-  md: styles.sizeMd,
-  lg: styles.sizeLg,
-} satisfies Record<TextareaSize, stylex.StyleXStyles>;
-
-const resizeStyles = {
-  none: styles.resizeNone,
-  vertical: styles.resizeVertical,
-} satisfies Record<TextareaResize, stylex.StyleXStyles>;
+export type TextareaSize = NonNullable<VariantProps<typeof textarea>["size"]>;
+export type TextareaResize = NonNullable<VariantProps<typeof textarea>["resize"]>;
 
 /** Length of the initial value, for seeding the character count. */
 function initialLength(
@@ -134,7 +65,7 @@ function initialLength(
   return initial === undefined ? 0 : String(initial).length;
 }
 
-export type TextareaProps = Omit<PolymorphicProps<"textarea">, "rows"> & {
+export type TextareaProps = Omit<React.ComponentPropsWithRef<"textarea">, "rows" | "className"> & {
   /** Font size from the control scale. Defaults to `md`. */
   size?: TextareaSize;
   /** Failed validation. Sets `aria-invalid` and thickens the border. */
@@ -149,24 +80,25 @@ export type TextareaProps = Omit<PolymorphicProps<"textarea">, "rows"> & {
    */
   maxLength?: number;
   /**
-   * Styles for the outer column that holds the field and its counter, for width
-   * and placement. `style` targets the textarea itself.
+   * Classes for the outer column that holds the field and its counter, for width
+   * and placement. `className` targets the textarea itself.
    */
-  wrapperStyle?: PolymorphicProps<"div">["style"];
+  wrapperClassName?: string;
+  className?: string;
 };
 
 export function Textarea({
-  size: controlSize = "md",
+  size,
   invalid = false,
   rows = 3,
-  resize = "vertical",
+  resize,
   maxLength,
   disabled = false,
   value,
   defaultValue,
   onChange,
-  style,
-  wrapperStyle,
+  className,
+  wrapperClassName,
   ...rest
 }: TextareaProps) {
   // Mirrors the value's length rather than owning the value. A controlled
@@ -177,7 +109,7 @@ export function Textarea({
   const characterCount = value === undefined ? length : String(value).length;
 
   return (
-    <div {...stylex.props(styles.wrapper, wrapperStyle)}>
+    <div className={cn("flex flex-col min-w-0", wrapperClassName)}>
       <textarea
         {...rest}
         rows={rows}
@@ -190,20 +122,22 @@ export function Textarea({
           setLength(event.target.value.length);
           onChange?.(event);
         }}
-        {...stylex.props(
-          styles.field,
-          sizeStyles[controlSize],
-          resizeStyles[resize],
-          invalid && styles.invalid,
-          style,
-        )}
+        className={cn(textarea({ size, resize, invalid }), className)}
       />
       {maxLength === undefined ? null : (
         <span
           // Polite rather than assertive: the count updates on every keystroke,
           // and an assertive region would interrupt the user constantly.
           aria-live="polite"
-          {...stylex.props(styles.counter, characterCount >= maxLength && styles.counterAtLimit)}
+          className={cn(
+            // Right-aligned under the field, where it reads as metadata about the
+            // box above rather than as a label for something below. Tabular
+            // figures so the count does not jitter the layout as digits change
+            // width while typing.
+            "self-end mt-1 text-xs leading-none tabular-nums",
+            // The user has hit the ceiling, which is worth more than muted grey.
+            characterCount >= maxLength ? "text-danger-foreground" : "text-muted-foreground",
+          )}
         >
           {characterCount} / {maxLength}
         </span>

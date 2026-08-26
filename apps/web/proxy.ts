@@ -11,19 +11,25 @@ import { PATHNAME_HEADER } from "./lib/request-headers";
  * route redirected to a bare `/sign-in` and a link to a specific agent lost its
  * destination.
  *
- * Middleware is the one place the pathname is available, so it puts it in a request
+ * This runs in the one place the pathname is available, so it puts it in a request
  * header the layout reads back.
+ *
+ * `proxy.ts` exporting `proxy`, not `middleware.ts` exporting `middleware`. Next 16
+ * renamed the convention and warns on the old names at build time; the file name and
+ * the export name both have to match or the request runs through nothing and the
+ * header is silently absent. Verified against Next's own `PROXY_FILENAME` constant
+ * and the error it throws for a file that exports neither `proxy` nor a default.
  *
  * What this deliberately does NOT do is authenticate. It never looks at a cookie and
  * never decides whether to let the request through. That stays in
  * `requireWorkspace()`, which verifies the session against Better Auth and the
- * workspace against our own table. Middleware runs on every matched request including
+ * workspace against our own table. This runs on every matched request including
  * prefetches, and a gate here that trusted the mere presence of a cookie would be
  * weaker than the one already in place while looking like a second layer of
  * security. One real check beats two half ones.
  */
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
 
   /*

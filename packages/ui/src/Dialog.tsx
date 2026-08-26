@@ -45,46 +45,46 @@ const styles = stylex.create({
     position: "fixed",
     zIndex: layer.dialog,
     left: "50%",
-    top: "50%",
-    translate: "-50% -50%",
 
     display: "flex",
     flexDirection: "column",
     gap: space.lg,
 
     backgroundColor: color.surfaceRaised,
-    borderRadius: radius.xl,
     boxShadow: shadow.xl,
     padding: space.xl,
 
     width: "100%",
-    // Never wider than the viewport on a phone, never wider than a readable
-    // measure on a monitor.
-    maxWidth: size.measureForm,
     maxHeight: "calc(100dvh - 2rem)",
     overflowY: "auto",
 
     outlineStyle: "none",
 
+    // Below `sm` the dialog docks to the bottom as a sheet, where a thumb can
+    // reach it, and squares off its bottom corners against the viewport edge.
+    //
+    // Every responsive value is written per property rather than as one nested
+    // media block. StyleX only accepts a conditional as the value of a
+    // property, so a media query used as a block of properties fails the build
+    // with "Invalid pseudo or at-rule".
+    top: { default: "50%", [media.belowSm]: "auto" },
+    bottom: { default: "auto", [media.belowSm]: 0 },
+    translate: { default: "-50% -50%", [media.belowSm]: "-50% 0" },
+    // Never wider than a readable measure on a monitor, full width on a phone.
+    maxWidth: { default: size.measureForm, [media.belowSm]: "100%" },
+    borderStartStartRadius: radius.xl,
+    borderStartEndRadius: radius.xl,
+    borderEndEndRadius: { default: radius.xl, [media.belowSm]: 0 },
+    borderEndStartRadius: { default: radius.xl, [media.belowSm]: 0 },
+
     // Scales up from slightly small as it fades in. A dialog that only fades
     // reads as a flat image appearing; the scale gives it a direction.
     animationName: stylex.keyframes({
-      from: { opacity: 0, scale: "0.96", translate: "-50% -48%" },
-      to: { opacity: 1, scale: "1", translate: "-50% -50%" },
+      from: { opacity: 0, scale: "0.96" },
+      to: { opacity: 1, scale: "1" },
     }),
     animationDuration: duration.normal,
     animationTimingFunction: easing.out,
-
-    // On a narrow screen the dialog sits at the bottom as a sheet, which is
-    // where a thumb can reach it.
-    [media.belowSm]: {
-      top: "auto",
-      bottom: 0,
-      translate: "-50% 0",
-      maxWidth: "100%",
-      borderEndEndRadius: 0,
-      borderEndStartRadius: 0,
-    },
   },
 
   wide: {

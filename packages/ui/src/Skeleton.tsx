@@ -31,16 +31,17 @@ const styles = stylex.create({
     // Never lets a skeleton collapse to nothing inside a flex parent.
     flexShrink: 0,
 
-    animationName: pulse,
+    // A pulsing placeholder is decoration rather than information, so it stops
+    // entirely when motion is unwelcome and holds a dimmed state instead.
+    //
+    // Written per property rather than as one nested media block: StyleX accepts
+    // a conditional only as the value of a property, and a media query used as a
+    // block of properties fails the build with "Invalid pseudo or at-rule".
+    animationName: { default: pulse, [media.reducedMotion]: "none" },
+    opacity: { default: null, [media.reducedMotion]: 0.7 },
     animationDuration: loop.pulse,
     animationTimingFunction: easing.inOut,
     animationIterationCount: "infinite",
-    // A pulsing placeholder is decoration, not information, so it stops
-    // entirely rather than degrading when motion is unwelcome.
-    [media.reducedMotion]: {
-      animationName: "none",
-      opacity: 0.7,
-    },
   },
 
   /** A line of text. Height follows the line box rather than the glyph. */

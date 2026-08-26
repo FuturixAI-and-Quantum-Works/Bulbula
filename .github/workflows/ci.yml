@@ -35,6 +35,12 @@ jobs:
       - name: Lint
         run: npx oxlint
 
+      # Neither tsc nor oxlint runs StyleX's Babel pass, so an invalid style
+      # definition passes both and fails the build. This catches it in seconds
+      # and names the file, where the build reports one error at a time.
+      - name: Check StyleX styles compile
+        run: pnpm check:stylex
+
       - name: Format check
         run: pnpm prettier --check "**/*.{ts,tsx,md,json,yaml,yml}"
 

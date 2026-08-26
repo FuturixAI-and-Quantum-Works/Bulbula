@@ -61,7 +61,7 @@ export const httpBindingSchema = z.object({
   /** Query parameters, with `{placeholder}` values. */
   query: z.record(z.string(), z.string()).default({}),
   /** JSON body template. Ignored for GET. */
-  body: z.record(z.string(), z.unknown()).optional(),
+  body: z.record(z.string(), jsonValueSchema).optional(),
   /**
    * How long to wait before giving up.
    *

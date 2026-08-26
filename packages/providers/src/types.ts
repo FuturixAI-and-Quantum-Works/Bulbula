@@ -1,6 +1,7 @@
 import type {
   AppError,
   AudioEncoding,
+  JsonValue,
   LlmConfig,
   Result,
   SynthesizerConfig,
@@ -213,8 +214,15 @@ export type LlmToolCall = {
 export type LlmToolDefinition = {
   readonly name: string;
   readonly description: string;
-  /** JSON Schema for the parameters. */
-  readonly parameters: Readonly<Record<string, unknown>>;
+  /**
+   * JSON Schema for the parameters, as `JsonValue` rather than `unknown`.
+   *
+   * `unknown` would hand every adapter a value it has to re-narrow before it can
+   * serialise it. This comes from `toolSchema`'s already-validated
+   * `jsonSchemaObjectSchema`, so the contract is established at the boundary and
+   * the adapters can just serialise it.
+   */
+  readonly parameters: Readonly<Record<string, JsonValue>>;
 };
 
 /**

@@ -64,6 +64,13 @@
       "rules": {
         "anti-slop/no-runtime-typeof": "off"
       }
+    },
+    {
+      "files": ["packages/providers/src/http.ts"],
+      "rules": {
+        "anti-slop/no-runtime-typeof": "off",
+        "eslint/no-await-in-loop": "off"
+      }
     }
   ]
 }

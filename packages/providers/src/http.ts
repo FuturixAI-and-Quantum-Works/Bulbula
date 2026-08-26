@@ -235,14 +235,22 @@ export function socketMessages(
   };
 
   socket.addEventListener("message", (event: MessageEvent) => {
+    // `no-runtime-typeof` is disabled for this file in `.oxlintrc.json`, and this
+    // is the reason. The rule is right in general: a `typeof` check narrows a
+    // representation without establishing a contract, and the fix is to parse at
+    // the I/O boundary. This *is* the I/O boundary. The DOM types `event.data` as
+    // `any` because a socket can deliver a string, an ArrayBuffer, or a Blob
+    // depending on `binaryType` and on whether the runtime is Node or a browser,
+    // and nothing but a runtime check can tell them apart. Parsing happens one
+    // layer up, per provider, once the frame is known to be text or bytes.
     const data: unknown = event.data;
     if (typeof data === "string" || data instanceof ArrayBuffer) {
       queue.push(data);
       notify();
     }
-    // Anything else (a Blob, in a browser) is dropped rather than guessed at. The
-    // adapters all request `arraybuffer`, so a Blob here means a misconfigured
-    // socket, and silently converting it would hide that.
+    // A Blob is dropped rather than guessed at. Every adapter requests
+    // `arraybuffer`, so a Blob here means a misconfigured socket, and quietly
+    // converting it would hide that.
   });
   socket.addEventListener("close", finish);
   socket.addEventListener("error", finish);
@@ -260,6 +268,11 @@ export function socketMessages(
   );
 
   return {
+    // `no-await-in-loop` is disabled for this file, and this loop is why. The rule
+    // exists to catch sequential awaits that should have been `Promise.all`, but
+    // here the sequence *is* the semantics: each iteration waits for the next frame
+    // to arrive. Collecting these into a parallel batch would mean buffering the
+    // whole call before yielding anything, which is the opposite of streaming.
     async *[Symbol.asyncIterator]() {
       while (true) {
         const buffered = queue.shift();

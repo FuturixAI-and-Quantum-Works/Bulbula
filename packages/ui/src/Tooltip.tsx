@@ -4,7 +4,7 @@ import * as RadixTooltip from "@radix-ui/react-tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { color } from "@voxai/tokens/color.stylex";
 import { layer, radius, shadow, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
+import { duration, easing, exit } from "@voxai/tokens/motion.stylex";
 import { font, fontSize, lineHeight } from "@voxai/tokens/type.stylex";
 import type { StyleProp } from "./style-props";
 
@@ -21,6 +21,20 @@ import type { StyleProp } from "./style-props";
  * Never put an action inside one. Never use one as the only accessible name for
  * an icon button; `IconButton` requires a real label for that reason.
  */
+
+const tooltipEnter = stylex.keyframes({
+  from: { opacity: 0, scale: "0.96" },
+  to: { opacity: 1, scale: "1" },
+});
+
+/**
+ * The exit only fades. Scaling back down on the way out draws the eye to
+ * something the user has already finished reading.
+ */
+const tooltipExit = stylex.keyframes({
+  from: { opacity: 1 },
+  to: { opacity: 0 },
+});
 
 const styles = stylex.create({
   content: {
@@ -41,12 +55,20 @@ const styles = stylex.create({
     // wrap rather than push off screen.
     textWrap: "pretty",
 
-    animationName: stylex.keyframes({
-      from: { opacity: 0, scale: "0.96" },
-      to: { opacity: 1, scale: "1" },
-    }),
-    animationDuration: duration.fast,
+    // Radix sets `data-state` on the content, which is the only hook for giving
+    // the exit its own timing. Without it the tooltip fades out as slowly as it
+    // faded in, and because a tooltip is tied to the pointer, that reads as the
+    // hint trailing behind the cursor.
+    animationName: {
+      default: tooltipEnter,
+      ":is([data-state='closed'])": tooltipExit,
+    },
+    animationDuration: {
+      default: duration.fast,
+      ":is([data-state='closed'])": exit.tooltip,
+    },
     animationTimingFunction: easing.out,
+    animationFillMode: "forwards",
     // Grows from the edge nearest its trigger, so the motion points back at
     // what the tooltip is describing.
     transformOrigin: "var(--radix-tooltip-content-transform-origin)",

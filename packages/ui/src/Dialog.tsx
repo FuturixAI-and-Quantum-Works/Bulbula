@@ -4,7 +4,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import * as stylex from "@stylexjs/stylex";
 import { color } from "@voxai/tokens/color.stylex";
 import { layer, radius, shadow, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
+import { duration, easing, exit } from "@voxai/tokens/motion.stylex";
 import { media } from "@voxai/tokens/media.stylex";
 import { Heading } from "./Heading";
 import { IconButton } from "./IconButton";
@@ -25,6 +25,31 @@ import type { StyleProp } from "./style-props";
  * group, leaving a screen reader user inside a focus trap with no idea what for.
  */
 
+const fadeIn = stylex.keyframes({
+  from: { opacity: 0 },
+  to: { opacity: 1 },
+});
+
+const fadeOut = stylex.keyframes({
+  from: { opacity: 1 },
+  to: { opacity: 0 },
+});
+
+const contentEnter = stylex.keyframes({
+  from: { opacity: 0, scale: "0.96" },
+  to: { opacity: 1, scale: "1" },
+});
+
+/**
+ * The exit fades and settles slightly rather than shrinking back to where it
+ * came from. Reversing the entrance exactly reads as the dialog retreating,
+ * which draws attention to something the user has just finished with.
+ */
+const contentExit = stylex.keyframes({
+  from: { opacity: 1, scale: "1" },
+  to: { opacity: 0, scale: "0.98" },
+});
+
 const styles = stylex.create({
   overlay: {
     position: "fixed",
@@ -33,12 +58,21 @@ const styles = stylex.create({
     backgroundColor: color.surfaceOverlay,
     // The scrim fades rather than appearing, so the page dimming reads as the
     // dialog arriving rather than as a flash.
-    animationName: stylex.keyframes({
-      from: { opacity: 0 },
-      to: { opacity: 1 },
-    }),
-    animationDuration: duration.normal,
+    //
+    // Radix keeps the element mounted while `data-state` is "closed", which is
+    // the only hook for animating the exit. Without it the dialog vanishes
+    // instantly while the page behind it is still dimmed, and the dismissal
+    // reads as a glitch rather than a close.
+    animationName: {
+      default: fadeIn,
+      ":is([data-state='closed'])": fadeOut,
+    },
+    animationDuration: {
+      default: duration.normal,
+      ":is([data-state='closed'])": exit.slow,
+    },
     animationTimingFunction: easing.out,
+    animationFillMode: "forwards",
   },
 
   content: {
@@ -79,12 +113,16 @@ const styles = stylex.create({
 
     // Scales up from slightly small as it fades in. A dialog that only fades
     // reads as a flat image appearing; the scale gives it a direction.
-    animationName: stylex.keyframes({
-      from: { opacity: 0, scale: "0.96" },
-      to: { opacity: 1, scale: "1" },
-    }),
-    animationDuration: duration.normal,
+    animationName: {
+      default: contentEnter,
+      ":is([data-state='closed'])": contentExit,
+    },
+    animationDuration: {
+      default: duration.normal,
+      ":is([data-state='closed'])": exit.slow,
+    },
     animationTimingFunction: easing.out,
+    animationFillMode: "forwards",
   },
 
   wide: {

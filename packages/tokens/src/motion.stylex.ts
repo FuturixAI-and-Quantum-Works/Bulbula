@@ -24,6 +24,35 @@ export const duration = stylex.defineVars({
 });
 
 /**
+ * Exit durations, paired with the entrances above.
+ *
+ * An exit should be faster than its entrance, always. An entrance introduces
+ * something the user has to find and read, so it earns the time. An exit is
+ * removing something they have already finished with, and matching the entrance
+ * duration makes dismissing anything feel like the interface is arguing.
+ *
+ * Roughly 60 to 70 percent of the enter duration, which is where the asymmetry
+ * stops being noticeable as a difference and starts just reading as responsive.
+ *
+ * ```ts
+ * transitionDuration: { default: exit.normal, ":hover": duration.normal }
+ * ```
+ */
+export const exit = stylex.defineVars({
+  /** Paired with `duration.fast`. */
+  fast: "100ms",
+  /** Paired with `duration.normal`. Popovers, menus, dropdowns. */
+  normal: "140ms",
+  /** Paired with `duration.slow`. Dialogs and drawers. */
+  slow: "220ms",
+  /**
+   * A tooltip, which is the one case where near-instant is right. It follows the
+   * pointer, so a lingering tooltip trails behind the cursor and reads as lag.
+   */
+  tooltip: "50ms",
+});
+
+/**
  * Easing. `ease-out` for both enters and exits, because motion that
  * decelerates into place reads as an object settling, while `ease-in-out` on a
  * short duration mostly reads as lag.

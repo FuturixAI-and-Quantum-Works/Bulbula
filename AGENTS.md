@@ -97,8 +97,7 @@ apps/
   engine    realtime voice worker: telephony media streams, STT/LLM/TTS (Render web service)
   worker    background jobs: batches, KB ingest, webhooks, recordings (Render worker)
 packages/
-  tokens    StyleX design tokens and themes. No components.
-  ui        primitives only. No product concepts.
+  ui        primitives, and theme.css. No product concepts.
   core      domain contracts, zod schemas, provider registry. Runtime-agnostic.
   db        drizzle schema, migrations, client
   providers provider adapters (STT, LLM, TTS, telephony) behind common interfaces

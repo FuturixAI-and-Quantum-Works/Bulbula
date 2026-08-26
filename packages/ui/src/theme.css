@@ -471,6 +471,14 @@
   --radius-xl: 1rem; /* 16px. Dialogs, popovers. */
   --radius-2xl: 1.5rem; /* 24px. Sheets, full-bleed containers. */
 
+  /* ── Border widths ──
+   * Three is all that is ever needed. `marker` is the rail on the active edge of
+   * a nav item, tab, or interrupted transcript turn: wide enough to read as a
+   * deliberate marker rather than a border that changed color. */
+  --border-width-thin: 1px;
+  --border-width-thick: 2px;
+  --border-width-marker: 3px;
+
   /* ── Elevation ──
    * Two layered shadows rather than one blur: a single shadow reads as a drop
    * shadow, two read as an object above the page. Each pair is a tight contact
@@ -561,6 +569,13 @@
   --container-prose: 68ch; /* Long-form text, ~70 characters. */
   --container-form: 30rem; /* Centered form or dialog body. */
   --container-page: 80rem; /* Page content column. */
+  /* A transcript bubble. Narrower than prose on purpose: a chat bubble spanning a
+   * desktop column is hard to track line to line, and the ragged right edge is
+   * part of how a reader tells two speakers apart. */
+  --container-bubble: 44ch;
+  /* A centred system note in a transcript. Wider than a bubble, because it is one
+   * line of annotation rather than speech to follow. */
+  --container-note: 52ch;
 }
 
 /* ── Base ─────────────────────────────────────────────────────────────────── */

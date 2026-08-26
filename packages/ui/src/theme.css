@@ -835,3 +835,43 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* ── The focus ring, rescued ────────────────────────────────────────────────
+ *
+ * Deliberately outside every `@layer`. Unlayered CSS wins against all layered
+ * CSS regardless of specificity, which is the only way this can beat a utility.
+ *
+ * ## The bug this fixes
+ *
+ * Every interactive primitive is written as `outline-none` plus
+ * `focus-visible:outline-2 focus-visible:outline-ring`, which reads as "no ring at
+ * rest, a 2px ring on keyboard focus". In Tailwind 4 that combination silently
+ * produces no ring at all, on any of them:
+ *
+ *   .outline-none            { --tw-outline-style: none; outline-style: none; }
+ *   .focus-visible:outline-2 { outline-style: var(--tw-outline-style); ... }
+ *
+ * `outline-none` sets the variable on the element unconditionally, and
+ * `outline-2` resolves its style *through* that same variable. So the focused
+ * element computes `outline-style: none` with a perfectly good width and color
+ * sitting behind it, and nothing paints. `:focus-visible` matches, `outline-width`
+ * is 2px, `outline-color` is the ring token — and the ring is invisible.
+ *
+ * Measured in a browser on the workspace switcher: `matches(':focus-visible')`
+ * true, `outlineWidth` 2px, `outlineStyle` "none". Adding the rule below flipped
+ * `outlineStyle` to "solid" with nothing else changed. 17 primitives were affected,
+ * which is every focusable one in the package.
+ *
+ * ## Why it is fixed here rather than in each component
+ *
+ * The alternative is adding `focus-visible:outline-solid` to seventeen class
+ * strings and remembering it in every primitive written from now on — a rule that
+ * has to be re-learned by each person, whose failure mode is an invisible focus
+ * ring. One rule in the theme cannot be forgotten.
+ *
+ * It restores the style only while `:focus-visible` matches, so `outline-none`
+ * still does its job at rest and a mouse click still shows no ring.
+ */
+*:focus-visible {
+  --tw-outline-style: solid;
+}

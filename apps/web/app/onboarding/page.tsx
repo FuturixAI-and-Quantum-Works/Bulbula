@@ -1,0 +1,82 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@voxai/db";
+import { AuthCard } from "../../components/AuthCard";
+import { OnboardingForm } from "../../components/OnboardingForm";
+import { getAuth } from "../../lib/auth";
+import { safeNextPath } from "../../lib/next-path";
+import { requireSession } from "../../lib/session";
+import { headers } from "next/headers";
+
+export const metadata: Metadata = { title: "Create your workspace" };
+
+/**
+ * Creating the first workspace.
+ *
+ * `requireWorkspace` sends a signed-in user here when their session has no active
+ * organization, or when it has one with no matching `workspace` row — which means
+ * onboarding was interrupted between the two writes. Both land on the same form,
+ * and the action behind it is written to be safe to run twice for exactly that
+ * reason.
+ *
+ * `requireSession` rather than `requireWorkspace`: requiring a workspace on the
+ * page whose job is to create one would redirect it to itself forever.
+ */
+export default async function OnboardingPage({ searchParams }: PageProps<"/onboarding">) {
+  const { next } = await searchParams;
+  const nextPath = safeNextPath(next);
+
+  await requireSession("/onboarding");
+
+  /*
+    Someone who already has a working workspace does not belong here.
+
+    Checked as the pair, not just the session's active organization: an organization
+    with no workspace row is the interrupted case, and that user *does* belong on
+    this form. Only when both halves exist is onboarding genuinely done.
+
+    This also covers a user arriving from the switcher's "New workspace" link, whose
+    session already points at a complete workspace — they are sent on rather than
+    shown a form that would create a second one. That is a real limitation and it is
+    the honest state of things: creating an additional workspace needs a flow that
+    knows it is adding rather than bootstrapping, and it is not built yet.
+  */
+  const auth = getAuth();
+  const session = await auth.api.getSession({ headers: await headers() });
+  const activeOrganizationId = session?.session.activeOrganizationId ?? null;
+
+  if (activeOrganizationId !== null) {
+    const db = getDb();
+    const existing = await db
+      .select({ id: schema.workspace.id })
+      .from(schema.workspace)
+      .where(eq(schema.workspace.organizationId, activeOrganizationId))
+      .limit(1);
+
+    if (existing.length > 0) {
+      redirect(nextPath);
+    }
+  }
+
+  /*
+    The zone list comes from the server, so the options offered are exactly the set
+    the action validates against. Building it in the browser instead would let a
+    runtime whose zone database differs from the server's offer a choice the server
+    then rejects.
+
+    `UTC` is prepended because `supportedValuesOf` returns only the IANA region
+    zones and omits it, while it is both the column's default and a perfectly
+    reasonable answer for a distributed team.
+  */
+  const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
+
+  return (
+    <AuthCard
+      title="Create your workspace"
+      description="A workspace holds your agents, your numbers, and everything they do. You can invite the rest of your team once it exists."
+    >
+      <OnboardingForm nextPath={nextPath} timezones={timezones} />
+    </AuthCard>
+  );
+}

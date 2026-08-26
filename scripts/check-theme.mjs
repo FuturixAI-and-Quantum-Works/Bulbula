@@ -55,6 +55,38 @@ const EXPECTED_CLASSES = [
   "max-w-form",
   "leading-snug",
   "text-2xs",
+  // The app shell's geometry. The two sidebar widths and the header height are
+  // consumed as `var()` inside grid templates, and the header height also as a
+  // `min-h-*` utility — a namespace slip on any of them collapses the sidebar
+  // column to zero or drops the header's floor, both compiling clean.
+  "min-h-header",
+  "grid-rows-[var(--spacing-header)_minmax(0,1fr)]",
+  "md:grid-cols-[var(--spacing-sidebar)_minmax(0,1fr)]",
+  "md:grid-cols-[var(--spacing-sidebar-collapsed)_minmax(0,1fr)]",
+  // The drawer's width, read through the shorthand `var()` form rather than
+  // brackets. `w-(--spacing-sidebar)` and `w-[var(--spacing-sidebar)]` are not
+  // interchangeable for every utility — `align-*` accepts only the bracket form —
+  // so the form actually used is the one worth asserting.
+  "w-(--spacing-sidebar)",
+  // The page measure. `max-w-prose` would silently be Tailwind's hardcoded 65ch
+  // rather than the theme's own, so `PageBody` reads the container token.
+  "max-w-(--container-page)",
+  // The nav item's marker rail, and the toast tone markers. `border-s-3` reads
+  // `--border-width-marker`; without it the active nav item loses the non-color
+  // half of its state.
+  "border-s-3",
+  // The drawer's motion. Logical-direction slides, so a right-to-left locale gets
+  // the correct side without a second layout — and these come from
+  // `tw-animate-css` rather than our theme, which is exactly why they are checked
+  // here: a missing plugin import would leave the panel appearing instantly.
+  "slide-in-from-start",
+  "slide-out-to-start",
+  // The drawer and dialog durations. `duration-slow` is the drawer's entrance and
+  // `duration-exit-slow` its exit; both are `--transition-duration-*`, the
+  // namespace that silently emits nothing when written as `--duration-*`.
+  "duration-slow",
+  "duration-exit-slow",
+  "duration-exit-fast",
 ];
 
 /**
@@ -97,7 +129,18 @@ const unescaped = out.replace(/\\/g, "");
 
 for (const cls of EXPECTED_CLASSES) {
   const escaped = cls.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = unescaped.match(new RegExp(`\\.${escaped}\\s*\\{([^}]*)\\}`));
+  /*
+   * The selector may carry more than the class name before its block. A
+   * direction-aware utility compiles to `.slide-in-from-start:dir(ltr) { ... }`,
+   * and a variant to `.md\:grid-cols-... { ... }` inside a media query, so
+   * demanding a `{` immediately after the name reports a false MISSING for a class
+   * that is present and working. Verified against the compiled output: the drawer's
+   * slide utilities emit exactly that `:dir()` form.
+   *
+   * Anything up to the opening brace is allowed except `{` and `}` themselves,
+   * which keeps the match from running past the end of one rule into the next.
+   */
+  const match = unescaped.match(new RegExp(`\\.${escaped}[^{}]*\\{([^}]*)\\}`));
   if (match === null) {
     console.log(`MISSING CLASS  ${cls}`);
     failures += 1;
@@ -131,6 +174,33 @@ for (const match of themeSource.matchAll(/var\((--[\w-]+)/g)) {
     console.log(`\nDANGLING VAR   ${name} referenced in theme.css, declared nowhere`);
     failures += 1;
   }
+}
+
+/**
+ * The focus ring has to actually paint.
+ *
+ * Every interactive primitive pairs `outline-none` with
+ * `focus-visible:outline-2`, and in Tailwind 4 that combination resolves
+ * `outline-style` *through* `--tw-outline-style`, which `outline-none` has already
+ * set to `none` on the element. The result is a focused control with a correct 2px
+ * width, a correct ring color, and no visible ring — on all 17 focusable
+ * primitives at once. Nothing about it is a build error and nothing about it is
+ * visible in a screenshot of a component at rest.
+ *
+ * `theme.css` fixes it with an unlayered `*:focus-visible` rule, which is the only
+ * thing that beats a utility. This asserts that rule survives, because deleting it
+ * as "a stray global selector" would silently remove keyboard focus indication from
+ * the entire product.
+ */
+const focusRingRule = /\*:focus-visible\s*\{[^}]*--tw-outline-style:\s*solid/.test(out);
+console.log(
+  focusRingRule
+    ? "\nfocus ring               *:focus-visible restores --tw-outline-style"
+    : "\nMISSING FOCUS RING       *:focus-visible must set --tw-outline-style: solid,\n" +
+        "                         or `outline-none` leaves every focus ring invisible",
+);
+if (!focusRingRule) {
+  failures += 1;
 }
 
 const orbKeyframes = [...out.matchAll(/@keyframes\s+(orb-[\w-]+)/g)].map((m) => m[1]);

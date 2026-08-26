@@ -10,6 +10,12 @@
 export { Box, type BoxProps } from "./Box";
 export { Stack, type StackProps, type StackGap, type StackAlign, type StackJustify } from "./Stack";
 export { Row, type RowProps, type RowGap, type RowAlign, type RowJustify } from "./Row";
+// The dashboard frame and the title block every page opens with. Both own
+// geometry only: what goes in the sidebar, the header, and the actions is the
+// app's business.
+export { AppShell, type AppShellProps } from "./AppShell";
+export { PageBody, type PageBodyProps } from "./PageBody";
+export { PageHeader, type PageHeaderProps } from "./PageHeader";
 
 // Surfaces
 export { Card, type CardProps, type CardPadding, type CardElevation, type CardTone } from "./Card";
@@ -30,6 +36,18 @@ export { EmptyState, type EmptyStateProps } from "./EmptyState";
 
 // Overlays
 export { Dialog, DialogClose, DialogTrigger, type DialogProps } from "./Dialog";
+// An edge-anchored panel. Separate from `Dialog` because a drawer is pinned,
+// full-height, and dismissed by leaving rather than by resolving.
+export { Drawer, DrawerClose, type DrawerProps } from "./Drawer";
+export {
+  Menu,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  type MenuProps,
+  type MenuItemProps,
+  type MenuLabelProps,
+} from "./Menu";
 export { Tooltip, TooltipProvider, type TooltipProps } from "./Tooltip";
 export { Toaster, toast, type ToastOptions } from "./Toast";
 
@@ -50,12 +68,18 @@ export {
 
 // Actions
 export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from "./Button";
+// A link wearing `Button`'s appearance, for an action that navigates. Shares
+// `Button`'s variant map rather than copying it, so the two cannot drift.
+export { ButtonLink, type ButtonLinkProps } from "./ButtonLink";
 export {
   IconButton,
   type IconButtonProps,
   type IconButtonVariant,
   type IconButtonSize,
 } from "./IconButton";
+// For a control that opens something and shows a composite of its current state,
+// which is the one shape `Button` cannot express without being restyled.
+export { TriggerButton, type TriggerButtonProps } from "./TriggerButton";
 
 // Form controls
 export { Input, type InputProps, type InputSize } from "./Input";
@@ -75,6 +99,7 @@ export { HelpText, type HelpTextProps, type HelpTextTone } from "./HelpText";
 
 // Accessibility
 export { VisuallyHidden, type VisuallyHiddenProps } from "./VisuallyHidden";
+export { SkipLink, type SkipLinkProps } from "./SkipLink";
 
 // Voice
 //

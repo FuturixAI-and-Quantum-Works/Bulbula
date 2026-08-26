@@ -90,6 +90,15 @@ const button = cva(
 export type ButtonVariant = NonNullable<VariantProps<typeof button>["variant"]>;
 export type ButtonSize = NonNullable<VariantProps<typeof button>["size"]>;
 
+/**
+ * The variant classes, shared with `ButtonLink`.
+ *
+ * Exported rather than duplicated. A link styled as a button has to be pixel
+ * identical to a real one, and two copies of this map is exactly how a "New agent"
+ * link ends up a step shorter than the button beside it.
+ */
+export const buttonVariants = button;
+
 export type ButtonProps = Omit<React.ComponentPropsWithRef<"button">, "className"> &
   VariantProps<typeof button> & {
     /**

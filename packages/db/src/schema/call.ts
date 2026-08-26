@@ -63,7 +63,33 @@ export const call = pgTable(
     durationSec: integer("duration_sec").notNull().default(0),
     /** Dial to answer. Long values across a campaign mean the list is cold. */
     ringDurationSec: integer("ring_duration_sec"),
+    /**
+     * The carrier's own URL for the recording, as they reported it.
+     *
+     * Time-limited: providers delete recordings after a retention window, and some
+     * sign these URLs so they expire sooner than that. It is the input to the fetch,
+     * never the thing the product serves.
+     */
     recordingUrl: text("recording_url"),
+
+    /**
+     * Where our own copy lives in object storage, once the worker has fetched it.
+     *
+     * Null until then, and that is what makes the fetch idempotent: the worker writes
+     * this key conditionally on it still being null, so a job delivered twice stores
+     * one object and a restart mid-download leaves the call eligible rather than
+     * finished. It is also the reconciliation query — a call with a `recordingUrl` and
+     * no `recordingStorageKey` is work outstanding, which is how a recording survives
+     * the queue losing its job.
+     *
+     * Deliberately not the same column as `recordingUrl`. Overwriting the provider's
+     * URL with ours would erase the only evidence of where the audio came from, and
+     * would make "have we fetched this yet?" unanswerable.
+     */
+    recordingStorageKey: text("recording_storage_key"),
+    /** Size of the stored copy, for the storage bill and for a download's headers. */
+    recordingBytes: bigint("recording_bytes", { mode: "number" }),
+
     /** The carrier's hangup code, kept verbatim for support tickets. */
     providerHangupCode: text("provider_hangup_code"),
 
@@ -147,6 +173,15 @@ export const call = pgTable(
     uniqueIndex("call_idempotency_key")
       .on(table.workspaceId, table.idempotencyKey)
       .where(sql`${table.idempotencyKey} is not null`),
+    // The recording reconciler: calls whose audio the worker has not stored yet.
+    // Partial, and the predicate is the whole point — the set it covers is small and
+    // empties as recordings are fetched, where a full index would span every call
+    // ever recorded to answer a question about a handful of them. Ordered by
+    // `ended_at` because the oldest outstanding recording is the one closest to its
+    // provider's retention deadline.
+    index("call_recording_pending_idx")
+      .on(table.endedAt)
+      .where(sql`${table.recordingUrl} is not null and ${table.recordingStorageKey} is null`),
   ],
 );
 

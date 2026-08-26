@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src",
+    // Inside `dist`, not beside the config. The base config sets `incremental`, and with
+    // the build state outside the output directory `rm -rf dist` leaves tsc believing
+    // every output is still current — so the next build emits only what changed since,
+    // and produces a `dist` missing most of the service. It exits zero while doing it,
+    // which makes it look like a successful build.
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  // Tests never ship. Compiling them would put `node:test` imports into `dist/`
+  // and make the runtime depend on a dev-only module.
+  "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+}

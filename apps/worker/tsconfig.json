@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // `DOM` for `fetch`, `Response`, and `AbortSignal`, matching
+    // `packages/providers`: Node 22 implements them globally but does not declare
+    // every one in its own types.
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    // An app publishes nothing, so declaration emit only forces TS2742
+    // "cannot be named without a reference to" annotations under pnpm's isolated
+    // layout. Same reasoning as `apps/web/tsconfig.json`.
+    "declaration": false,
+    "declarationMap": false
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -13,12 +13,16 @@
     ".roo/**",
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
+    "tools/oxlint/design-tokens/__fixture.tsx",
     "research/**",
     "**/.next/**",
     "**/dist/**",
     "**/node_modules/**"
   ],
-  "jsPlugins": [{ "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" }],
+  "jsPlugins": [
+    { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
+    { "name": "design-tokens", "specifier": "./tools/oxlint/design-tokens/index.ts" }
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -40,6 +44,8 @@
     "anti-slop/no-unsafe-dictionary-type": "error",
     "anti-slop/no-widen-then-assert": "error",
     "anti-slop/require-safety-comment-for-type-assertion": "error",
+    "design-tokens/no-arbitrary-class-values": "error",
+    "design-tokens/no-inline-style-values": "error",
     "no-console": "error",
     "eqeqeq": "error",
     "no-var": "error",
@@ -51,6 +57,12 @@
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/scripts/**"],
       "rules": {
         "no-console": "off"
+      }
+    },
+    {
+      "files": ["tools/oxlint/design-tokens/rules/*.ts"],
+      "rules": {
+        "anti-slop/no-runtime-typeof": "off"
       }
     }
   ]

@@ -17,8 +17,8 @@
     "db:migrate": "pnpm --filter @voxai/db migrate",
     "db:studio": "pnpm --filter @voxai/db studio",
     "format": "prettier --write \"**/*.{ts,tsx,md,json,yaml,yml}\"",
-    "check:stylex": "node scripts/check-stylex.mjs \"packages/ui/src/**/*.tsx\" \"apps/web/app/**/*.tsx\"",
-    "check": "pnpm run typecheck && oxlint && pnpm run check:stylex"
+    "check:tokens": "node scripts/check-token-rules.mjs",
+    "check": "pnpm run typecheck && oxlint && pnpm run check:tokens"
   },
   "devDependencies": {
     "@babel/core": "^8.0.1",

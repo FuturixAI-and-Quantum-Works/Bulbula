@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+  "jsPlugins": [{ "name": "design-tokens", "specifier": "./index.ts" }],
+  "categories": {},
+  "rules": {
+    "design-tokens/no-arbitrary-class-values": "error",
+    "design-tokens/no-inline-style-values": "error"
+  }
+}

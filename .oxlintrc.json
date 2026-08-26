@@ -71,6 +71,12 @@
         "anti-slop/no-runtime-typeof": "off",
         "eslint/no-await-in-loop": "off"
       }
+    },
+    {
+      "files": ["packages/providers/src/sse.ts", "packages/providers/src/tts/*.ts"],
+      "rules": {
+        "eslint/no-await-in-loop": "off"
+      }
     }
   ]
 }

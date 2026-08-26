@@ -124,8 +124,19 @@ function buildAuth() {
 
     advanced: {
       database: {
-        // Better Auth resolves sessions with joins rather than sequential
-        // queries when the schema declares its relations, which ours does.
+        /**
+         * Resolve a session with one relational query instead of several
+         * sequential ones.
+         *
+         * This depends on the `relations()` declarations at the foot of
+         * `packages/db/src/schema/auth.ts`, and the dependency is hard rather than
+         * an optimisation: the adapter takes Drizzle's relational path here, which
+         * throws for a table with no declared relations rather than falling back.
+         * Those declarations were missing while this was already true, and the
+         * result was that creating an organization failed with a 500. If this stays
+         * on, that file's relations have to stay in place — see its note for why the
+         * relation *names* are also load-bearing.
+         */
         joins: true,
       },
     },

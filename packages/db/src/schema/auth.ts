@@ -1,3 +1,4 @@
+import { relations } from "drizzle-orm";
 import { boolean, index, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 
 /**
@@ -238,3 +239,70 @@ export const invitation = pgTable(
     index("invitation_email_idx").on(table.email),
   ],
 );
+
+/**
+ * ## Relations, and why they are not optional here
+ *
+ * `apps/web/lib/auth.ts` sets `advanced.database.joins: true`, which makes the
+ * Drizzle adapter resolve a session with one relational query instead of several
+ * sequential ones. That path calls `db.query[model].findFirst({ with: ... })`, and
+ * Drizzle's relational API only works for tables that declare `relations()`. Without
+ * them the query does not degrade or fall back — it throws
+ * `Cannot read properties of undefined (reading 'referencedTable')` from
+ * `normalizeRelation`, and the failure surfaces as a 500 on sign-up rather than as
+ * anything naming the real problem.
+ *
+ * These were missing while `joins: true` was already set, so creating an organization
+ * failed outright. Verified by reproducing the throw against this schema, then
+ * confirming sign-up and workspace creation succeed once the relations below exist.
+ *
+ * **The names matter and are not free choices.** The adapter derives each key in its
+ * `with` clause from the model name: singular for a one-to-one, pluralised with a
+ * trailing `s` for a one-to-many. So `session.user` and `member.user` are singular,
+ * and `user.sessions`, `user.accounts`, `user.members`, `organization.members`, and
+ * `organization.invitations` are plural. Renaming any of them to read better would
+ * silently reintroduce the same crash.
+ *
+ * They are declared here at the foot of the file rather than beside each table so the
+ * whole graph can be read at once, which is how a missing edge becomes obvious.
+ */
+
+export const userRelations = relations(user, ({ many }) => ({
+  sessions: many(session),
+  accounts: many(account),
+  members: many(member),
+}));
+
+export const sessionRelations = relations(session, ({ one }) => ({
+  user: one(user, { fields: [session.userId], references: [user.id] }),
+}));
+
+export const accountRelations = relations(account, ({ one }) => ({
+  user: one(user, { fields: [account.userId], references: [user.id] }),
+}));
+
+export const organizationRelations = relations(organization, ({ many }) => ({
+  members: many(member),
+  invitations: many(invitation),
+}));
+
+export const memberRelations = relations(member, ({ one }) => ({
+  user: one(user, { fields: [member.userId], references: [user.id] }),
+  organization: one(organization, {
+    fields: [member.organizationId],
+    references: [organization.id],
+  }),
+}));
+
+/**
+ * `inviter` names the relation rather than `user`, because this table points at
+ * `user` twice in spirit — the invitee is an email address, not a row — and the
+ * adapter never joins from `invitation` to a user, so no derived name is at stake.
+ */
+export const invitationRelations = relations(invitation, ({ one }) => ({
+  organization: one(organization, {
+    fields: [invitation.organizationId],
+    references: [organization.id],
+  }),
+  inviter: one(user, { fields: [invitation.inviterId], references: [user.id] }),
+}));

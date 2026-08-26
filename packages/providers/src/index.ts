@@ -50,3 +50,67 @@ export type {
   TelephonyAdapter,
   TelephonyWebhook,
 } from "./telephony/types";
+
+/**
+ * Audio format translation.
+ *
+ * Exported because the engine needs the same μ-law and resampling helpers on the
+ * telephony path, and a second implementation would be a second place for the
+ * encoding to go silently wrong.
+ */
+export {
+  base64ToBytes,
+  bytesPerSample,
+  bytesToBase64,
+  convertAudio,
+  durationMsForBytes,
+  frameToBytes,
+  linear16ToMulaw,
+  mulawToLinear16,
+  resampleLinear16,
+} from "./audio";
+
+export { openEventStream, schemaError, sseLines, streamStatusError, SSE_DONE } from "./sse";
+
+/**
+ * The adapter registries.
+ *
+ * Each is a partial map over the provider catalogue in `@voxai/core`: it holds only
+ * the providers with a working adapter. A provider the catalogue lists but nothing
+ * here implements resolves to `undefined`, so the caller reports it as unsupported
+ * rather than failing a live call.
+ */
+export {
+  transcriberAdapters,
+  transcriberFor,
+  type ImplementedSttProviderId,
+} from "./stt/registry";
+
+export { llmAdapters, llmFor, type ImplementedLlmProviderId } from "./llm/registry";
+
+export {
+  synthesizerAdapters,
+  synthesizerFor,
+  type ImplementedTtsProviderId,
+} from "./tts/registry";
+
+export {
+  hasTelephonyAdapter,
+  implementedTelephonyAdapters,
+  telephonyAdapters,
+  telephonyFor,
+  unimplementedTelephonyProviders,
+  type ImplementedTelephonyProviderId,
+} from "./telephony/registry";
+
+/**
+ * The telephony adapters themselves.
+ *
+ * Named exports as well as the registry because the engine's webhook routes reach for one
+ * adapter directly: an inbound webhook arrives before any call record exists, so there is
+ * no stored provider id to look up yet.
+ */
+export { plivoAdapter, plivoTransferXml } from "./telephony/plivo";
+export { telnyxAdapter } from "./telephony/telnyx";
+export { twilioAdapter } from "./telephony/twilio";
+export { webAdapter } from "./telephony/web";

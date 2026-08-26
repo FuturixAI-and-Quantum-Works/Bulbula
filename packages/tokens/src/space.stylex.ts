@@ -116,6 +116,33 @@ export const size = stylex.defineVars({
   iconLg: "24px",
   iconXl: "32px",
 
+  /**
+   * Switch track and thumb. These are their own scale rather than borrowed icon
+   * sizes: a switch is a distinct control shape, and its proportion is the ratio
+   * between these two values. Sizing it from the icon scale would silently
+   * restyle every switch in the product the next time icons were rescaled.
+   *
+   * Track width is twice the height, which gives the thumb a full diameter of
+   * travel and makes the on and off states unmistakable at a glance.
+   */
+  switchTrackSmW: "32px",
+  switchTrackSmH: "20px",
+  switchThumbSm: "16px",
+  switchTrackMdW: "40px",
+  switchTrackMdH: "24px",
+  switchThumbMd: "20px",
+  switchTrackLgW: "52px",
+  switchTrackLgH: "32px",
+  switchThumbLg: "28px",
+
+  /**
+   * Slider track and thumb. Also their own scale, for the same reason: the
+   * thumb has to be centered on the track, and deriving that offset from
+   * unrelated spacing tokens encodes a coupling that breaks when either moves.
+   */
+  sliderTrack: "6px",
+  sliderThumb: "20px",
+
   /** Comfortable measure for long-form text, ~70 characters. */
   measureText: "68ch",
   /** Max width of a centered form or dialog body. */

@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
 
   typedRoutes: true,
 
+  // Next writes its own AGENTS.md and CLAUDE.md into this directory on dev
+  // start. The repo already has both at the root, and a second pair scoped to
+  // the app would compete with them for authority over the same conventions.
+  agentRules: false,
+
   experimental: {
     // StyleX's Babel pass runs on every file, so keeping the tree-shaking
     // information around lets the PostCSS plugin drop unused atomic rules.

@@ -52,11 +52,19 @@ const styles = stylex.create({
 });
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // `stylex.props()` returns its own `className`, so the font classes have to be
+  // merged into it rather than passed as a separate prop. Spreading the result
+  // after a `className` silently drops the font variables, and because
+  // `font.sans` then resolves `var(--font-sans)` to nothing, the whole
+  // font-family declaration becomes invalid and every surface falls back to the
+  // browser's default serif.
+  const htmlProps = stylex.props(styles.html);
+  const bodyProps = stylex.props(styles.body);
+  const fontClasses = `${sans.variable} ${mono.variable}`;
+
   return (
-    <html lang="en" {...stylex.props(styles.html)}>
-      <body className={`${sans.variable} ${mono.variable}`} {...stylex.props(styles.body)}>
-        {children}
-      </body>
+    <html lang="en" {...htmlProps} className={`${fontClasses} ${htmlProps.className ?? ""}`}>
+      <body {...bodyProps}>{children}</body>
     </html>
   );
 }

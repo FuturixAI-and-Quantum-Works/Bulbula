@@ -176,6 +176,16 @@ export function TranscriptView({
           // Keeps momentum scrolling from dragging the whole page once the
           // transcript reaches its end.
           "overscroll-contain",
+          // The same ring every other focusable primitive uses. This is
+          // `tabIndex={0}` on purpose, so a keyboard user tabbing through a call
+          // screen lands here — and without these classes it was the one element
+          // that showed the browser's own thin blue outline instead of ours,
+          // which reads as an unstyled gap in the middle of the interface.
+          // `-outline-offset-2` rather than `outline-offset-2`: the ring is drawn
+          // inside the scroller, because an offset ring on a scrolling region that
+          // fills its card is clipped by the card's own edge.
+          "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+          "focus-visible:outline-ring",
         )}
       >
         <div className="flex flex-col gap-4">{children}</div>

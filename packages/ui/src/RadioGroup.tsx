@@ -41,15 +41,17 @@ const dot = [
   // Circular, which is the only reliable way a user tells a radio from a checkbox
   // before reading anything.
   "rounded-full border border-border-strong",
-  "checked:border-accent not-disabled:hover:border-accent-border disabled:border-border-default",
-  "bg-surface checked:bg-accent disabled:bg-background-sunken",
+  "checked:border-accent-solid not-disabled:hover:border-accent-border disabled:border-border-default",
+  "bg-surface checked:bg-accent-solid disabled:bg-background-sunken",
   "[cursor:inherit]",
   "transition-[background-color,border-color] duration-instant ease-out",
   "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
   "after:content-[''] after:absolute after:top-1/2 after:left-1/2",
   "after:-translate-x-1/2 after:-translate-y-1/2",
   "after:size-1 after:rounded-full",
-  "after:bg-on-solid disabled:after:bg-disabled-foreground",
+  // The inner dot, paired with the fill it sits on: white in light mode, dark ink
+  // in dark mode where the fill is light.
+  "after:bg-on-accent disabled:after:bg-disabled-foreground",
   "after:scale-0 checked:after:scale-100",
   "after:transition-transform after:duration-fast after:ease-out",
 ].join(" ");

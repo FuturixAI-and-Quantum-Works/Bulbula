@@ -138,10 +138,46 @@
   --foreground: var(--color-neutral-900);
   --muted-foreground: var(--color-neutral-600);
   --subtle-foreground: var(--color-neutral-500);
-  --disabled-foreground: var(--color-neutral-400);
-  /* Text on a solid fill. Always the lightest step, in both themes, because a
-   * solid fill is dark in both. */
-  --on-solid: var(--color-neutral-0);
+  --disabled-foreground: var(--color-neutral-500);
+
+  /* ── Solid fills, and the ink that goes on them ──
+   *
+   * These exist because a single `--on-solid` cannot be correct. The old token was
+   * pure white in both themes, justified as "a solid fill is dark in both" — but
+   * dark mode *lightens* every fill, so white ink there measured 2.93:1 on accent
+   * and failed on all five tones. Light mode failed too: 3.98:1 on accent and
+   * 2.57:1 on amber, which no lightness of fill can rescue since amber is
+   * intrinsically bright.
+   *
+   * So each tone names its own fill and its own ink, and the pair is chosen
+   * together to clear 4.5:1 for a 14px label while the fill still clears 3:1
+   * against the surface behind it. Every number below was measured in a browser,
+   * not derived: reading a ratio off an OKLCH lightness value does not work,
+   * because contrast is a function of the sRGB luminance the fill resolves to.
+   *
+   * The fill is a separate token from `--accent` on purpose. `--accent` is the
+   * brand: it colors borders, links, and text on a subtle background, where 600 is
+   * right. A solid control needs a darker step to carry white text, and forcing
+   * one value to do both jobs is what produced the failure.
+   *
+   * Light mode: dark fills, white ink, except amber. */
+  --accent-solid: var(--color-signal-700); /* white ink: 5.90 */
+  --accent-solid-hover: var(--color-signal-800); /* 8.89 */
+  --danger-solid: var(--color-red-600); /* 5.13 */
+  --danger-solid-hover: var(--color-red-700); /* 7.46 */
+  --success-solid: var(--color-green-700); /* 6.40 */
+  --warning-solid: var(--color-amber-500); /* dark ink: 7.60 */
+  --info-solid: var(--color-violet-600); /* 5.01 */
+  --neutral-solid: var(--color-neutral-700);
+
+  --on-accent: var(--color-neutral-0);
+  --on-danger: var(--color-neutral-0);
+  --on-success: var(--color-neutral-0);
+  /* Amber is the exception in both themes. White on it is 2.57:1, and darkening
+   * the fill enough to fix that stops it reading as amber at all. */
+  --on-warning: var(--color-neutral-950);
+  --on-info: var(--color-neutral-0);
+  --on-neutral: var(--color-neutral-0);
 
   --border: var(--color-neutral-200);
   --border-strong: var(--color-neutral-300);
@@ -240,8 +276,30 @@
   --foreground: var(--color-neutral-50);
   --muted-foreground: var(--color-neutral-400);
   --subtle-foreground: var(--color-neutral-500);
-  --disabled-foreground: var(--color-neutral-600);
-  --on-solid: var(--color-neutral-0);
+  --disabled-foreground: var(--color-neutral-500);
+
+  /* Dark mode inverts the relationship. The fills here are the light 500 steps, so
+   * the ink has to be dark: measured with dark ink, accent is 6.68:1, danger 5.33,
+   * success 6.23, warning 7.60, info 5.46. With white ink every one of those falls
+   * under 3.7:1. The hover and active steps are lighter still, so dark ink only
+   * improves as the user interacts — 8.39 and 10.93 on accent. */
+  --accent-solid: var(--accent);
+  --accent-solid-hover: var(--accent-hover);
+  --danger-solid: var(--danger);
+  --danger-solid-hover: var(--danger-hover);
+  --success-solid: var(--success);
+  --warning-solid: var(--warning);
+  --info-solid: var(--info);
+  /* The neutral solid stays light-on-dark here: a grey badge is the one solid that
+   * is still darker than the page in dark mode. */
+  --neutral-solid: var(--color-neutral-600);
+
+  --on-accent: var(--color-neutral-950);
+  --on-danger: var(--color-neutral-950);
+  --on-success: var(--color-neutral-950);
+  --on-warning: var(--color-neutral-950);
+  --on-info: var(--color-neutral-950);
+  --on-neutral: var(--color-neutral-0);
 
   --border: oklch(100% 0 0 / 0.12);
   --border-strong: oklch(100% 0 0 / 0.24);
@@ -347,6 +405,27 @@
   --danger-border: var(--color-red-700);
   --danger-foreground: var(--color-red-900);
 
+  /* Every fill here is an 800 step, which is darker than the light theme's, so
+   * white ink is right on all five — including amber, which at 800 is dark enough
+   * to carry it. These are set explicitly rather than inherited: this block
+   * overrides `--accent`, and the `:root` solid tokens name lighter steps that
+   * would undercut the whole point of a high-contrast theme. */
+  --accent-solid: var(--color-signal-800);
+  --accent-solid-hover: var(--color-signal-900);
+  --danger-solid: var(--color-red-800);
+  --danger-solid-hover: var(--color-red-900);
+  --success-solid: var(--color-green-800);
+  --warning-solid: var(--color-amber-800);
+  --info-solid: var(--color-violet-800);
+  --neutral-solid: var(--color-neutral-900);
+
+  --on-accent: var(--color-neutral-0);
+  --on-danger: var(--color-neutral-0);
+  --on-success: var(--color-neutral-0);
+  --on-warning: var(--color-neutral-0);
+  --on-info: var(--color-neutral-0);
+  --on-neutral: var(--color-neutral-0);
+
   --ring: var(--color-signal-800);
   --media-outline: oklch(0% 0 0 / 0.24);
 }
@@ -373,7 +452,24 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-disabled-foreground: var(--disabled-foreground);
-  --color-on-solid: var(--on-solid);
+
+  /* Solid fills and their ink. Paired: use `bg-accent-solid` with
+   * `text-on-accent`, never one with the other tone's ink. */
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-hover: var(--accent-solid-hover);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
+  --color-success-solid: var(--success-solid);
+  --color-warning-solid: var(--warning-solid);
+  --color-info-solid: var(--info-solid);
+  --color-neutral-solid: var(--neutral-solid);
+
+  --color-on-accent: var(--on-accent);
+  --color-on-danger: var(--on-danger);
+  --color-on-success: var(--on-success);
+  --color-on-warning: var(--on-warning);
+  --color-on-info: var(--on-info);
+  --color-on-neutral: var(--on-neutral);
 
   --color-border-default: var(--border);
   --color-border-strong: var(--border-strong);

@@ -40,8 +40,20 @@ export type FieldControlProps = {
    * readers announce a blank description.
    */
   "aria-describedby": string | undefined;
-  /** True when `error` is set, so the control paints and announces its state. */
-  "aria-invalid": true | undefined;
+  /**
+   * True when `error` is set, so the control both paints and announces its state.
+   *
+   * This is the control's own `invalid` prop, not a raw `aria-invalid` attribute,
+   * and that distinction was a real bug. Every control declares `invalid` and
+   * writes `aria-invalid={invalid || undefined}` after spreading `...rest`, so an
+   * `aria-invalid` passed through here was overwritten with `undefined` on every
+   * render. The result: a field with an `error` got a red message and nothing
+   * else. No thickened border, and no element on the page carrying
+   * `aria-invalid` at all, which left color as the only channel for the state and
+   * told assistive technology nothing. Passing the prop the controls actually
+   * read is what makes the two agree.
+   */
+  invalid: boolean;
   /** True when the field is required, mirroring the label's marker. */
   required: boolean | undefined;
 };
@@ -99,7 +111,7 @@ export function Field({
       {children({
         id: controlId,
         "aria-describedby": describedBy === "" ? undefined : describedBy,
-        "aria-invalid": hasError ? true : undefined,
+        invalid: hasError,
         required: required ? true : undefined,
       })}
 

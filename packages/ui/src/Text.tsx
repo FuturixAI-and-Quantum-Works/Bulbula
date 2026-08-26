@@ -43,7 +43,13 @@ const text = cva(
         success: "text-success-foreground",
         warning: "text-warning-foreground",
         danger: "text-danger-foreground",
-        onSolid: "text-on-solid",
+        /**
+         * Text on an accent-filled surface. Named for the fill it belongs on
+         * rather than the generic "solid", because the correct ink differs per
+         * tone: white on teal, dark on amber. Use `inherit` inside a `Badge` or
+         * `Button`, which already set the right ink for their own fill.
+         */
+        onAccent: "text-on-accent",
         /** Inherit from the parent, for text inside an already-colored surface. */
         inherit: "text-inherit",
       },

@@ -22,10 +22,13 @@ const track = cva(
     // Pill, not rounded rectangle: the shape is what distinguishes a switch from
     // a checkbox at a glance.
     "rounded-full border border-border-strong",
-    "checked:border-accent disabled:border-border-default",
+    "checked:border-accent-solid disabled:border-border-default",
     // Off reads as a filled inert track rather than an empty outline, so the
     // control looks like a switch even before it is touched.
-    "bg-background-sunken checked:bg-accent",
+    // `accent-solid` like every other filled control, so a switch and a checkbox
+    // in the same form are the same teal. The thumb stays `bg-surface`, which
+    // inverts with the theme and keeps the pair above 3:1 in both.
+    "bg-background-sunken checked:bg-accent-solid",
     "not-checked:not-disabled:hover:bg-surface-hover",
     "disabled:bg-background-sunken",
     "[cursor:inherit]",

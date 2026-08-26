@@ -44,12 +44,15 @@ const box = cva(
     // Square regardless of the surrounding line height.
     "aspect-square",
     "rounded-xs border border-border-strong",
-    "checked:border-accent indeterminate:border-accent",
+    // Matches the fill below, so the box has no rim of a different teal.
+    "checked:border-accent-solid indeterminate:border-accent-solid",
     "not-disabled:hover:border-accent-border",
     "disabled:border-border-default",
-    "bg-surface checked:bg-accent indeterminate:bg-accent disabled:bg-background-sunken",
-    // The glyph inherits this, so one declaration colors both states.
-    "text-on-solid",
+    "bg-surface checked:bg-accent-solid indeterminate:bg-accent-solid disabled:bg-background-sunken",
+    // The glyph inherits this, so one declaration colors both states. Paired with
+    // the fill above: `on-accent` is white in light mode and dark ink in dark mode,
+    // where the fill is light.
+    "text-on-accent",
     // The row owns the cursor, and the box follows it rather than stating it twice.
     "[cursor:inherit]",
     "transition-[background-color,border-color,box-shadow] duration-instant ease-out",

@@ -45,8 +45,10 @@ const iconButton = cva(
     variants: {
       variant: {
         primary: [
-          "bg-accent text-on-solid",
-          "not-disabled:hover:bg-accent-hover not-disabled:active:bg-accent-active",
+          // Solid-fill tokens, paired with their own ink. See `Button` for the
+          // measurements: the brand `accent` step cannot carry white text.
+          "bg-accent-solid text-on-accent",
+          "not-disabled:hover:bg-accent-solid-hover not-disabled:active:bg-accent-solid-hover",
           "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
         ],
         secondary: [
@@ -65,8 +67,8 @@ const iconButton = cva(
           "disabled:bg-transparent disabled:text-disabled-foreground",
         ],
         danger: [
-          "bg-danger text-on-solid",
-          "not-disabled:hover:bg-danger-hover not-disabled:active:bg-danger-hover",
+          "bg-danger-solid text-on-danger",
+          "not-disabled:hover:bg-danger-solid-hover not-disabled:active:bg-danger-solid-hover",
           "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
         ],
       },

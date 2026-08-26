@@ -54,12 +54,12 @@ export type BadgeSize = NonNullable<VariantProps<typeof badge>["size"]>;
  * variants would be six entries saying the same thing.
  */
 const solidTone = {
-  neutral: "bg-muted-foreground",
-  accent: "bg-accent",
-  success: "bg-success",
-  warning: "bg-warning",
-  danger: "bg-danger",
-  info: "bg-info",
+  neutral: "bg-neutral-solid text-on-neutral",
+  accent: "bg-accent-solid text-on-accent",
+  success: "bg-success-solid text-on-success",
+  warning: "bg-warning-solid text-on-warning",
+  danger: "bg-danger-solid text-on-danger",
+  info: "bg-info-solid text-on-info",
 } satisfies Record<BadgeTone, string>;
 
 export type BadgeProps = Omit<React.HTMLAttributes<HTMLSpanElement>, "className" | "color"> &
@@ -93,7 +93,10 @@ export function Badge({
       {...rest}
       className={cn(
         badge({ size, tone, pill }),
-        solid && ["border-transparent text-on-solid", solidTone[tone]],
+        // Each entry carries its fill *and* its ink, because the correct ink
+        // differs per tone: white on teal, dark on amber. A single `text-on-solid`
+        // for all six is what made the solid amber badge 2.57:1.
+        solid && ["border-transparent", solidTone[tone]],
         className,
       )}
     >

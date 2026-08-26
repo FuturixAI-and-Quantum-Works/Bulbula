@@ -37,6 +37,17 @@ const EXPECTED_CLASSES = [
   "duration-fast",
   "duration-normal",
   "mix-blend-screen",
+  // The solid-fill pairs. Each fill has exactly one correct ink, and a missing
+  // utility here means a control renders with no background or invisible text.
+  "bg-accent-solid",
+  "bg-accent-solid-hover",
+  "bg-danger-solid",
+  "bg-warning-solid",
+  "bg-neutral-solid",
+  "text-on-accent",
+  "text-on-danger",
+  "text-on-warning",
+  "text-on-neutral",
   "size-icon-inline",
   "align-[var(--spacing-icon-baseline-shift)]",
   "min-h-touch",

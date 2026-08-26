@@ -39,8 +39,14 @@ const button = cva(
     variants: {
       variant: {
         primary: [
-          "bg-accent text-on-solid",
-          "hover:bg-accent-hover active:bg-accent-active",
+          // `accent-solid`, not `accent`. The brand step is tuned for borders and
+          // text on a subtle background; a solid fill carrying white text needs a
+          // darker one. Measured white-on-`accent` at 3.98:1 light and 2.93:1
+          // dark, both under the 4.5:1 a 14px label needs. `on-accent` is the ink
+          // paired with this fill and flips to dark ink in dark mode, where the
+          // fill is light.
+          "bg-accent-solid text-on-accent",
+          "hover:bg-accent-solid-hover active:bg-accent-solid-hover",
           // A disabled control must stay readable: this is a state, not a
           // decoration, and the user needs to know what it would have done.
           "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
@@ -56,8 +62,8 @@ const button = cva(
           "disabled:text-disabled-foreground disabled:bg-transparent",
         ],
         danger: [
-          "bg-danger text-on-solid",
-          "hover:bg-danger-hover",
+          "bg-danger-solid text-on-danger",
+          "hover:bg-danger-solid-hover",
           "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
         ],
       },

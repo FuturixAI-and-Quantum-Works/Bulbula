@@ -85,6 +85,25 @@ const range = [
   "disabled:[&::-moz-range-thumb]:bg-background-sunken",
 ].join(" ");
 
+/**
+ * The invalid state: a red thumb border and a red fill.
+ *
+ * Two channels rather than one, matching the thickened border the text inputs use,
+ * so the state survives without color vision. A slider has no border to thicken,
+ * so the fill carries the second signal.
+ *
+ * Written out in full per vendor prefix rather than composed from the base rules,
+ * because Tailwind's scanner reads raw source text and a class assembled from a
+ * variable emits no CSS at all. That trap already removed this component's entire
+ * fill once. See AGENTS.md §3.
+ */
+const rangeInvalid = [
+  "[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--danger)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
+  "[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--danger)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
+  "[&::-webkit-slider-thumb]:border-danger",
+  "[&::-moz-range-thumb]:border-danger",
+].join(" ");
+
 /** Fraction of the way from `min` to `max`, as a CSS percentage. */
 function progressPercent(value: number, min: number, max: number): string {
   // A zero-width range would divide by zero. An empty range has no meaningful
@@ -145,6 +164,16 @@ export type SliderProps = Omit<
    * slider with no number is unusable for tuning a value that matters.
    */
   showValue?: boolean;
+  /**
+   * Failed validation. Sets `aria-invalid` and turns the thumb and fill red.
+   *
+   * Present for the same reason every other control has it: `Field` spreads this
+   * onto whatever control it wraps, and a prop the control does not declare lands
+   * on the DOM node instead, where React rejects it as a non-boolean attribute.
+   * A slider is rarely invalid on its own, but "rarely" is not "never" when the
+   * value is a timeout a provider will refuse.
+   */
+  invalid?: boolean;
   /** Classes for the row holding the track and readout. `className` targets the input. */
   rowClassName?: string;
   className?: string;
@@ -160,6 +189,7 @@ export function Slider({
   unit,
   formatValue,
   showValue = true,
+  invalid = false,
   disabled = false,
   className,
   rowClassName,
@@ -192,8 +222,9 @@ export function Slider({
           setInternalValue(next);
           onChange?.(next);
         }}
+        aria-invalid={invalid || undefined}
         style={progressStyle}
-        className={cn(range, className)}
+        className={cn(range, invalid && rangeInvalid, className)}
       />
       {showValue ? (
         // Hidden from assistive technology because the range input already

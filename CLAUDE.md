@@ -48,17 +48,15 @@ so there is no dependency to add and nothing to keep up to date.
 | [Transitions.dev](https://transitions.dev)                | Page, route, and state transitions for agent-driven apps                                                               |
 | [shadcn/ui](https://ui.shadcn.com)                        | The baseline vocabulary these registries extend                                                                        |
 
-### They are Tailwind, and so are we. Still never paste their code.
+### Never paste their code
 
-We use Tailwind too, which makes pasting tempting and no less wrong. Their classes carry
-hardcoded values — `p-[13px]`, `bg-[#0d9488]`, `duration-[420ms]` — and every one of those
-bypasses the token layer, which is the one thing [AGENTS.md](./AGENTS.md) §3 forbids outright.
-The `design-tokens` lint plugin will fail the build on them, so a paste does not even compile.
+We use Tailwind too, which makes pasting tempting and still wrong. Their classes carry
+hardcoded values like `p-[13px]`, `bg-[#0d9488]`, and `duration-[420ms]`, each of which
+bypasses the token layer that [AGENTS.md](./AGENTS.md) §3 forbids bypassing. The
+`design-tokens` lint plugin fails the build on them, so a paste does not even compile.
 
 Running `npx shadcn add` is also wrong: it writes a component into `components/ui/`, outside
 the primitive layer, and adds dependencies we do not want.
-
-Use them the way you would use a reference implementation:
 
 1. **Take the interaction design.** What states does the component have, what does it do on
    hover, what happens while it is loading, how does it handle the empty case. That thinking
@@ -68,8 +66,7 @@ Use them the way you would use a reference implementation:
    If a duration has no matching token, extend the scale in `theme.css`; do not inline the
    millisecond value.
 3. **Rebuild it as a primitive.** One component per file in `packages/ui/src`, composed only
-   of existing primitives, every value from a token. It has to pass the same review as
-   anything written from scratch.
+   of existing primitives, every value from a token.
 4. **Credit the source in a comment** when a component is a close port, so the next person
    can compare against the original.
 

@@ -5,31 +5,14 @@ import { cn } from "./cn";
 /**
  * The only place an icon is rendered.
  *
- * ## Why this wrapper exists rather than using `HugeiconsIcon` directly
+ * Hugeicons ships one component plus icon data instead of a component per icon,
+ * so without this every call site repeats the same wiring. Three parts of that
+ * wiring fail invisibly, and each is explained where it is handled below:
+ * sizing, the accessible name, and the stroke.
  *
- * Hugeicons ships one component plus icon data, rather than a component per
- * icon, so every call site would otherwise repeat the same wiring. Three parts of
- * that wiring are easy to get wrong and invisible when you do:
- *
- * 1. **`size` renders as raw `width` and `height` attributes.** Passing `size={20}`
- *    puts a literal pixel value in the markup at every call site, which is exactly
- *    the hardcoded design value the token rules exist to prevent — and being an
- *    attribute rather than a class, no lint rule catches it. Worse, the attributes
- *    beat the class, so a caller who passes both silently gets the attribute.
- *    Sizing here is a class from a scale, with the attributes removed outright.
- * 2. **An icon is decorative by default, and almost always should be.** An icon
- *    next to a label that also announces itself makes a screen reader read every
- *    item twice. So `aria-hidden` is the default and a name is opt-in.
- * 3. **No stroke is drawn unless `strokeWidth` is passed.** The component only
- *    emits `stroke` when it receives a width, so omitting it renders the outline
- *    icons with no outline. Confirmed by rendering both ways.
- *
- * ## Sizing
- *
- * `1em` is the default, so an icon inline with text matches that text's size
- * automatically and stays matched when the text size changes. The fixed steps are
- * for icons that are not inline with text: a nav rail glyph, a card action, an
- * empty-state illustration.
+ * Size defaults to `1em`, so an icon inline with text matches that text and stays
+ * matched when the text size changes. The fixed steps are for icons that are not
+ * inline with text: a nav rail glyph, a card action, an empty-state illustration.
  */
 
 const icon = cva(
@@ -40,9 +23,10 @@ const icon = cva(
     // Inherits the parent's color, so a `Button` variant or a hover state on a
     // `NavItem` carries the icon with it and no caller passes a color.
     "text-current",
-    // Sits on the text baseline rather than the bottom of the line box, which is
-    // where `vertical-align: baseline` puts it and is why an untreated inline icon
+    // Drops the icon onto the text baseline. `vertical-align: baseline` puts it on
+    // the bottom of the line box instead, which is why an untreated inline icon
     // rides visibly high beside its label.
+    //
     // The bracket-plus-`var()` form, because `align-*` has no shorthand for a
     // theme value: `align-(--token)` compiles to nothing. Verified.
     "inline-block align-[var(--spacing-icon-baseline-shift)]",
@@ -97,11 +81,11 @@ export type IconProps = Omit<
     /** Icon data, imported from `@hugeicons/core-free-icons`. */
     icon: IconSvgElement;
     /**
-     * An accessible name, for the rare icon that carries meaning no nearby text
-     * repeats — a bare status glyph in a table cell, for instance. Leave it off
-     * for anything beside a label, which is nearly always the right answer: an
-     * icon that names itself next to text that says the same thing makes a screen
-     * reader announce the item twice.
+     * An accessible name, for the rare icon carrying meaning no nearby text
+     * repeats, like a bare status glyph in a table cell. Leave it off for anything
+     * beside a label, which is nearly always the right answer: an icon that names
+     * itself next to text saying the same thing makes a screen reader announce the
+     * item twice.
      */
     label?: string;
     /** Layout adjustments from the caller. Never a design value; lint enforces it. */
@@ -130,11 +114,11 @@ export function Icon({ icon: glyph, size, label, className, ...rest }: IconProps
       {...rest}
       icon={glyph}
       // Removes the `width`/`height` attributes the component otherwise always
-      // emits, defaulting to 24. They are a hardcoded design value and they beat
-      // the class, so the class would silently do nothing. Passing Hugeicons'
-      // own `size` prop cannot achieve this — it has a default and only replaces
-      // the numbers — so these go through as SVG attributes instead. Verified by
-      // rendering the output both ways.
+      // emits, defaulting to 24. They hardcode a design value, they are invisible
+      // to the token lint rules, and they beat the class, so the class would
+      // silently do nothing. Hugeicons' own `size` prop cannot achieve this: it
+      // has a default and only replaces the numbers. So these go through as SVG
+      // attributes instead. Verified by rendering the output both ways.
       width={undefined}
       height={undefined}
       strokeWidth={STROKE_WIDTH}

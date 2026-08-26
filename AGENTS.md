@@ -44,10 +44,10 @@ it is a feature component, and it must be assembled purely from things that pass
 - **Never hardcode a design value.** No `p-[13px]`, no `bg-[#0d9488]`, no
   `duration-[420ms]`, no hex, no literal px/rem/ms anywhere in a component. Every color,
   spacing step, radius, shadow, and duration is a theme utility.
-- **This is enforced, not requested.** The `design-tokens` oxlint plugin fails the build on
-  any arbitrary value carrying a design decision, in a class string or a `style` prop.
-  `pnpm check:tokens` additionally asserts those rules still fire, because an oxlint plugin
-  that fails to load reports nothing and looks exactly like a clean pass.
+- **Enforced by lint.** The `design-tokens` oxlint plugin fails the build on any arbitrary
+  value carrying a design decision, in a class string or a `style` prop. `pnpm check:tokens`
+  additionally asserts those rules still fire, because an oxlint plugin that fails to load
+  reports nothing and looks exactly like a clean pass.
 - Still allowed, because none of it is a design decision: `var(--token)` references,
   percentages and viewport units, unitless numbers, grid templates, `calc()` over tokens,
   and arbitrary _variants_ such as `[&_svg]:size-4` or `data-[state=open]:rotate-180`.
@@ -57,12 +57,12 @@ it is a feature component, and it must be assembled purely from things that pass
   and merges it last, so a caller can adjust layout without the component growing a prop
   for every possible margin.
 
-### Three Tailwind 4 traps, each of which fails silently
+### Tailwind 4 traps that fail silently
 
 None of these is a build error. Each produces a class that compiles and does nothing, which
-is worse than a crash. All three have already cost us time.
+is worse than a crash. Every one below has already shipped a broken component here.
 
-**1. Namespaces.** Getting one wrong emits a variable and no utility.
+**Namespaces.** Getting one wrong emits a variable and no utility.
 
 | For                                              | Use                          | Not                          |
 | ------------------------------------------------ | ---------------------------- | ---------------------------- |
@@ -70,10 +70,10 @@ is worse than a crash. All three have already cost us time.
 | Any length used by `h-`/`w-`/`p-`/`gap-`/`size-` | `--spacing-control-md`       | `--size-control-md`          |
 | Line heights                                     | `--leading-snug`             | only `--text-*--line-height` |
 
-`animation-duration-*` is a fourth: it reads `--animation-duration-*`, not our
+`animation-duration-*` belongs on that list too: it reads `--animation-duration-*`, not our
 `--transition-duration-*`. Use `duration-*` instead.
 
-**2. Only the `:root` names exist at runtime.** `@theme inline` emits utilities _without_
+**Only the `:root` names exist at runtime.** `@theme inline` emits utilities _without_
 re-declaring the variables, so `bg-accent` compiles to `background-color: var(--accent)` and
 `--color-accent` is never declared. When you need a raw `var()`, reference the `:root` name:
 
@@ -85,7 +85,7 @@ bg-[var(--color-accent)]  /* compiles, resolves to nothing */
 Values in the plain `@theme` block, such as `--spacing-*`, _are_ declared and safe to
 reference either way.
 
-**3. The scanner reads raw source text.** A class assembled from a variable never appears
+**The scanner reads raw source text.** A class assembled from a variable never appears
 literally in the file, so Tailwind never sees it and emits no CSS:
 
 ```ts
@@ -95,31 +95,31 @@ const FILL = "bg-accent";
 
 Write composed classes out in full. This silently removed the slider's entire fill.
 
-A fourth, which is not a namespace problem but fails the same way: **`calc()` over an
-undeclared variable invalidates the entire declaration.** `calc(var(--size-header) + 1rem)`
-where the token is really `--spacing-header` does not fall back — the whole
-`scroll-padding` is dropped. Tailwind's numeric steps are not variables either: it declares
-one `--spacing` unit and multiplies it, so `var(--spacing-4)` resolves to nothing. Both were
-live in `theme.css`.
+**`calc()` over an undeclared variable invalidates the whole declaration.** Not a namespace
+problem, but it fails the same way. `calc(var(--size-header) + 1rem)` where the token is
+really `--spacing-header` does not fall back: the entire `scroll-padding` is dropped, and
+every anchor target lands underneath the header. Tailwind's numeric steps are not variables
+either, since it declares one `--spacing` unit and multiplies it, so `var(--spacing-4)`
+resolves to nothing. Both were live in `theme.css`.
 
 **When adding or referencing a token, compile the theme and confirm the utility appears in
 the output with the value you expect.** Reading the file is not sufficient. `pnpm check:theme`
 does this for the tokens the primitives depend on, and additionally asserts that every
-`var()` the theme references is declared somewhere — the check that catches the `calc()`
-trap. Add to its list when you add a token something depends on.
+`var()` the theme references is declared somewhere, which is the check that catches the
+`calc()` trap. Add to its list when you add a token something depends on.
 
 ### Icons
 
-Hugeicons, everywhere, and always through the `Icon` primitive — never `HugeiconsIcon`
-directly. The library takes icon data rather than shipping a component per icon, and it
-renders `size` as literal `width`/`height` **attributes**, which hardcode a pixel value at
-every call site and beat the class. Attributes are invisible to the token rules, so nothing
-would catch it. `Icon` strips them, pins the stroke weight, and defaults to `aria-hidden`.
+Hugeicons, everywhere, always through the `Icon` primitive, never `HugeiconsIcon` directly.
+The library takes icon data instead of shipping a component per icon, and it renders `size`
+as literal `width`/`height` **attributes**, which hardcode a pixel value at every call site
+and beat the class. Attributes are invisible to the token rules, so nothing would catch it.
+`Icon` strips them, pins the stroke weight, and defaults to `aria-hidden`.
 
 Icon data is imported at the call site from `@hugeicons/core-free-icons` (so tree-shaking
 works); the `IconSvgElement` type comes from `@voxai/ui`. Default to `size="inline"`, which
-tracks the surrounding text. Icons in a control with no text — an `IconButton` — need an
-explicit size, since there is no font size for `1em` to inherit.
+tracks the surrounding text. An icon in a control with no text, like an `IconButton`, needs
+an explicit size, since there is no font size for `1em` to inherit.
 
 ## 3a. Layout traps that only a browser reveals
 
@@ -128,7 +128,7 @@ decorative layer at `inset-0` scaled past 1, or translated by a percentage, wide
 document's scroll area and puts a horizontal scrollbar on the whole page. It reads as a page
 bug, not a component bug. Both the voice orb's aura and the scrubber's playhead did this.
 Fix it by making the component's own box big enough for the effect, or by clipping at the
-component boundary — not by leaving it to the page.
+component boundary. Do not leave it to the page.
 
 **Rotation inflates a bounding box by up to √2.** An inset sized for a scale is not enough
 for a rotating layer. Clip rotating layers, and scope that clip to only the layers that need

@@ -7,7 +7,7 @@
  * `@theme inline` declares, a `calc()` over an undeclared variable (which
  * invalidates the whole declaration), and a class assembled from a variable that
  * the scanner never sees literally. Reading theme.css cannot distinguish any of
- * them from a working setup, and all four have already cost us time.
+ * them from a working setup.
  *
  * Compiles `apps/web/app/globals.css` rather than the theme alone, so the
  * `@source` directives scan the genuine component files. That makes this a check
@@ -77,10 +77,10 @@ let failures = 0;
  *
  * Tailwind escapes every character that is not selector-safe, so the class
  * `align-[var(--x)]` is emitted as `.align-\[var\(--x\)\]`. Matching the literal
- * class name against that fails, and the failure is a false MISSING — a checker
- * reporting problems that are not real, which is worse than no checker, because
- * the next person learns to ignore it. Stripping the backslashes lets the plain
- * class name match.
+ * class name against that fails, and the failure is a false MISSING. A checker
+ * reporting problems that are not real is worse than no checker, because the next
+ * person learns to ignore it. Stripping the backslashes lets the plain class name
+ * match.
  */
 const unescaped = out.replace(/\\/g, "");
 

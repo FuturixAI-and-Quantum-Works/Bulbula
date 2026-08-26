@@ -16,6 +16,24 @@ export type NavItemProps = Omit<
   React.AnchorHTMLAttributes<HTMLAnchorElement>,
   "className" | "color" | "children" | "href"
 > & {
+  /**
+   * The element to render, for a router's own link component.
+   *
+   * Defaults to a plain `a`, which does a full page load. Every navigation
+   * inside the dashboard should pass the router's link instead —
+   * `as={Link}` — or each click tears down and re-fetches the whole app
+   * shell, which on a sidebar is the difference between instant and a
+   * visible flash on every click.
+   *
+   * `React.ElementType` rather than a typed generic, and it costs something:
+   * with Next's `typedRoutes` on, a `Link` reached this way no longer checks
+   * `href` against the real route set. The alternative is `@voxai/ui`
+   * importing `next/link`, which would tie the design system to one framework
+   * for the sake of one prop's type. The route-level typing is recovered by
+   * the app defining its nav items once, in a typed array, rather than
+   * spelling out an `href` at each call site.
+   */
+  as?: React.ElementType;
   href: string;
   /** The visible label. Also the accessible name when collapsed. */
   label: string;
@@ -33,6 +51,7 @@ export type NavItemProps = Omit<
 };
 
 export function NavItem({
+  as: Element = "a",
   href,
   label,
   icon,
@@ -44,7 +63,7 @@ export function NavItem({
   ...rest
 }: NavItemProps) {
   return (
-    <a
+    <Element
       {...rest}
       href={href}
       // The real signal for assistive technology. The fill and marker are the
@@ -92,6 +111,6 @@ export function NavItem({
         // A count or status pushed to the trailing edge.
         <span className="flex items-center shrink-0 ms-auto">{trailing}</span>
       )}
-    </a>
+    </Element>
   );
 }

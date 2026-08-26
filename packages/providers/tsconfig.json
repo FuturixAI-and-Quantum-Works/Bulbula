@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // `DOM` for `WebSocket`, `AbortSignal`, and the streaming Fetch types. Node 22
+    // implements all of them globally, but its own types do not declare every one,
+    // and the adapters here run on both Node and (for the browser-call path) in a
+    // browser.
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts"]
+}

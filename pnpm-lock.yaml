@@ -135,6 +135,22 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/providers:
+    dependencies:
+      '@voxai/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 26.3.0
+        version: 26.3.0
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/ui:
     dependencies:
       '@hugeicons/core-free-icons':

@@ -1,0 +1,255 @@
+import type { AppError, AudioProfile, Result } from "@voxai/core";
+import type { AudioChunk, Credentials } from "../types";
+
+/**
+ * The telephony contract: placing calls, and the media stream once one connects.
+ *
+ * Telephony differs from the other three provider kinds in a way that shapes this
+ * whole file: **the provider calls us, not the other way round.** We ask Twilio to
+ * dial a number, Twilio dials it, and then Twilio opens a WebSocket to our engine
+ * carrying the audio. So an adapter here has three jobs rather than one — issue
+ * the outbound request, answer the provider's webhook with instructions, and
+ * translate the media socket's frames.
+ *
+ * That inversion is also why the webhook signature check lives in the adapter.
+ * Every provider signs its webhooks differently, and an unverified webhook
+ * endpoint lets anyone on the internet start a call on our account.
+ */
+
+// ------------------------------------------------------------------ dialling
+
+export type PlaceCallParams = {
+  /** E.164, validated by `e164Schema` in `@voxai/core` before reaching here. */
+  readonly to: string;
+  /** One of the workspace's own numbers, also E.164. */
+  readonly from: string;
+  readonly credentials: Credentials;
+  /**
+   * Where the provider should connect the media stream. A `wss://` URL on our
+   * engine, carrying a signed token that identifies the call — the provider will
+   * connect to whatever we give it, so the token is what stops a third party
+   * attaching to a call by guessing the URL.
+   */
+  readonly streamUrl: string;
+  /** Where the provider should POST status changes. */
+  readonly statusCallbackUrl: string;
+  /**
+   * Hard ceiling the provider enforces itself, as a backstop to our own limit. A
+   * bug in our engine must not be able to hold a line open indefinitely.
+   */
+  readonly maxDurationSec: number;
+  /** Ask the provider to record. Recording is stored by them and fetched later. */
+  readonly record: boolean;
+  /**
+   * Rings for this long before giving up. Distinct from `maxDurationSec`, which
+   * covers the conversation.
+   */
+  readonly ringTimeoutSec?: number;
+  readonly signal?: AbortSignal;
+};
+
+export type PlacedCall = {
+  /** The provider's own call identifier, stored so status webhooks can be matched. */
+  readonly providerCallId: string;
+};
+
+// -------------------------------------------------------------- media stream
+
+/**
+ * One frame from the provider's media socket.
+ *
+ * `start` carries the metadata the engine cannot know in advance. For an inbound
+ * call there was no outbound request, so this frame is the first time we learn who
+ * called and which of our numbers they dialled.
+ */
+export type MediaEvent =
+  | {
+      readonly type: "start";
+      readonly providerCallId: string;
+      /** The provider's stream identifier, needed to address audio back at it. */
+      readonly streamId: string;
+      readonly audio: AudioProfile;
+      /** Present on inbound calls, absent when we placed the call ourselves. */
+      readonly from?: string;
+      readonly to?: string;
+      /** Anything we attached when placing the call, echoed back. */
+      readonly customParameters?: Readonly<Record<string, string>>;
+    }
+  | { readonly type: "audio"; readonly chunk: AudioChunk }
+  /** A keypad press, on providers that report DTMF in-band. */
+  | { readonly type: "dtmf"; readonly digit: string; readonly timestampMs: number }
+  /**
+   * A marker we sent has finished playing.
+   *
+   * The only reliable way to know the caller actually *heard* something. Audio is
+   * buffered on the provider's side, so "we sent it" and "they heard it" are
+   * hundreds of milliseconds apart — and that gap is exactly what makes barge-in
+   * hard: the agent has to stop speaking based on what the caller has heard, not
+   * on what we have written to the socket.
+   */
+  | { readonly type: "mark_reached"; readonly name: string }
+  | { readonly type: "stop"; readonly reason?: string }
+  | { readonly type: "error"; readonly error: AppError };
+
+/**
+ * A live media connection to one call.
+ *
+ * `clear` is the counterpart of `SynthesizerSession.cancel`, and both are needed
+ * for barge-in: cancelling synthesis stops new audio being generated, while
+ * `clear` discards what the provider has already buffered. Without the second, the
+ * agent keeps talking for as long as the buffer lasts after being interrupted,
+ * which is the single most common way a voice agent feels broken.
+ */
+export type MediaSession = {
+  readonly events: AsyncIterable<MediaEvent>;
+  /** Sends agent audio to the caller. */
+  readonly writeAudio: (chunk: AudioChunk) => Promise<void>;
+  /** Discards audio already queued at the provider. */
+  readonly clear: () => Promise<void>;
+  /**
+   * Queues a named marker behind the current audio. The provider echoes it back as
+   * `mark_reached` once everything before it has played.
+   */
+  readonly mark: (name: string) => Promise<void>;
+  /** Hangs up. */
+  readonly hangup: () => Promise<void>;
+  readonly close: () => Promise<void>;
+};
+
+// ---------------------------------------------------------------- webhooks
+
+/**
+ * A verified provider webhook, normalised across providers.
+ *
+ * Returned by `parseWebhook`, which verifies the signature first. An unverified
+ * webhook is indistinguishable from an attacker's POST, and these endpoints have
+ * to be public for the provider to reach them.
+ */
+export type TelephonyWebhook =
+  | {
+      readonly type: "incoming_call";
+      readonly providerCallId: string;
+      readonly from: string;
+      readonly to: string;
+    }
+  | {
+      readonly type: "status";
+      readonly providerCallId: string;
+      /**
+       * The provider's own status string, unmapped. Mapping to our `CallStatus`
+       * belongs to the engine, which knows what state the call was already in — a
+       * "completed" after a "failed" means something different than after a
+       * "ringing".
+       */
+      readonly providerStatus: string;
+      readonly durationSec?: number;
+      /** Only on the terminal status, and only when recording was requested. */
+      readonly recordingUrl?: string;
+    }
+  | {
+      readonly type: "recording_ready";
+      readonly providerCallId: string;
+      readonly recordingUrl: string;
+      readonly durationSec?: number;
+    };
+
+export type TelephonyAdapter = {
+  readonly providerId: string;
+  readonly audio: AudioProfile;
+
+  readonly placeCall: (params: PlaceCallParams) => Promise<Result<PlacedCall>>;
+
+  /**
+   * Hangs up a call we are not holding a media session for — a queued call the user
+   * cancelled, or one whose engine worker died.
+   */
+  readonly endCall: (params: {
+    readonly providerCallId: string;
+    readonly credentials: Credentials;
+    readonly signal?: AbortSignal;
+  }) => Promise<Result<void>>;
+
+  /**
+   * Transfers a live call to another number. `warm` announces the transfer to the
+   * destination first; `cold` connects the two legs immediately.
+   */
+  readonly transferCall: (params: {
+    readonly providerCallId: string;
+    readonly to: string;
+    readonly mode: "warm" | "cold";
+    readonly credentials: Credentials;
+    readonly signal?: AbortSignal;
+  }) => Promise<Result<void>>;
+
+  /**
+   * Verifies and parses a webhook.
+   *
+   * Takes the raw body as text, not a parsed object: signature verification hashes
+   * the exact bytes the provider sent, and JSON round-tripping changes them.
+   *
+   * Returns `Err` with `forbidden` when the signature does not verify. Never fall
+   * back to trusting an unsigned request — that turns this endpoint into an open
+   * relay for starting calls on the workspace's account.
+   */
+  readonly parseWebhook: (params: {
+    readonly rawBody: string;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly credentials: Credentials;
+    /** The exact public URL the provider posted to. Twilio signs it. */
+    readonly url: string;
+  }) => Result<TelephonyWebhook>;
+
+  /**
+   * The response body that tells the provider to open a media stream to us.
+   *
+   * Provider-specific markup: TwiML for Twilio, Plivo's own XML for Plivo. The
+   * engine returns this verbatim from its webhook handler.
+   */
+  readonly streamInstruction: (params: {
+    readonly streamUrl: string;
+    /** Attached to the stream and echoed back in the `start` frame. */
+    readonly customParameters?: Readonly<Record<string, string>>;
+  }) => { readonly contentType: string; readonly body: string };
+
+  /** Attaches a provider media socket to a session. */
+  readonly attachMediaSocket: (params: {
+    readonly socket: WebSocket;
+    readonly signal: AbortSignal;
+  }) => MediaSession;
+
+  /** Numbers available to buy, on providers that support provisioning. */
+  readonly searchNumbers?: (params: {
+    readonly credentials: Credentials;
+    /** ISO 3166-1 alpha-2. */
+    readonly country: string;
+    readonly areaCode?: string;
+    readonly signal?: AbortSignal;
+  }) => Promise<Result<readonly AvailableNumber[]>>;
+
+  readonly buyNumber?: (params: {
+    readonly credentials: Credentials;
+    readonly phoneNumber: string;
+    /** Where inbound calls to this number should POST. */
+    readonly voiceWebhookUrl: string;
+    readonly signal?: AbortSignal;
+  }) => Promise<Result<{ readonly providerNumberId: string }>>;
+
+  readonly releaseNumber?: (params: {
+    readonly credentials: Credentials;
+    readonly providerNumberId: string;
+    readonly signal?: AbortSignal;
+  }) => Promise<Result<void>>;
+};
+
+export type AvailableNumber = {
+  /** E.164. */
+  readonly phoneNumber: string;
+  readonly country: string;
+  readonly region?: string;
+  /** Monthly cost in micro-dollars, matching the money convention in `@voxai/core`. */
+  readonly monthlyCostMicros?: number;
+  readonly capabilities: {
+    readonly voice: boolean;
+    readonly sms: boolean;
+  };
+};

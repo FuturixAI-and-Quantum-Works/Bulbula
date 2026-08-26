@@ -1,0 +1,396 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { test } from "node:test";
+import { ignoredFrame, parseTelnyxFrame, telnyxAdapter } from "./telnyx";
+import { encodeBase64Audio } from "./wire";
+import type { MediaEvent } from "./types";
+
+/**
+ * Tests for Telnyx's Ed25519 webhook verification and frame parsing.
+ *
+ * Unlike Twilio and Plivo, this signature scheme is asymmetric, so the test holds a private
+ * key the adapter never sees and signs with it — which is a stronger check than an
+ * independently reimplemented HMAC: the adapter cannot produce a signature at all, only
+ * verify one, so there is no possibility of the test mirroring the implementation.
+ */
+
+/** A throwaway key pair. Telnyx publishes the public half as raw base64. */
+const keyPair = generateKeyPairSync("ed25519");
+
+/** The 32 raw public key bytes, base64 — the format the Telnyx portal shows. */
+const publicKeyBase64 = keyPair.publicKey
+  .export({ format: "der", type: "spki" })
+  // An Ed25519 SPKI DER is a fixed 12-byte prefix followed by the 32-byte key.
+  .subarray(12)
+  .toString("base64");
+
+const credentials = {
+  apiKey: "KEY_test_not_a_real_key",
+  connectionId: "1234567890",
+  publicKey: publicKeyBase64,
+};
+
+/** Signs a body the way Telnyx does: `timestamp + "|" + rawBody`. */
+function telnyxSignature(timestamp: string, rawBody: string): string {
+  return sign(null, Buffer.from(`${timestamp}|${rawBody}`, "utf8"), keyPair.privateKey).toString(
+    "base64",
+  );
+}
+
+/** A timestamp inside the replay window. */
+function nowSeconds(): string {
+  return String(Math.floor(Date.now() / 1000));
+}
+
+const hangupBody = JSON.stringify({
+  data: {
+    event_type: "call.hangup",
+    payload: {
+      call_control_id: "v2:T02llQxIyaRkhfRKxgAP8nY511EhFLizdvdUKJiSw8d6A9BborherQ",
+      call_leg_id: "2dc6fc34-f9e0-11ea-b68e-02420a0f7768",
+      hangup_cause: "normal_clearing",
+      from: "+14155551234",
+      to: "+14155555678",
+    },
+  },
+});
+
+const webhookUrl = "https://voxai.example.com/telephony/telnyx/status";
+
+test("Telnyx webhook: a genuine signature verifies and normalises", () => {
+  const timestamp = nowSeconds();
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: hangupBody,
+    headers: {
+      "telnyx-signature-ed25519": telnyxSignature(timestamp, hangupBody),
+      "telnyx-timestamp": timestamp,
+    },
+    credentials,
+    url: webhookUrl,
+  });
+
+  assert.ok(result.ok, `expected verification to succeed, got ${result.ok ? "" : result.error.code}`);
+  assert.ok(result.value.type === "status");
+  assert.equal(result.value.providerStatus, "call.hangup");
+  assert.equal(
+    result.value.providerCallId,
+    "v2:T02llQxIyaRkhfRKxgAP8nY511EhFLizdvdUKJiSw8d6A9BborherQ",
+  );
+});
+
+test("Telnyx webhook: a tampered body is rejected", () => {
+  const timestamp = nowSeconds();
+  const signature = telnyxSignature(timestamp, hangupBody);
+  const tampered = hangupBody.replace("call.hangup", "call.answered");
+
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: tampered,
+    headers: { "telnyx-signature-ed25519": signature, "telnyx-timestamp": timestamp },
+    credentials,
+    url: webhookUrl,
+  });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "forbidden");
+});
+
+test("Telnyx webhook: a signature from the wrong key is rejected", () => {
+  // The realistic attack: anyone can generate a key pair and sign a payload. Only the
+  // account's own public key must verify.
+  const attacker = generateKeyPairSync("ed25519");
+  const timestamp = nowSeconds();
+  const forged = sign(
+    null,
+    Buffer.from(`${timestamp}|${hangupBody}`, "utf8"),
+    attacker.privateKey,
+  ).toString("base64");
+
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: hangupBody,
+    headers: { "telnyx-signature-ed25519": forged, "telnyx-timestamp": timestamp },
+    credentials,
+    url: webhookUrl,
+  });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "forbidden");
+});
+
+test("Telnyx webhook: a tampered timestamp is rejected", () => {
+  // The timestamp is inside the signed payload, so changing it to evade the replay window
+  // also breaks the signature.
+  const timestamp = nowSeconds();
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: hangupBody,
+    headers: {
+      "telnyx-signature-ed25519": telnyxSignature(timestamp, hangupBody),
+      "telnyx-timestamp": String(Number(timestamp) + 1),
+    },
+    credentials,
+    url: webhookUrl,
+  });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "forbidden");
+});
+
+test("Telnyx webhook: a correctly signed but stale request is rejected", () => {
+  // Ed25519 signatures never expire, so without a replay window a captured webhook stays
+  // valid forever. This is the only thing stopping a replayed "call answered" from
+  // corrupting a call record later.
+  const stale = String(Math.floor(Date.now() / 1000) - 3600);
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: hangupBody,
+    headers: {
+      "telnyx-signature-ed25519": telnyxSignature(stale, hangupBody),
+      "telnyx-timestamp": stale,
+    },
+    credentials,
+    url: webhookUrl,
+  });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "forbidden");
+  assert.match(result.error.message, /replay window/);
+});
+
+test("Telnyx webhook: a malformed signature is rejected rather than throwing", () => {
+  // `crypto.verify` throws on garbage, and an attacker controls this value — so an
+  // exception here would turn a bad signature into a 500 and a crash loop into a denial of
+  // service on the webhook endpoint.
+  const timestamp = nowSeconds();
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: hangupBody,
+    headers: { "telnyx-signature-ed25519": "not-base64-!!!", "telnyx-timestamp": timestamp },
+    credentials,
+    url: webhookUrl,
+  });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "forbidden");
+});
+
+test("Telnyx webhook: a missing public key is a credential problem, not a rejection", () => {
+  // The key is not an API credential and cannot be derived from one, so the user has to go
+  // and copy it from the portal. Reporting `forbidden` would send them hunting the wrong
+  // fault.
+  const timestamp = nowSeconds();
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: hangupBody,
+    headers: {
+      "telnyx-signature-ed25519": telnyxSignature(timestamp, hangupBody),
+      "telnyx-timestamp": timestamp,
+    },
+    credentials: { apiKey: credentials.apiKey, connectionId: credentials.connectionId },
+    url: webhookUrl,
+  });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "credential_missing");
+  assert.equal(result.error.details?.field, "publicKey");
+});
+
+test("Telnyx webhook: a public key of the wrong length is rejected, not guessed at", () => {
+  const timestamp = nowSeconds();
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: hangupBody,
+    headers: {
+      "telnyx-signature-ed25519": telnyxSignature(timestamp, hangupBody),
+      "telnyx-timestamp": timestamp,
+    },
+    credentials: { ...credentials, publicKey: Buffer.from("too short").toString("base64") },
+    url: webhookUrl,
+  });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "forbidden");
+});
+
+test("Telnyx webhook: missing signature headers are rejected, never trusted", () => {
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: hangupBody,
+    headers: {},
+    credentials,
+    url: webhookUrl,
+  });
+
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "forbidden");
+});
+
+test("Telnyx webhook: a recording event carries its URL and duration in seconds", () => {
+  const body = JSON.stringify({
+    data: {
+      event_type: "call.recording.saved",
+      payload: {
+        call_control_id: "v2:abc",
+        recording_urls: { mp3: "https://recordings.telnyx.example/abc.mp3" },
+        duration_millis: 42_500,
+      },
+    },
+  });
+  const timestamp = nowSeconds();
+
+  const result = telnyxAdapter.parseWebhook({
+    rawBody: body,
+    headers: {
+      "telnyx-signature-ed25519": telnyxSignature(timestamp, body),
+      "telnyx-timestamp": timestamp,
+    },
+    credentials,
+    url: webhookUrl,
+  });
+
+  assert.ok(result.ok);
+  assert.ok(result.value.type === "recording_ready");
+  assert.equal(result.value.recordingUrl, "https://recordings.telnyx.example/abc.mp3");
+  // Telnyx reports milliseconds; the contract is seconds.
+  assert.equal(result.value.durationSec, 43);
+});
+
+// ---------------------------------------------------------------- media frames
+
+function expectEvent(text: string): MediaEvent {
+  const event = parseTelnyxFrame(text);
+  if (event === ignoredFrame) {
+    throw new Error("expected a media event, got an ignored frame");
+  }
+  return event;
+}
+
+test("frame: start uses snake_case and reports the call control id", () => {
+  const event = expectEvent(
+    JSON.stringify({
+      event: "start",
+      sequence_number: "1",
+      stream_id: "32DE0DEA-53CB-4B21-89A4-9E1819C043BC",
+      start: {
+        call_control_id: "v2:abc",
+        call_session_id: "ff55a038-6f5d-11ef-9692-02420aeffb1f",
+        from: "+13122010094",
+        to: "+13122123456",
+        media_format: { encoding: "L16", sample_rate: 8000, channels: 1 },
+      },
+    }),
+  );
+
+  assert.ok(event.type === "start");
+  // `call_control_id`, not `call_leg_id`: it is the one commands take.
+  assert.equal(event.providerCallId, "v2:abc");
+  assert.equal(event.streamId, "32DE0DEA-53CB-4B21-89A4-9E1819C043BC");
+  // `L16` is linear PCM; `PCMU` would be μ-law.
+  assert.deepEqual(event.audio, { encoding: "linear16", sampleRate: 8000 });
+  assert.equal(event.from, "+13122010094");
+});
+
+test("frame: PCMU is reported as μ-law rather than silently as linear16", () => {
+  const event = expectEvent(
+    JSON.stringify({
+      event: "start",
+      stream_id: "s1",
+      start: { call_control_id: "v2:abc", media_format: { encoding: "PCMU", sample_rate: 8000 } },
+    }),
+  );
+  assert.ok(event.type === "start");
+  assert.equal(event.audio.encoding, "mulaw");
+});
+
+test("frame: media decodes the payload", () => {
+  const audio = new Uint8Array([0x10, 0x20, 0x30, 0x40]);
+  const event = expectEvent(
+    JSON.stringify({
+      event: "media",
+      sequence_number: "4",
+      stream_id: "s1",
+      media: { track: "inbound", chunk: "2", timestamp: "5", payload: encodeBase64Audio(audio) },
+    }),
+  );
+
+  assert.ok(event.type === "audio");
+  assert.deepEqual([...event.chunk.data], [...audio]);
+  assert.equal(event.chunk.timestampMs, 5);
+});
+
+test("frame: mark becomes mark_reached", () => {
+  const event = expectEvent(
+    JSON.stringify({
+      event: "mark",
+      stream_id: "s1",
+      sequence_number: "5",
+      mark: { name: "some_mark_name" },
+    }),
+  );
+  assert.ok(event.type === "mark_reached");
+  assert.equal(event.name, "some_mark_name");
+});
+
+test("frame: Telnyx's own error frame surfaces as an error event", () => {
+  // `100005 rate_limit_reached` almost always means the stream is in mp3 mode rather than
+  // rtp, which is precisely the misconfiguration this adapter sets out to prevent — so the
+  // code is worth carrying through, and it is retryable.
+  const event = expectEvent(
+    JSON.stringify({
+      event: "error",
+      stream_id: "s1",
+      payload: { code: 100005, title: "rate_limit_reached", detail: "too many payloads" },
+    }),
+  );
+  assert.ok(event.type === "error");
+  assert.equal(event.error.code, "provider_error");
+  assert.equal(event.error.details?.code, 100005);
+  assert.equal(event.error.retryable, true);
+});
+
+test("frame: an invalid_media error is reported as not retryable", () => {
+  const event = expectEvent(
+    JSON.stringify({
+      event: "error",
+      stream_id: "s1",
+      payload: { code: 100004, title: "invalid_media" },
+    }),
+  );
+  assert.ok(event.type === "error");
+  assert.equal(event.error.retryable, false);
+});
+
+test("frame: the connected handshake is ignored", () => {
+  const event = parseTelnyxFrame(JSON.stringify({ event: "connected", version: "1.0.0" }));
+  assert.equal(event, ignoredFrame);
+});
+
+test("frame: malformed JSON yields an error event rather than throwing", () => {
+  const event = expectEvent("<html>gateway error</html>");
+  assert.ok(event.type === "error");
+  assert.equal(event.error.code, "provider_error");
+});
+
+test("frame: an unknown encoding yields an error rather than a guess", () => {
+  // Guessing here is the inaudible-failure case, so an unrecognised codec must not be
+  // coerced into one of ours.
+  const event = expectEvent(
+    JSON.stringify({
+      event: "start",
+      stream_id: "s1",
+      start: { call_control_id: "v2:abc", media_format: { encoding: "OPUS", sample_rate: 16000 } },
+    }),
+  );
+  assert.ok(event.type === "error");
+});
+
+test("streaming: the instruction asks for rtp rather than the mp3 default", () => {
+  // The default mode accepts one payload per second, which cannot carry conversational
+  // audio and raises no error — it just sounds broken.
+  const { body } = telnyxAdapter.streamInstruction({ streamUrl: "wss://voxai.example.com/media" });
+  const parsed = JSON.parse(body);
+  assert.equal(parsed.stream_bidirectional_mode, "rtp");
+  assert.equal(parsed.stream_bidirectional_codec, "L16");
+  assert.equal(parsed.stream_bidirectional_sampling_rate, 8000);
+  // Only the caller's audio: `both_tracks` would feed the agent's own speech back to the
+  // transcriber as though the caller had said it.
+  assert.equal(parsed.stream_track, "inbound_track");
+});
+
+test("registry: the adapter declares linear16 at 8kHz", () => {
+  assert.deepEqual(telnyxAdapter.audio, { encoding: "linear16", sampleRate: 8000 });
+  assert.equal(telnyxAdapter.providerId, "telnyx");
+});

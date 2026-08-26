@@ -1,0 +1,252 @@
+# Render Blueprint for VoxAI.
+#
+# Four services and two datastores. The split is driven by how each part
+# scales and fails, not by tidiness:
+#
+#   web     the dashboard and REST API. Bursty, stateless, scales on CPU.
+#   engine  the realtime voice pipeline. Holds a WebSocket open for the whole
+#           duration of every call, so it scales on concurrent calls rather
+#           than requests, and a deploy has to drain rather than cut over.
+#   worker  batch campaigns, knowledge base ingestion, webhook delivery,
+#           recording post-processing. Queue-driven, no inbound traffic.
+#   cron    scheduled call dispatch and retention cleanup.
+#
+# Keeping the engine separate from web is the important one. A voice call that
+# drops mid-sentence because the dashboard got redeployed is unacceptable, and
+# co-locating them would tie the two release cadences together.
+#
+# Validate changes before pushing: `render blueprints validate`.
+
+previews:
+  generation: automatic
+  expireAfterDays: 5
+
+envVarGroups:
+  # Settings every service needs and that are safe to share. Secrets live in
+  # per-service envVars with sync:false so Render prompts for them once and
+  # never stores them in this file.
+  - name: voxai-shared
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: APP_NAME
+        value: VoxAI
+
+databases:
+  - name: voxai-postgres
+    databaseName: voxai
+    user: voxai
+    plan: basic-1gb
+    region: oregon
+    postgresMajorVersion: "17"
+    # Transaction-mode pooling. The engine opens a connection per call and the
+    # worker runs many short jobs, so without pooling we exhaust Postgres
+    # connection slots long before we exhaust CPU.
+    connectionPool: pgbouncer
+    diskSizeGB: 10
+    storageAutoscalingEnabled: true
+    ipAllowList: [] # private network only, no public access
+
+services:
+  # ---------------------------------------------------------------- key value
+  - type: keyvalue
+    name: voxai-keyvalue
+    plan: starter
+    region: oregon
+    # BullMQ needs its jobs to survive a restart, so snapshot persistence is
+    # required and eviction must be off. Evicting a key here would silently
+    # drop a queued call.
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+  # ----------------------------------------------------------------- web app
+  - type: web
+    name: voxai-web
+    runtime: node
+    plan: starter
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - apps/web/**
+        - packages/**
+        - package.json
+        - pnpm-lock.yaml
+        - turbo.json
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@voxai/web
+    startCommand: pnpm --filter @voxai/web start
+    # Runs after build, before traffic shifts. A failure here aborts the deploy
+    # with the old version still serving, which is what we want for migrations.
+    preDeployCommand: pnpm --filter @voxai/db migrate:deploy
+    healthCheckPath: /api/health
+    envVars:
+      - fromGroup: voxai-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: voxai-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: voxai-keyvalue
+          property: connectionString
+      - key: ENGINE_INTERNAL_URL
+        fromService:
+          type: web
+          name: voxai-engine
+          property: hostport
+      - key: APP_URL
+        fromService:
+          type: web
+          name: voxai-web
+          property: host
+      # Signs sessions. Rotating this logs everyone out.
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      # Envelope-encrypts provider credentials at rest. Losing this makes every
+      # stored provider key unrecoverable, so it must be backed up outside Render.
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+
+  # -------------------------------------------------------------- voice engine
+  - type: web
+    name: voxai-engine
+    runtime: node
+    plan: standard
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - apps/engine/**
+        - packages/**
+        - package.json
+        - pnpm-lock.yaml
+        - turbo.json
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@voxai/engine
+    startCommand: pnpm --filter @voxai/engine start
+    healthCheckPath: /health
+    # Render sends SIGTERM and waits. A call in progress needs time to say
+    # goodbye and flush its transcript rather than dropping mid-sentence, so we
+    # take most of the allowed window. Calls longer than this are still cut off,
+    # which is why the engine also refuses new calls as soon as it starts draining.
+    maxShutdownDelaySeconds: 240
+    # A public URL is required: telephony providers dial our WebSocket from
+    # their own infrastructure, so this cannot be a private service.
+    envVars:
+      - fromGroup: voxai-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: voxai-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: voxai-keyvalue
+          property: connectionString
+      - key: PUBLIC_ENGINE_URL
+        fromService:
+          type: web
+          name: voxai-engine
+          property: host
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+
+  # ----------------------------------------------------------- background jobs
+  - type: worker
+    name: voxai-worker
+    runtime: node
+    plan: starter
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - apps/worker/**
+        - packages/**
+        - package.json
+        - pnpm-lock.yaml
+        - turbo.json
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@voxai/worker
+    startCommand: pnpm --filter @voxai/worker start
+    envVars:
+      - fromGroup: voxai-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: voxai-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: voxai-keyvalue
+          property: connectionString
+      - key: ENGINE_INTERNAL_URL
+        fromService:
+          type: web
+          name: voxai-engine
+          property: hostport
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+
+  # ---------------------------------------------------------------- scheduler
+  - type: cron
+    name: voxai-scheduler
+    runtime: node
+    plan: starter
+    region: oregon
+    branch: main
+    # Every five minutes. Scheduled calls are placed on a ten-minute grid, so
+    # this is frequent enough to hit each slot without a tight polling loop.
+    schedule: "*/5 * * * *"
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm turbo run build --filter=@voxai/worker
+    startCommand: pnpm --filter @voxai/worker scheduler
+    envVars:
+      - fromGroup: voxai-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: voxai-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: voxai-keyvalue
+          property: connectionString

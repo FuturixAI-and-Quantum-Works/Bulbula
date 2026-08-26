@@ -7,6 +7,15 @@
     "allowJs": true,
     "module": "ESNext",
     "plugins": [{ "name": "next" }],
+    // The base config turns these on for the library packages, which do publish
+    // types. An app publishes nothing, and leaving declaration emit on makes tsc
+    // check that every inferred type is *nameable from outside the package*. Under
+    // pnpm's isolated layout that fails for any dependency whose inferred type
+    // reaches into its own internals, which is TS2742 "cannot be named without a
+    // reference to". Nothing consumes declarations from here, so the check has no
+    // value and only forces annotations that add noise.
+    "declaration": false,
+    "declarationMap": false,
     "paths": {
       "@/*": ["./*"]
     }

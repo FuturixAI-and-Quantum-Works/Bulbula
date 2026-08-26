@@ -7,6 +7,11 @@ allowBuilds:
   # Without this the CLI installs but cannot run, so migrations fail at deploy
   # time rather than at install time.
   esbuild: true
+  # Optional peers of the Better Auth CLI, which supports every ORM and database
+  # it can find. We use Drizzle on Postgres, so neither is ever loaded, and
+  # letting them build would compile a native SQLite driver for nothing.
+  "@prisma/client": false
+  better-sqlite3: false
 
 minimumReleaseAgeExclude:
   - "@turbo/darwin-64@2.10.12"

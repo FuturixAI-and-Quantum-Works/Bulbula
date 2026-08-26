@@ -45,7 +45,12 @@ export type StackGap = "none" | "xs" | "sm" | "md" | "lg" | "xl" | "xxl" | "xxxl
 export type StackAlign = "start" | "center" | "end" | "stretch";
 export type StackJustify = "start" | "center" | "end" | "between";
 
-const gapStyles: Record<StackGap, stylex.StyleXStyles> = {
+/**
+ * Variant name to style. `satisfies` rather than an annotation, so the exact
+ * style type of each entry survives inference while a missing or misspelled
+ * variant is still a compile error.
+ */
+const gapStyles = {
   none: styles.gapNone,
   xs: styles.gapXs,
   sm: styles.gapSm,
@@ -54,21 +59,21 @@ const gapStyles: Record<StackGap, stylex.StyleXStyles> = {
   xl: styles.gapXl,
   xxl: styles.gapXxl,
   xxxl: styles.gapXxxl,
-};
+} satisfies Record<StackGap, stylex.StyleXStyles>;
 
-const alignStyles: Record<StackAlign, stylex.StyleXStyles> = {
+const alignStyles = {
   start: styles.alignStart,
   center: styles.alignCenter,
   end: styles.alignEnd,
   stretch: styles.alignStretch,
-};
+} satisfies Record<StackAlign, stylex.StyleXStyles>;
 
-const justifyStyles: Record<StackJustify, stylex.StyleXStyles> = {
+const justifyStyles = {
   start: styles.justifyStart,
   center: styles.justifyCenter,
   end: styles.justifyEnd,
   between: styles.justifyBetween,
-};
+} satisfies Record<StackJustify, stylex.StyleXStyles>;
 
 export type StackProps = PolymorphicProps<"div"> & {
   /**

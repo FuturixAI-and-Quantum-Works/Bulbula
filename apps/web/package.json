@@ -1,0 +1,27 @@
+{
+  "name": "@voxai/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start -p ${PORT:-3000}",
+    "lint": "oxlint app components lib",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stylexjs/stylex": "0.19.0",
+    "@voxai/tokens": "workspace:*",
+    "next": "16.3.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@stylexjs/babel-plugin": "0.19.0",
+    "@stylexjs/postcss-plugin": "0.19.0",
+    "@types/node": "26.3.0",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.4",
+    "typescript": "5.9.3"
+  }
+}

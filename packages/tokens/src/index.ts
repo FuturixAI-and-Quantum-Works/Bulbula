@@ -1,18 +1,21 @@
 /**
- * Package entry point.
+ * This package intentionally has no barrel export.
  *
- * Note what is *not* here: the StyleX variable groups. A `.stylex.ts` file may
- * only contain `defineVars`/`defineConsts` exports, and re-exporting those vars
- * through a barrel file breaks the compiler's ability to resolve which file
- * defined them. So token groups are imported directly from their own module:
+ * StyleX variables and consts must be imported directly from the `.stylex.ts`
+ * file that defines them. The compiler resolves each token back to its defining
+ * file to generate a stable variable name, and re-exporting through a barrel
+ * breaks that resolution with "Could not resolve the path to the imported file".
+ *
+ * Import from the token modules instead:
  *
  * ```ts
  * import { color } from "@voxai/tokens/color.stylex";
- * import { space, radius } from "@voxai/tokens/space.stylex";
+ * import { space, radius, shadow } from "@voxai/tokens/space.stylex";
+ * import { fontSize, fontWeight } from "@voxai/tokens/type.stylex";
+ * import { duration, easing } from "@voxai/tokens/motion.stylex";
+ * import { media } from "@voxai/tokens/media.stylex";
+ * import { darkTheme, lightTheme } from "@voxai/tokens/themes.stylex";
  * ```
- *
- * This entry point carries only the plain-TypeScript parts of the design
- * system: breakpoints, media queries, and shared types.
  */
 
-export { breakpoint, media, type Breakpoint } from "./breakpoint";
+export {};

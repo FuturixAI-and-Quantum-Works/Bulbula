@@ -138,6 +138,35 @@ it: clipping a layer whose ink reaches its edge puts a hard line across it.
 ancestor's clip, so a correctly-clipped layer still reports as overhanging. The scroll
 measurements are what the browser actually scrolls.
 
+## 3b. Two things that pass typecheck and fail at runtime
+
+Both of these have already shipped a broken surface here.
+
+**A JSX spread skips excess-property checking.** `<Slider {...control} />` where `control`
+carries a prop `Slider` does not declare compiles perfectly, and React then rejects the
+unknown prop on the DOM node at runtime. That is how `Field`'s `invalid` reached a slider and
+produced a console error nothing else caught. If a component is spread into, its props type is
+the contract — check that every key in the spread object exists on it.
+
+**Better Auth's `advanced.database.joins: true` requires `relations()` on every table it
+touches.** It resolves a session through Drizzle's relational API, which throws rather than
+falling back when a table declares no relations. Sign-up still succeeds, so a smoke test
+passes; creating an organization returns 500. The relation _names_ are derived from the model
+name too — singular for one-to-one, pluralised for one-to-many — so renaming one to read
+better reintroduces the crash. See the note in `packages/db/src/schema/auth.ts`.
+
+## 3c. Foreign keys across the Better Auth boundary
+
+Our tables and Better Auth's live in the same database and the same Drizzle schema, so a
+column pointing at one of its tables should carry a real foreign key. `workspace.organizationId`
+went without one for a while, and the consequence was not an untidy row: an orphaned workspace
+still owns its `provider_credential` rows, so a deleted tenant's encrypted API keys survived
+with no owner and no way to reach them.
+
+When adding a column that references `organization`, `user`, or `session`, declare the
+reference and choose the delete behaviour deliberately. Cascade is usually right for anything
+holding a secret or a recording.
+
 ## 4. Types
 
 - No `any`. No unchecked `as`. A type assertion needs a comment explaining why it is sound.

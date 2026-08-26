@@ -197,13 +197,51 @@ export function requireCredential(
 }
 
 /**
- * Turns a provider's WebSocket into an async iterable of parsed messages.
+ * One frame, as a socket hands it over.
+ *
+ * `data` is `unknown` because that is the truth: the shape depends on `binaryType`
+ * and on whether the runtime is Node or a browser. The DOM types it as `any`, which
+ * is the same fact with the type system's guard down.
+ */
+export type SocketFrame = { readonly data: unknown };
+
+/**
+ * The part of a socket this module uses, and nothing more.
+ *
+ * Declared as its own type rather than taking a DOM `WebSocket`, because demanding
+ * the full interface while using five members of it made every caller cast. Node has
+ * no server-side `WebSocket` — its global is client-only and `ws` is an EventEmitter —
+ * so the engine's media bridge had to assert its way past this, and an assertion is
+ * exactly where a type stops checking anything.
+ *
+ * That mattered: the cast is what let a `Buffer` reach the queue as a shape the guard
+ * below did not admit, and every frame was dropped in silence. Narrowing the
+ * parameter to what is actually used removes the cast and the class of bug with it.
+ */
+export type MessageSocket = {
+  readonly readyState: number;
+  close: () => void;
+  addEventListener: (type: string, listener: (event: SocketFrame) => void) => void;
+};
+
+/**
+ * `readyState` values, from the WHATWG spec.
+ *
+ * Named here rather than read off the `WebSocket` global, which does not exist for a
+ * server-side socket: `ws` is an EventEmitter, and Node's own global is client-only.
+ * The numbers are fixed by the specification and every implementation follows them.
+ */
+const SOCKET_CONNECTING = 0;
+const SOCKET_OPEN = 1;
+
+/**
+ * Turns a provider's socket into an async iterable of frames.
  *
  * ## Why this exists rather than an `onmessage` handler per adapter
  *
- * A `WebSocket` pushes; an async iterable pulls. Bridging the two needs a queue,
- * and the queue is where the subtle bugs live. Three of them, all of which this
- * handles once so that nine adapters do not each get them wrong:
+ * A socket pushes; an async iterable pulls. Bridging the two needs a queue, and the
+ * queue is where the subtle bugs live. Four of them, all handled once here so that
+ * nine adapters do not each get them wrong:
  *
  * 1. **Messages arriving before the consumer starts iterating.** A provider can
  *    send its "session ready" frame before the engine's `for await` loop runs, so
@@ -213,9 +251,12 @@ export function requireCredential(
  *    resolve, not hang, or the call's task never finishes and the worker leaks it.
  * 3. **Abort mid-stream.** The signal has to close the socket *and* wake the
  *    consumer, in that order, so nothing is billed after the call ends.
+ * 4. **The frame's runtime shape.** Node delivers a `Buffer`, browsers an
+ *    `ArrayBuffer` or a string, and a `Buffer` is a pooled view rather than a
+ *    standalone buffer. See the message handler.
  */
 export function socketMessages(
-  socket: WebSocket,
+  socket: MessageSocket,
   signal: AbortSignal,
 ): AsyncIterable<string | ArrayBuffer> {
   const queue: (string | ArrayBuffer)[] = [];
@@ -234,7 +275,7 @@ export function socketMessages(
     notify();
   };
 
-  socket.addEventListener("message", (event: MessageEvent) => {
+  socket.addEventListener("message", (event: SocketFrame) => {
     // `no-runtime-typeof` is disabled for this file in `.oxlintrc.json`, and this
     // is the reason. The rule is right in general: a `typeof` check narrows a
     // representation without establishing a contract, and the fix is to parse at
@@ -298,7 +339,13 @@ export function socketMessages(
     "abort",
     () => {
       // Close first, so no further frames are billed, then wake the consumer.
-      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+      //
+      // The numeric constants rather than `WebSocket.OPEN`. Now that the parameter is
+      // a structural type, the socket may be a `ws` instance on the server, where the
+      // DOM `WebSocket` global does not exist — reading a static off it would throw a
+      // ReferenceError inside an abort handler, which is the worst place for one. The
+      // values are fixed by the WHATWG spec, so they are safe to name directly.
+      if (socket.readyState === SOCKET_CONNECTING || socket.readyState === SOCKET_OPEN) {
         socket.close();
       }
       finish();
@@ -330,6 +377,14 @@ export function socketMessages(
 }
 
 /**
+ * A socket whose handshake can be awaited. `MessageSocket` plus listener removal,
+ * which `socketOpen` needs so its one-shot handlers do not outlive the handshake.
+ */
+export type HandshakeSocket = MessageSocket & {
+  removeEventListener: (type: string, listener: (event: SocketFrame) => void) => void;
+};
+
+/**
  * Waits for a socket to finish connecting.
  *
  * Providers differ on whether they expect the first frame immediately after
@@ -338,12 +393,12 @@ export function socketMessages(
  * on a streaming provider — on the same error path as everything else.
  */
 export function socketOpen(
-  socket: WebSocket,
+  socket: HandshakeSocket,
   providerId: string,
   timeoutMs = 5_000,
 ): Promise<Result<void>> {
   return new Promise((resolve) => {
-    if (socket.readyState === WebSocket.OPEN) {
+    if (socket.readyState === SOCKET_OPEN) {
       resolve(ok(undefined));
       return;
     }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { socketMessages } from "./http";
+import { socketMessages, type SocketFrame } from "./http";
 
 /**
  * Tests for the socket-to-iterable bridge.
@@ -9,29 +9,78 @@ import { socketMessages } from "./http";
  * the failure mode worth testing: a dropped frame produces a call that connects, runs,
  * and carries no audio, with nothing logged — because dropping was the documented
  * behaviour for an unrecognised shape.
+ *
+ * No cast anywhere below, which is the point of `MessageSocket` being structural. The
+ * earlier version of this file asserted its fake through `as unknown as WebSocket`,
+ * and that assertion is exactly what hid the `Buffer` bug from the type system in the
+ * first place.
  */
 
-/** The five members `socketMessages` uses, and nothing else. */
-type Listener = (event: { data: unknown }) => void;
+type Listener = (event: SocketFrame) => void;
 
+/**
+ * Every shape a socket can hand over, named rather than left as `unknown`.
+ *
+ * This union *is* the contract under test: `socketMessages` has to admit the first
+ * three, copy out of the third, and skip the fourth. Naming them makes the test's
+ * inputs a closed set, so a shape nobody considered cannot be emitted by accident —
+ * which is how the `Buffer` case went missing to begin with.
+ */
+type DeliverableFrame =
+  | string
+  | ArrayBuffer
+  | Uint8Array
+  /** Blob-like: the shape a browser sends when `binaryType` was left at its default. */
+  | { readonly size: number; readonly type: string }
+  /** A close event carries no data. */
+  | undefined;
+
+/** A socket a test drives by hand, satisfying `MessageSocket` without assertion. */
 function fakeSocket() {
   const listeners = new Map<string, Listener[]>();
+  let isClosed = false;
+
   return {
     socket: {
+      // 1 is OPEN. Named as a literal because the test is asserting behaviour at that
+      // state rather than reading the constant under test.
       readyState: 1,
-      close: () => {},
+      close: () => {
+        isClosed = true;
+      },
       addEventListener: (type: string, listener: Listener) => {
         const existing = listeners.get(type) ?? [];
         existing.push(listener);
         listeners.set(type, existing);
       },
-      removeEventListener: () => {},
     },
-    /** Delivers one frame, as the runtime would. */
-    emit: (type: string, data: unknown) => {
+    emit: (type: string, data: DeliverableFrame) => {
       for (const listener of listeners.get(type) ?? []) listener({ data });
     },
+    closed: () => isClosed,
   };
+}
+
+/**
+ * The bytes of a yielded binary frame.
+ *
+ * Takes `ArrayBuffer` rather than the yielded union, so the call site's narrowing is
+ * what proves the frame was binary. A `typeof` check in here would be this helper
+ * guessing at a shape the caller already knows.
+ */
+function bytesOf(frame: ArrayBuffer): number[] {
+  return [...new Uint8Array(frame)];
+}
+
+/**
+ * Narrows a yielded frame to its binary form, failing the test if it is not.
+ *
+ * `assert.ok` rather than a thrown string, so a text frame arriving where bytes were
+ * expected reads as a failed assertion rather than an error in the harness.
+ */
+function binaryFrame(frame: string | ArrayBuffer | undefined): ArrayBuffer {
+  assert.ok(frame instanceof ArrayBuffer, "expected a binary frame");
+  return frame;
 }
 
 /**
@@ -42,14 +91,11 @@ function fakeSocket() {
  * the socket opens is what stops the first frame of every call being lost.
  */
 async function collect(
-  frames: readonly unknown[],
+  frames: readonly DeliverableFrame[],
   limit = frames.length,
 ): Promise<(string | ArrayBuffer)[]> {
   const { socket, emit } = fakeSocket();
-  // SAFETY: the fake implements exactly the surface `socketMessages` uses. A full DOM
-  // `WebSocket` cannot be constructed in Node, and widening the parameter to the used
-  // surface is the fix noted in the engine's media bridge.
-  const messages = socketMessages(socket as unknown as WebSocket, new AbortController().signal);
+  const messages = socketMessages(socket, new AbortController().signal);
 
   for (const frame of frames) emit("message", frame);
   emit("close", undefined);
@@ -72,7 +118,7 @@ describe("socketMessages frame shapes", () => {
     const bytes = new Uint8Array([1, 2, 3, 4]);
     const received = await collect([bytes.buffer]);
     assert.equal(received.length, 1);
-    assert.deepEqual([...new Uint8Array(received[0] as ArrayBuffer)], [1, 2, 3, 4]);
+    assert.deepEqual(bytesOf(binaryFrame(received[0])), [1, 2, 3, 4]);
   });
 
   it("accepts a Node Buffer, which is what `ws` actually delivers", async () => {
@@ -80,11 +126,10 @@ describe("socketMessages frame shapes", () => {
     // neither a string nor an `ArrayBuffer` — the two shapes the original guard
     // admitted. Every frame from a `ws` socket was therefore dropped, with no error,
     // and a call ran to completion in silence.
-    const buffer = Buffer.from([9, 8, 7]);
-    const received = await collect([buffer]);
+    const received = await collect([Buffer.from([9, 8, 7])]);
 
     assert.equal(received.length, 1, "a Buffer frame must not be dropped");
-    assert.deepEqual([...new Uint8Array(received[0] as ArrayBuffer)], [9, 8, 7]);
+    assert.deepEqual(bytesOf(binaryFrame(received[0])), [9, 8, 7]);
   });
 
   it("copies a pooled Buffer's own bytes, not the whole pool", async () => {
@@ -100,11 +145,7 @@ describe("socketMessages frame shapes", () => {
 
     const received = await collect([framed]);
     assert.equal(received.length, 1);
-    assert.deepEqual(
-      [...new Uint8Array(received[0] as ArrayBuffer)],
-      [42, 43, 44],
-      "the frame's own bytes only",
-    );
+    assert.deepEqual(bytesOf(binaryFrame(received[0])), [42, 43, 44], "the frame's own bytes only");
   });
 
   it("decouples the yielded buffer from later writes to the pool", async () => {
@@ -115,7 +156,7 @@ describe("socketMessages frame shapes", () => {
     pool.fill(0);
 
     assert.deepEqual(
-      [...new Uint8Array(received[0] as ArrayBuffer)],
+      bytesOf(binaryFrame(received[0])),
       [1, 2, 3, 4],
       "the yielded bytes must survive the pool being overwritten",
     );
@@ -140,11 +181,10 @@ describe("socketMessages termination", () => {
     // The close has to resolve the pending promise, not leave it hanging, or the
     // call's task never finishes and the worker leaks it.
     const { socket, emit } = fakeSocket();
-    // SAFETY: as above — the fake implements the surface actually used.
-    const messages = socketMessages(socket as unknown as WebSocket, new AbortController().signal);
+    const messages = socketMessages(socket, new AbortController().signal);
 
     const drained = (async () => {
-      const seen: unknown[] = [];
+      const seen: (string | ArrayBuffer)[] = [];
       for await (const message of messages) seen.push(message);
       return seen;
     })();
@@ -156,16 +196,16 @@ describe("socketMessages termination", () => {
     assert.deepEqual(await drained, []);
   });
 
-  it("ends when the signal aborts", async () => {
-    const { socket } = fakeSocket();
+  it("ends when the signal aborts, and closes the socket", async () => {
+    // Closing matters as much as ending: an abandoned open socket keeps billing a
+    // provider after the call has gone.
+    const { socket, closed } = fakeSocket();
     const controller = new AbortController();
-    // SAFETY: as above.
-    const messages = socketMessages(socket as unknown as WebSocket, controller.signal);
+    const messages = socketMessages(socket, controller.signal);
 
     const drained = (async () => {
-      for await (const _message of messages) {
-        // Nothing is emitted; the abort is what must end this loop.
-      }
+      const seen: (string | ArrayBuffer)[] = [];
+      for await (const message of messages) seen.push(message);
       return "ended";
     })();
 
@@ -173,5 +213,6 @@ describe("socketMessages termination", () => {
     controller.abort();
 
     assert.equal(await drained, "ended");
+    assert.equal(closed(), true, "the socket must be closed on abort");
   });
 });

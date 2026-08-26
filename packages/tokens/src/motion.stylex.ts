@@ -1,0 +1,68 @@
+import * as stylex from "@stylexjs/stylex";
+
+/**
+ * Motion. Durations are short on purpose: anything a user triggers many times
+ * an hour has to feel instant, and the attention cost of an animation is paid
+ * on every single trigger, not once.
+ *
+ * Use `duration.instant` for hover and focus, `fast` for presses and toggles,
+ * `normal` for things entering and leaving, and `slow` only for a large
+ * surface like a drawer that needs to be readable as it moves.
+ */
+
+export const duration = stylex.defineVars({
+  /** Hover, focus, color changes. Fast enough to feel like no animation at all. */
+  instant: "80ms",
+  /** Press feedback, small toggles, icon swaps. */
+  fast: "140ms",
+  /** Popovers, menus, tooltips entering and leaving. */
+  normal: "200ms",
+  /** Dialogs, drawers, page-level transitions. */
+  slow: "320ms",
+  /** Deliberate, staged entrances. Rare. */
+  slower: "480ms",
+});
+
+/**
+ * Easing. `ease-out` for both enters and exits, because motion that
+ * decelerates into place reads as an object settling, while `ease-in-out` on a
+ * short duration mostly reads as lag.
+ */
+export const easing = stylex.defineVars({
+  /** Default. Decelerates into rest. */
+  out: "cubic-bezier(0.2, 0, 0, 1)",
+  /** Leaving the screen, when the exit should feel driven rather than settled. */
+  in: "cubic-bezier(0.4, 0, 1, 1)",
+  /** Movement that starts and ends at rest, for larger surfaces. */
+  inOut: "cubic-bezier(0.4, 0, 0.2, 1)",
+  /** Slight overshoot for a control that should feel physical. Used sparingly. */
+  spring: "cubic-bezier(0.34, 1.3, 0.64, 1)",
+  linear: "linear",
+});
+
+/**
+ * Transform values that must be identical everywhere they appear, so a press
+ * feels the same on every control in the product.
+ */
+export const transform = stylex.defineVars({
+  /**
+   * Press feedback. Exactly 0.96: below 0.95 the control looks like it is
+   * collapsing rather than being pushed.
+   */
+  pressScale: "0.96",
+  /** Icon and badge entrance start scale, paired with a blur-to-zero. */
+  enterScale: "0.25",
+  /** Exit offset. A small fixed distance, never the element's full height. */
+  exitOffset: "4px",
+  /** Blur an icon animates in from. */
+  enterBlur: "4px",
+});
+
+/**
+ * Stagger delay for a staged entrance, where sequence communicates hierarchy.
+ * Only for infrequent, deliberate reveals; never on a routine interaction.
+ */
+export const stagger = stylex.defineVars({
+  step: "60ms",
+  stepSlow: "100ms",
+});

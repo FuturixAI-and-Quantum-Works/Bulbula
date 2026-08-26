@@ -78,8 +78,8 @@ export default function PrimitivesPage() {
           </Text>
           <Heading level={1}>Primitives</Heading>
           <Text tone="muted" prose>
-            Every primitive in every state. This page exists so the build compiles all of them and
-            so states that are hard to reach in the product can be reviewed side by side.
+            Every primitive in every state. This page exists so the build compiles all of them, and
+            so you can review the states that are hard to reach in the product side by side.
           </Text>
         </Stack>
 

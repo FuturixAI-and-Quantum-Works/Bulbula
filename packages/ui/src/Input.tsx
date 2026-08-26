@@ -182,7 +182,7 @@ export type InputProps = Omit<PolymorphicProps<"input">, "type" | "size"> & {
   /** Text-entry type. Defaults to `text`. */
   type?: InputType;
   /**
-   * Styles applied to the outer box rather than the text surface, for width and
+   * Styles applied to the outer box rather than the input, for width and
    * placement. `style` targets the input itself.
    */
   wrapperStyle?: PolymorphicProps<"div">["style"];

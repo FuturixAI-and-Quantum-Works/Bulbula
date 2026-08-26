@@ -7,9 +7,9 @@ import type { BaseProps } from "./style-props";
 /**
  * An indeterminate loading indicator.
  *
- * The rotation is a keyframe animation rather than a transition because it runs
- * once and repeats on its own schedule rather than responding to a state
- * change, which is the one case keyframes are the right tool.
+ * The rotation is a keyframe animation rather than a transition because it
+ * repeats on its own schedule instead of responding to a state change, which is
+ * the one case keyframes are the right tool.
  *
  * `label` is required in the accessible output. A spinner with no accessible
  * name announces as nothing at all, leaving a screen reader user with silence

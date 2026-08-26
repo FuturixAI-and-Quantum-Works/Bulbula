@@ -56,10 +56,10 @@ export const radius = stylex.defineVars({
 });
 
 /**
- * Elevation. Layered transparent shadows rather than a single blur, because
- * one shadow reads as a drop shadow while two read as an object above a
- * surface: a tight, nearly-opaque contact shadow plus a wide, faint ambient
- * one.
+ * Elevation. Two layered shadows rather than a single blur, because one shadow
+ * reads as a drop shadow while two read as an object above the page. Each pair
+ * is a tight contact shadow plus a wider, fainter ambient one, both under 0.12
+ * alpha so stacked cards do not muddy the canvas.
  *
  * These are for depth. A border that communicates structure or state stays a
  * border.

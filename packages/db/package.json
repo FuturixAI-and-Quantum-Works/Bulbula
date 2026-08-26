@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "smoke:credentials": "node --import tsx scripts/smoke-credentials.mjs",
     "generate": "drizzle-kit generate",
     "migrate:deploy": "drizzle-kit migrate",
     "push": "drizzle-kit push",

@@ -11,8 +11,8 @@ import type { ContainerProps } from "./style-props";
  *
  * `Box` deliberately has no visual props. A box with a `padding` prop and a
  * `background` prop is just inline styles with extra steps, and it drifts
- * away from the token scales. Use `Stack`, `Row`, `Card`, or `Surface` when you
- * want an opinion; use `Box` when you need a plain positioning context.
+ * away from the token scales. Use `Stack`, `Row`, or `Card` when you want an
+ * opinion; use `Box` when you need a plain positioning context.
  */
 
 const styles = stylex.create({

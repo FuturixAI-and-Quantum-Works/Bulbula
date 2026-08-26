@@ -17,9 +17,9 @@ const styles = stylex.create({
     // Smaller than body text so it reads as subordinate to the control's label
     // without needing a second color to say so.
     fontSize: fontSize.xs,
-    lineHeight: lineHeight.normal,
     // Help text often wraps to two lines under a narrow field, so it gets a
     // reading line height rather than the tight one controls use.
+    lineHeight: lineHeight.normal,
     margin: 0,
   },
   muted: {

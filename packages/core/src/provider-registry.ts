@@ -1,0 +1,661 @@
+import { z } from "zod";
+
+/**
+ * The catalogue of providers VoxAI can talk to.
+ *
+ * This is data, not a set of hand-written unions. Every type below is derived
+ * from these objects, so adding a provider or a model is a one-line edit that
+ * the compiler then propagates into the agent config schema, the credential
+ * form, and the API validation. Keeping a parallel union in sync by hand is how
+ * a provider ends up selectable in the UI and rejected by the API.
+ *
+ * Model lists are a starting point rather than a constraint. Providers ship new
+ * models weekly, so `model` is validated as a non-empty string and these lists
+ * drive what the UI offers.
+ */
+
+// ---------------------------------------------------------------- credentials
+
+/**
+ * One field a provider needs before we can call it.
+ *
+ * `secret` marks a value that must never be echoed back after being stored. The
+ * API returns a masked placeholder for those, which is why it has to be declared
+ * here rather than inferred from the field name.
+ */
+export type CredentialField = {
+  readonly key: string;
+  readonly label: string;
+  readonly secret: boolean;
+  /** Shown under the input. Say where to find the value, not what it is. */
+  readonly hint?: string;
+  /** Whether the provider works without it. */
+  readonly optional?: boolean;
+};
+
+const apiKeyField = {
+  key: "apiKey",
+  label: "API key",
+  secret: true,
+} as const satisfies CredentialField;
+
+// ------------------------------------------------------------------- audio
+
+/**
+ * Wire format for a telephony leg.
+ *
+ * This is not cosmetic. Twilio streams 8kHz μ-law and Plivo streams 8kHz
+ * linear16, so the transcoding path differs per provider, and getting it wrong
+ * produces audio that is technically flowing and completely unintelligible. The
+ * engine reads these values rather than branching on the provider name.
+ */
+export const audioEncodings = ["mulaw", "linear16"] as const;
+export type AudioEncoding = (typeof audioEncodings)[number];
+
+export type AudioProfile = {
+  readonly encoding: AudioEncoding;
+  readonly sampleRate: 8000 | 16000 | 24000;
+};
+
+// ------------------------------------------------------------ provider kinds
+
+export const providerKinds = ["stt", "llm", "tts", "telephony"] as const;
+export type ProviderKind = (typeof providerKinds)[number];
+
+type ProviderBase = {
+  readonly id: string;
+  readonly name: string;
+  readonly credentials: readonly CredentialField[];
+  /** Link to the page where a user gets their key. */
+  readonly docsUrl?: string;
+};
+
+// ------------------------------------------------------------------- speech
+
+export type SttProvider = ProviderBase & {
+  readonly kind: "stt";
+  readonly models: readonly string[];
+  /** Whether the provider streams partial results, which real-time voice needs. */
+  readonly streaming: boolean;
+  /**
+   * Whether the provider can detect the spoken language itself, rather than
+   * needing to be told. Drives whether the UI offers a language picker.
+   */
+  readonly autoDetectLanguage: boolean;
+};
+
+export const sttProviders = [
+  {
+    kind: "stt",
+    id: "deepgram",
+    name: "Deepgram",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://console.deepgram.com",
+    models: [
+      // Nova 3 is the default: lowest word error rate of the set on telephony
+      // audio, and it accepts keyterm prompting, which matters when an agent has
+      // to recognise product names.
+      "nova-3",
+      "nova-3-medical",
+      "nova-2",
+      // The domain-tuned Nova 2 variants. Worth choosing over plain nova-2 when
+      // the call matches the domain, since they are trained on that audio.
+      "nova-2-phonecall",
+      "nova-2-conversationalai",
+      "nova-2-meeting",
+      "nova-2-medical",
+      "nova-2-finance",
+      "nova-2-drivethru",
+      "nova-2-automotive",
+      "nova-2-voicemail",
+      // Flux models expose their own end-of-turn scoring, which the engine can
+      // use instead of a fixed silence timeout.
+      "flux-general-en",
+      "flux-general-multi",
+    ],
+  },
+  {
+    kind: "stt",
+    id: "google",
+    name: "Google Speech-to-Text",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [
+      {
+        key: "serviceAccountJson",
+        label: "Service account JSON",
+        secret: true,
+        hint: "The full JSON key file for a service account with the Speech-to-Text role.",
+      },
+      { key: "projectId", label: "Project ID", secret: false },
+    ],
+    docsUrl: "https://console.cloud.google.com/apis/library/speech.googleapis.com",
+    models: ["latest_long", "latest_short", "telephony", "chirp_2"],
+  },
+  {
+    kind: "stt",
+    id: "gemini",
+    name: "Gemini",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://aistudio.google.com/apikey",
+    // Gemini transcribes through its live multimodal endpoint rather than a
+    // dedicated speech API, so the "model" here is a Gemini model.
+    models: ["gemini-2.5-flash", "gemini-3.5-flash", "gemini-3.6-flash"],
+  },
+  {
+    kind: "stt",
+    id: "openai",
+    name: "OpenAI",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://platform.openai.com/api-keys",
+    models: ["gpt-realtime-whisper", "whisper-1"],
+  },
+  {
+    kind: "stt",
+    id: "elevenlabs",
+    name: "ElevenLabs Scribe",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://elevenlabs.io/app/settings/api-keys",
+    models: ["scribe_v2_realtime"],
+  },
+  {
+    kind: "stt",
+    id: "assembly",
+    name: "AssemblyAI",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://www.assemblyai.com/app/api-keys",
+    models: ["universal"],
+  },
+  {
+    kind: "stt",
+    id: "azure",
+    name: "Azure Speech",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [
+      apiKeyField,
+      { key: "region", label: "Region", secret: false, hint: "For example westeurope." },
+    ],
+    models: ["azure-standard"],
+  },
+  {
+    kind: "stt",
+    id: "sarvam",
+    name: "Sarvam",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [apiKeyField],
+    // Indian-language specialist. Worth offering separately from the general
+    // providers because it materially outperforms them on Indic speech.
+    models: ["saarika:v2.5", "saaras:v2.5", "saaras:v3", "saaras:v4"],
+  },
+  {
+    kind: "stt",
+    id: "gladia",
+    name: "Gladia",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [apiKeyField],
+    models: ["solaria-1"],
+  },
+  {
+    kind: "stt",
+    id: "soniox",
+    name: "Soniox",
+    streaming: true,
+    autoDetectLanguage: true,
+    credentials: [apiKeyField],
+    models: ["stt-rt-v5"],
+  },
+] as const satisfies readonly SttProvider[];
+
+export type SttProviderId = (typeof sttProviders)[number]["id"];
+
+// ---------------------------------------------------------------------- llm
+
+export type LlmProvider = ProviderBase & {
+  readonly kind: "llm";
+  readonly models: readonly string[];
+  /**
+   * Whether the provider accepts a custom base URL. True for anything
+   * OpenAI-compatible, which is what lets a user point at a self-hosted model.
+   */
+  readonly customBaseUrl: boolean;
+  /** Whether the provider supports function calling, which agent tools require. */
+  readonly tools: boolean;
+};
+
+export const llmProviders = [
+  {
+    kind: "llm",
+    id: "openai",
+    name: "OpenAI",
+    customBaseUrl: false,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://platform.openai.com/api-keys",
+    models: ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.5", "gpt-4.1", "gpt-4.1-mini", "gpt-4o-mini"],
+  },
+  {
+    kind: "llm",
+    id: "anthropic",
+    name: "Anthropic",
+    customBaseUrl: false,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://console.anthropic.com/settings/keys",
+    models: ["claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5-20251001"],
+  },
+  {
+    kind: "llm",
+    id: "google",
+    name: "Google Gemini",
+    customBaseUrl: false,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://aistudio.google.com/apikey",
+    models: ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
+  },
+  {
+    kind: "llm",
+    id: "azure",
+    name: "Azure OpenAI",
+    customBaseUrl: true,
+    tools: true,
+    credentials: [
+      apiKeyField,
+      {
+        key: "endpoint",
+        label: "Endpoint",
+        secret: false,
+        hint: "https://your-resource.openai.azure.com",
+      },
+      {
+        key: "deployment",
+        label: "Deployment name",
+        secret: false,
+        hint: "Azure routes by deployment name rather than model name.",
+      },
+      { key: "apiVersion", label: "API version", secret: false, optional: true },
+    ],
+    models: ["gpt-5.6-sol", "gpt-5.5", "gpt-4.1", "gpt-4.1-mini"],
+  },
+  {
+    kind: "llm",
+    id: "groq",
+    name: "Groq",
+    customBaseUrl: false,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://console.groq.com/keys",
+    // Chosen for latency rather than capability: useful when time to first token
+    // matters more than reasoning depth.
+    models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b"],
+  },
+  {
+    kind: "llm",
+    id: "openrouter",
+    name: "OpenRouter",
+    customBaseUrl: false,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://openrouter.ai/keys",
+    models: ["anthropic/claude-sonnet-5", "openai/gpt-4.1", "google/gemini-2.5-flash"],
+  },
+  {
+    kind: "llm",
+    id: "deepseek",
+    name: "DeepSeek",
+    customBaseUrl: false,
+    tools: true,
+    credentials: [apiKeyField],
+    models: ["deepseek-chat", "deepseek-reasoner"],
+  },
+  {
+    kind: "llm",
+    id: "custom",
+    name: "OpenAI-compatible endpoint",
+    customBaseUrl: true,
+    tools: true,
+    credentials: [
+      { ...apiKeyField, optional: true },
+      {
+        key: "baseUrl",
+        label: "Base URL",
+        secret: false,
+        hint: "Anything speaking the OpenAI chat completions API, including a local Ollama or vLLM.",
+      },
+    ],
+    models: [],
+  },
+] as const satisfies readonly LlmProvider[];
+
+export type LlmProviderId = (typeof llmProviders)[number]["id"];
+
+// ---------------------------------------------------------------------- tts
+
+export type TtsProvider = ProviderBase & {
+  readonly kind: "tts";
+  readonly models: readonly string[];
+  /**
+   * Whether audio streams as it is generated. Without this an agent cannot start
+   * speaking until the whole sentence is synthesised, which adds most of a second
+   * to every turn.
+   */
+  readonly streaming: boolean;
+  /** Whether the provider exposes a per-voice speaking rate. */
+  readonly speedControl: boolean;
+  /** Whether the provider supports uploading a cloned voice. */
+  readonly voiceCloning: boolean;
+};
+
+export const ttsProviders = [
+  {
+    kind: "tts",
+    id: "elevenlabs",
+    name: "ElevenLabs",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://elevenlabs.io/app/settings/api-keys",
+    models: ["eleven_turbo_v2_5", "eleven_flash_v2_5", "eleven_multilingual_v2"],
+  },
+  {
+    kind: "tts",
+    id: "cartesia",
+    name: "Cartesia",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://play.cartesia.ai/keys",
+    models: ["sonic-3", "sonic-2", "sonic-english"],
+  },
+  {
+    kind: "tts",
+    id: "deepgram",
+    name: "Deepgram Aura",
+    streaming: true,
+    speedControl: false,
+    voiceCloning: false,
+    credentials: [apiKeyField],
+    models: ["aura-2", "aura"],
+  },
+  {
+    kind: "tts",
+    id: "openai",
+    name: "OpenAI",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: false,
+    credentials: [apiKeyField],
+    models: ["gpt-4o-mini-tts", "tts-1-hd", "tts-1"],
+  },
+  {
+    kind: "tts",
+    id: "google",
+    name: "Google Text-to-Speech",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: false,
+    credentials: [
+      {
+        key: "serviceAccountJson",
+        label: "Service account JSON",
+        secret: true,
+        hint: "A service account with the Text-to-Speech role.",
+      },
+    ],
+    models: ["chirp-3-hd", "neural2", "studio"],
+  },
+  {
+    kind: "tts",
+    id: "azuretts",
+    name: "Azure Speech",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: false,
+    credentials: [apiKeyField, { key: "region", label: "Region", secret: false }],
+    models: ["neural"],
+  },
+  {
+    kind: "tts",
+    id: "polly",
+    name: "Amazon Polly",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: false,
+    credentials: [
+      { key: "accessKeyId", label: "Access key ID", secret: false },
+      { key: "secretAccessKey", label: "Secret access key", secret: true },
+      { key: "region", label: "Region", secret: false },
+    ],
+    models: ["generative", "neural", "standard"],
+  },
+  {
+    kind: "tts",
+    id: "rime",
+    name: "Rime",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: false,
+    credentials: [apiKeyField],
+    models: ["arcana", "mistv2"],
+  },
+  {
+    kind: "tts",
+    id: "sarvam",
+    name: "Sarvam",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: false,
+    credentials: [apiKeyField],
+    models: ["bulbul:v3", "bulbul:v2"],
+  },
+  {
+    kind: "tts",
+    id: "smallest",
+    name: "Smallest",
+    streaming: true,
+    speedControl: true,
+    voiceCloning: true,
+    credentials: [apiKeyField],
+    models: ["lightning_v3.1_pro", "lightning_v3.1"],
+  },
+] as const satisfies readonly TtsProvider[];
+
+export type TtsProviderId = (typeof ttsProviders)[number]["id"];
+
+// ---------------------------------------------------------------- telephony
+
+export type TelephonyProvider = ProviderBase & {
+  readonly kind: "telephony";
+  /** The wire format this provider's media stream uses. */
+  readonly audio: AudioProfile;
+  /** Whether we can buy numbers through the provider's API. */
+  readonly numberProvisioning: boolean;
+  /** Whether the provider can transfer a live call to another number. */
+  readonly callTransfer: boolean;
+  /** Whether the provider reports keypad presses on the media stream. */
+  readonly dtmf: boolean;
+};
+
+export const telephonyProviders = [
+  {
+    kind: "telephony",
+    id: "twilio",
+    name: "Twilio",
+    // The only provider in this set that streams μ-law. Everything else is
+    // linear16, and the engine picks its transcode path from this field.
+    audio: { encoding: "mulaw", sampleRate: 8000 },
+    numberProvisioning: true,
+    callTransfer: true,
+    dtmf: true,
+    credentials: [
+      { key: "accountSid", label: "Account SID", secret: false },
+      { key: "authToken", label: "Auth token", secret: true },
+    ],
+    docsUrl: "https://console.twilio.com",
+  },
+  {
+    kind: "telephony",
+    id: "plivo",
+    name: "Plivo",
+    audio: { encoding: "linear16", sampleRate: 8000 },
+    numberProvisioning: true,
+    callTransfer: true,
+    dtmf: true,
+    credentials: [
+      { key: "authId", label: "Auth ID", secret: false },
+      { key: "authToken", label: "Auth token", secret: true },
+    ],
+    docsUrl: "https://console.plivo.com",
+  },
+  {
+    kind: "telephony",
+    id: "exotel",
+    name: "Exotel",
+    audio: { encoding: "linear16", sampleRate: 8000 },
+    numberProvisioning: false,
+    callTransfer: true,
+    dtmf: false,
+    credentials: [
+      { key: "accountSid", label: "Account SID", secret: false },
+      { key: "apiKey", label: "API key", secret: true },
+      { key: "apiToken", label: "API token", secret: true },
+      { key: "subdomain", label: "Subdomain", secret: false },
+    ],
+  },
+  {
+    kind: "telephony",
+    id: "telnyx",
+    name: "Telnyx",
+    audio: { encoding: "linear16", sampleRate: 8000 },
+    numberProvisioning: true,
+    callTransfer: true,
+    dtmf: true,
+    credentials: [apiKeyField, { key: "connectionId", label: "Connection ID", secret: false }],
+  },
+  {
+    kind: "telephony",
+    id: "sip",
+    name: "SIP trunk",
+    // Bring-your-own-carrier. μ-law because that is what almost every SIP trunk
+    // negotiates on a PSTN leg.
+    audio: { encoding: "mulaw", sampleRate: 8000 },
+    numberProvisioning: false,
+    callTransfer: true,
+    dtmf: true,
+    credentials: [
+      { key: "sipUri", label: "SIP URI", secret: false },
+      { key: "username", label: "Username", secret: false },
+      { key: "password", label: "Password", secret: true },
+      { key: "realm", label: "Realm", secret: false, optional: true },
+    ],
+  },
+  {
+    kind: "telephony",
+    id: "web",
+    name: "Browser call",
+    // No telephony leg at all: audio comes straight from the browser, so it runs
+    // at 16kHz and skips the 8kHz downsample the PSTN forces on everything else.
+    audio: { encoding: "linear16", sampleRate: 16000 },
+    numberProvisioning: false,
+    callTransfer: false,
+    dtmf: false,
+    // Nothing to authenticate: the caller is an authenticated user of our own app.
+    credentials: [],
+  },
+] as const satisfies readonly TelephonyProvider[];
+
+export type TelephonyProviderId = (typeof telephonyProviders)[number]["id"];
+
+// ------------------------------------------------------------------ lookups
+
+export type Provider = SttProvider | LlmProvider | TtsProvider | TelephonyProvider;
+
+/** Every provider, keyed by kind then id, for a single lookup from config. */
+export const providers = {
+  stt: sttProviders,
+  llm: llmProviders,
+  tts: ttsProviders,
+  telephony: telephonyProviders,
+} satisfies Record<ProviderKind, readonly Provider[]>;
+
+/** Every provider id in one flat list, for a settings page that lists all of them. */
+export const allProviders: readonly Provider[] = [
+  ...sttProviders,
+  ...llmProviders,
+  ...ttsProviders,
+  ...telephonyProviders,
+];
+
+/**
+ * Finds a provider by kind and id.
+ *
+ * Returns undefined rather than throwing, because the id often comes from a
+ * stored agent config that may reference a provider we have since removed, and
+ * that has to surface as a validation error rather than a crash.
+ */
+export function findProvider(kind: ProviderKind, id: string): Provider | undefined {
+  return providers[kind].find((provider) => provider.id === id);
+}
+
+/**
+ * The audio profile for a telephony provider.
+ *
+ * The engine calls this on every call setup, so it is a lookup rather than a
+ * scan, and it falls back to the most common profile rather than failing: an
+ * unknown provider id means a config problem, not a reason to drop the call.
+ */
+export function audioProfileFor(id: string): AudioProfile {
+  const provider = telephonyProviders.find((candidate) => candidate.id === id);
+  return provider?.audio ?? { encoding: "linear16", sampleRate: 8000 };
+}
+
+// ------------------------------------------------------------------ schemas
+
+/**
+ * Provider ids as Zod enums, generated from the registry.
+ *
+ * Built with a spread into a tuple because `z.enum` needs a non-empty tuple type
+ * rather than a `string[]`, and mapping over the registry loses that. The
+ * assertion is sound: each registry array is a non-empty `as const` literal, so
+ * the mapped result is a non-empty tuple of literal ids.
+ */
+function idsOf<T extends readonly { readonly id: string }[]>(list: T): [string, ...string[]] {
+  const ids = list.map((entry) => entry.id);
+  const [first, ...rest] = ids;
+  if (first === undefined) {
+    throw new Error("provider registry section is empty");
+  }
+  return [first, ...rest];
+}
+
+export const sttProviderIdSchema = z.enum(idsOf(sttProviders));
+export const llmProviderIdSchema = z.enum(idsOf(llmProviders));
+export const ttsProviderIdSchema = z.enum(idsOf(ttsProviders));
+export const telephonyProviderIdSchema = z.enum(idsOf(telephonyProviders));
+export const providerKindSchema = z.enum(providerKinds);
+export const audioEncodingSchema = z.enum(audioEncodings);
+
+/**
+ * A model identifier.
+ *
+ * Deliberately not an enum of the lists above. Providers ship models faster than
+ * we ship releases, and rejecting a model the provider already serves is worse
+ * than accepting one it does not: the first blocks a user who is right, the
+ * second produces a clear provider error on the first call.
+ */
+export const modelIdSchema = z.string().min(1).max(200);

@@ -1,27 +1,11 @@
-import babelConfig from "./babel.config.js";
-
 /**
- * StyleX extracts every style it finds into one stylesheet at the `@stylex;`
- * at-rule in `globals.css`.
- *
- * `include` must cover the workspace token and UI packages as well as the app's
- * own files. StyleX only emits CSS for definitions it actually sees, so a
- * missing glob here shows up as components rendering with no styles at all
- * rather than as a build error.
+ * Tailwind 4 runs entirely as a PostCSS plugin. There is no tailwind.config.js:
+ * the theme lives in CSS via `@theme`, and content paths come from `@source`
+ * directives in `globals.css`.
  */
 const config = {
   plugins: {
-    "@stylexjs/postcss-plugin": {
-      include: [
-        "app/**/*.{ts,tsx}",
-        "components/**/*.{ts,tsx}",
-        "lib/**/*.{ts,tsx}",
-        "../../packages/tokens/src/**/*.ts",
-        "../../packages/ui/src/**/*.{ts,tsx}",
-      ],
-      useCSSLayers: true,
-      babelConfig,
-    },
+    "@tailwindcss/postcss": {},
   },
 };
 

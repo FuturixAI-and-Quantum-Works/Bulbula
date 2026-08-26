@@ -27,27 +27,48 @@ There is no second tier of "just a div with some styles" living inside a feature
   `<button>` lives only in `Button`. `<input>` lives only in `Input`. `<p>` lives only in
   `Text`. A feature file containing a bare `<div>` is a bug.
 - **Primitives never import feature code.** Dependencies point one way: `apps/*` →
-  `@voxai/ui` → `@voxai/tokens`. A primitive that knows about agents or calls is not a
-  primitive; it belongs in the app.
-- **No styles in feature files.** `stylex.create` in an app file is allowed only for layout
-  composition that is genuinely one-off. Anything reusable becomes a primitive prop.
+  `@voxai/ui`. A primitive that knows about agents or calls is not a primitive; it belongs
+  in the app.
+- **Feature files carry layout classes only.** A `className` on a primitive may position it
+  (`mt-6`, `flex-1`, `col-span-2`). It may not restyle it: a feature file writing
+  `bg-surface` or `text-sm` onto a primitive means that variant is missing from the
+  primitive.
 
 The test: could this component be dropped into an unrelated product without edits? If not,
 it is a feature component, and it must be assembled purely from things that pass the test.
 
-## 3. Styling: StyleX only, tokens only
+## 3. Styling: Tailwind only, tokens only
 
-- All styling goes through StyleX. No Tailwind classes, no CSS modules, no inline `style`
-  objects, no `styled-components`.
-- **Never hardcode a design value.** No hex colors, no `px` spacing, no font sizes, no
-  radii, no shadows, no durations written literally in a component. Every one comes from
-  `@voxai/tokens`. A literal `#fff` or `12px` in a component is a review failure.
-- Tokens are defined with `stylex.defineVars` in `*.stylex.ts` files. Themes are
-  `stylex.createTheme` overrides of those same variable groups, so swapping a theme never
-  requires touching a component.
-- Spacing, radii, type sizes, and colors come from named scales, not arbitrary values. If a
-  design needs a value the scale lacks, extend the scale deliberately rather than reaching
-  for a literal.
+- All styling is Tailwind utility classes. No CSS modules, no `styled-components`, no
+  StyleX. The only hand-written CSS in the repo is `packages/ui/src/theme.css`.
+- **Never hardcode a design value.** No `p-[13px]`, no `bg-[#0d9488]`, no
+  `duration-[420ms]`, no hex, no literal px/rem/ms anywhere in a component. Every color,
+  spacing step, radius, shadow, and duration is a theme utility.
+- **This is enforced, not requested.** The `design-tokens` oxlint plugin fails the build on
+  any arbitrary value carrying a design decision, in a class string or a `style` prop.
+  `pnpm check:tokens` additionally asserts those rules still fire, because an oxlint plugin
+  that fails to load reports nothing and looks exactly like a clean pass.
+- Still allowed, because none of it is a design decision: `var(--token)` references,
+  percentages and viewport units, unitless numbers, grid templates, `calc()` over tokens,
+  and arbitrary _variants_ such as `[&_svg]:size-4` or `data-[state=open]:rotate-180`.
+- If a design needs a value the theme lacks, extend `theme.css` deliberately. The next
+  person then gets a named token instead of a magic number.
+- Variants come from `cva()`, merging from `cn()`. Every primitive accepts `className` last
+  and merges it last, so a caller can adjust layout without the component growing a prop
+  for every possible margin.
+
+### Watch the Tailwind 4 theme namespaces
+
+Getting one wrong emits a variable and no utility, so the class silently does nothing.
+Both of these have already bitten us:
+
+| For                                                       | Use                          | Not                 |
+| --------------------------------------------------------- | ---------------------------- | ------------------- |
+| Durations                                                 | `--transition-duration-fast` | `--duration-fast`   |
+| Control heights, any length used by `h-`/`w-`/`p-`/`gap-` | `--spacing-control-md`       | `--size-control-md` |
+
+When adding a token, compile the theme and confirm the utility actually appears in the
+output before using it.
 
 ## 4. Types
 

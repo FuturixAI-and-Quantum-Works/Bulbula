@@ -1,47 +1,19 @@
 /**
- * StyleX replaces this at-rule with every atomic class it extracted at build
- * time. It must appear exactly once in the app, and this file must be imported
- * from the root layout.
+ * The app's stylesheet.
+ *
+ * Everything comes from the shared theme, so the app declares no design values of
+ * its own. `@source` is how Tailwind 4 finds classes to generate: it scans the
+ * given paths rather than reading a `content` array from a config file, and a path
+ * missing here shows up as components rendering unstyled rather than as an error.
  */
-@stylex;
+
+@import "@voxai/ui/theme.css";
 
 /*
- * Base document rules. This is the only hand-written CSS in the project;
- * everything else is StyleX. These rules exist because they apply to elements
- * outside React's control (`html`, `body`, the document root) or configure the
- * rendering engine itself, and neither is expressible as a component style.
+ * The UI package ships TypeScript source rather than build output, so its classes
+ * only exist inside these files. Without this, every primitive would render with
+ * no styles at all and nothing would report a problem.
  */
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html {
-  /* Anchor links and programmatic scrolls land below the sticky header. */
-  scroll-padding-block-start: 72px;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-  /* Grayscale antialiasing keeps light text on dark surfaces from looking
-     bolder than the same text on light surfaces. */
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* A user who asks the OS for less motion gets none of ours. Kept as a global
-   rule rather than a per-component check so a missed component can't opt out. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
+@source "../../../packages/ui/src/**/*.{ts,tsx}";
+@source "../app/**/*.{ts,tsx}";
+@source "../components/**/*.{ts,tsx}";

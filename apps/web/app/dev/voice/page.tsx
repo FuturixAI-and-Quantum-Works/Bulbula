@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import * as stylex from "@stylexjs/stylex";
 import {
   AgentStateIndicator,
   AudioLevelMeter,
@@ -21,40 +20,26 @@ import {
   WaveformScrubber,
   type AgentState,
 } from "@voxai/ui";
-import { size, space } from "@voxai/tokens/space.stylex";
 
 /**
  * Development-only gallery for the voice primitives.
  *
- * Same purpose as the primitives gallery: `tsc` does not run StyleX's Babel pass,
- * so rendering every component here makes `next build` compile all of them. It
- * matters more for these, because a canvas component that draws nothing looks
- * identical to one that is simply idle.
+ * Its real value is that these are the components whose failures are invisible.
+ * A canvas that draws nothing looks exactly like one that is idle, and an orb
+ * whose color token resolves to nothing looks like a design choice. Rendering all
+ * of them on one page, with levels animating, is the only way to see that.
  *
- * The level and state values animate on a timer so the reactive components can be
- * reviewed without a microphone.
+ * The level and state values run off a timer so the reactive components can be
+ * reviewed without a microphone or a live call.
  */
 
-const styles = stylex.create({
-  page: {
-    maxWidth: size.measurePage,
-    marginInline: "auto",
-    paddingBlock: space.xxxl,
-    paddingInline: space.lg,
-  },
-  orbRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: space.xxl,
-    alignItems: "center",
-  },
-  transcriptFrame: {
-    height: "20rem",
-  },
-  meterFrame: {
-    height: "8rem",
-  },
-});
+/**
+ * Fixed frames for the two components that fill their container rather than
+ * sizing to content. Without a height the transcript collapses to nothing and the
+ * vertical meter renders as a dash — both of which have happened.
+ */
+const TRANSCRIPT_FRAME = "h-80";
+const METER_FRAME = "h-32";
 
 /** Sample peaks, so the scrubber has a waveform without a real recording. */
 const samplePeaks = Array.from({ length: 160 }, (_, index) => {
@@ -93,7 +78,7 @@ export default function VoiceGalleryPage() {
   }, []);
 
   return (
-    <Box as="main" style={styles.page}>
+    <Box as="main" className="mx-auto max-w-(--container-page) px-4 py-12">
       <Stack gap="xxxl">
         <Stack gap="sm">
           <Text eyebrow size="xs" tone="muted">
@@ -128,12 +113,17 @@ export default function VoiceGalleryPage() {
 
         <Stack gap="lg">
           <Heading level={2}>Voice orb</Heading>
-          <Box style={styles.orbRow}>
+          <Text size="sm" tone="muted">
+            Five stacked gradient layers and no `filter: blur()` anywhere, so the ambient motion
+            costs nothing to composite. The largest is deliberately oversized to check it shrinks
+            rather than forcing the page sideways.
+          </Text>
+          <Row gap="xxl" wrap>
             <VoiceOrb state="idle" size="sm" />
             <VoiceOrb state="listening" level={level} size="md" />
             <VoiceOrb state="thinking" size="md" />
             <VoiceOrb state="talking" level={level} size="lg" />
-          </Box>
+          </Row>
         </Stack>
 
         <Divider />
@@ -167,7 +157,7 @@ export default function VoiceGalleryPage() {
         <Stack gap="lg">
           <Heading level={2}>Level meters</Heading>
           <Row gap="xxl" align="end" wrap>
-            <Box style={styles.meterFrame}>
+            <Box className={METER_FRAME}>
               <AudioLevelMeter level={level} orientation="vertical" label="Inbound level" />
             </Box>
             <Stack gap="lg" grow>
@@ -196,7 +186,7 @@ export default function VoiceGalleryPage() {
 
         <Stack gap="lg">
           <Heading level={2}>Transcript</Heading>
-          <Card padding="none" style={styles.transcriptFrame}>
+          <Card padding="none" className={TRANSCRIPT_FRAME}>
             <TranscriptView label="Call transcript" live>
               <TranscriptTurn
                 role="system"

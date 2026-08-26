@@ -189,6 +189,12 @@
    * picks up the surface behind it and reads as dirt on the image edge. */
   --media-outline: oklch(0% 0 0 / 0.12);
 
+  /* A light source, for the specular highlight that turns a flat disc into a
+   * sphere. Pure white in both themes, because a light is white regardless of the
+   * surface it falls on, and its strength comes from the layer's own opacity
+   * rather than an alpha baked in here. */
+  --specular: oklch(100% 0 0);
+
   /* ── Voice roles ──
    * A call UI needs a stable vocabulary for who is speaking and what the agent
    * is doing, and it must not borrow the status colors, which mean something
@@ -408,6 +414,7 @@
 
   --color-ring: var(--ring);
   --color-media-outline: var(--media-outline);
+  --color-specular: var(--specular);
 
   --color-speaker-agent: var(--speaker-agent);
   --color-speaker-agent-subtle: var(--speaker-agent-subtle);
@@ -506,6 +513,15 @@
   --shadow-lg: 0 4px 8px oklch(0% 0 0 / 0.05), 0 12px 24px oklch(0% 0 0 / 0.09);
   --shadow-xl: 0 8px 16px oklch(0% 0 0 / 0.06), 0 24px 48px oklch(0% 0 0 / 0.12);
 
+  /* The lower-edge shading that turns the voice orb's flat disc into a sphere.
+   * Lives here rather than as an arbitrary value in the component, both because
+   * the token rules reject a literal length and because the pairing of this
+   * offset with `--specular`'s position is a single lighting decision: move one
+   * and the other has to move with it. An inset shadow rather than a gradient
+   * layer, so it hugs the circular edge exactly. Uses `--overlay`, so it deepens
+   * in dark mode along with every other scrim. */
+  --shadow-orb-volume: inset 0 -1.5rem 2rem var(--overlay);
+
   /* ── Motion ──
    * Short on purpose: anything triggered many times an hour has to feel instant,
    * and an animation's attention cost is paid on every trigger, not once.
@@ -543,6 +559,55 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  /* ── Named animations ──
+   * The voice orb's ambient motion. Two counter-rotating gradient layers whose
+   * overlap drifts and never repeats on a short cycle, which is what stops the orb
+   * reading as a flat disc, plus a resting breath so an idle orb is alive.
+   *
+   * Their durations are deliberately not multiples of each other: matching periods
+   * would return the layers to the same relative position and make the loop
+   * visible. All three are transform-only, so the compositor handles them without
+   * repainting. */
+  --animate-orb-drift: orb-drift 1800ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-orb-counter-drift: orb-counter-drift 1600ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-orb-breathe: orb-breathe 1600ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+
+  @keyframes orb-drift {
+    0% {
+      transform: rotate(0deg) scale(1);
+    }
+    50% {
+      transform: rotate(180deg) scale(1.12);
+    }
+    100% {
+      transform: rotate(360deg) scale(1);
+    }
+  }
+
+  @keyframes orb-counter-drift {
+    0% {
+      transform: rotate(360deg) scale(1.08);
+    }
+    50% {
+      transform: rotate(180deg) scale(0.95);
+    }
+    100% {
+      transform: rotate(0deg) scale(1.08);
+    }
+  }
+
+  @keyframes orb-breathe {
+    0% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.04);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
 
   /* ── Sizes ──
    * Things that must line up across unrelated components. Control heights are a
@@ -582,6 +647,20 @@
   --spacing-slider-track: 0.375rem;
   --spacing-slider-thumb: 1.25rem;
 
+  /* An icon sized to the text it sits in. Relative on purpose: this is the
+   * default for every inline icon, so an icon beside a label tracks that label's
+   * size automatically and keeps tracking it when the size changes. A step from
+   * the fixed scale would have to be chosen per text size and would be wrong the
+   * moment the text changed. */
+  --spacing-icon-inline: 1em;
+
+  /* How far an inline icon drops to sit on the text baseline rather than on the
+   * bottom of the line box, which is where `vertical-align: baseline` puts it and
+   * is why an untreated inline icon rides visibly high beside its label. In `em`
+   * so it scales with the icon, and paired with `--spacing-icon-inline`: an icon
+   * of a different size needs a different shift. */
+  --spacing-icon-baseline-shift: -0.125em;
+
   /* The voice orb, at the three places it appears: beside a status line, on a
    * call panel, and as the hero of a web-call screen. */
   --spacing-orb-sm: 10rem;
@@ -611,8 +690,15 @@
   }
 
   html {
-    /* Anchor links and programmatic scrolls land below the sticky header. */
-    scroll-padding-block-start: calc(var(--size-header) + 1rem);
+    /* Anchor links and programmatic scrolls land below the sticky header.
+     *
+     * Two naming traps here, both of which invalidate the `calc()` and drop this
+     * declaration silently, landing every anchor target underneath the header:
+     * `--size-header` is not declared anywhere (the token is `--spacing-header`),
+     * and Tailwind's numeric steps are not variables at all — it declares a
+     * single `--spacing` unit and multiplies it, so `--spacing-4` resolves to
+     * nothing. Verified against the compiled output. */
+    scroll-padding-block-start: calc(var(--spacing-header) + var(--spacing) * 4);
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     color-scheme: light;

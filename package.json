@@ -18,7 +18,8 @@
     "db:studio": "pnpm --filter @voxai/db studio",
     "format": "prettier --write \"**/*.{ts,tsx,md,json,yaml,yml}\"",
     "check:tokens": "node scripts/check-token-rules.mjs",
-    "check": "pnpm run typecheck && oxlint && pnpm run check:tokens"
+    "check:theme": "node scripts/check-theme.mjs",
+    "check": "pnpm run typecheck && oxlint && pnpm run check:tokens && pnpm run check:theme"
   },
   "devDependencies": {
     "@babel/core": "^8.0.1",

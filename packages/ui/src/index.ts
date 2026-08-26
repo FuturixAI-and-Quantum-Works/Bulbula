@@ -1,10 +1,6 @@
 /**
  * Public entry point for the design system.
  *
- * Unlike `@voxai/tokens`, this package can have a barrel: components are
- * ordinary modules, and only StyleX variable definitions have the constraint
- * that they must be imported from their defining file.
- *
  * Every export here is a primitive in the sense AGENTS.md means: it knows
  * nothing about agents, calls, or any other product concept, and could be
  * dropped into an unrelated product unchanged.
@@ -20,6 +16,13 @@ export { Card, type CardProps, type CardPadding, type CardElevation, type CardTo
 export { Divider, type DividerProps } from "./Divider";
 
 // Display
+//
+// `Icon` is the only place an icon is rendered, and `IconSvgElement` is
+// re-exported through it so a feature file can type an icon prop without
+// importing from `@hugeicons/react`. Icon *data* still comes from
+// `@hugeicons/core-free-icons` at the call site: re-exporting hundreds of glyphs
+// through this barrel would defeat tree-shaking.
+export { Icon, type IconProps, type IconSize, type IconSvgElement } from "./Icon";
 export { Badge, type BadgeProps, type BadgeTone, type BadgeSize } from "./Badge";
 export { Spinner, type SpinnerProps, type SpinnerSize, type SpinnerTone } from "./Spinner";
 export { Skeleton, SkeletonText, type SkeletonProps, type SkeletonTextProps } from "./Skeleton";
@@ -105,6 +108,3 @@ export {
   type VoiceOrbSize,
   type WaveformScrubberProps,
 } from "./voice";
-
-// Shared contracts
-export type { BaseProps, ContainerProps, PolymorphicProps, StyleProp } from "./style-props";

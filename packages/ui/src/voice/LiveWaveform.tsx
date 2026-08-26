@@ -1,33 +1,41 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { radius, size } from "@voxai/tokens/space.stylex";
-import type { BaseProps } from "../style-props";
+import { cn } from "../cn";
 
 /**
  * A real-time visualizer for a microphone or an inbound call stream.
  *
  * ## Why this reads colors out of the DOM
  *
- * Everything else in this package styles itself with StyleX, which compiles a
- * token to a CSS custom property. Canvas cannot use any of that: `fillStyle`
- * needs a resolved color string, and it is set from JavaScript that never
- * touches the cascade. Hardcoding `#22c55e` here would be exactly the review
- * failure AGENTS.md describes, and it would also break both themes.
+ * Everything else in this package styles itself with Tailwind utilities, which
+ * resolve through the cascade. Canvas cannot use any of that: `fillStyle` needs a
+ * resolved color string, and it is set from JavaScript that never touches the
+ * cascade. Hardcoding `#22c55e` here would be exactly the review failure
+ * AGENTS.md describes, and it would also break both themes.
  *
- * So the tokens are still declared in StyleX, as custom properties on the
- * canvas element itself, and the drawing code reads their *computed* values
- * back with `getComputedStyle`. The browser substitutes the token's value
- * during computation, so what comes back is a real color that respects the
- * active theme and `prefers-color-scheme`. The single source of truth stays in
- * `@voxai/tokens`; this component only resolves it.
+ * So the palette is still declared in the token system, as custom properties on
+ * the canvas element itself, and the drawing code reads their *computed* values
+ * back with `getComputedStyle`. The browser substitutes each token's value during
+ * computation, so what comes back is a real color that respects the active theme
+ * and `prefers-color-scheme`. `theme.css` stays the single source of truth; this
+ * component only resolves it.
  *
  * The palette is re-read on a timer rather than every frame. `getComputedStyle`
  * forces a style recalculation, and doing that sixty times a second for the
- * length of a call is a cost with no benefit: a theme changes at most a few
- * times an hour, so noticing it within a second is plenty.
+ * length of a call is a cost with no benefit: a theme changes at most a few times
+ * an hour, so noticing it within a second is plenty.
+ *
+ * ## Which variable name the bridge has to use
+ *
+ * The tone palettes below reference `var(--speaker-user)`, not
+ * `var(--color-speaker-user)`. `theme.css` declares the `--color-*` names inside
+ * `@theme inline`, which emits Tailwind utilities *without* re-declaring the
+ * variables, so `var(--color-speaker-user)` compiles happily and then resolves to
+ * nothing at runtime. `getComputedStyle` would hand back an empty string, the
+ * palette would read as unresolved, and the waveform would never draw. The
+ * `:root` semantic names are the ones that exist. Verified by compiling the theme
+ * and grepping the output for both spellings.
  */
 
 /**
@@ -79,51 +87,41 @@ const IDLE_LINE_THICKNESS = 2;
  */
 const REDUCED_MOTION_FPS = 8;
 
-const styles = stylex.create({
-  root: {
-    display: "block",
-    width: "100%",
-    // A canvas has no intrinsic height, so without this it collapses to zero
-    // and draws nothing at all.
-    height: size.controlLg,
-    borderRadius: radius.sm,
-
-    /**
-     * The palette, declared here so it stays in the token system, and read back
-     * by the drawing code. These are the only reason this rule exists.
-     */
-    "--voxai-wave-bar": color.speakerUser,
-    "--voxai-wave-bar-quiet": color.speakerUserSubtle,
-    "--voxai-wave-idle": color.meterTrack,
-  },
-
-  /** Agent output rather than caller input, so the two are never confused. */
-  toneAgent: {
-    "--voxai-wave-bar": color.speakerAgent,
-    "--voxai-wave-bar-quiet": color.speakerAgentSubtle,
-  },
-  toneLive: {
-    "--voxai-wave-bar": color.live,
-    "--voxai-wave-bar-quiet": color.dangerSubtle,
-  },
-});
+/**
+ * Above this fraction of full scale a bar is drawn in the loud color rather than
+ * the quiet tint. Low, because the point is to tell "there is signal here" from
+ * "there is not", and speech spends much of its time near the bottom of the
+ * scale between syllables.
+ */
+const QUIET_BAR_THRESHOLD = 0.04;
 
 export type LiveWaveformTone = "user" | "agent" | "live";
 
 /**
- * The tone rules set only custom properties, which `stylex.StyleXStyles` does
- * not describe: that type covers real CSS properties. Deriving the element type
- * from the style object itself keeps the map exhaustive over the union without
- * widening what each entry is.
+ * Per-tone palette, as the custom properties the drawing code reads back.
+ *
+ * Arbitrary *properties* rather than a `style` prop, for two reasons.
+ * `React.CSSProperties` has no index signature for custom properties, so a style
+ * object would need a type assertion per tone to say something these class
+ * strings state without one. And as classes they pass through `cn()`, so
+ * `tailwind-merge` resolves a caller overriding one of them instead of leaving
+ * two declarations of the same property to the cascade.
+ *
+ * Written out in full per tone rather than composed from a shared prefix.
+ * Tailwind's scanner extracts candidates from raw source text, so an interpolated
+ * class name is never seen and emits no CSS at all — the same trap documented in
+ * `Slider.tsx`.
+ *
+ * One table rather than a base rule plus two overrides: a tone that inherits half
+ * its palette from the base is a tone whose colors can silently disagree.
  */
-type WaveformToneStyle = (typeof styles)["toneAgent"];
-
-const toneStyles = {
-  // `user` is the base rule's own palette, so it needs no override.
-  user: null,
-  agent: styles.toneAgent,
-  live: styles.toneLive,
-} satisfies Record<LiveWaveformTone, WaveformToneStyle | null>;
+const toneClass = {
+  user: "[--voxai-wave-bar:var(--speaker-user)] [--voxai-wave-bar-quiet:var(--speaker-user-subtle)]",
+  /** Agent output rather than caller input, so the two are never confused. */
+  agent:
+    "[--voxai-wave-bar:var(--speaker-agent)] [--voxai-wave-bar-quiet:var(--speaker-agent-subtle)]",
+  live: "[--voxai-wave-bar:var(--live)] [--voxai-wave-bar-quiet:var(--danger-subtle)]",
+} satisfies Record<LiveWaveformTone, string>;
 
 /** The three colors the drawing code needs, resolved to real color strings. */
 type WaveformPalette = {
@@ -169,7 +167,10 @@ function bucketLevel(data: Uint8Array, from: number, to: number): number {
   return total / counted / 255;
 }
 
-export type LiveWaveformProps = BaseProps & {
+export type LiveWaveformProps = Omit<
+  React.HTMLAttributes<HTMLCanvasElement>,
+  "className" | "style" | "children" | "role" | "aria-label"
+> & {
   /**
    * A live stream to visualize. The component builds and owns an AudioContext
    * and AnalyserNode for it, and tears both down when the stream changes or the
@@ -201,6 +202,8 @@ export type LiveWaveformProps = BaseProps & {
    * that exists. Defaults to "Audio input level".
    */
   label?: string;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function LiveWaveform({
@@ -212,7 +215,7 @@ export function LiveWaveform({
   paused = false,
   tone = "user",
   label = "Audio input level",
-  style,
+  className,
   ...rest
 }: LiveWaveformProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -363,7 +366,7 @@ export function LiveWaveform({
 
         // Quiet bars use the subtle tint so the waveform still has a visible
         // baseline shape during a pause, instead of a row of identical stubs.
-        context.fillStyle = scaled > 0.04 ? colors.bar : colors.barQuiet;
+        context.fillStyle = scaled > QUIET_BAR_THRESHOLD ? colors.bar : colors.barQuiet;
 
         const left = index * (barWidth + gap);
         const top = middle - halfHeight;
@@ -419,7 +422,16 @@ export function LiveWaveform({
       // signal is a picture is unusable without this.
       role="img"
       aria-label={label}
-      {...stylex.props(styles.root, toneStyles[tone], style)}
+      className={cn(
+        // A canvas has no intrinsic height, so without `h-control-lg` it
+        // collapses to zero and draws nothing at all.
+        "block w-full h-control-lg rounded-sm",
+        // The idle line's color. On the base rule rather than in the tone table
+        // because silence looks the same whoever is not talking.
+        "[--voxai-wave-idle:var(--meter-track)]",
+        toneClass[tone],
+        className,
+      )}
     />
   );
 }

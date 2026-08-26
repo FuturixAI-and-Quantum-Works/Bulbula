@@ -1,15 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { media } from "@voxai/tokens/media.stylex";
 import { Box } from "../Box";
 import { Row } from "../Row";
 import { Text } from "../Text";
-import type { BaseProps } from "../style-props";
+import { cn } from "../cn";
 
 /**
  * The waveform of a finished recording, with a playhead the user can drag.
@@ -30,10 +25,19 @@ import type { BaseProps } from "../style-props";
  *
  * A few hundred `<rect>` elements per recording is a DOM the browser has to
  * lay out and a list a screen reader has to skip; canvas is one node. But
- * canvas cannot read StyleX, since `fillStyle` needs a resolved color string.
- * So the tokens are declared as custom properties on the canvas in StyleX and
- * read back with `getComputedStyle`, which returns the theme-correct value the
- * cascade computed. The tokens stay the single source of truth.
+ * canvas cannot read a Tailwind class, since `fillStyle` needs a resolved color
+ * string set from JavaScript that never touches the cascade. So the tokens are
+ * declared as custom properties on the canvas and read back with
+ * `getComputedStyle`, which returns the theme-correct value the cascade already
+ * computed. `theme.css` stays the single source of truth.
+ *
+ * Those properties reference `var(--accent)`, not `var(--color-accent)`.
+ * `theme.css` declares the `--color-*` names inside `@theme inline`, which emits
+ * Tailwind utilities *without* re-declaring the variables, so
+ * `var(--color-accent)` compiles and then resolves to nothing at runtime — the
+ * palette would read as unresolved and the waveform would never draw. The
+ * `:root` semantic names are the ones that exist. Same trap as the gradient
+ * fills in `Slider.tsx`.
  */
 
 /**
@@ -51,98 +55,23 @@ const BAR_GAP = 1;
 const ARROW_STEP_SECONDS = 5;
 const PAGE_STEP_SECONDS = 30;
 
-const styles = stylex.create({
-  root: {
-    position: "relative",
-    display: "block",
-    width: "100%",
-    // The whole strip is the drag target, so it needs the full touch height
-    // even though the waveform itself is drawn thinner.
-    minHeight: size.touchTarget,
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    cursor: "pointer",
-    touchAction: "none",
-    borderRadius: radius.sm,
-    outlineStyle: "none",
-
-    ":focus-visible": {
-      outlineStyle: "solid",
-      outlineWidth: border.thick,
-      outlineColor: color.focusRing,
-      outlineOffset: border.thick,
-    },
-  },
-
-  canvas: {
-    display: "block",
-    width: "100%",
-    height: size.controlLg,
-
-    /** Read back by the drawing code. See the note above. */
-    "--voxai-scrub-played": color.accent,
-    "--voxai-scrub-unplayed": color.meterTrack,
-  },
-
-  /**
-   * The playhead's carrier. Spans the full strip and is moved by a percentage
-   * translate, which resolves against its own width and therefore against the
-   * strip's. That is what lets the position be a transform, which composites,
-   * rather than a `left`, which would relayout on every playback tick.
-   */
-  playheadTrack: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    pointerEvents: "none",
-    transform: "translateX(var(--voxai-scrub-playhead))",
-    willChange: "transform",
-  },
-
-  /** The visible line, pinned to its carrier's left edge. */
-  playheadLine: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    width: border.thick,
-    backgroundColor: color.accent,
-    borderRadius: radius.full,
-  },
-
-  /**
-   * While playing, the playhead's own movement is already continuous, so a
-   * transition on top of it lags behind the audio. It is only smoothed for a
-   * seek, where the jump would otherwise be instant and hard to follow.
-   */
-  playheadSeeking: {
-    transitionProperty: "transform",
-    transitionDuration: { default: duration.fast, [media.reducedMotion]: "0s" },
-    transitionTimingFunction: easing.out,
-  },
-
-  timeRow: {
-    paddingTop: space.xs,
-  },
-});
-
 /**
- * The playhead's horizontal position as a fraction of the strip. A dynamic style
- * rather than an inline `style` object, so the value still passes through StyleX
- * and the only thing a caller can inject is this one number.
+ * The playhead's horizontal position, as a custom property.
  *
- * A percentage translate resolves against the translated element's own width,
- * and the carrier spans the full strip, so this needs no container query and no
+ * A helper rather than an inline object because `React.CSSProperties` has no
+ * index signature for custom properties, so every call site would need its own
+ * assertion. One justified assertion here beats several unjustified ones.
+ *
+ * A percentage translate resolves against the translated element's own width, and
+ * the carrier spans the full strip, so this needs no container query and no
  * measured pixel width.
  */
-const dynamic = stylex.create({
-  playhead: (fraction: number) => ({
-    "--voxai-scrub-playhead": `${fraction * 100}%`,
-  }),
-});
+function playheadVars(fraction: number): React.CSSProperties {
+  // SAFETY: the value is a percentage computed from a clamped fraction, and a CSS
+  // custom property accepts any value. The assertion only widens the key type,
+  // which `CSSProperties` declines to model for custom properties.
+  return { "--voxai-scrub-playhead": `${fraction * 100}%` } as React.CSSProperties;
+}
 
 /** The two colors the drawing code needs, resolved to real color strings. */
 type ScrubberPalette = {
@@ -183,7 +112,10 @@ function clockDuration(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-export type WaveformScrubberProps = Omit<BaseProps, "children"> & {
+export type WaveformScrubberProps = Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  "className" | "style" | "children" | "role" | "aria-label" | "onKeyDown" | "onPointerDown"
+> & {
   /**
    * Amplitude per slice of the recording, each 0 to 1, in order. Length sets the
    * resolution: more peaks than the strip has room for are averaged down.
@@ -204,6 +136,8 @@ export type WaveformScrubberProps = Omit<BaseProps, "children"> & {
   label?: string;
   /** Hides the elapsed and total time labels below the waveform. */
   hideTimes?: boolean;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function WaveformScrubber({
@@ -214,7 +148,7 @@ export function WaveformScrubber({
   playing = false,
   label = "Recording position",
   hideTimes = false,
-  style,
+  className,
   ...rest
 }: WaveformScrubberProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -392,8 +326,11 @@ export function WaveformScrubber({
 
   const positionSeconds = shownFraction * safeDuration;
 
+  // `cn(className)` rather than `className` directly: under
+  // `exactOptionalPropertyTypes` an explicit `string | undefined` is not
+  // assignable to `className?: string`, and `cn` always returns a string.
   return (
-    <Box style={style}>
+    <Box className={cn(className)}>
       <div
         {...rest}
         ref={rootRef}
@@ -420,22 +357,60 @@ export function WaveformScrubber({
           event.currentTarget.focus();
           onSeek(fraction * safeDuration);
         }}
-        {...stylex.props(styles.root)}
+        className={cn(
+          "relative block w-full rounded-sm",
+          // The whole strip is the drag target, so it needs the full touch
+          // height even though the waveform itself is drawn thinner.
+          "min-h-touch",
+          // Clips the playhead's carrier, which is deliberately as wide as the
+          // strip and then translated by a percentage of its own width — so at
+          // any position past the start its right edge sits outside the strip.
+          // Without this it widens the page's scroll area as playback advances,
+          // which shows up as the whole document scrolling sideways rather than
+          // as anything wrong with the scrubber. Measured at 89px of overflow on
+          // a 1422px viewport before this line existed.
+          "overflow-hidden",
+          "p-0 border-0 bg-transparent cursor-pointer touch-none",
+          "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        )}
       >
         {/*
           Decorative: the waveform's shape carries no information a screen
           reader can use, and the slider above already announces the position.
         */}
-        <canvas aria-hidden="true" ref={canvasRef} {...stylex.props(styles.canvas)} />
+        <canvas
+          aria-hidden="true"
+          ref={canvasRef}
+          className={cn(
+            "block w-full h-control-lg",
+            // Read back by the drawing code. See the note at the top of the file
+            // for why these are the `:root` names rather than the `--color-*`
+            // ones.
+            "[--voxai-scrub-played:var(--accent)] [--voxai-scrub-unplayed:var(--meter-track)]",
+          )}
+        />
         <span
           aria-hidden="true"
-          {...stylex.props(
-            styles.playheadTrack,
-            !playing && !dragging && styles.playheadSeeking,
-            dynamic.playhead(shownFraction),
+          className={cn(
+            // The playhead's carrier. Spans the full strip and is moved by a
+            // percentage translate, which resolves against its own width and
+            // therefore against the strip's. That is what lets the position be a
+            // transform, which composites, rather than a `left`, which would
+            // relayout on every playback tick.
+            "absolute inset-0 pointer-events-none will-change-transform",
+            "translate-x-(--voxai-scrub-playhead)",
+            // While playing, the playhead's own movement is already continuous,
+            // so a transition on top of it lags behind the audio. It is only
+            // smoothed for a seek, where the jump would otherwise be instant and
+            // hard to follow.
+            !playing &&
+              !dragging &&
+              "transition-[transform] duration-fast ease-out motion-reduce:transition-none",
           )}
+          style={playheadVars(shownFraction)}
         >
-          <span {...stylex.props(styles.playheadLine)} />
+          {/* The visible line, pinned to its carrier's left edge. */}
+          <span className="absolute top-0 bottom-0 left-0 w-0.5 rounded-full bg-accent" />
         </span>
       </div>
 
@@ -443,7 +418,7 @@ export function WaveformScrubber({
         // Hidden from assistive technology because `aria-valuetext` above
         // already announces both numbers, and a screen reader user does not
         // need to hear the position twice per keypress.
-        <Row aria-hidden="true" gap="sm" justify="between" wrap={false} style={styles.timeRow}>
+        <Row aria-hidden="true" gap="sm" justify="between" wrap={false} className="pt-1">
           <Text as="span" size="xs" tone="muted" tabular>
             {clockDuration(positionSeconds)}
           </Text>

@@ -48,13 +48,15 @@ so there is no dependency to add and nothing to keep up to date.
 | [Transitions.dev](https://transitions.dev)                | Page, route, and state transitions for agent-driven apps                                                               |
 | [shadcn/ui](https://ui.shadcn.com)                        | The baseline vocabulary these registries extend                                                                        |
 
-### They are Tailwind. We are StyleX. Never paste their code.
+### They are Tailwind, and so are we. Still never paste their code.
 
-Every one of these ships Tailwind classes, usually with CVA for variants. Pasting that in
-would put hardcoded values back into the codebase and bypass the token layer, which is the one
-thing [AGENTS.md](./AGENTS.md) §3 forbids outright. Running `npx shadcn add` against any of
-them is also wrong: it writes a Tailwind component into `components/ui/` and adds
-dependencies we do not want.
+We use Tailwind too, which makes pasting tempting and no less wrong. Their classes carry
+hardcoded values — `p-[13px]`, `bg-[#0d9488]`, `duration-[420ms]` — and every one of those
+bypasses the token layer, which is the one thing [AGENTS.md](./AGENTS.md) §3 forbids outright.
+The `design-tokens` lint plugin will fail the build on them, so a paste does not even compile.
+
+Running `npx shadcn add` is also wrong: it writes a component into `components/ui/`, outside
+the primitive layer, and adds dependencies we do not want.
 
 Use them the way you would use a reference implementation:
 
@@ -62,10 +64,14 @@ Use them the way you would use a reference implementation:
    hover, what happens while it is loading, how does it handle the empty case. That thinking
    is the valuable part and it is style-agnostic.
 2. **Take the motion spec.** Exact durations, easing curves, transform values, stagger delays.
-   Read them out of the source, then map each one onto our `motion.stylex.ts` tokens. If a
-   duration has no matching token, extend the scale; do not inline the millisecond value.
+   Read them out of the source, then map each one onto our `--transition-duration-*` tokens.
+   If a duration has no matching token, extend the scale in `theme.css`; do not inline the
+   millisecond value.
 3. **Rebuild it as a primitive.** One component per file in `packages/ui/src`, composed only
    of existing primitives, every value from a token. It has to pass the same review as
    anything written from scratch.
 4. **Credit the source in a comment** when a component is a close port, so the next person
    can compare against the original.
+
+Icons are the exception to "no dependency to add": those come from Hugeicons as a real
+package, always through the `Icon` primitive. See [AGENTS.md](./AGENTS.md) §3.

@@ -31,9 +31,3 @@ minimumReleaseAgeExclude:
   - "@next/swc-win32-arm64-msvc@16.3.3"
   - "@next/swc-win32-x64-msvc@16.3.3"
   - next@16.3.3
-
-# StyleX's compiler and the Next plugin need to resolve each other's exact
-# instance; hoisting them keeps a single copy across every workspace.
-publicHoistPattern:
-  - "*@stylexjs*"
-  - "*@stylexswc*"

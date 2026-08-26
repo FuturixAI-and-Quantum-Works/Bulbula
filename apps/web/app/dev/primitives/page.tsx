@@ -1,6 +1,6 @@
 "use client";
 
-import * as stylex from "@stylexjs/stylex";
+import { ArrowRight01Icon, Delete02Icon, PlayIcon, Search01Icon } from "@hugeicons/core-free-icons";
 import {
   Badge,
   Box,
@@ -13,6 +13,7 @@ import {
   Form,
   Heading,
   HelpText,
+  Icon,
   IconButton,
   Input,
   Label,
@@ -26,51 +27,28 @@ import {
   Text,
   Textarea,
 } from "@voxai/ui";
-import { space, size } from "@voxai/tokens/space.stylex";
 
 /**
  * Development-only gallery of every primitive in every state.
  *
- * Its real job is to be a compile target: `tsc` does not run the StyleX Babel
- * plugin, so a style that type-checks can still fail to compile or silently
- * emit nothing. Rendering every primitive here means `next build` exercises all
- * of them, and any invalid style becomes a build failure rather than a blank
- * control someone finds in production.
+ * This is where UI review happens: every state side by side, including the ones
+ * that are hard to reach in the real product (loading, invalid, disabled). It has
+ * already earned its keep — a `Button` in its loading state rendered completely
+ * blank, and nothing but seeing it here would have caught that.
  *
- * It is also where UI review happens: every state side by side, including the
- * ones that are hard to reach in the real product (loading, invalid, disabled).
+ * It is also the page to open after touching `theme.css`. A token in the wrong
+ * namespace compiles clean and emits no utility, so the failure arrives as a
+ * control that looks slightly wrong rather than as an error.
  */
 
-const styles = stylex.create({
-  page: {
-    maxWidth: size.measurePage,
-    marginInline: "auto",
-    paddingBlock: space.xxxl,
-    paddingInline: space.lg,
-  },
-  swatchRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: space.md,
-    alignItems: "center",
-  },
-  formWidth: {
-    maxWidth: size.measureForm,
-  },
-});
-
-/** Placeholder glyph, so IconButton has something to render without an icon set. */
-function DotIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <circle cx="10" cy="10" r="4" fill="currentColor" />
-    </svg>
-  );
-}
+/** The form measure, for the controls that should not stretch across the page. */
+const FORM_WIDTH = "max-w-(--container-form)";
+/** A wrapping row of small examples. Tighter than `Row`'s default for swatches. */
+const SWATCH_ROW = "flex flex-wrap items-center gap-3";
 
 export default function PrimitivesPage() {
   return (
-    <Box as="main" style={styles.page}>
+    <Box as="main" className="mx-auto max-w-(--container-page) px-4 py-12">
       <Stack gap="xxxl">
         <Stack gap="sm">
           <Text eyebrow size="xs" tone="muted">
@@ -87,39 +65,80 @@ export default function PrimitivesPage() {
 
         <Stack gap="lg">
           <Heading level={2}>Buttons</Heading>
-          <Box style={styles.swatchRow}>
+          <Box className={SWATCH_ROW}>
             <Button variant="primary">Primary</Button>
             <Button variant="secondary">Secondary</Button>
             <Button variant="ghost">Ghost</Button>
             <Button variant="danger">Danger</Button>
           </Box>
-          <Box style={styles.swatchRow}>
+          <Box className={SWATCH_ROW}>
             <Button size="sm">Small</Button>
             <Button size="md">Medium</Button>
             <Button size="lg">Large</Button>
           </Box>
-          <Box style={styles.swatchRow}>
+          <Box className={SWATCH_ROW}>
             <Button loading>Loading</Button>
             <Button disabled>Disabled</Button>
-            <Button variant="primary" startIcon={<DotIcon />}>
+            <Button variant="primary" startIcon={<Icon icon={Search01Icon} />}>
               With icon
             </Button>
           </Box>
-          <Box style={styles.swatchRow}>
-            <IconButton label="Play" icon={<DotIcon />} />
-            <IconButton label="Play" icon={<DotIcon />} variant="primary" />
-            <IconButton label="Delete" icon={<DotIcon />} variant="danger" />
-            <IconButton label="Play" icon={<DotIcon />} size="sm" />
-            <IconButton label="Play" icon={<DotIcon />} round />
-            <IconButton label="Play" icon={<DotIcon />} disabled />
+          <Box className={SWATCH_ROW}>
+            {/*
+              `size="md"` on the icon rather than the inline default: an icon
+              button has no text for `1em` to inherit from, so an inline-sized
+              icon would collapse to the button's inherited font size.
+            */}
+            <IconButton label="Play" icon={<Icon icon={PlayIcon} size="md" />} />
+            <IconButton label="Play" icon={<Icon icon={PlayIcon} size="md" />} variant="primary" />
+            <IconButton
+              label="Delete"
+              icon={<Icon icon={Delete02Icon} size="md" />}
+              variant="danger"
+            />
+            <IconButton label="Play" icon={<Icon icon={PlayIcon} size="sm" />} size="sm" />
+            <IconButton label="Play" icon={<Icon icon={PlayIcon} size="md" />} round />
+            <IconButton label="Play" icon={<Icon icon={PlayIcon} size="md" />} disabled />
           </Box>
         </Stack>
 
         <Divider />
 
         <Stack gap="lg">
+          <Heading level={2}>Icons</Heading>
+          <Text size="sm" tone="muted">
+            Hugeicons throughout, always through the `Icon` primitive: it strips the raw
+            width/height attributes the library emits, which would otherwise hardcode a pixel size
+            at every call site and silently beat the class.
+          </Text>
+          <Box className={SWATCH_ROW}>
+            <Icon icon={Search01Icon} size="xs" />
+            <Icon icon={Search01Icon} size="sm" />
+            <Icon icon={Search01Icon} size="md" />
+            <Icon icon={Search01Icon} size="lg" />
+            <Icon icon={Search01Icon} size="xl" />
+            <Icon icon={Search01Icon} size="display" />
+          </Box>
+          {/*
+            The default. Both icons should match their surrounding text exactly and
+            sit on its baseline, at two different text sizes — that is the whole
+            point of the `1em` default.
+          */}
+          <Stack gap="xs">
+            <Text size="sm">
+              Inline at small <Icon icon={ArrowRight01Icon} /> matches the text.
+            </Text>
+            <Text size="lg">
+              Inline at large <Icon icon={ArrowRight01Icon} /> matches too.
+            </Text>
+          </Stack>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
           <Heading level={2}>Status</Heading>
-          <Box style={styles.swatchRow}>
+          <Box className={SWATCH_ROW}>
             <Badge tone="neutral">Draft</Badge>
             <Badge tone="accent">In progress</Badge>
             <Badge tone="success">Completed</Badge>
@@ -127,7 +146,7 @@ export default function PrimitivesPage() {
             <Badge tone="danger">Failed</Badge>
             <Badge tone="info">Queued</Badge>
           </Box>
-          <Box style={styles.swatchRow}>
+          <Box className={SWATCH_ROW}>
             <Badge tone="success" solid>
               Live
             </Badge>
@@ -138,7 +157,7 @@ export default function PrimitivesPage() {
               Beta
             </Badge>
           </Box>
-          <Box style={styles.swatchRow}>
+          <Box className={SWATCH_ROW}>
             <Spinner size="sm" label="Loading agents" />
             <Spinner size="md" tone="accent" label="Loading agents" />
             <Spinner size="lg" tone="muted" label="Loading agents" />
@@ -218,7 +237,7 @@ export default function PrimitivesPage() {
 
         <Divider label="Form controls" />
 
-        <Box style={styles.formWidth}>
+        <Box className={FORM_WIDTH}>
           <Form>
             <Stack gap="xl">
               <Fieldset legend="Agent basics" hint="How the agent introduces itself on a call.">

@@ -95,8 +95,48 @@ const FILL = "bg-accent";
 
 Write composed classes out in full. This silently removed the slider's entire fill.
 
+A fourth, which is not a namespace problem but fails the same way: **`calc()` over an
+undeclared variable invalidates the entire declaration.** `calc(var(--size-header) + 1rem)`
+where the token is really `--spacing-header` does not fall back — the whole
+`scroll-padding` is dropped. Tailwind's numeric steps are not variables either: it declares
+one `--spacing` unit and multiplies it, so `var(--spacing-4)` resolves to nothing. Both were
+live in `theme.css`.
+
 **When adding or referencing a token, compile the theme and confirm the utility appears in
-the output with the value you expect.** Reading the file is not sufficient.
+the output with the value you expect.** Reading the file is not sufficient. `pnpm check:theme`
+does this for the tokens the primitives depend on, and additionally asserts that every
+`var()` the theme references is declared somewhere — the check that catches the `calc()`
+trap. Add to its list when you add a token something depends on.
+
+### Icons
+
+Hugeicons, everywhere, and always through the `Icon` primitive — never `HugeiconsIcon`
+directly. The library takes icon data rather than shipping a component per icon, and it
+renders `size` as literal `width`/`height` **attributes**, which hardcode a pixel value at
+every call site and beat the class. Attributes are invisible to the token rules, so nothing
+would catch it. `Icon` strips them, pins the stroke weight, and defaults to `aria-hidden`.
+
+Icon data is imported at the call site from `@hugeicons/core-free-icons` (so tree-shaking
+works); the `IconSvgElement` type comes from `@voxai/ui`. Default to `size="inline"`, which
+tracks the surrounding text. Icons in a control with no text — an `IconButton` — need an
+explicit size, since there is no font size for `1em` to inherit.
+
+## 3a. Layout traps that only a browser reveals
+
+**A transform counts toward scrollable overflow even though it does not affect layout.** A
+decorative layer at `inset-0` scaled past 1, or translated by a percentage, widens the
+document's scroll area and puts a horizontal scrollbar on the whole page. It reads as a page
+bug, not a component bug. Both the voice orb's aura and the scrubber's playhead did this.
+Fix it by making the component's own box big enough for the effect, or by clipping at the
+component boundary — not by leaving it to the page.
+
+**Rotation inflates a bounding box by up to √2.** An inset sized for a scale is not enough
+for a rotating layer. Clip rotating layers, and scope that clip to only the layers that need
+it: clipping a layer whose ink reaches its edge puts a hard line across it.
+
+**Check with `scrollWidth` vs `clientWidth`, not `getBoundingClientRect`.** A rect ignores an
+ancestor's clip, so a correctly-clipped layer still reports as overhanging. The scroll
+measurements are what the browser actually scrolls.
 
 ## 4. Types
 

@@ -1,10 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Workspace packages ship TypeScript source, not build output, so Next has
-  // to compile them. This is also what makes StyleX see the token and
-  // component definitions inside them.
-  transpilePackages: ["@voxai/tokens", "@voxai/ui"],
+  // The UI package ships TypeScript source, not build output, so Next has to
+  // compile it. Tailwind's scanner finds its classes separately, through the
+  // `@source` directives in `globals.css`.
+  transpilePackages: ["@voxai/ui"],
 
   // Render terminates TLS and forwards the real client address; without this
   // the app sees the proxy's address on every request.
@@ -18,9 +18,10 @@ const nextConfig: NextConfig = {
   agentRules: false,
 
   experimental: {
-    // StyleX's Babel pass runs on every file, so keeping the tree-shaking
-    // information around lets the PostCSS plugin drop unused atomic rules.
-    optimizePackageImports: ["@voxai/ui"],
+    // Both packages are barrel exports over hundreds of modules. Without this,
+    // importing one primitive or one icon pulls the whole barrel into the
+    // bundle.
+    optimizePackageImports: ["@voxai/ui", "@hugeicons/core-free-icons"],
   },
 };
 

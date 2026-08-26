@@ -42,6 +42,13 @@ jobs:
       - name: Verify token rules fire
         run: pnpm check:tokens
 
+      # Compiles the real stylesheet and asserts every token-bearing utility
+      # emits, every `var()` the theme references is declared, and no keyframes
+      # are missing. All three fail silently in Tailwind 4: the class compiles and
+      # does nothing, which reads as a design choice rather than a bug.
+      - name: Verify theme compiles
+        run: pnpm check:theme
+
       - name: Format check
         run: pnpm prettier --check "**/*.{ts,tsx,md,json,yaml,yml}"
 

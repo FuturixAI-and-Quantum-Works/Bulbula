@@ -1,14 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { media } from "@voxai/tokens/media.stylex";
-import { font, fontSize, fontWeight, letterSpacing, lineHeight } from "@voxai/tokens/type.stylex";
+import { cn } from "../cn";
 import { VisuallyHidden } from "../VisuallyHidden";
-import type { BaseProps } from "../style-props";
 
 /**
  * A telephone keypad for sending DTMF tones during a call.
@@ -33,120 +27,19 @@ import type { BaseProps } from "../style-props";
  * How long the press flash lasts, in milliseconds.
  *
  * Long enough to see on a key the pointer is not over, short enough that fast
- * typing does not queue up a backlog of flashes. Not a duration token because
- * this is a timer rather than a transition; the two are different things and the
- * motion scale is calibrated for the latter.
+ * typing does not queue up a backlog of flashes. Not a duration token because this
+ * is a timer rather than a transition; the two are different things and the motion
+ * scale is calibrated for the latter.
  */
 const PRESS_FLASH_MS = 180;
-
-const styles = stylex.create({
-  grid: {
-    display: "grid",
-    // Three equal columns, which is the layout on every telephone ever made.
-    // Anything else forces the user to read the keypad instead of using muscle
-    // memory.
-    gridTemplateColumns: "repeat(3, 1fr)",
-    gap: space.sm,
-    // Wide enough for three 44px targets plus gaps, and no wider: a keypad
-    // stretched across a panel is slower to use than a compact one.
-    maxWidth: size.measureForm,
-  },
-
-  key: {
-    display: "inline-flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 0,
-
-    // The full touch minimum on both axes, as a real box rather than an
-    // extended hit area: a keypad is pressed repeatedly and in a hurry, so the
-    // visible key should be the whole target.
-    minWidth: size.touchTarget,
-    minHeight: size.touchTarget,
-    // Squarer than tall, so a column of four rows stays compact on a phone.
-    aspectRatio: "1.2",
-    padding: 0,
-
-    borderRadius: radius.md,
-    borderStyle: "solid",
-    borderWidth: border.thin,
-    borderColor: {
-      default: color.border,
-      ":hover:not(:disabled)": color.borderStrong,
-      ":disabled": color.borderSubtle,
-    },
-    backgroundColor: {
-      default: color.surface,
-      ":hover:not(:disabled)": color.surfaceHover,
-      ":active:not(:disabled)": color.surfaceActive,
-      ":disabled": color.bgSunken,
-    },
-    color: {
-      default: color.text,
-      ":disabled": color.textDisabled,
-    },
-
-    cursor: { default: "pointer", ":disabled": "not-allowed" },
-    userSelect: "none",
-    WebkitTapHighlightColor: "transparent",
-
-    transitionProperty: "background-color, border-color, transform",
-    transitionDuration: { default: duration.instant, [media.reducedMotion]: "0s" },
-    transitionTimingFunction: easing.out,
-
-    outlineStyle: "none",
-    ":focus-visible": {
-      outlineStyle: "solid",
-      outlineWidth: border.thick,
-      outlineColor: color.focusRing,
-      outlineOffset: border.thick,
-    },
-  },
-
-  /**
-   * The flash shown for a keyboard press, matching what `:active` does for a
-   * pointer press. Reduced motion keeps the color change and drops the scale,
-   * so the feedback survives without the movement.
-   */
-  pressed: {
-    backgroundColor: color.accentSubtle,
-    borderColor: color.accent,
-    transform: { default: "scale(0.96)", [media.reducedMotion]: "none" },
-  },
-
-  digit: {
-    fontFamily: font.sans,
-    fontSize: fontSize.lg,
-    fontWeight: fontWeight.medium,
-    lineHeight: lineHeight.none,
-    // A keypad is a column of numbers, and proportional digits make the rows
-    // visibly ragged.
-    fontVariantNumeric: "tabular-nums",
-  },
-
-  /**
-   * The letter group under a digit. Present because IVR prompts say "press the
-   * key for J", and absent from the accessible name because a screen reader
-   * reading "2 A B C" on every key makes the keypad slower, not clearer.
-   */
-  letters: {
-    fontFamily: font.sans,
-    fontSize: fontSize.xxs,
-    letterSpacing: letterSpacing.wider,
-    lineHeight: lineHeight.none,
-    color: color.textSubtle,
-    marginTop: space.xs,
-  },
-});
 
 export type DtmfKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "*" | "#";
 
 /**
  * The keys in layout order, each with its letter group and the name a screen
- * reader should announce. `*` and `#` need spelled-out names: a screen reader
- * reads the bare characters as "star" or "number sign" inconsistently, and the
- * user needs to know which key they are on.
+ * reader should announce. `*` and `#` need spelled-out names: a screen reader reads
+ * the bare characters as "star" or "number sign" inconsistently, and the user needs
+ * to know which key they are on.
  */
 const keypadLayout = [
   { key: "1", letters: "", name: "1" },
@@ -167,18 +60,46 @@ const keypadLayout = [
 const validKeys = new Set<string>(keypadLayout.map((entry) => entry.key));
 
 /**
- * Narrows a typed character to a key. Returns `null` for anything else, so a
- * stray letter or an arrow key falls through to the browser.
+ * Narrows a typed character to a key. Returns `null` for anything else, so a stray
+ * letter or an arrow key falls through to the browser.
  */
 function toDtmfKey(character: string): DtmfKey | null {
   if (!validKeys.has(character)) return null;
   // SAFETY: `validKeys` is built from `keypadLayout`, whose `key` field is
-  // constrained to `DtmfKey` by the `satisfies` above, so membership in the set
-  // is exactly membership in the union.
+  // constrained to `DtmfKey` by the `satisfies` above, so membership in the set is
+  // exactly membership in the union.
   return character as DtmfKey;
 }
 
-export type DtmfKeypadProps = Omit<BaseProps, "children"> & {
+/**
+ * One key.
+ *
+ * The full touch minimum on both axes as a real box rather than an extended hit
+ * area: a keypad is pressed repeatedly and in a hurry, so the visible key should be
+ * the whole target. Slightly wider than tall keeps a four-row column compact on a
+ * phone.
+ */
+const KEY = [
+  "inline-flex flex-col items-center justify-center gap-0 p-0",
+  "min-w-touch min-h-touch aspect-[1.2]",
+  "rounded-md border border-border-default bg-surface text-foreground",
+  "cursor-pointer select-none [-webkit-tap-highlight-color:transparent]",
+  "not-disabled:hover:border-border-strong not-disabled:hover:bg-surface-hover",
+  "not-disabled:active:bg-surface-active",
+  "disabled:cursor-not-allowed disabled:border-border-subtle disabled:bg-background-sunken disabled:text-disabled-foreground",
+  "transition-[background-color,border-color,transform] duration-instant ease-out",
+  "motion-reduce:transition-none",
+  "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+];
+
+/**
+ * The flash shown for a keyboard press, matching what `:active` does for a pointer
+ * press. Reduced motion keeps the color change and drops the scale, so the feedback
+ * survives without the movement.
+ */
+const KEY_PRESSED = "bg-accent-subtle border-accent scale-[0.96] motion-reduce:scale-100";
+
+export type DtmfKeypadProps = {
   /** Called with the key that was pressed, by pointer or by keyboard. */
   onPress: (key: DtmfKey) => void;
   /** Blocks every key, for a call that is not connected yet. */
@@ -188,14 +109,15 @@ export type DtmfKeypadProps = Omit<BaseProps, "children"> & {
    * screen can show more than one.
    */
   label?: string;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function DtmfKeypad({
   onPress,
   disabled = false,
   label = "Keypad",
-  style,
-  ...rest
+  className,
 }: DtmfKeypadProps) {
   /** Which key is flashing, for keyboard-driven presses. */
   const [pressedKey, setPressedKey] = useState<DtmfKey | null>(null);
@@ -245,13 +167,19 @@ export function DtmfKeypad({
 
   return (
     <div
-      {...rest}
       // `group` with a name, so a screen reader announces what these twelve
       // buttons collectively are before the user starts arrowing through them.
       role="group"
       aria-label={label}
       onKeyDown={handleKeyDown}
-      {...stylex.props(styles.grid, style)}
+      className={cn(
+        // Three equal columns, which is the layout on every telephone ever made.
+        // Anything else forces the user to read the keypad instead of using muscle
+        // memory. No wider than a form measure: a keypad stretched across a panel
+        // is slower to use than a compact one.
+        "grid grid-cols-3 gap-2 max-w-form",
+        className,
+      )}
     >
       {keypadLayout.map((entry) => (
         <button
@@ -259,30 +187,41 @@ export function DtmfKeypad({
           type="button"
           disabled={disabled}
           // The spoken name, which is the digit or the word, never the letter
-          // group. See the note on `styles.letters`.
+          // group. See the note on the letters span below.
           aria-label={entry.name}
           onClick={() => onPress(entry.key)}
-          {...stylex.props(styles.key, pressedKey === entry.key && styles.pressed)}
+          className={cn(KEY, pressedKey === entry.key && KEY_PRESSED)}
         >
           {/*
             Hidden from assistive technology because `aria-label` above is the
-            accessible name, and without this a screen reader would read the
-            digit and the letters after it.
+            accessible name, and without this a screen reader would read the digit
+            and then the letters after it.
+
+            Tabular figures because a keypad is a grid of numbers, and proportional
+            digits make the rows visibly ragged.
           */}
-          <span aria-hidden="true" {...stylex.props(styles.digit)}>
+          <span aria-hidden="true" className="text-lg font-medium leading-none tabular">
             {entry.key}
           </span>
           {entry.letters === "" ? null : (
-            <span aria-hidden="true" {...stylex.props(styles.letters)}>
+            /*
+              The letter group. Present because IVR prompts say "press the key for
+              J", and absent from the accessible name because a screen reader
+              reading "2 A B C" on every key makes the keypad slower, not clearer.
+            */
+            <span
+              aria-hidden="true"
+              className="mt-1 text-2xs leading-none tracking-wider text-subtle-foreground"
+            >
               {entry.letters}
             </span>
           )}
         </button>
       ))}
       {/*
-        Discoverable only by a screen reader, because a sighted user finds this
-        out by typing, while a screen reader user has no way to guess that the
-        keypad accepts typed digits at all.
+        Discoverable only by a screen reader, because a sighted user finds this out
+        by typing, while a screen reader user has no way to guess that the keypad
+        accepts typed digits at all.
       */}
       <VisuallyHidden as="div">Type a digit, star, or pound to send a tone.</VisuallyHidden>
     </div>

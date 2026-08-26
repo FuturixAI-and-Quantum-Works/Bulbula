@@ -28,11 +28,7 @@ export {
 
 export { CallStatusDot, type CallStatusDotProps, type CallStatus } from "./CallStatusDot";
 
-export {
-  TranscriptTurn,
-  type TranscriptTurnProps,
-  type TranscriptRole,
-} from "./TranscriptTurn";
+export { TranscriptTurn, type TranscriptTurnProps, type TranscriptRole } from "./TranscriptTurn";
 
 export { TranscriptView, type TranscriptViewProps } from "./TranscriptView";
 

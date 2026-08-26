@@ -1,12 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { border, radius, size, space } from "@voxai/tokens/space.stylex";
-import { duration, easing } from "@voxai/tokens/motion.stylex";
-import { media } from "@voxai/tokens/media.stylex";
-import type { BaseProps } from "../style-props";
+import { cn } from "../cn";
 
 /**
  * A segmented level meter for monitoring a live call's audio.
@@ -21,6 +16,10 @@ import type { BaseProps } from "../style-props";
  * last a few milliseconds, far too short to see, so the loudest recent sample
  * is held and then allowed to fall. Without it a caller cannot tell a level
  * that is occasionally clipping from one that is merely loud.
+ *
+ * This one draws in the DOM rather than on a canvas: a dozen spans is a cheap
+ * enough tree, and it means the bands are plain Tailwind utilities with no
+ * palette bridge to maintain.
  */
 
 /**
@@ -44,83 +43,42 @@ const HIGH_BAND_START = 0.85;
 /** Below this the meter reads as silence and no segment lights. */
 const SILENCE_FLOOR = 0.02;
 
-const styles = stylex.create({
-  root: {
-    display: "flex",
-    // Segments must never be squeezed by a neighbour in a call toolbar, or the
-    // scale stops being a scale.
-    flexShrink: 0,
-    gap: space.xs,
-  },
-
-  horizontal: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    height: size.iconSm,
-  },
-  /**
-   * Bottom-up, which is the only direction a vertical meter can run: every
-   * hardware meter and every DAW puts loud at the top, and inverting that makes
-   * the widget unreadable no matter how it is labelled.
-   *
-   * Fills its container's height rather than fixing one. A fixed height was the
-   * original bug: dropped into a taller panel the meter stayed 48px tall and read
-   * as a stray dash rather than a meter. `minHeight` keeps it usable when the
-   * parent has no height of its own to give.
-   */
-  vertical: {
-    flexDirection: "column-reverse",
-    justifyContent: "flex-start",
-    width: size.iconSm,
-    height: "100%",
-    minHeight: size.controlLg,
-  },
-
-  segment: {
-    // Every segment takes an equal share, so the scale stays linear whatever
-    // the count.
-    flexGrow: 1,
-    flexBasis: 0,
-    borderRadius: radius.xs,
-    backgroundColor: color.meterTrack,
-    // Only the fill changes, so this is one property rather than `all`.
-    transitionProperty: "background-color",
-    transitionDuration: { default: duration.instant, [media.reducedMotion]: "0s" },
-    transitionTimingFunction: easing.out,
-  },
-
-  litLow: { backgroundColor: color.meterLow },
-  litMid: { backgroundColor: color.meterMid },
-  litHigh: { backgroundColor: color.meterHigh },
-
-  /**
-   * The held peak. An outline rather than a fill, so it is distinguishable from
-   * a lit segment even when it lands on one, and so it survives being the same
-   * hue as the band it sits in.
-   */
-  peak: {
-    outlineStyle: "solid",
-    outlineWidth: border.thick,
-    outlineColor: color.text,
-    outlineOffset: `calc(-1 * ${border.thick})`,
-  },
-});
-
 export type AudioLevelMeterOrientation = "horizontal" | "vertical";
 
-const orientationStyles = {
-  horizontal: styles.horizontal,
-  vertical: styles.vertical,
-} satisfies Record<AudioLevelMeterOrientation, stylex.StyleXStyles>;
+/**
+ * Per-orientation layout.
+ *
+ * Vertical runs bottom-up, which is the only direction a vertical meter can run:
+ * every hardware meter and every DAW puts loud at the top, and inverting that
+ * makes the widget unreadable no matter how it is labelled.
+ *
+ * Vertical fills its container's height rather than fixing one. A fixed height
+ * was the original bug: dropped into a taller panel the meter stayed 48px tall
+ * and read as a stray dash rather than a meter. `min-h-control-lg` keeps it
+ * usable when the parent has no height of its own to give.
+ */
+const orientationClass = {
+  horizontal: "flex-row items-stretch h-4",
+  vertical: "flex-col-reverse justify-start w-4 h-full min-h-control-lg",
+} satisfies Record<AudioLevelMeterOrientation, string>;
 
-/** Which color band a segment falls in, by its position on the scale. */
-function bandStyle(fractionOfScale: number): stylex.StyleXStyles {
-  if (fractionOfScale >= HIGH_BAND_START) return styles.litHigh;
-  if (fractionOfScale >= MID_BAND_START) return styles.litMid;
-  return styles.litLow;
+/**
+ * Which color band a segment falls in, by its position on the scale.
+ *
+ * The thresholds are compared against the segment's own step rather than the
+ * current level, which is what keeps the bands fixed marks on a scale instead of
+ * recoloring the whole meter as it fills.
+ */
+function bandClass(fractionOfScale: number): string {
+  if (fractionOfScale >= HIGH_BAND_START) return "bg-meter-high";
+  if (fractionOfScale >= MID_BAND_START) return "bg-meter-mid";
+  return "bg-meter-low";
 }
 
-export type AudioLevelMeterProps = Omit<BaseProps, "children"> & {
+export type AudioLevelMeterProps = Omit<
+  React.HTMLAttributes<HTMLElement>,
+  "className" | "style" | "children" | "role" | "aria-label"
+> & {
   /** Current amplitude, 0 to 1. Values outside the range are clamped. */
   level: number;
   /** How many discrete steps the scale has. Defaults to 12. */
@@ -135,6 +93,8 @@ export type AudioLevelMeterProps = Omit<BaseProps, "children"> & {
   label?: string;
   /** Turns off the peak-hold marker, for a meter used purely as a level readout. */
   hidePeak?: boolean;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
 };
 
 export function AudioLevelMeter({
@@ -143,7 +103,7 @@ export function AudioLevelMeter({
   orientation = "horizontal",
   label = "Audio level",
   hidePeak = false,
-  style,
+  className,
   ...rest
 }: AudioLevelMeterProps) {
   // A caller reading an analyser can hand over a value outside the range on the
@@ -217,7 +177,13 @@ export function AudioLevelMeter({
       aria-valuemax={1}
       aria-valuenow={clamped}
       aria-valuetext={`${Math.round(clamped * 100)} percent`}
-      {...stylex.props(styles.root, orientationStyles[orientation], style)}
+      className={cn(
+        // Segments must never be squeezed by a neighbour in a call toolbar, or
+        // the scale stops being a scale.
+        "flex shrink-0 gap-1",
+        orientationClass[orientation],
+        className,
+      )}
     >
       {Array.from({ length: segments }, (_unused, index) => {
         const isLit = index < litCount;
@@ -228,10 +194,20 @@ export function AudioLevelMeter({
         return (
           <span
             key={index}
-            {...stylex.props(
-              styles.segment,
-              isLit && bandStyle(fractionOfScale),
-              index === peakIndex && styles.peak,
+            className={cn(
+              // Every segment takes an equal share, so the scale stays linear
+              // whatever the count.
+              "grow basis-0 rounded-xs bg-meter-track",
+              // Only the fill changes, so this is one property rather than
+              // `all`.
+              "transition-[background-color] duration-instant ease-out motion-reduce:transition-none",
+              isLit && bandClass(fractionOfScale),
+              // The held peak. An outline rather than a fill, so it is
+              // distinguishable from a lit segment even when it lands on one,
+              // and so it survives being the same hue as the band it sits in.
+              // Inset, because an outline drawn outside a 4px-wide segment
+              // overlaps its neighbours and reads as two marks.
+              index === peakIndex && "outline-2 -outline-offset-2 outline-foreground",
             )}
           />
         );

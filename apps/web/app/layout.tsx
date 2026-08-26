@@ -1,8 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { font, fontSize, lineHeight } from "@voxai/tokens/type.stylex";
 import "./globals.css";
 
 const sans = Geist({
@@ -36,35 +33,22 @@ export const viewport: Viewport = {
   ],
 };
 
-const styles = stylex.create({
-  html: {
-    colorScheme: "light dark",
-    backgroundColor: color.bg,
-  },
-  body: {
-    backgroundColor: color.bg,
-    color: color.text,
-    fontFamily: font.sans,
-    fontSize: fontSize.md,
-    lineHeight: lineHeight.normal,
-    minHeight: "100dvh",
-  },
-});
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  // `stylex.props()` returns its own `className`, so the font classes have to be
-  // merged into it rather than passed as a separate prop. Spreading the result
-  // after a `className` silently drops the font variables, and because
-  // `font.sans` then resolves `var(--font-sans)` to nothing, the whole
-  // font-family declaration becomes invalid and every page falls back to the
-  // browser's default serif.
-  const htmlProps = stylex.props(styles.html);
-  const bodyProps = stylex.props(styles.body);
-  const fontClasses = `${sans.variable} ${mono.variable}`;
-
   return (
-    <html lang="en" {...htmlProps} className={`${fontClasses} ${htmlProps.className ?? ""}`}>
-      <body {...bodyProps}>{children}</body>
+    // The two font classes are the entire job here. They declare `--font-sans`
+    // and `--font-mono`, which the theme's base layer reads; losing them makes
+    // `font-family: var(--font-sans)` invalid and drops the whole page to the
+    // browser's default serif. That was a real bug once, and it was invisible
+    // until someone looked at a screenshot.
+    //
+    // Everything else that used to be declared inline here — background,
+    // foreground, font size, line height — is in `theme.css`'s base layer, so
+    // the layout carries no design values at all.
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+      {/* `min-h-dvh` rather than `min-h-screen`: on mobile Safari `100vh`
+          includes the browser chrome, so a full-height page is always slightly
+          taller than the viewport and scrolls a few pixels for no reason. */}
+      <body className="min-h-dvh">{children}</body>
     </html>
   );
 }

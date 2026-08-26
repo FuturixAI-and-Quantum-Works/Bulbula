@@ -1,72 +1,33 @@
-import * as stylex from "@stylexjs/stylex";
-import { color } from "@voxai/tokens/color.stylex";
-import { radius, shadow, space } from "@voxai/tokens/space.stylex";
-import { fontSize, fontWeight, letterSpacing, lineHeight } from "@voxai/tokens/type.stylex";
-import { media } from "@voxai/tokens/media.stylex";
+import { Badge, Card, Heading, Stack, Text } from "@voxai/ui";
 
 /**
- * Placeholder home page. It exists to prove the StyleX pipeline compiles
- * tokens, themes, media queries, and pseudo-states end to end; the real
- * marketing and dashboard pages replace it.
+ * Placeholder home page, replaced by the real marketing and dashboard pages.
+ *
+ * Assembled purely from primitives, with no raw elements and no design values of
+ * its own: the only classes here position things. That is the convention the rest
+ * of the app follows, so this doubles as the smallest example of it.
  */
-
-const styles = stylex.create({
-  main: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: "100dvh",
-    gap: space.lg,
-    paddingInline: space.lg,
-  },
-  card: {
-    display: "flex",
-    flexDirection: "column",
-    gap: space.md,
-    backgroundColor: color.surface,
-    borderRadius: radius.xl,
-    boxShadow: shadow.md,
-    padding: { default: space.xl, [media.md]: space.xxl },
-    maxWidth: "36rem",
-  },
-  title: {
-    margin: 0,
-    fontSize: { default: fontSize.xxl, [media.md]: fontSize.xxxl },
-    fontWeight: fontWeight.semibold,
-    letterSpacing: letterSpacing.tight,
-    lineHeight: lineHeight.tight,
-  },
-  body: {
-    margin: 0,
-    color: color.textMuted,
-    lineHeight: lineHeight.relaxed,
-  },
-  badge: {
-    alignSelf: "flex-start",
-    backgroundColor: color.accentSubtle,
-    color: color.accentText,
-    borderRadius: radius.full,
-    paddingBlock: space.xs,
-    paddingInline: space.md,
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.medium,
-    letterSpacing: letterSpacing.wider,
-    textTransform: "uppercase",
-  },
-});
 
 export default function HomePage() {
   return (
-    <main {...stylex.props(styles.main)}>
-      <div {...stylex.props(styles.card)}>
-        <span {...stylex.props(styles.badge)}>Setting up</span>
-        <h1 {...stylex.props(styles.title)}>VoxAI</h1>
-        <p {...stylex.props(styles.body)}>
-          Voice agents that answer and place real phone calls. The design system is wired and the
-          dashboard is being built on top of it.
-        </p>
-      </div>
-    </main>
+    <Stack as="main" gap="xl" align="center" justify="center" className="min-h-dvh px-4">
+      {/* `max-w-(--container-note)`, not `max-w-prose`: Tailwind's own `prose`
+          measure is a hardcoded 65ch that ignores the theme. The note measure is
+          the right one for a short card of text. */}
+      <Card as="section" padding="lg" elevation="medium" className="max-w-(--container-note)">
+        <Stack gap="md" align="start">
+          <Badge tone="accent" size="sm" pill>
+            Setting up
+          </Badge>
+          <Heading level={1} size="xl">
+            VoxAI
+          </Heading>
+          <Text tone="muted">
+            Voice agents that answer and place real phone calls. The design system is wired and the
+            dashboard is being built on top of it.
+          </Text>
+        </Stack>
+      </Card>
+    </Stack>
   );
 }

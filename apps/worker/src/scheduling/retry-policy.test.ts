@@ -179,7 +179,12 @@ describe("decideRetry", () => {
   it("does not retry a rejected call under the default policy", () => {
     // The callee actively declined. Retrying is a worse idea than a no-answer, and the
     // default `retryOn` reflects that.
-    const decision = decideRetry({ config: defaults, status: "rejected", attemptsMade: 1, endedAt });
+    const decision = decideRetry({
+      config: defaults,
+      status: "rejected",
+      attemptsMade: 1,
+      endedAt,
+    });
     assert.equal(decision.shouldRetry, false);
     assert.equal(!decision.shouldRetry && decision.reason, "outcome_not_retryable");
   });

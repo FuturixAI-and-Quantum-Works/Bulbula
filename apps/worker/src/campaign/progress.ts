@@ -79,7 +79,10 @@ export async function readCampaignProgress(params: {
     })
     .from(schema.call)
     .where(
-      and(eq(schema.call.workspaceId, params.workspaceId), eq(schema.call.batchId, params.campaignId)),
+      and(
+        eq(schema.call.workspaceId, params.workspaceId),
+        eq(schema.call.batchId, params.campaignId),
+      ),
     );
 
   const stats = callStats[0];

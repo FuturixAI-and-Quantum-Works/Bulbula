@@ -383,7 +383,10 @@ describe("backoffMs", () => {
 
   it("never returns a negative or zero delay", () => {
     for (const attempt of [0, 1, 5, 20]) {
-      assert.ok(backoffMs(attempt, () => 0) > 0, `attempt ${attempt} produced a non-positive delay`);
+      assert.ok(
+        backoffMs(attempt, () => 0) > 0,
+        `attempt ${attempt} produced a non-positive delay`,
+      );
     }
   });
 });

@@ -93,7 +93,10 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
         if (runAt !== undefined) {
           options.runAt = runAt;
         }
-        await queue.enqueue({ kind: "campaign.run", payload: { workspaceId, campaignId } }, options);
+        await queue.enqueue(
+          { kind: "campaign.run", payload: { workspaceId, campaignId } },
+          options,
+        );
       },
     }),
   );

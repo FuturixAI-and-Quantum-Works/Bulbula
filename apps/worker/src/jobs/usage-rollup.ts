@@ -22,24 +22,21 @@ import type { DeliveredJob, JobOutcome, JobPayload } from "../queue/types";
  *
  * ## A defect in `daily_usage`'s unique index, and the workaround
  *
- * `packages/db/src/schema/usage.ts` describes
- * `daily_usage_workspace_day_agent_key` as "the upsert target, which is what makes
- * rewriting today's row safe under concurrency". **For the per-agent rows that is
- * true. For the workspace-total rows it is not**, and the failure is silent.
+ * This job **writes per-agent rows only** and never a null-agent total. A workspace
+ * total is `SUM` over that day's agent rows, which cannot drift out of step with its
+ * parts the way a separately-stored total can.
  *
- * That table stores a workspace total as a row with `agent_id IS NULL`. Postgres
- * unique indexes are `NULLS DISTINCT` by default, so two rows with the same
- * `(workspace_id, day)` and a null `agent_id` do not conflict — they are both
- * inserted. `ON CONFLICT` never fires, and the day accumulates a duplicate total row
- * per run. Verified against the live schema: two identical upserts produced two rows.
+ * That started as a workaround for a real defect and now stands on its own. The
+ * defect: `daily_usage` stores a workspace total as `agent_id IS NULL`, and Postgres
+ * unique indexes are `NULLS DISTINCT` by default, so two such rows did not conflict.
+ * `ON CONFLICT` never fired and each run inserted another total, which the analytics
+ * page would have summed into a number twice the truth. Confirmed by inserting the
+ * same total twice and getting two rows.
  *
- * The proper fix is `NULLS NOT DISTINCT` on that index, which is a migration and a
- * decision for whoever owns that schema. Until then this job **writes per-agent rows
- * only** and never a null-agent total. Per-agent rows have a non-null `agent_id`, so
- * the index behaves exactly as its comment claims and the upsert is genuinely
- * idempotent. A workspace total is then `SUM` over that day's agent rows, which is
- * what a reader wants anyway — and is one row per agent rather than a duplicate per
- * tick.
+ * `daily_usage_workspace_day_agent_key` is now a `UNIQUE NULLS NOT DISTINCT`
+ * constraint, verified by the same probe being rejected, so writing a null-agent
+ * total would be safe today. It is still not written, because a derived total has one
+ * source of truth and a stored one has two.
  *
  * ## Why this reads `call` rather than `ledger_entry`
  *

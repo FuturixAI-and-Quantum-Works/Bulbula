@@ -1,0 +1,2 @@
+DROP INDEX "daily_usage_workspace_day_agent_key";--> statement-breakpoint
+ALTER TABLE "daily_usage" ADD CONSTRAINT "daily_usage_workspace_day_agent_key" UNIQUE NULLS NOT DISTINCT("workspace_id","day","agent_id");

@@ -40,9 +40,8 @@ const { getDb, closeDb, schema } = await import("@voxai/db");
 const { eq, and, sql } = await import("drizzle-orm");
 const { claimContacts, releaseContact, finishContact, hasDueContacts, reconcileStalledContacts } =
   await import("../src/campaign/contacts.ts");
-const { readCampaignProgress, completeCampaignIfFinished } = await import(
-  "../src/campaign/progress.ts"
-);
+const { readCampaignProgress, completeCampaignIfFinished } =
+  await import("../src/campaign/progress.ts");
 const { sweepExpired } = await import("../src/scheduling/sweep.ts");
 const { createUsageRollupHandler, utcDay } = await import("../src/jobs/usage-rollup.ts");
 const { createLogger } = await import("../src/observability/logger.ts");
@@ -212,7 +211,10 @@ try {
     .from(schema.campaignContact)
     .where(eq(schema.campaignContact.id, oneContact.id));
 
-  check("releasing an unspent attempt refunds it", afterRelease.attempts === attemptsAfterClaim - 1);
+  check(
+    "releasing an unspent attempt refunds it",
+    afterRelease.attempts === attemptsAfterClaim - 1,
+  );
   check("releasing returns the contact to pending", afterRelease.status === "pending");
 
   // --- reconciliation must not redial a contact whose call was placed -------

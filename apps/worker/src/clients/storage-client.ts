@@ -33,7 +33,9 @@ export type StorageClient = {
   }) => Promise<Result<{ readonly key: string; readonly byteSize: number }>>;
 
   /** Reads an object back. For re-ingesting an uploaded knowledge source. */
-  readonly get: (key: string) => Promise<Result<{ readonly bytes: Uint8Array; readonly contentType: string | null }>>;
+  readonly get: (
+    key: string,
+  ) => Promise<Result<{ readonly bytes: Uint8Array; readonly contentType: string | null }>>;
 
   readonly bucket: string;
 };
@@ -114,7 +116,9 @@ export function createStorageClient(env: WorkerEnv): Result<StorageClient> {
       }
     },
 
-    async get(key): Promise<Result<{ readonly bytes: Uint8Array; readonly contentType: string | null }>> {
+    async get(
+      key,
+    ): Promise<Result<{ readonly bytes: Uint8Array; readonly contentType: string | null }>> {
       try {
         const response = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
         if (response.Body === undefined) {

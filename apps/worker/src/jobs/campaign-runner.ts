@@ -21,7 +21,11 @@ import {
   type ClaimedContact,
 } from "../campaign/contacts";
 import { completeCampaignIfFinished, readCampaignProgress } from "../campaign/progress";
-import { mayCallNow, millisecondsUntilWindowOpens, resolveCallingWindow } from "../scheduling/calling-window";
+import {
+  mayCallNow,
+  millisecondsUntilWindowOpens,
+  resolveCallingWindow,
+} from "../scheduling/calling-window";
 import type { DeliveredJob, JobOutcome, JobPayload } from "../queue/types";
 
 /**
@@ -373,10 +377,7 @@ async function dialContact(params: {
  * Hashing is stable, so a retry of the same contact also comes from the same number,
  * which is what a recipient with caller ID expects.
  */
-function pickFromNumber(
-  numbers: readonly string[],
-  contactId: string,
-): string | undefined {
+function pickFromNumber(numbers: readonly string[], contactId: string): string | undefined {
   if (numbers.length === 0) return undefined;
   let hash = 0;
   for (let index = 0; index < contactId.length; index += 1) {

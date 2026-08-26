@@ -123,7 +123,10 @@ export class MemoryJobQueue implements JobQueue {
         // time. This is exactly BullMQ's own deduplication window semantics, and
         // getting it wrong in either direction is a bug: too long strands the
         // campaign, too short double-dials.
-        if (existing !== undefined && (existing.state === "pending" || existing.state === "running")) {
+        if (
+          existing !== undefined &&
+          (existing.state === "pending" || existing.state === "running")
+        ) {
           return { id: existingId, deduplicated: true };
         }
         this.#byKey.delete(scoped);

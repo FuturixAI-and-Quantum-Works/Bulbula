@@ -174,7 +174,10 @@ describe("chunkText, overlap", () => {
   it("repeats content between neighbouring chunks", () => {
     // The point of overlap: an answer spanning a boundary must appear whole in at least
     // one chunk.
-    const sentences = Array.from({ length: 12 }, (_unused, index) => `Sentence number ${index} here.`);
+    const sentences = Array.from(
+      { length: 12 },
+      (_unused, index) => `Sentence number ${index} here.`,
+    );
     const chunks = chunkText(sentences.join(" "), { chunkSize: 90, chunkOverlap: 30 });
 
     assert.ok(chunks.length >= 2);

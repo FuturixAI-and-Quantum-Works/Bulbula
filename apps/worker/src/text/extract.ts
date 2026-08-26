@@ -74,7 +74,11 @@ export function extractText(params: {
     );
   }
 
-  const kind = classify({ contentType: params.contentType, origin: params.origin, bytes: params.bytes });
+  const kind = classify({
+    contentType: params.contentType,
+    origin: params.origin,
+    bytes: params.bytes,
+  });
 
   if (kind === "unsupported_binary") {
     return err(
@@ -105,11 +109,10 @@ export function extractText(params: {
 
   if (text.trim() === "") {
     return err(
-      appError(
-        "invalid_input",
-        "No readable text was found in this source.",
-        { details: { origin: params.origin }, retryable: false },
-      ),
+      appError("invalid_input", "No readable text was found in this source.", {
+        details: { origin: params.origin },
+        retryable: false,
+      }),
     );
   }
 

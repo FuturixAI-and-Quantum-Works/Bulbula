@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -118,13 +119,27 @@ export const dailyUsage = pgTable(
       .$onUpdate(() => sql`now()`),
   },
   (table) => [
-    // One row per workspace per day per agent. The upsert target, which is what
-    // makes rewriting today's row safe under concurrency.
-    uniqueIndex("daily_usage_workspace_day_agent_key").on(
-      table.workspaceId,
-      table.day,
-      table.agentId,
-    ),
+    /*
+      One row per workspace per day per agent, and the upsert target that makes
+      rewriting today's row safe under concurrency.
+
+      `nullsNotDistinct` is the load-bearing part, and without it this constraint did
+      not do the job its own comment claimed. Postgres unique indexes are
+      `NULLS DISTINCT` by default: two NULLs are treated as different values, so they
+      never conflict. `agentId` is NULL on exactly the rows that matter most — the
+      workspace totals — so two rollups of the same day each inserted a fresh total
+      instead of updating one, and the analytics page would have summed duplicates
+      into a number twice the truth.
+
+      Verified rather than reasoned about: two identical inserts with `agent_id`
+      NULL produced 2 rows under the old index and are rejected under this one.
+
+      A named `unique()` constraint rather than `uniqueIndex()`, because Drizzle
+      exposes `nullsNotDistinct()` only on the constraint builder.
+    */
+    unique("daily_usage_workspace_day_agent_key")
+      .on(table.workspaceId, table.day, table.agentId)
+      .nullsNotDistinct(),
     index("daily_usage_workspace_day_idx").on(table.workspaceId, table.day.desc()),
   ],
 );

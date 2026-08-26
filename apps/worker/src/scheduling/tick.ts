@@ -2,11 +2,7 @@ import { callGuardrailsSchema, retryConfigSchema } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { and, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { contactTimezone, hasDueContacts } from "../campaign/contacts";
-import {
-  campaignRunKey,
-  recordingFetchKey,
-  usageRollupKey,
-} from "../idempotency";
+import { campaignRunKey, recordingFetchKey, usageRollupKey } from "../idempotency";
 import { utcDay } from "../jobs/usage-rollup";
 import { findRecordingsToFetch } from "../jobs/recording-fetch";
 import { thrownFields, type Logger } from "../observability/logger";
@@ -94,9 +90,7 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
   );
   failedSteps = campaigns.failedSteps;
 
-  const retries = await step(logger, "schedule_retries", failedSteps, () =>
-    scheduleRetries(),
-  );
+  const retries = await step(logger, "schedule_retries", failedSteps, () => scheduleRetries());
   failedSteps = retries.failedSteps;
 
   const recordings = await step(logger, "enqueue_recordings", failedSteps, () =>
@@ -444,4 +438,3 @@ async function enqueueRollup(params: {
   }
   return { enqueued };
 }
-

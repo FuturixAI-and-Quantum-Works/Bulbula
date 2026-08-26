@@ -10,7 +10,9 @@
     "scheduler": "node --import tsx dist/scheduler.js",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src",
-    "test": "node --import tsx --test \"src/**/*.test.ts\""
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "smoke:worker": "node --import tsx scripts/smoke-worker.mjs",
+    "verify:calling-window": "node --import tsx scripts/verify-calling-window.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1118.0",

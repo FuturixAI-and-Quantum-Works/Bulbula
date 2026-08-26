@@ -123,7 +123,10 @@ export function createRecordingFetchHandler(
     const timeout = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await (dependencies.fetchImpl ?? fetch)(recordingUrl, { headers, signal: timeout });
+      response = await (dependencies.fetchImpl ?? fetch)(recordingUrl, {
+        headers,
+        signal: timeout,
+      });
     } catch (cause) {
       const timedOut = timeout.aborted;
       logger.warn("recording download failed", {
@@ -232,10 +235,7 @@ export function createRecordingFetchHandler(
  * The credential values are used to build the header and are never returned, logged,
  * or put in an error.
  */
-function basicAuthFor(
-  provider: string,
-  fields: Readonly<Record<string, string>>,
-): string | null {
+function basicAuthFor(provider: string, fields: Readonly<Record<string, string>>): string | null {
   const pair =
     provider === "twilio"
       ? { user: fields.accountSid, secret: fields.authToken }
@@ -287,9 +287,13 @@ function safeHost(url: string): string {
  * returns carries its own `workspaceId`, which the enqueued job then uses to scope
  * everything it does.
  */
-export async function findRecordingsToFetch(params: {
-  readonly limit: number;
-}): Promise<readonly { readonly workspaceId: string; readonly callId: string; readonly recordingUrl: string }[]> {
+export async function findRecordingsToFetch(params: { readonly limit: number }): Promise<
+  readonly {
+    readonly workspaceId: string;
+    readonly callId: string;
+    readonly recordingUrl: string;
+  }[]
+> {
   const db = getDb();
   const rows = await db
     .select({

@@ -353,7 +353,7 @@ export async function getCredential(params: {
     return err(
       appError(
         "credential_missing",
-        `This workspace has no ${params.provider} credentials. Add them in Settings → Providers.`,
+        `This workspace has no ${params.provider} credentials. Add them on the Connections page.`,
         { details: { provider: params.provider }, retryable: false },
       ),
     );

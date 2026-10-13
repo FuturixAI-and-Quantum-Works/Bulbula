@@ -106,7 +106,7 @@ mock.module("@voxai/db", {
         : err(
             appError(
               "credential_missing",
-              `This workspace has no ${params.provider} credentials. Add them in Settings → Providers.`,
+              `This workspace has no ${params.provider} credentials. Add them on the Connections page.`,
               { retryable: false },
             ),
           ),
@@ -306,7 +306,7 @@ test("a queued browser call from the dashboard connects, and hears why it cannot
     socket.on("error", reject);
   });
 
-  const message = "This workspace has no deepgram credentials. Add them in Settings → Providers.";
+  const message = "This workspace has no deepgram credentials. Add them on the Connections page.";
   assert.deepEqual(frames, [
     { event: "ended", ended: { status: "failed", hangupReason: "provider_failure", message } },
   ]);

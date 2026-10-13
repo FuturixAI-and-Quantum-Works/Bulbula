@@ -64,6 +64,13 @@
       "when": 1791915276252,
       "tag": "0008_configurable_embeddings",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791920769887,
+      "tag": "0009_allow_reimporting_removed_numbers",
+      "breakpoints": true
     }
   ]
 }

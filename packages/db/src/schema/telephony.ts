@@ -14,7 +14,8 @@ import { agent } from "./agent";
 import { workspace } from "./workspace";
 
 /**
- * Phone numbers a workspace controls, and where their inbound calls go.
+ * Phone numbers a workspace has imported from its own carrier account, and where their
+ * inbound calls go. VoxAI never buys or releases a number at the carrier.
  */
 
 export const phoneNumber = pgTable(
@@ -25,15 +26,21 @@ export const phoneNumber = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
 
-    /** E.164. Unique across the platform: a number belongs to one workspace. */
+    /**
+     * E.164. Unique among active rows: the engine finds the answering workspace from the
+     * dialled number alone, so a number is active in at most one workspace.
+     */
     e164: text("e164").notNull(),
 
     provider: text("provider").notNull(),
-    /** The carrier's own id, needed to release or reconfigure the number. */
+    /** The carrier's own id, needed to read or set the number's webhook. */
     providerNumberId: text("provider_number_id"),
 
-    /** ISO 3166-1 alpha-2, for showing a flag and for regulatory rules. */
-    country: text("country").notNull(),
+    /**
+     * ISO 3166-1 alpha-2, when known. Null for imported numbers, because the carriers' list
+     * APIs do not return a reliable country.
+     */
+    country: text("country"),
     /** Friendly label, so a list of numbers is readable. */
     label: text("label"),
 
@@ -55,9 +62,12 @@ export const phoneNumber = pgTable(
      */
     ivrConfig: jsonb("ivr_config").$type<IvrConfig>(),
 
-    /** When the number was bought, for proration. */
+    /** When the number was added to VoxAI. */
     acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull().defaultNow(),
-    /** Set when released. Kept so historical calls still resolve their number. */
+    /**
+     * When the number was removed from VoxAI. The row is kept so historical calls still
+     * resolve their number, and importing the number again reactivates it.
+     */
     releasedAt: timestamp("released_at", { withTimezone: true }),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -67,7 +77,11 @@ export const phoneNumber = pgTable(
       .$onUpdate(() => sql`now()`),
   },
   (table) => [
-    uniqueIndex("phone_number_e164_key").on(table.e164),
+    // Partial, so a number removed from one workspace can be imported into another while
+    // its old row keeps resolving historical calls.
+    uniqueIndex("phone_number_e164_active_key")
+      .on(table.e164)
+      .where(sql`${table.releasedAt} is null`),
     index("phone_number_workspace_idx").on(table.workspaceId),
     // The inbound webhook's lookup: a call arrives for a number and we need its
     // agent in one query, before the caller hears silence.

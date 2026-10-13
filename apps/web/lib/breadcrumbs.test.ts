@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { buildBreadcrumbTrail } from "./breadcrumbs";
+
+describe("buildBreadcrumbTrail", () => {
+  it("is one unlinked crumb on a section page", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/agents"), [{ kind: "static", label: "Agents" }]);
+  });
+
+  it("links the section above a record, and leaves the record to be resolved", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/agents/5b7c"), [
+      { kind: "static", label: "Agents", href: "/agents" },
+      { kind: "record", record: "agent", id: "5b7c", fallback: "Agent" },
+    ]);
+  });
+
+  it("treats campaigns/new as a page, not a record id", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/campaigns/new"), [
+      { kind: "static", label: "Campaigns", href: "/campaigns" },
+      { kind: "static", label: "New campaign" },
+    ]);
+  });
+
+  it("covers Connections as a top-level page", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/connections"), [
+      { kind: "static", label: "Connections" },
+    ]);
+  });
+
+  it("shows only Workspace under settings", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/settings/workspace"), [
+      { kind: "static", label: "Workspace" },
+    ]);
+  });
+
+  it("returns nothing for a path it does not own", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/"), []);
+    assert.deepEqual(buildBreadcrumbTrail("/nowhere/at/all"), []);
+  });
+});

@@ -7,9 +7,9 @@ import { cn } from "./cn";
  * copy-link works, and the browser shows the destination on hover. A nav item
  * built from a button with an onClick handler loses all of that.
  *
- * The active state uses a fill, a weight change, and a leading marker rather
- * than color alone, because in a sidebar of a dozen items the current location
- * has to survive a glance, a colorblind user, and a dim display.
+ * The active state is a filled row in full ink, one indicator rather than color
+ * alone: the fill is a lightness step, so it survives a glance, a colorblind
+ * user, and a dim display without a second or third cue stacked on it.
  */
 
 export type NavItemProps = Omit<
@@ -82,12 +82,13 @@ export function NavItem({
         "whitespace-nowrap no-underline",
         "text-muted-foreground hover:text-foreground",
         "bg-transparent hover:bg-surface-hover",
-        // The marker rail. Always present as a transparent border so the label
-        // never shifts sideways when an item becomes active.
-        "border-s-3 border-s-transparent",
-        "transition-[color,background-color,border-color] duration-instant ease-out",
+        "transition-[color,background-color] duration-instant ease-out",
         "outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-        active && "text-accent-foreground bg-accent-subtle border-s-accent font-medium",
+        // One indicator: a filled row in full ink. Not a fill plus a heavier weight
+        // plus a marker rail, which said "you are here" three times and moved the
+        // label sideways to make room for the third. `aria-current` carries the
+        // same statement for assistive technology.
+        active && "text-foreground bg-surface-selected hover:bg-surface-selected",
         disabled && "text-disabled-foreground pointer-events-none",
         // Collapsed rail: icon only, centered, label hidden.
         collapsed && "justify-center px-2",

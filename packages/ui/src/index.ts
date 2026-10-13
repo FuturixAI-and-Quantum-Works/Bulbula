@@ -109,6 +109,14 @@ export {
   type MenuRadioGroupProps,
   type MenuRadioItemProps,
 } from "./Menu";
+// A keyboard-first launcher over grouped results. Separate from `Dialog`, which
+// carries a title bar and a footer a launcher has no use for.
+export {
+  CommandPalette,
+  type CommandGroup,
+  type CommandItem,
+  type CommandPaletteProps,
+} from "./CommandPalette";
 export { Tooltip, TooltipProvider, type TooltipProps } from "./Tooltip";
 export { Toaster, toast, type ToastOptions } from "./Toast";
 
@@ -124,6 +132,10 @@ export {
   type ExternalLinkSize,
   type ExternalLinkTone,
 } from "./ExternalLink";
+// The trail from a section to the current page, shown in the header.
+export { Breadcrumbs, type BreadcrumbItem, type BreadcrumbsProps } from "./Breadcrumbs";
+// A shortcut's key cap, for hints beside a control.
+export { Kbd, type KbdProps } from "./Kbd";
 export { Tabs, TabPanel, type TabsProps, type TabPanelProps, type TabDefinition } from "./Tabs";
 
 // Typography

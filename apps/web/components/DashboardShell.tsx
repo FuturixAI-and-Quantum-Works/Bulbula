@@ -2,19 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { Menu01Icon, Search01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import {
   AppShell,
+  Button,
   Divider,
   Drawer,
   Icon,
   IconButton,
+  Kbd,
   Row,
   SkipLink,
   Stack,
   Toaster,
   TooltipProvider,
 } from "@voxai/ui";
+import { AppBreadcrumbs } from "./AppBreadcrumbs";
+import { AppCommandPalette } from "./AppCommandPalette";
 import { SidebarNav } from "./SidebarNav";
 import { UserMenu } from "./UserMenu";
 import { WorkspaceSwitcher, type WorkspaceOption } from "./WorkspaceSwitcher";
@@ -73,6 +77,35 @@ export function DashboardShell({
   useEffect(() => {
     setIsDrawerOpen(false);
   }, [pathname]);
+
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  /*
+    The key cap shown on the search button. Unknown until mounted: the server cannot
+    tell a Mac from anything else, and rendering "⌘K" for a Windows user and then
+    swapping it is a visible flash, where rendering nothing for one frame is not.
+  */
+  const [shortcutHint, setShortcutHint] = useState<string | null>(null);
+  useEffect(() => {
+    setShortcutHint(/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K");
+  }, []);
+
+  /*
+    Cmd-K on a Mac, Ctrl-K elsewhere. Listens on `document` so it works from any
+    focus, including inside a text field, which is where someone is most likely to
+    be when they want to jump away. `preventDefault` stops the browser's own use of
+    the chord (Chrome focuses the address bar for Ctrl-K search on some platforms).
+    A toggle, so the same chord that opens it also closes it.
+  */
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent): void {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setIsPaletteOpen((open) => !open);
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   return (
     // One provider near the root, so a pointer moving between two neighbouring
@@ -166,9 +199,36 @@ export function DashboardShell({
                 onClick={() => setIsDrawerOpen(true)}
                 className="md:hidden"
               />
+              {/*
+                Where you are, and the page's title. Not an `h1`: the page renders
+                its own, and a document with two is worse than one.
+              */}
+              <AppBreadcrumbs />
             </Row>
 
             <Row gap="sm" align="center" wrap={false} className="shrink-0">
+              {/* A button first, a shortcut second: it has to work with a pointer. */}
+              <Button
+                variant="secondary"
+                size="sm"
+                startIcon={<Icon icon={Search01Icon} />}
+                endIcon={shortcutHint === null ? undefined : <Kbd>{shortcutHint}</Kbd>}
+                aria-haspopup="dialog"
+                aria-keyshortcuts="Control+K Meta+K"
+                onClick={() => setIsPaletteOpen(true)}
+                className="max-md:hidden"
+              >
+                Search
+              </Button>
+              <IconButton
+                label="Search"
+                icon={<Icon icon={Search01Icon} size="md" />}
+                variant="ghost"
+                size="sm"
+                aria-haspopup="dialog"
+                onClick={() => setIsPaletteOpen(true)}
+                className="md:hidden"
+              />
               <UserMenu name={user.name} email={user.email} canAdminister={canAdminister} />
             </Row>
           </Row>
@@ -213,6 +273,8 @@ export function DashboardShell({
           <SidebarNav onNavigate={() => setIsDrawerOpen(false)} />
         </Stack>
       </Drawer>
+
+      <AppCommandPalette open={isPaletteOpen} onOpenChange={setIsPaletteOpen} />
 
       {/* Mounted once, at the root of the authenticated app. */}
       <Toaster />

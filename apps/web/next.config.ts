@@ -12,6 +12,13 @@ const nextConfig: NextConfig = {
 
   typedRoutes: true,
 
+  // Providers became Connections and left Settings for the top level of the nav.
+  // Permanent, so bookmarks, the docs written against the old path, and the
+  // `next` parameter of a sign-in redirect all keep working.
+  async redirects() {
+    return [{ source: "/settings/providers", destination: "/connections", permanent: true }];
+  },
+
   // Next writes its own AGENTS.md and CLAUDE.md into this directory on dev
   // start. The repo already has both at the root, and a second pair scoped to
   // the app would compete with them for authority over the same conventions.

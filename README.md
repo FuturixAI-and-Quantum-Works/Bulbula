@@ -104,7 +104,7 @@ database migrations, creates the storage bucket, and then starts the web app, th
 worker, and the scheduler. When it is up:
 
 1. Open <http://localhost:3000>, create an account, and create a workspace.
-2. In **Settings > Providers**, connect one provider of each kind from the "Works today"
+2. In **Connections**, connect one provider of each kind from the "Works today"
    column, for example Deepgram, OpenAI, ElevenLabs, and Twilio.
 3. Create an agent.
 4. Give the engine a public URL so your carrier can reach it. See

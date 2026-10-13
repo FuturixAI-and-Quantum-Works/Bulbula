@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, NavItem, Stack, Text, VisuallyHidden } from "@voxai/ui";
-import { isEntryActive, NAV_SECTIONS, OVERVIEW_ENTRY } from "./navigation";
+import { FOOTER_ENTRIES, isEntryActive, NAV_SECTIONS, PINNED_ENTRIES } from "./navigation";
 
 /**
  * The dashboard's navigation list.
@@ -39,26 +39,29 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
       regions gives the user no way to choose. The name is visually hidden because
       the sidebar's purpose is obvious to anyone who can see it.
     */
-    <Stack as="nav" gap="lg" aria-labelledby="sidebar-nav-heading" className="py-4">
+    <Stack as="nav" gap="lg" aria-labelledby="sidebar-nav-heading" className="py-4 grow">
       <VisuallyHidden as="span" id="sidebar-nav-heading">
         Dashboard
       </VisuallyHidden>
 
       {/*
-        Overview sits alone above the groups. `px-2` on the group rather than on
-        each item, so the focus ring and the hover fill still reach the full width
-        of the rail instead of stopping short of it.
+        Overview and Connections sit above the groups, with no heading. `px-2` on
+        the group rather than on each item, so the focus ring and the hover fill
+        still reach the full width of the rail instead of stopping short of it.
       */}
       <Stack gap="xs" className="px-2">
-        <NavItem
-          as={Link}
-          href={OVERVIEW_ENTRY.href}
-          label={OVERVIEW_ENTRY.label}
-          icon={<Icon icon={OVERVIEW_ENTRY.icon} size="md" />}
-          active={isEntryActive(OVERVIEW_ENTRY, pathname)}
-          collapsed={collapsed}
-          onClick={onNavigate}
-        />
+        {PINNED_ENTRIES.map((entry) => (
+          <NavItem
+            key={entry.href}
+            as={Link}
+            href={entry.href}
+            label={entry.label}
+            icon={<Icon icon={entry.icon} size="md" />}
+            active={isEntryActive(entry, pathname)}
+            collapsed={collapsed}
+            onClick={onNavigate}
+          />
+        ))}
       </Stack>
 
       {NAV_SECTIONS.map((section) => (
@@ -114,6 +117,25 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
           ))}
         </Stack>
       ))}
+
+      {/*
+        The workspace, last. `mt-auto` pushes it to the foot of the nav when the
+        rail is taller than the list, and does nothing when it is not.
+      */}
+      <Stack gap="xs" className="px-2 mt-auto">
+        {FOOTER_ENTRIES.map((entry) => (
+          <NavItem
+            key={entry.href}
+            as={Link}
+            href={entry.href}
+            label={entry.label}
+            icon={<Icon icon={entry.icon} size="md" />}
+            active={isEntryActive(entry, pathname)}
+            collapsed={collapsed}
+            onClick={onNavigate}
+          />
+        ))}
+      </Stack>
     </Stack>
   );
 }

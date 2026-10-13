@@ -92,7 +92,7 @@ with every call it places.
 **Inbound calls need the number's voice webhook to point at the engine.** Numbers bought in
 the VoxAI dashboard get this webhook when you buy them, so set it by hand only for numbers you
 bought in the carrier's console, or after the tunnel address changes. First connect the
-carrier's credentials in **Settings > Providers**, because the engine uses them to verify the
+carrier's credentials in **Connections**, because the engine uses them to verify the
 carrier's signatures.
 
 ### Twilio
@@ -118,7 +118,7 @@ carrier's signatures.
 2. Set the **Webhook URL** to `https://<your-engine>/webhook/telnyx/incoming`, with webhook API
    version 2.
 3. Assign your number to the application.
-4. In **Settings > Providers** in VoxAI, enter the application's ID as the **Connection ID**,
+4. In **Connections** in VoxAI, enter the application's ID as the **Connection ID**,
    and the public key from the Telnyx **API Keys** page as the **Webhook public key**. Inbound
    calls are rejected without the public key.
 

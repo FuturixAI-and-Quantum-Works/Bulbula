@@ -27,7 +27,7 @@ import {
   removeCredential,
   testCredential,
   type ProviderTarget,
-} from "../app/(dashboard)/settings/providers/actions";
+} from "../app/(dashboard)/connections/actions";
 
 /**
  * One provider, its connection status, and the controls that change it.

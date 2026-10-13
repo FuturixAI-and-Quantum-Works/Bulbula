@@ -10,7 +10,7 @@ import {
   recordCredentialVerification,
 } from "@voxai/db";
 import { verifyCredentials } from "@voxai/providers";
-import { canAdminister, requireWorkspace } from "../../../../lib/session";
+import { canAdminister, requireWorkspace } from "../../../lib/session";
 
 /**
  * Connecting, testing, and disconnecting a provider.
@@ -233,7 +233,7 @@ function hintFieldFor(declared: readonly CredentialField[]): string | undefined 
 async function authorizeProviderChange(input: ProviderTarget) {
   const target = providerTargetSchema.safeParse(input);
 
-  const { workspace } = await requireWorkspace("/settings/providers");
+  const { workspace } = await requireWorkspace("/connections");
 
   if (!canAdminister(workspace.role)) {
     return {
@@ -350,7 +350,7 @@ export async function saveCredential(
     return { status: "error", message: stored.error.message };
   }
 
-  revalidatePath("/settings/providers");
+  revalidatePath("/connections");
   return { status: "saved" };
 }
 
@@ -395,7 +395,7 @@ export async function testCredential(target: ProviderTarget): Promise<TestConnec
       succeeded: false,
       message: outcome.error.message,
     });
-    revalidatePath("/settings/providers");
+    revalidatePath("/connections");
     return { status: "failed", message: outcome.error.message };
   }
 
@@ -416,7 +416,7 @@ export async function testCredential(target: ProviderTarget): Promise<TestConnec
     succeeded: true,
   });
 
-  revalidatePath("/settings/providers");
+  revalidatePath("/connections");
   return { status: "verified" };
 }
 
@@ -447,6 +447,6 @@ export async function removeCredential(target: ProviderTarget): Promise<Credenti
     return { status: "error", message: `${authorized.provider.name} was not connected.` };
   }
 
-  revalidatePath("/settings/providers");
+  revalidatePath("/connections");
   return { status: "removed" };
 }

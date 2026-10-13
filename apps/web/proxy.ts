@@ -60,6 +60,7 @@ export const config = {
     "/numbers/:path*",
     "/knowledge/:path*",
     "/analytics/:path*",
+    "/connections/:path*",
     "/settings/:path*",
   ],
 };

@@ -85,7 +85,7 @@ export function ToolsTab({
               title="No tools in this workspace"
               description="A tool lets the agent check an order or book a slot instead of only talking about it. Tools are shared across agents, so one is enough to start."
               action={
-                <ButtonLink as={Link} href="/settings/providers" variant="secondary">
+                <ButtonLink as={Link} href="/connections" variant="secondary">
                   Set up a tool
                 </ButtonLink>
               }

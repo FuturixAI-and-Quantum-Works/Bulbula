@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, Field, Form, HelpText, Input, Row, Stack, Textarea, toast } from "@voxai/ui";
 import type { CredentialField } from "@voxai/core";
-import { saveCredential, type ProviderTarget } from "../app/(dashboard)/settings/providers/actions";
+import { saveCredential, type ProviderTarget } from "../app/(dashboard)/connections/actions";
 
 /**
  * The form for one provider's credentials, generated from the registry.

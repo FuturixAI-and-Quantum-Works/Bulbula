@@ -4,11 +4,11 @@ import { Card, Heading, HelpText, Icon, PageBody, PageHeader, Row, Stack, Text }
 import { providerKinds, providers, type Provider, type ProviderKind } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
 import { canVerify, verificationUnavailableReason } from "@voxai/providers";
-import { ComingSoonProviderCard } from "../../../../components/ComingSoonProviderCard";
-import { ProviderCard } from "../../../../components/ProviderCard";
-import { canAdminister, requireWorkspace } from "../../../../lib/session";
+import { ComingSoonProviderCard } from "../../../components/ComingSoonProviderCard";
+import { ProviderCard } from "../../../components/ProviderCard";
+import { canAdminister, requireWorkspace } from "../../../lib/session";
 
-export const metadata: Metadata = { title: "Providers" };
+export const metadata: Metadata = { title: "Connections" };
 
 /**
  * Provider credentials.
@@ -82,7 +82,7 @@ function comingSoonIn(kind: ProviderKind): readonly Provider[] {
 }
 
 export default async function ProviderSettingsPage() {
-  const { workspace } = await requireWorkspace("/settings/providers");
+  const { workspace } = await requireWorkspace("/connections");
   const canEdit = canAdminister(workspace.role);
 
   /*
@@ -101,8 +101,7 @@ export default async function ProviderSettingsPage() {
   return (
     <PageBody>
       <PageHeader
-        eyebrow="Settings"
-        title="Providers"
+        title="Connections"
         description="Your keys for transcription, models, speech, and telephony. Stored encrypted, and never shown again after you save them."
       />
 

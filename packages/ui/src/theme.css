@@ -939,6 +939,14 @@
    * to twenty thousand pixels. In `--spacing-*` so it feeds `h-` and `max-h-`. */
   --spacing-panel-scroll: 32rem;
 
+  /* The command palette: how far from the top of the viewport it opens, and how tall
+   * its result list grows before it scrolls. Near the top rather than centred so the
+   * field stays put as the list grows and shrinks under it while the user types. The
+   * list shows about seven rows, enough to scan and short enough that a second
+   * group's heading is usually in view. */
+  --spacing-palette-top: 12dvh;
+  --spacing-palette-list: 25rem;
+
   /* Reading measures. */
   --container-prose: 68ch; /* Long-form text, ~70 characters. */
   --container-form: 30rem; /* Centered form or dialog body. */
@@ -946,6 +954,9 @@
   /* The ceiling for a dialog that sizes to its content: the page column, or the
    * viewport less a one-rem margin each side where that is narrower. */
   --container-dialog: min(80rem, calc(100vw - 2rem));
+  /* The command palette: wide enough for a call's number and its agent on one row,
+   * narrow enough to stay a launcher rather than a page. */
+  --container-palette: min(40rem, calc(100vw - 2rem));
   /* A transcript bubble. Narrower than prose on purpose: a chat bubble spanning a
    * desktop column is hard to track line to line, and the ragged right edge is
    * part of how a reader tells two speakers apart. */

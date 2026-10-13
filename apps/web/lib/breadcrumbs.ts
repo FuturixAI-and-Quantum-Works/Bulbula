@@ -1,0 +1,82 @@
+/**
+ * The breadcrumb trail for a dashboard path.
+ *
+ * Pure and free of any import that reaches the database, because the header is a
+ * client component and the trail is computed in the browser from `usePathname`.
+ * Everything that needs a record's name (an agent, a campaign) is returned as a
+ * *pending* crumb, which the header fills in by asking the server. That keeps this
+ * file testable without a database and keeps names out of the URL.
+ */
+
+export type DynamicKind = "agent" | "call" | "campaign" | "knowledge";
+
+export type Crumb =
+  | { readonly kind: "static"; readonly label: string; readonly href?: string }
+  | {
+      readonly kind: "record";
+      readonly record: DynamicKind;
+      readonly id: string;
+      /** Shown until the name arrives, and if it never does. */
+      readonly fallback: string;
+    };
+
+/** The section a first path segment belongs to. */
+type Section = { label: string; href: string; record?: DynamicKind; singular: string };
+
+const SECTIONS = new Map<string, Section>([
+  ["overview", { label: "Overview", href: "/overview", singular: "Overview" }],
+  ["connections", { label: "Connections", href: "/connections", singular: "Connections" }],
+  ["calls", { label: "Calls", href: "/calls", record: "call", singular: "Call" }],
+  [
+    "campaigns",
+    { label: "Campaigns", href: "/campaigns", record: "campaign", singular: "Campaign" },
+  ],
+  ["analytics", { label: "Analytics", href: "/analytics", singular: "Analytics" }],
+  ["agents", { label: "Agents", href: "/agents", record: "agent", singular: "Agent" }],
+  [
+    "knowledge",
+    { label: "Knowledge", href: "/knowledge", record: "knowledge", singular: "Knowledge base" },
+  ],
+  ["numbers", { label: "Numbers", href: "/numbers", singular: "Number" }],
+]);
+
+/** Fixed second segments, which are pages rather than record ids. */
+const FIXED_CHILDREN = new Map([["campaigns/new", "New campaign"]]);
+
+/**
+ * The trail for a pathname, ancestors first and the current page last.
+ *
+ * Returns an empty trail for a path the dashboard does not own, so the header
+ * shows nothing rather than a guess.
+ */
+export function buildBreadcrumbTrail(pathname: string): readonly Crumb[] {
+  const segments = pathname.split("/").filter((segment) => segment !== "");
+  const [first, second] = segments;
+  if (first === undefined) return [];
+
+  if (first === "settings") {
+    // `/settings` itself has no page, so the only crumb is the page that exists.
+    return second === "workspace" ? [{ kind: "static", label: "Workspace" }] : [];
+  }
+
+  const section = SECTIONS.get(first);
+  if (section === undefined) return [];
+
+  if (second === undefined) {
+    return [{ kind: "static", label: section.label }];
+  }
+
+  const root: Crumb = { kind: "static", label: section.label, href: section.href };
+
+  const fixed = FIXED_CHILDREN.get(`${first}/${second}`);
+  if (fixed !== undefined) return [root, { kind: "static", label: fixed }];
+
+  if (section.record !== undefined) {
+    return [
+      root,
+      { kind: "record", record: section.record, id: second, fallback: section.singular },
+    ];
+  }
+
+  return [root, { kind: "static", label: second }];
+}

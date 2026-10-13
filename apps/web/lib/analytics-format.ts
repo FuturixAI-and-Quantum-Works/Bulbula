@@ -51,7 +51,10 @@ export function describeChange(current: number, previous: number): Change | null
  * A rate moving from 66% to 69% is "+3 pts". "+4.5%" would be ambiguous between a
  * relative and an absolute change, and for a rate the absolute one is what anyone means.
  */
-export function describePointChange(current: number | null, previous: number | null): Change | null {
+export function describePointChange(
+  current: number | null,
+  previous: number | null,
+): Change | null {
   if (current === null || previous === null) return null;
   const points = Math.round((current - previous) * 100);
   if (points === 0) return { label: "No change", direction: "flat" };

@@ -72,8 +72,8 @@ export async function AnalyticsBody({
           title={`${formatCount(pendingCalls)} ${pendingCalls === 1 ? "call is" : "calls are"} not in the totals yet`}
         >
           The worker rolls calls up every {ROLLUP_INTERVAL_MINUTES} minutes, so the totals, answer
-          rate and talk time should catch up by about {nextTime}. The outcome, hang-up, direction and
-          response panels already include them.
+          rate and talk time should catch up by about {nextTime}. The outcome, hang-up, direction
+          and response panels already include them.
         </Callout>
       ) : null}
 

@@ -56,9 +56,18 @@ describe("describePointChange", () => {
 
 describe("nextRollupTick", () => {
   it("is the next five-minute mark, strictly after now", () => {
-    assert.equal(nextRollupTick(new Date("2026-10-14T15:32:10Z")).toISOString(), "2026-10-14T15:35:00.000Z");
-    assert.equal(nextRollupTick(new Date("2026-10-14T15:35:00Z")).toISOString(), "2026-10-14T15:40:00.000Z");
-    assert.equal(nextRollupTick(new Date("2026-10-14T23:58:00Z")).toISOString(), "2026-10-15T00:00:00.000Z");
+    assert.equal(
+      nextRollupTick(new Date("2026-10-14T15:32:10Z")).toISOString(),
+      "2026-10-14T15:35:00.000Z",
+    );
+    assert.equal(
+      nextRollupTick(new Date("2026-10-14T15:35:00Z")).toISOString(),
+      "2026-10-14T15:40:00.000Z",
+    );
+    assert.equal(
+      nextRollupTick(new Date("2026-10-14T23:58:00Z")).toISOString(),
+      "2026-10-15T00:00:00.000Z",
+    );
   });
 });
 

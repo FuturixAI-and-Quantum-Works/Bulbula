@@ -84,7 +84,8 @@ export function LineChart({
   const tick = formatTick ?? formatValue;
   const count = data.length;
 
-  const yFor = (value: number) => VIEW_HEIGHT - Math.min(Math.max(value / scale, 0), 1) * VIEW_HEIGHT;
+  const yFor = (value: number) =>
+    VIEW_HEIGHT - Math.min(Math.max(value / scale, 0), 1) * VIEW_HEIGHT;
 
   /** Runs of consecutive days that have a value, as polyline point lists. */
   const runsFor = (seriesIndex: number) => {
@@ -113,7 +114,9 @@ export function LineChart({
     <ChartFrame
       className={className}
       ticks={axisTicks(scale).map(tick)}
-      xLabels={data.map((datum, index) => (index % stride === 0 ? (datum.shortLabel ?? datum.label) : null))}
+      xLabels={data.map((datum, index) =>
+        index % stride === 0 ? (datum.shortLabel ?? datum.label) : null,
+      )}
       legend={series.length > 1 ? series : undefined}
       table={{
         caption: label,
@@ -144,7 +147,10 @@ export function LineChart({
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className={cn(toneStroke[entry.tone], "stroke-[2] [vector-effect:non-scaling-stroke]")}
+                className={cn(
+                  toneStroke[entry.tone],
+                  "stroke-[2] [vector-effect:non-scaling-stroke]",
+                )}
               />
             )),
         )}

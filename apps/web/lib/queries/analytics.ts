@@ -1,11 +1,6 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
-import {
-  callStatuses,
-  type CallDirection,
-  type CallStatus,
-  type HangupReason,
-} from "@voxai/core";
+import { callStatuses, type CallDirection, type CallStatus, type HangupReason } from "@voxai/core";
 import { rangeDays, type AnalyticsRange } from "../analytics-range";
 
 /**
@@ -276,7 +271,9 @@ export async function getAnalytics(
     db
       .select({
         day: callDay,
-        median: sql<number | null>`percentile_cont(0.5) within group (order by ${call.medianResponseMs})`,
+        median: sql<
+          number | null
+        >`percentile_cont(0.5) within group (order by ${call.medianResponseMs})`,
         p95: sql<number | null>`percentile_cont(0.5) within group (order by ${call.p95ResponseMs})`,
       })
       .from(call)
@@ -287,10 +284,18 @@ export async function getAnalytics(
     // FILTER so both come from one pass over the two windows.
     db
       .select({
-        median: sql<number | null>`percentile_cont(0.5) within group (order by ${call.medianResponseMs}) filter (where ${call.createdAt} >= ${range.start})`,
-        p95: sql<number | null>`percentile_cont(0.5) within group (order by ${call.p95ResponseMs}) filter (where ${call.createdAt} >= ${range.start})`,
-        previousMedian: sql<number | null>`percentile_cont(0.5) within group (order by ${call.medianResponseMs}) filter (where ${call.createdAt} < ${range.start})`,
-        previousP95: sql<number | null>`percentile_cont(0.5) within group (order by ${call.p95ResponseMs}) filter (where ${call.createdAt} < ${range.start})`,
+        median: sql<
+          number | null
+        >`percentile_cont(0.5) within group (order by ${call.medianResponseMs}) filter (where ${call.createdAt} >= ${range.start})`,
+        p95: sql<
+          number | null
+        >`percentile_cont(0.5) within group (order by ${call.p95ResponseMs}) filter (where ${call.createdAt} >= ${range.start})`,
+        previousMedian: sql<
+          number | null
+        >`percentile_cont(0.5) within group (order by ${call.medianResponseMs}) filter (where ${call.createdAt} < ${range.start})`,
+        previousP95: sql<
+          number | null
+        >`percentile_cont(0.5) within group (order by ${call.p95ResponseMs}) filter (where ${call.createdAt} < ${range.start})`,
       })
       .from(call)
       .where(
@@ -395,4 +400,3 @@ export async function getAnalytics(
     },
   };
 }
-

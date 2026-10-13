@@ -25,9 +25,6 @@ describe("classifyRollup", () => {
   });
 
   it("is ready once the rollup has counted any call, even while it is a few behind", () => {
-    assert.equal(
-      classifyRollup({ hasAnyCall: true, liveCalls: 30, rolledUpCalls: 27 }),
-      "ready",
-    );
+    assert.equal(classifyRollup({ hasAnyCall: true, liveCalls: 30, rolledUpCalls: 27 }), "ready");
   });
 });

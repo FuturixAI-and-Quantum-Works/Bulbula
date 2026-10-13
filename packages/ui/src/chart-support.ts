@@ -55,7 +55,10 @@ export function niceCeiling(highest: number): number {
 
 /** Axis values from the top down, one per gridline. */
 export function axisTicks(scale: number): number[] {
-  return Array.from({ length: INTERVALS + 1 }, (_, index) => scale * ((INTERVALS - index) / INTERVALS));
+  return Array.from(
+    { length: INTERVALS + 1 },
+    (_, index) => scale * ((INTERVALS - index) / INTERVALS),
+  );
 }
 
 /** At most this many x labels, so adjacent labels never collide. */

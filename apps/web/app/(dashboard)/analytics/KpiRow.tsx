@@ -72,7 +72,10 @@ export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsR
         <StatTile
           label="Talk time"
           value={formatTotalTime(summary.totalDurationSec)}
-          delta={chip(describeChange(summary.totalDurationSec, previous.totalDurationSec), "neither")}
+          delta={chip(
+            describeChange(summary.totalDurationSec, previous.totalDurationSec),
+            "neither",
+          )}
           trend={days.map((day) => day.totalDurationSec)}
           detail={
             summary.averageDurationSec === null

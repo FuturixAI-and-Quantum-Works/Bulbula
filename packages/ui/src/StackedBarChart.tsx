@@ -100,12 +100,16 @@ export function StackedBarChart({
     <ChartFrame
       className={className}
       ticks={axisTicks(scale).map(tick)}
-      xLabels={data.map((datum, index) => (index % stride === 0 ? (datum.shortLabel ?? datum.label) : null))}
+      xLabels={data.map((datum, index) =>
+        index % stride === 0 ? (datum.shortLabel ?? datum.label) : null,
+      )}
       legend={series.length > 1 ? series : undefined}
       table={{
         caption: label,
         rowHeader,
-        columns: showTotal ? [...series.map((entry) => entry.label), "Total"] : [series[0]?.label ?? "Value"],
+        columns: showTotal
+          ? [...series.map((entry) => entry.label), "Total"]
+          : [series[0]?.label ?? "Value"],
         rows: data.map((datum, index) => ({
           label: datum.label,
           cells: [
@@ -144,7 +148,10 @@ export function StackedBarChart({
                   return (
                     <div
                       key={entry.label}
-                      className={cn("w-full shrink-0 h-(--voxai-segment-height)", toneFill[entry.tone])}
+                      className={cn(
+                        "w-full shrink-0 h-(--voxai-segment-height)",
+                        toneFill[entry.tone],
+                      )}
                       style={percentVar("--voxai-segment-height", value / total)}
                     />
                   );

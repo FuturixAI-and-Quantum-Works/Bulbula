@@ -51,11 +51,21 @@ export type ChartFrameProps = {
   className?: string | undefined;
 };
 
-export function ChartFrame({ ticks, xLabels, legend, table, children, className }: ChartFrameProps) {
+export function ChartFrame({
+  ticks,
+  xLabels,
+  legend,
+  table,
+  children,
+  className,
+}: ChartFrameProps) {
   return (
     <div className={cn("flex flex-col gap-3 min-w-0", className)}>
       {legend === undefined || legend.length === 0 ? null : (
-        <ul aria-hidden="true" className="m-0 flex list-none flex-row flex-wrap items-center gap-x-4 gap-y-1 p-0">
+        <ul
+          aria-hidden="true"
+          className="m-0 flex list-none flex-row flex-wrap items-center gap-x-4 gap-y-1 p-0"
+        >
           {legend.map((entry) => (
             <li key={entry.label} className="inline-flex items-center gap-2">
               <span className={cn("size-2 rounded-xs", toneFill[entry.tone])} />

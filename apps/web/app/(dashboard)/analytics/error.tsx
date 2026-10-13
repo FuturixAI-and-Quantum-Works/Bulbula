@@ -19,7 +19,9 @@ export default function AnalyticsError({
   retry: () => void;
 }) {
   const reference =
-    error.digest === undefined ? "" : ` The server log has the details under reference ${error.digest}.`;
+    error.digest === undefined
+      ? ""
+      : ` The server log has the details under reference ${error.digest}.`;
 
   return (
     <PageBody>

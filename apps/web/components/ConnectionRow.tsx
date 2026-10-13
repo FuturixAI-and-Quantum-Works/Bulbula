@@ -2,17 +2,7 @@
 
 import { useState } from "react";
 import { Alert01Icon, Link04Icon } from "@hugeicons/core-free-icons";
-import {
-  Button,
-  Callout,
-  Divider,
-  ExternalLink,
-  Icon,
-  Row,
-  Stack,
-  Status,
-  Text,
-} from "@voxai/ui";
+import { Button, Callout, Divider, ExternalLink, Icon, Row, Stack, Status, Text } from "@voxai/ui";
 import { ConnectionSetupGuide } from "./ConnectionSetupGuide";
 import { ProviderCredentialForm } from "./ProviderCredentialForm";
 import {

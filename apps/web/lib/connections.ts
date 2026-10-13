@@ -183,7 +183,10 @@ export function connectionState(
 export function connectedFirst<T extends Pick<ConnectionItem, "isConnected">>(
   items: readonly T[],
 ): T[] {
-  return [...items.filter((item) => item.isConnected), ...items.filter((item) => !item.isConnected)];
+  return [
+    ...items.filter((item) => item.isConnected),
+    ...items.filter((item) => !item.isConnected),
+  ];
 }
 
 /**
@@ -213,7 +216,9 @@ export function matchesQuery(
   const needle = query.trim().toLowerCase();
   if (needle === "") return true;
   const layer = layerFor(item.kind);
-  const haystack = [item.name, item.id, layer.title, layer.short, item.kind].join(" ").toLowerCase();
+  const haystack = [item.name, item.id, layer.title, layer.short, item.kind]
+    .join(" ")
+    .toLowerCase();
   return needle.split(/\s+/).every((word) => haystack.includes(word));
 }
 

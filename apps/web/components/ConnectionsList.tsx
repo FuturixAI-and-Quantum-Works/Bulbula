@@ -191,8 +191,8 @@ export function ConnectionsList({ items, comingSoon, canEdit }: ConnectionsListP
           <Card variant="sunken" padding="md">
             <Text size="sm" tone="muted">
               Embeddings have no connection of their own. Each knowledge base points at an
-              OpenAI-compatible endpoint, a model, and one of the keys above, in its own settings.
-              A knowledge base using a key is counted on that provider's row.{" "}
+              OpenAI-compatible endpoint, a model, and one of the keys above, in its own settings. A
+              knowledge base using a key is counted on that provider's row.{" "}
               <TextLink as={Link} href="/knowledge" variant="inline" tone="accent">
                 Open knowledge
               </TextLink>

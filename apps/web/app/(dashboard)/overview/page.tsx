@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Call02Icon, PlusSignIcon, Robot01Icon } from "@hugeicons/core-free-icons";
+import { PlusSignIcon } from "@hugeicons/core-free-icons";
+import { ButtonLink, Icon, PageBody, PageHeader } from "@voxai/ui";
+import { AttentionPanel } from "../../../components/AttentionPanel";
+import { AutoRefresh } from "../../../components/AutoRefresh";
+import { LiveCallsPanel } from "../../../components/LiveCallsPanel";
+import { OverviewStats } from "../../../components/OverviewStats";
+import { SetupChecklist } from "../../../components/SetupChecklist";
+import { isSetupComplete } from "../../../lib/overview-metrics";
 import {
-  ButtonLink,
-  Card,
-  EmptyState,
-  Heading,
-  Icon,
-  PageBody,
-  PageHeader,
-  Row,
-  Skeleton,
-  Stack,
-  Text,
-} from "@voxai/ui";
+  getAttentionItems,
+  getCallStats,
+  getLiveCalls,
+  getSetupSteps,
+} from "../../../lib/queries/overview";
 import { requireWorkspace } from "../../../lib/session";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -21,37 +21,38 @@ export const metadata: Metadata = { title: "Overview" };
 /**
  * The dashboard's home.
  *
- * Structure only at this point: each panel is a placeholder for the surface that
- * will fill it, and none of them invents a number. That is deliberate rather than
- * lazy — a fake "142 calls today" is indistinguishable from a real figure at a
- * glance, and someone will screenshot it.
+ * Someone who opens this every morning wants two answers before they read anything:
+ * is something happening on the phones right now, and did anything break. So live
+ * calls come first and full width, the 24-hour figures second, and what needs fixing
+ * third, each item ending in a link to where the fix is made.
  *
- * The shape of the page is the decision worth making now. Someone who opens this
- * every morning wants two things answered before they read anything: is something
- * happening on the phones right now, and did anything break overnight. So live
- * activity is first and full width, the 24-hour summary is second, and the lists
- * you drill into are last.
- */
-
-/**
- * The 24-hour summary tiles.
+ * A new workspace sees the setup checklist above all of that, and it disappears once
+ * every step is real. Nothing on this page is a placeholder: a figure with no data
+ * behind it says so, because a fake "142 calls today" cannot be told from a real one
+ * at a glance and someone will screenshot it.
  *
- * A list rather than four copies of the same markup, and each entry says what the
- * figure actually measures. "Calls placed" alone invites the question of whether a
- * retry counts, and the answer belongs on the tile rather than in a tooltip.
+ * Dynamic on every request, and `AutoRefresh` re-runs it every few seconds so the live
+ * panel and the clocks in it stay true without a websocket.
  */
-const SUMMARY_METRICS = [
-  { label: "Calls placed", detail: "Outbound, including retries" },
-  { label: "Calls received", detail: "Inbound to your numbers" },
-  { label: "Average duration", detail: "Connected calls only" },
-  { label: "Answer rate", detail: "Connected over attempted" },
-] as const;
+export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
   const { workspace } = await requireWorkspace("/overview");
 
+  // One clock for the whole page, so the live timers and the 24-hour window are
+  // measured from the same instant.
+  const now = new Date();
+
+  const [live, stats, attention, setup] = await Promise.all([
+    getLiveCalls(workspace.id, now),
+    getCallStats(workspace.id, now),
+    getAttentionItems(workspace.id, now),
+    getSetupSteps(workspace.id),
+  ]);
+
   return (
     <PageBody>
+      <AutoRefresh />
       <PageHeader
         title="Overview"
         description={`What is happening across ${workspace.name} right now.`}
@@ -59,7 +60,7 @@ export default async function OverviewPage() {
           <ButtonLink
             as={Link}
             href="/agents"
-            variant="primary"
+            variant="secondary"
             startIcon={<Icon icon={PlusSignIcon} />}
           >
             New agent
@@ -67,96 +68,13 @@ export default async function OverviewPage() {
         }
       />
 
-      {/*
-        Live calls, first and full width. The only panel here whose content changes
-        second to second, and the reason someone leaves this tab open all day.
-      */}
-      <Card padding="none">
-        <Stack gap="none">
-          <Row gap="sm" justify="between" className="p-4 pb-0">
-            <Heading level={2} size="sm">
-              Live calls
-            </Heading>
-          </Row>
-          <EmptyState
-            icon={<Icon icon={Call02Icon} size="display" />}
-            title="No calls in progress"
-            description="Calls appear here as they connect, each with the agent's state and a transcript that fills in as the conversation happens."
-            action={
-              <ButtonLink as={Link} href="/calls" variant="secondary">
-                View call history
-              </ButtonLink>
-            }
-          />
-        </Stack>
-      </Card>
+      {isSetupComplete(setup) ? null : <SetupChecklist steps={setup} />}
 
-      <Stack gap="md">
-        <Heading level={2} size="sm">
-          Last 24 hours
-        </Heading>
-        {/*
-          A grid rather than a wrapping row, so the four tiles stay equal width and
-          break 4 → 2 → 1 at the same points every time. `Row`'s own flex layout
-          would leave a lone tile on the last line stretched to full width.
-        */}
-        <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-          {SUMMARY_METRICS.map((metric) => (
-            <Card key={metric.label} className="min-w-0">
-              <Stack gap="sm">
-                <Text size="sm" tone="muted">
-                  {metric.label}
-                </Text>
-                {/*
-                  A skeleton rather than a zero. "0 calls" is a claim about the
-                  workspace; a placeholder is a claim about the page, and only the
-                  second one is true yet. Sized to the figure it will hold so
-                  nothing jumps when the real number lands.
-                */}
-                <Skeleton height="2rem" width="4rem" />
-                <Text size="xs" tone="subtle">
-                  {metric.detail}
-                </Text>
-              </Stack>
-            </Card>
-          ))}
-        </Row>
-      </Stack>
+      <LiveCallsPanel live={live} asOf={now.toISOString()} />
 
-      <Row gap="lg" align="stretch" className="grid grid-cols-1 lg:grid-cols-2">
-        <Card className="min-w-0">
-          <Stack gap="md">
-            <Heading level={2} size="sm">
-              Recent calls
-            </Heading>
-            <EmptyState
-              compact
-              icon={<Icon icon={Call02Icon} size="lg" />}
-              title="No calls yet"
-              description="The most recent calls will be listed here, each linking to its transcript and recording."
-            />
-          </Stack>
-        </Card>
+      <OverviewStats stats={stats} />
 
-        <Card className="min-w-0">
-          <Stack gap="md">
-            <Heading level={2} size="sm">
-              Agents
-            </Heading>
-            <EmptyState
-              compact
-              icon={<Icon icon={Robot01Icon} size="lg" />}
-              title="No agents yet"
-              description="An agent holds the prompt, the voice, and the number it answers on."
-              action={
-                <ButtonLink as={Link} href="/agents" variant="primary">
-                  Create an agent
-                </ButtonLink>
-              }
-            />
-          </Stack>
-        </Card>
-      </Row>
+      <AttentionPanel items={attention} />
     </PageBody>
   );
 }

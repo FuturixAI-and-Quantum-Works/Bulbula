@@ -208,11 +208,15 @@ export function TableHeaderCell({
         // taller and the table's rhythm inconsistent between pages.
         "whitespace-nowrap align-middle",
         alignClass[align],
-        labelHidden && "sr-only",
         className,
       )}
     >
-      {children}
+      {/*
+        The label is hidden inside the cell rather than the cell being hidden. An
+        `sr-only` header takes the cell out of the layout, so the rule under the header
+        row stops short above that column and the table looks cut off at the edge.
+      */}
+      {labelHidden ? <span className="sr-only">{children}</span> : children}
     </th>
   );
 }

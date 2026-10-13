@@ -25,6 +25,7 @@ type QueryConfig = {
 const AGENT_ID = "agent-with-calls";
 const IDLE_AGENT_ID = "agent-without-calls";
 const LAST_CALL = "2026-10-12 09:30:00+00";
+const NOW = new Date("2026-10-12T12:00:00Z");
 
 const text = (value: string): Cell => ({ oid: builtins.TEXT, text: value });
 const timestamptz = (value: string): Cell => ({ oid: builtins.TIMESTAMPTZ, text: value });
@@ -39,6 +40,13 @@ function rowsFor(sqlText: string): Cell[][] {
       { oid: builtins.INT4, text: "1" },
       timestamptz("2026-10-01 00:00:00+00"),
     ]);
+  }
+  if (sqlText.includes(`from "call"`) && sqlText.includes("to_char")) {
+    // Two of the three calls fell on the day before `NOW`, one on the day itself.
+    return [
+      [text(AGENT_ID), text("2026-10-11"), { oid: builtins.INT4, text: "2" }],
+      [text(AGENT_ID), text("2026-10-12"), { oid: builtins.INT4, text: "1" }],
+    ];
   }
   if (sqlText.includes(`from "call"`)) {
     return [[text(AGENT_ID), { oid: builtins.INT4, text: "3" }, timestamptz(LAST_CALL)]];
@@ -77,5 +85,25 @@ describe("listAgents", () => {
     assert.equal(withCalls.callCount, 3);
     assert.equal(idle?.lastCallAt, null);
     assert.equal(idle?.callCount, 0);
+  });
+
+  it("buckets the last seven days oldest first, with zeros for quiet days", async () => {
+    globalWithPool.voxaiPool = fakePool;
+
+    const rows = await listAgents("workspace", { now: NOW });
+    const withCalls = rows.find((row) => row.id === AGENT_ID);
+    const idle = rows.find((row) => row.id === IDLE_AGENT_ID);
+
+    assert.deepEqual(withCalls?.dailyCalls, [0, 0, 0, 0, 0, 2, 1]);
+    assert.deepEqual(idle?.dailyCalls, [0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it("reports a draft as having no saved version and no numbers", async () => {
+    globalWithPool.voxaiPool = fakePool;
+
+    const [row] = await listAgents("workspace", { now: NOW });
+
+    assert.equal(row?.saved, null);
+    assert.deepEqual(row?.phoneNumbers, []);
   });
 });

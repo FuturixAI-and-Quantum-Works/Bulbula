@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { AgentConfig } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 
@@ -26,16 +26,35 @@ export type AgentListRow = {
   /** Null while the agent is a draft, which is also why it cannot take a call. */
   currentVersion: number | null;
   updatedAt: Date;
-  /** The number inbound calls arrive on, when one is bound. */
-  phoneNumber: string | null;
+  /** Every number inbound calls arrive on for this agent, in a stable order. */
+  phoneNumbers: readonly string[];
   callCount: number;
   lastCallAt: Date | null;
+  /** Calls per day over the last seven days, oldest first, in the workspace's timezone. */
+  dailyCalls: readonly number[];
+  /** The live version's configuration, or null for a draft. What readiness is judged on. */
+  saved: { config: AgentConfig; systemPrompt: string } | null;
 };
+
+const DAY_MS = 86_400_000;
+
+/** How many days the list's call sparkline covers. */
+export const LIST_WINDOW_DAYS = 7;
+
+/** `YYYY-MM-DD` in a zone. `en-CA` sorts lexicographically and needs no parsing. */
+function dayKey(at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(at);
+}
 
 /**
  * Agents in a workspace, newest edit first, with the figures the list shows.
  *
- * Three queries stitched together in memory rather than one join, and that is the
+ * Several queries stitched together in memory rather than one join, and that is the
  * load-bearing decision here. An agent can hold a phone number *and* have calls, so
  * a single query joining both tables multiplies the call aggregate by the number of
  * matching phone rows — the classic fan-out, which reports a call count that is
@@ -45,8 +64,12 @@ export type AgentListRow = {
  * Three round trips is the right cost: each is indexed, and the alternative is a
  * subquery per row.
  */
-export async function listAgents(workspaceId: string): Promise<readonly AgentListRow[]> {
+export async function listAgents(
+  workspaceId: string,
+  options: { timeZone?: string; now?: Date } = {},
+): Promise<readonly AgentListRow[]> {
   const db = getDb();
+  const { timeZone = "UTC", now = new Date() } = options;
 
   const agents = await db
     .select({
@@ -94,26 +117,78 @@ export async function listAgents(workspaceId: string): Promise<readonly AgentLis
     .from(schema.phoneNumber)
     .where(
       and(eq(schema.phoneNumber.workspaceId, workspaceId), isNull(schema.phoneNumber.releasedAt)),
-    );
+    )
+    .orderBy(schema.phoneNumber.e164);
+
+  // Calls per agent per local day for the sparkline. Bucketed by the database in the
+  // workspace's zone, because a call at 23:30 local belongs to that day and not to the
+  // next UTC one. The zone is a bound parameter, never interpolated.
+  const windowStart = new Date(now.getTime() - LIST_WINDOW_DAYS * DAY_MS);
+  const dailyStats = await db
+    .select({
+      agentId: schema.call.agentId,
+      day: sql<string>`to_char(${schema.call.createdAt} at time zone ${timeZone}, 'YYYY-MM-DD')`,
+      calls: sql<number>`count(*)::int`,
+    })
+    .from(schema.call)
+    .where(and(eq(schema.call.workspaceId, workspaceId), gte(schema.call.createdAt, windowStart)))
+    // By ordinal for the day. Repeating the expression would bind the zone a second
+    // time as a different parameter, and Postgres then cannot prove the select and
+    // group-by expressions are the same and rejects the query.
+    .groupBy(schema.call.agentId, sql`2`);
+
+  // The live version of every live agent, joined on the pointer so each agent
+  // contributes exactly one row.
+  const liveVersions = await db
+    .select({
+      agentId: schema.agentVersion.agentId,
+      config: schema.agentVersion.config,
+      systemPrompt: schema.agentVersion.systemPrompt,
+    })
+    .from(schema.agentVersion)
+    .innerJoin(
+      schema.agent,
+      and(
+        eq(schema.agent.id, schema.agentVersion.agentId),
+        eq(schema.agent.currentVersion, schema.agentVersion.version),
+      ),
+    )
+    .where(and(eq(schema.agent.workspaceId, workspaceId), isNull(schema.agent.archivedAt)));
 
   const statsByAgent = new Map(callStats.map((row) => [row.agentId, row]));
+  const liveByAgent = new Map(liveVersions.map((row) => [row.agentId, row]));
 
-  const numberByAgent = new Map<string, string>();
+  const numbersByAgent = new Map<string, string[]>();
   for (const row of numbers) {
     if (row.agentId !== null) {
-      numberByAgent.set(row.agentId, row.e164);
+      numbersByAgent.set(row.agentId, [...(numbersByAgent.get(row.agentId) ?? []), row.e164]);
     }
+  }
+
+  // Oldest first, so the sparkline reads left to right as time does.
+  const days = Array.from({ length: LIST_WINDOW_DAYS }, (_, index) =>
+    dayKey(new Date(now.getTime() - (LIST_WINDOW_DAYS - 1 - index) * DAY_MS), timeZone),
+  );
+  const dailyByAgent = new Map<string, Map<string, number>>();
+  for (const row of dailyStats) {
+    const byDay = dailyByAgent.get(row.agentId) ?? new Map<string, number>();
+    byDay.set(row.day, row.calls);
+    dailyByAgent.set(row.agentId, byDay);
   }
 
   return agents.map((agent) => {
     const stats = statsByAgent.get(agent.id);
+    const live = liveByAgent.get(agent.id);
+    const byDay = dailyByAgent.get(agent.id);
     return {
       ...agent,
-      phoneNumber: numberByAgent.get(agent.id) ?? null,
+      phoneNumbers: numbersByAgent.get(agent.id) ?? [],
       // Zero rather than null for an agent that has never run: "0 calls" is a true
       // statement about the agent, unlike a blank cell which reads as unknown.
       callCount: stats?.callCount ?? 0,
       lastCallAt: stats?.lastCallAt ?? null,
+      dailyCalls: days.map((day) => byDay?.get(day) ?? 0),
+      saved: live === undefined ? null : { config: live.config, systemPrompt: live.systemPrompt },
     };
   });
 }

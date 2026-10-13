@@ -36,8 +36,8 @@ import { archiveAgent, duplicateAgent } from "../app/(dashboard)/agents/actions"
 export type AgentRowActionsProps = {
   agentId: string;
   agentName: string;
-  /** Shown in the confirmation, because retiring an agent frees its number. */
-  phoneNumber: string | null;
+  /** Shown in the confirmation, because retiring an agent frees its numbers. */
+  phoneNumbers: readonly string[];
   /** Shown in the confirmation, so the user knows what history is being kept. */
   callCount: number;
 };
@@ -45,7 +45,7 @@ export type AgentRowActionsProps = {
 export function AgentRowActions({
   agentId,
   agentName,
-  phoneNumber,
+  phoneNumbers,
   callCount,
 }: AgentRowActionsProps) {
   const router = useRouter();
@@ -153,9 +153,9 @@ export function AgentRowActions({
         <Stack gap="md">
           <Text size="sm" tone="muted">
             It stops answering calls immediately and leaves the agent list.
-            {phoneNumber === null
+            {phoneNumbers.length === 0
               ? null
-              : ` ${phoneNumber} is released and can be pointed at another agent.`}
+              : ` ${phoneNumbers.join(", ")} ${phoneNumbers.length === 1 ? "is" : "are"} released and can be pointed at another agent.`}
           </Text>
 
           {/*

@@ -4,12 +4,15 @@ import {
   appError,
   e164Schema,
   engineCallRequestSchema,
+  engineWebCallRequestSchema,
   err,
   httpStatusForError,
+  isTerminalStatus,
   ok,
   transferModes,
   type AppError,
   type EngineCallResponse,
+  type EngineWebCallResponse,
   type Result,
 } from "@voxai/core";
 import {
@@ -26,10 +29,16 @@ import { getCredential } from "@voxai/db";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 import { attachMedia, type CallManager } from "../calls/manager.js";
+import { providersForCall } from "../conversation/providers.js";
 import type { Env } from "../env.js";
 import { log, logError, redactUrl } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
-import { isInternalCaller, issueMediaToken, verifyMediaToken } from "../secrets.js";
+import {
+  isInternalCaller,
+  issueMediaToken,
+  verifyMediaToken,
+  WEB_CALL_TOKEN_TTL_MS,
+} from "../secrets.js";
 import { loadPinnedVersion, resolveCurrentVersion } from "../store/agent.js";
 import {
   applyProviderStatus,
@@ -37,6 +46,7 @@ import {
   attachRecording,
   createInboundCall,
   createOutboundCall,
+  createWebCall,
   findCallWorkspace,
   findInboundAgent,
   loadCall,
@@ -46,16 +56,20 @@ import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
 /**
  * The engine's HTTP and WebSocket surface.
  *
- * ## Five routes, and why each exists
+ * ## Six routes, and why each exists
  *
  * - `GET /health` — Render's health check. Reports draining state, because a draining
  *   instance should be taken out of rotation rather than sent new calls.
  * - `POST /webhook/:provider/incoming` — a carrier telling us someone dialled one of our
  *   numbers. Answers the call and opens a media stream back to us.
  * - `POST /webhook/:provider/status` — carrier status changes.
- * - `WS /media/:callId` — the carrier's audio stream. **Authenticated**, see below.
+ * - `WS /media/:callId` — the carrier's or the browser's audio stream. **Authenticated**,
+ *   see below.
  * - `POST /calls` — internal, called by the worker to place an outbound call. Requires the
  *   `ENGINE_INTERNAL_TOKEN` bearer token.
+ * - `POST /calls/web` — internal, called by the dashboard's server to create a browser test
+ *   call. Same bearer token. Answers with the media URL the browser itself connects to,
+ *   which only accepts a socket from `WEB_APP_ORIGIN`.
  *
  * ## The media endpoint is the security-critical one
  *
@@ -72,7 +86,7 @@ import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
  *
  * ## Why the routing is hand-rolled
  *
- * Five routes, two of which are not HTTP at all. A framework would add a dependency, a
+ * Six routes, two of which are not HTTP at all. A framework would add a dependency, a
  * middleware model, and its own body-parsing — and body parsing is exactly what
  * `parseWebhook` must not have, since it hashes the exact bytes the provider sent.
  */
@@ -96,7 +110,8 @@ function sendError(response: ServerResponse, error: AppError): void {
 type ResponseBody =
   | { readonly status: "ok" | "draining"; readonly activeCalls: number }
   | { readonly ok: true }
-  | EngineCallResponse;
+  | EngineCallResponse
+  | EngineWebCallResponse;
 
 function sendJson(response: ServerResponse, status: number, body: ResponseBody): void {
   response.writeHead(status, { "content-type": "application/json" });
@@ -227,7 +242,14 @@ async function handleRequest(params: {
     return;
   }
 
-  if (request.method === "POST" && path === "/calls") {
+  const internalRoute =
+    request.method === "POST" && path === "/calls"
+      ? handlePlaceCall
+      : request.method === "POST" && path === "/calls/web"
+        ? handleCreateWebCall
+        : null;
+
+  if (internalRoute !== null) {
     if (
       !isInternalCaller({
         expected: env.ENGINE_INTERNAL_TOKEN,
@@ -242,11 +264,24 @@ async function handleRequest(params: {
       );
       return;
     }
-    await handlePlaceCall({ env, calls, request, response });
+    await internalRoute({ env, calls, request, response });
     return;
   }
 
   sendError(response, appError("not_found", "No such endpoint.", { retryable: false }));
+}
+
+/** An internal request body, parsed as JSON but not yet validated. */
+async function readJson(request: IncomingMessage): Promise<Result<unknown>> {
+  const rawBody = await readBody(request);
+  if (!rawBody.ok) return rawBody;
+  try {
+    return ok(JSON.parse(rawBody.value));
+  } catch {
+    return err(
+      appError("invalid_input", "This request body is not valid JSON.", { retryable: false }),
+    );
+  }
 }
 
 /**
@@ -805,24 +840,13 @@ async function handlePlaceCall(params: {
     return;
   }
 
-  const rawBody = await readBody(request);
-  if (!rawBody.ok) {
-    sendError(response, rawBody.error);
+  const json = await readJson(request);
+  if (!json.ok) {
+    sendError(response, json.error);
     return;
   }
 
-  let json: unknown;
-  try {
-    json = JSON.parse(rawBody.value);
-  } catch {
-    sendError(
-      response,
-      appError("invalid_input", "This request body is not valid JSON.", { retryable: false }),
-    );
-    return;
-  }
-
-  const parsed = engineCallRequestSchema.safeParse(json);
+  const parsed = engineCallRequestSchema.safeParse(json.value);
   if (!parsed.success) {
     sendError(
       response,
@@ -960,6 +984,108 @@ async function handlePlaceCall(params: {
 }
 
 /**
+ * Creates a browser test call and hands back the URL its browser connects to.
+ *
+ * Internal: called by the dashboard's server, which holds `ENGINE_INTERNAL_TOKEN` and has
+ * already checked the user may use this workspace. Everything that can fail is checked here,
+ * before the browser connects, so a missing key reads as a message on the button the user
+ * just pressed rather than a call that connects and drops.
+ */
+async function handleCreateWebCall(params: {
+  readonly env: Env;
+  readonly calls: CallManager;
+  readonly request: IncomingMessage;
+  readonly response: ServerResponse;
+}): Promise<void> {
+  const { env, calls, request, response } = params;
+
+  const admitted = calls.admits();
+  if (!admitted.ok) {
+    sendError(response, admitted.error);
+    return;
+  }
+
+  const json = await readJson(request);
+  if (!json.ok) {
+    sendError(response, json.error);
+    return;
+  }
+
+  const parsed = engineWebCallRequestSchema.safeParse(json.value);
+  if (!parsed.success) {
+    sendError(
+      response,
+      appError("invalid_input", "A test call needs a workspaceId and an agentId.", {
+        retryable: false,
+        cause: parsed.error,
+      }),
+    );
+    return;
+  }
+  const { workspaceId, agentId } = parsed.data;
+
+  if (env.WEB_APP_ORIGIN === undefined) {
+    sendError(
+      response,
+      appError("invalid_state", "Browser test calls need WEB_APP_ORIGIN set on the engine.", {
+        retryable: false,
+      }),
+    );
+    return;
+  }
+
+  const version = await resolveCurrentVersion({ workspaceId, agentId });
+  if (!version.ok) {
+    sendError(response, version.error);
+    return;
+  }
+
+  const agent = await loadPinnedVersion({ workspaceId, agentId, version: version.value });
+  if (!agent.ok) {
+    sendError(response, agent.error);
+    return;
+  }
+
+  // Resolved only to be checked: the call manager resolves them again when the browser
+  // connects, through the same function, so this cannot vouch for providers the call skips.
+  const providers = await providersForCall(env, { workspaceId, config: agent.value.config });
+  if (!providers.ok) {
+    sendError(response, providers.error);
+    return;
+  }
+
+  const now = Date.now();
+  const created = await createWebCall({
+    workspaceId,
+    agentId,
+    agentVersion: version.value,
+    limit: env.MAX_WEB_CALLS_PER_WORKSPACE,
+    // A test call still unconnected after its media URL expired can never connect.
+    staleBefore: new Date(now - WEB_CALL_TOKEN_TTL_MS),
+  });
+  if (!created.ok) {
+    sendError(response, created.error);
+    return;
+  }
+
+  const { callId } = created.value;
+  const token = issueMediaToken({
+    masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
+    callId,
+    now,
+    ttlMs: WEB_CALL_TOKEN_TTL_MS,
+  });
+
+  log.info("A browser test call was created.", { callId, agentId });
+
+  sendJson(response, 201, {
+    callId,
+    mediaUrl: mediaStreamUrl(env.PUBLIC_ENGINE_URL, callId, token),
+    expiresAt: now + WEB_CALL_TOKEN_TTL_MS,
+  });
+}
+
+/**
  * Completes a media socket upgrade, if and only if the token verifies.
  *
  * The order here is the security property. The token is checked, then the call is loaded,
@@ -1028,6 +1154,32 @@ async function handleUpgrade(params: {
     log.warn("A media stream was refused: no such call.", { callId });
     refuseUpgrade(socket, 404, "Not Found");
     return;
+  }
+
+  // A token stays valid for minutes, and a call can end well inside that, so a valid token
+  // must not be able to start a finished conversation over again.
+  if (isTerminalStatus(call.value.status)) {
+    log.warn("A media stream was refused: the call has ended.", { callId });
+    refuseUpgrade(socket, 410, "Gone");
+    return;
+  }
+
+  if (call.value.direction === "web") {
+    // Carriers send no `Origin`, so this binds only browser calls. A browser always sends
+    // one on a WebSocket and a page cannot forge it, so a leaked media URL opened from any
+    // other site is refused.
+    if (env.WEB_APP_ORIGIN === undefined || request.headers.origin !== env.WEB_APP_ORIGIN) {
+      log.warn("A browser media stream was refused: wrong origin.", { callId });
+      refuseUpgrade(socket, 403, "Forbidden");
+      return;
+    }
+    // A test call connects exactly once. A reconnect, even with a still-valid token, would
+    // otherwise start a second conversation on a call already running or finished.
+    if (call.value.status !== "queued") {
+      log.warn("A browser media stream was refused: the call already connected.", { callId });
+      refuseUpgrade(socket, 409, "Conflict");
+      return;
+    }
   }
 
   sockets.handleUpgrade(request, socket, head, (raw) => {

@@ -81,9 +81,16 @@ export function TranscriptView({
    * Whether the view is following new content. A ref alongside the state, because
    * the ResizeObserver callback below runs outside React's render cycle and must
    * read the current value rather than the one captured when it was created.
+   *
+   * Initialised from `live`, which is the load-bearing part. Attached means "pin to
+   * the bottom", and that is right for a call in progress — the newest turn is the
+   * one being spoken. It is wrong for a finished transcript: starting attached
+   * scrolls a completed call to its last line, so a reader auditing it lands at the
+   * end of the conversation and has to scroll up to find the beginning. A finished
+   * transcript is a document, and a document opens at the top.
    */
-  const attachedRef = useRef(true);
-  const [attached, setAttached] = useState(true);
+  const attachedRef = useRef(live);
+  const [attached, setAttached] = useState(live);
 
   const setAttachment = useCallback((next: boolean) => {
     attachedRef.current = next;

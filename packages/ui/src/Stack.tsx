@@ -60,8 +60,26 @@ export type StackProps = Omit<React.HTMLAttributes<HTMLElement>, "className" | "
      * The element to render, so markup stays semantic without a second
      * primitive. A `form` needs its own primitive because its event handlers
      * and attributes genuinely differ.
+     *
+     * `ul`, `ol`, and `li` are here because a vertical stack of items is very
+     * often a real list — a chart legend, a set of statuses — and marking one up
+     * as divs costs a screen reader user the item count and list navigation. A
+     * caller using them is responsible for the nesting: `li` only inside `ul` or
+     * `ol`. Note that a list rendered this way needs `list-none m-0 p-0` from the
+     * caller to drop the browser's default marker and indent.
      */
-    as?: "div" | "section" | "article" | "aside" | "header" | "footer" | "main" | "nav";
+    as?:
+      | "div"
+      | "section"
+      | "article"
+      | "aside"
+      | "header"
+      | "footer"
+      | "main"
+      | "nav"
+      | "ul"
+      | "ol"
+      | "li";
     /** Layout adjustments from the caller. Never a design value; lint enforces it. */
     className?: string;
   };

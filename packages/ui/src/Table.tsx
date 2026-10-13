@@ -1,0 +1,228 @@
+import { cn } from "./cn";
+
+/**
+ * A data table.
+ *
+ * The one place in the design system that renders `<table>` and its parts. A
+ * campaign's contacts, a workspace's numbers, and a knowledge base's sources are all
+ * genuinely tabular — a row means one record and a column means one field of it — and
+ * a list of `<div>`s carrying `role="row"` gives a screen reader user none of what a
+ * real table does: no row and column counts announced on entry, no "column 3 of 5"
+ * as they move, and no way to navigate by cell.
+ *
+ * ## Why the parts share this file
+ *
+ * `AGENTS.md` §2 asks for one component per file and forbids "a second nameable,
+ * reusable thing" alongside. A `TableCell` is not that: outside a `TableRow` it is
+ * invalid HTML, so the parts are one compound component rather than several
+ * primitives that happen to be related. Same shape as `Menu` and its items.
+ *
+ * ## Overflow
+ *
+ * The scroll container is inside this primitive rather than left to the page. A
+ * five-column table cannot fit 390px, and the alternative to scrolling it here is a
+ * horizontal scrollbar on the whole document — which reads as a page bug rather than
+ * a table that is wider than the phone. `AGENTS.md` §3a is the general form of this:
+ * do not leave overflow to the page.
+ *
+ * The container takes `tabindex="0"` when it scrolls so a keyboard user can reach the
+ * hidden columns at all; without it the only way to scroll a table is a pointer.
+ */
+
+export type TableProps = {
+  /**
+   * What the table lists, for assistive technology. Required, and rendered as a
+   * visible `<caption>` only when `captionVisible` is set.
+   *
+   * Required because a table announced with no name leaves a screen reader user
+   * counting columns to work out what they are reading. Two tables on one page — a
+   * campaign's contacts and its numbers — are indistinguishable without it.
+   */
+  caption: string;
+  /** Shows the caption above the table rather than only announcing it. */
+  captionVisible?: boolean;
+  /** `TableHead` and `TableBody`. */
+  children: React.ReactNode;
+  /** Layout adjustments from the caller. Never a design value; lint enforces it. */
+  className?: string;
+};
+
+export function Table({ caption, captionVisible = false, children, className }: TableProps) {
+  return (
+    <div
+      // Scrolls the table rather than the document. See the note above.
+      className="w-full min-w-0 overflow-x-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      // Reachable by keyboard, and announced as a scrollable region rather than as a
+      // stray focusable div.
+      tabIndex={0}
+      role="region"
+      aria-label={caption}
+    >
+      <table
+        className={cn(
+          // `auto` rather than `fixed`: these tables hold a phone number beside a
+          // status badge beside a timestamp, and the natural widths are more useful
+          // than equal ones.
+          "w-full border-collapse text-start",
+          className,
+        )}
+      >
+        <caption
+          className={cn(
+            "text-start",
+            captionVisible
+              ? "pb-2 text-sm font-medium text-muted-foreground"
+              : // The same treatment `VisuallyHidden` applies. Inlined rather than
+                // composed, because `<caption>` must be the table's first child and
+                // wrapping it in another element moves it out of that position.
+                "absolute w-px h-px p-0 -m-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]",
+          )}
+        >
+          {caption}
+        </caption>
+        {children}
+      </table>
+    </div>
+  );
+}
+
+export type TableHeadProps = {
+  children: React.ReactNode;
+  className?: string;
+};
+
+/** The header row group. Holds one `TableRow` of `TableHeaderCell`s. */
+export function TableHead({ children, className }: TableHeadProps) {
+  return <thead className={cn("border-b border-b-border-default", className)}>{children}</thead>;
+}
+
+export type TableBodyProps = {
+  children: React.ReactNode;
+  className?: string;
+};
+
+export function TableBody({ children, className }: TableBodyProps) {
+  return <tbody className={className}>{children}</tbody>;
+}
+
+export type TableRowProps = {
+  children: React.ReactNode;
+  /**
+   * A hover tint, for a row that is clickable or that the eye has to track across
+   * many columns. Off by default: a hover state on a row nothing happens to is a
+   * false affordance.
+   */
+  interactive?: boolean;
+  className?: string;
+};
+
+export function TableRow({ children, interactive = false, className }: TableRowProps) {
+  return (
+    <tr
+      className={cn(
+        // A rule between rows rather than around them, and dropped on the last row so
+        // the table does not end in a line that reads as a cut-off row.
+        "border-b border-b-border-subtle last:border-b-0",
+        interactive && "transition-colors duration-instant ease-out hover:bg-surface-hover",
+        className,
+      )}
+    >
+      {children}
+    </tr>
+  );
+}
+
+/** Horizontal alignment. `end` is for numbers, which read right-aligned. */
+type CellAlign = "start" | "end";
+
+const alignClass = {
+  start: "text-start",
+  end: "text-end",
+} satisfies Record<CellAlign, string>;
+
+export type TableHeaderCellProps = {
+  children: React.ReactNode;
+  /** `end` for a numeric column, matching the cells below it. */
+  align?: CellAlign;
+  /**
+   * Which axis this header labels. `col` is the default and correct for nearly every
+   * table; `row` is for the first cell of a row when that cell names the row.
+   */
+  scope?: "col" | "row";
+  /** Hides the label visually while keeping it as the column's accessible name. */
+  labelHidden?: boolean;
+  className?: string;
+};
+
+export function TableHeaderCell({
+  children,
+  align = "start",
+  scope = "col",
+  labelHidden = false,
+  className,
+}: TableHeaderCellProps) {
+  return (
+    <th
+      // Without an explicit scope a screen reader has to guess which cells a header
+      // governs, and guesses wrong on any table that is not perfectly rectangular.
+      scope={scope}
+      className={cn(
+        "py-2 px-3 first:ps-4 last:pe-4",
+        "text-xs font-semibold text-muted-foreground",
+        // Column headers do not wrap: a two-line header makes the whole header row
+        // taller and the table's rhythm inconsistent between pages.
+        "whitespace-nowrap align-middle",
+        alignClass[align],
+        labelHidden && "sr-only",
+        className,
+      )}
+    >
+      {children}
+    </th>
+  );
+}
+
+export type TableCellProps = {
+  children: React.ReactNode;
+  align?: CellAlign;
+  /**
+   * Keeps the cell on one line. For a phone number or a timestamp, where a wrap
+   * makes the value harder to read than a scroll does.
+   */
+  nowrap?: boolean;
+  /**
+   * Tabular figures, for a column of numbers.
+   *
+   * A prop rather than something the caller adds, because a feature file writing
+   * `tabular-nums` onto a cell is restyling a primitive — the case AGENTS.md §2
+   * names as a missing variant. It belongs here: proportional digits are not the
+   * same width, so a column of costs or durations comes out ragged and two rows
+   * cannot be compared digit against digit, which is the entire reason the column
+   * is a column.
+   */
+  tabular?: boolean;
+  className?: string;
+};
+
+export function TableCell({
+  children,
+  align = "start",
+  nowrap = false,
+  tabular = false,
+  className,
+}: TableCellProps) {
+  return (
+    <td
+      className={cn(
+        "py-3 px-3 first:ps-4 last:pe-4",
+        "text-sm text-foreground align-middle",
+        alignClass[align],
+        nowrap && "whitespace-nowrap",
+        tabular && "tabular-nums",
+        className,
+      )}
+    >
+      {children}
+    </td>
+  );
+}

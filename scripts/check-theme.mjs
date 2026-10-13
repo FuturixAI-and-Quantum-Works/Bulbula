@@ -87,6 +87,25 @@ const EXPECTED_CLASSES = [
   "duration-slow",
   "duration-exit-slow",
   "duration-exit-fast",
+  // The categorical palette, used by the cost and latency breakdown bars and the
+  // per-agent chart. Asserted because a `--series-*` name missing from
+  // `@theme inline` emits no utility, and a breakdown bar whose segments have no
+  // background is indistinguishable from one with no data.
+  "bg-series-1",
+  "bg-series-2",
+  "bg-series-3",
+  "bg-series-4",
+  "bg-series-5",
+  // The chart bar's own height, read from a custom property set per datum. The
+  // shorthand `var()` form is the one the component writes, and the two forms are
+  // not interchangeable across every utility.
+  "h-(--voxai-bar-height)",
+  "w-(--voxai-segment-width)",
+  // The scrolling transcript panel's height. A namespace slip here (`--size-*`
+  // rather than `--spacing-*`) emits no utility, and the panel then takes its
+  // content's full height and runs a long call's transcript down the whole page
+  // instead of scrolling inside its card.
+  "h-panel-scroll",
 ];
 
 /**

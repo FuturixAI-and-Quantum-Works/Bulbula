@@ -73,7 +73,16 @@ export type RowJustify = NonNullable<VariantProps<typeof row>["justify"]>;
  */
 export type RowProps = Omit<React.HTMLAttributes<HTMLElement>, "className" | "color"> &
   VariantProps<typeof row> & {
-    as?: "div" | "section" | "header" | "footer" | "nav" | "span";
+    /**
+     * The element to render.
+     *
+     * `ul`, `ol`, and `li` are here for the same reason as on `Stack`: a row of
+     * items is often a real list — a chart legend, a set of tags — and rendering
+     * one as divs costs a screen reader user the item count and list navigation.
+     * The caller owns the nesting (`li` only inside `ul` or `ol`) and needs
+     * `list-none m-0 p-0` to drop the browser's default marker and indent.
+     */
+    as?: "div" | "section" | "header" | "footer" | "nav" | "span" | "ul" | "ol" | "li";
     /** Layout adjustments from the caller. Never a design value; lint enforces it. */
     className?: string;
   };

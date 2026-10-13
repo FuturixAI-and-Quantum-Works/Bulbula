@@ -253,6 +253,30 @@
   --meter-mid: var(--color-amber-400);
   --meter-high: var(--color-red-500);
   --meter-track: var(--color-neutral-200);
+
+  /* ── Categorical series ──
+   *
+   * For a chart or a breakdown bar where each part is a different *kind* of
+   * thing rather than a different amount: the four stages of a response, the five
+   * services a call is billed by. Numbered rather than named after any of those,
+   * because the palette is the design system's and the meaning is the caller's —
+   * a primitive that knows what "synthesizer" is has stopped being a primitive.
+   *
+   * Five is the ceiling on purpose. Past five categories a reader cannot hold the
+   * legend in their head and the answer is a table, not more hues. So there is no
+   * `--series-6`, and a sixth category has to be an explicit "other".
+   *
+   * Ordered by how far apart the hues are, not by ramp position: 1 and 2 are the
+   * pair most often compared, so they are teal and violet rather than teal and
+   * green. Every one of these carries a text label wherever it is used, since a
+   * hue is never the only channel.
+   */
+  --series-1: var(--color-signal-600);
+  --series-2: var(--color-violet-500);
+  --series-3: var(--color-amber-500);
+  --series-4: var(--color-green-600);
+  /* Grey, and last: it reads as "the remainder" next to four chromatic steps. */
+  --series-5: var(--color-neutral-500);
 }
 
 /**
@@ -356,6 +380,15 @@
   --meter-mid: var(--color-amber-400);
   --meter-high: var(--color-red-500);
   --meter-track: var(--color-neutral-850);
+
+  /* Lighter steps, because these are fills on a dark canvas and the light theme's
+   * 500-600 steps read as muddy against it. Same hue order, so a chart does not
+   * change which category is which between themes. */
+  --series-1: var(--color-signal-400);
+  --series-2: var(--color-violet-400);
+  --series-3: var(--color-amber-400);
+  --series-4: var(--color-green-400);
+  --series-5: var(--color-neutral-400);
 }
 
 /**
@@ -428,6 +461,15 @@
 
   --ring: var(--color-signal-800);
   --media-outline: oklch(0% 0 0 / 0.24);
+
+  /* 700-800 steps, matching the rest of this theme: a chart fill here has to
+   * carry the same weight as the solid fills, and the `:root` 500-600 steps would
+   * undercut the point of a high-contrast theme. */
+  --series-1: var(--color-signal-800);
+  --series-2: var(--color-violet-800);
+  --series-3: var(--color-amber-800);
+  --series-4: var(--color-green-800);
+  --series-5: var(--color-neutral-700);
 }
 
 /* ── Scales ────────────────────────────────────────────────────────────────
@@ -527,6 +569,12 @@
   --color-meter-mid: var(--meter-mid);
   --color-meter-high: var(--meter-high);
   --color-meter-track: var(--meter-track);
+
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
 
   /* ── Typography ──
    * Sizes are a modular scale so headings relate to body text rather than merely
@@ -762,6 +810,13 @@
   --spacing-orb-sm: 10rem;
   --spacing-orb-md: 17.5rem;
   --spacing-orb-lg: 26.25rem;
+
+  /* The height a scrolling panel gets when it holds a list too long to show whole:
+   * a call's transcript, a campaign's contacts. Tall enough to show several items
+   * and make the scroll obviously a scroll, short enough that the panels below it
+   * are not pushed off screen — a twenty-minute call would otherwise run the page
+   * to twenty thousand pixels. In `--spacing-*` so it feeds `h-` and `max-h-`. */
+  --spacing-panel-scroll: 32rem;
 
   /* Reading measures. */
   --container-prose: 68ch; /* Long-form text, ~70 characters. */

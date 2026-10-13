@@ -1,7 +1,9 @@
 "use client";
 
+import { useId } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "./cn";
+import { HelpText } from "./HelpText";
 import { VisuallyHidden } from "./VisuallyHidden";
 
 /**
@@ -92,6 +94,24 @@ export type SwitchProps = Omit<
   React.ComponentPropsWithRef<"input">,
   "type" | "size" | "children" | "role" | "className"
 > & {
+  /**
+   * Guidance under the row, wired to the input with `aria-describedby`.
+   *
+   * The switch owns its own hint rather than being wrapped in a `Field`, following
+   * `RadioGroup`: both are controls whose label *is* the row, so `Field` would
+   * render a second `<label htmlFor>` pointing at the same input and assistive
+   * technology would announce the name twice. Wrapping one in a `Field` also trips
+   * the spread trap in AGENTS.md §3b — `Field` passes `invalid` to whatever it
+   * wraps, and a prop the control does not declare lands on the DOM node, where
+   * React rejects it.
+   */
+  hint?: React.ReactNode;
+  /**
+   * Failed validation. Declared for the same reason `Slider` declares it: so the
+   * prop is consumed here rather than reaching the `<input>` as an unknown
+   * attribute. Rare on a boolean, but a switch that requires a paid plan is one.
+   */
+  invalid?: boolean;
   /** The visible text, and the control's accessible name. */
   label: React.ReactNode;
   /**
@@ -116,15 +136,22 @@ export function Switch({
   labelHidden = false,
   size,
   labelFirst = false,
+  hint,
+  invalid = false,
   disabled = false,
   className,
   rowClassName,
   ...rest
 }: SwitchProps) {
+  const hintId = useId();
+  const hasHint = hint !== undefined;
+
   const control = (
     <input
       {...rest}
       type="checkbox"
+      aria-describedby={hasHint ? hintId : undefined}
+      aria-invalid={invalid || undefined}
       // `role="switch"` so it is announced as on/off rather than as
       // checked/unchecked, which is what the visual actually communicates.
       // The element stays a checkbox, so Space still toggles it and it still
@@ -141,7 +168,7 @@ export function Switch({
     <span className={labelText({ size, disabled })}>{label}</span>
   );
 
-  return (
+  const row = (
     <label
       className={cn(
         "inline-flex items-center gap-3 min-h-touch py-2",
@@ -164,5 +191,24 @@ export function Switch({
         </>
       )}
     </label>
+  );
+
+  // Returned bare when there is no hint, so a switch in a dense row keeps its
+  // `inline-flex` box and nothing about existing layouts changes.
+  if (!hasHint) {
+    return row;
+  }
+
+  return (
+    // The hint sits outside the `<label>` deliberately. Inside it, the text would
+    // become part of the control's accessible name and be read out on every
+    // toggle; outside, `aria-describedby` makes it a description, which is
+    // announced after the name and only once.
+    <div className="flex flex-col gap-1 min-w-0">
+      {row}
+      <HelpText id={hintId} tone={invalid ? "error" : "muted"}>
+        {hint}
+      </HelpText>
+    </div>
   );
 }

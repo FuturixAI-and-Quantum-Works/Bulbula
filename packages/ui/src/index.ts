@@ -21,6 +21,50 @@ export { PageHeader, type PageHeaderProps } from "./PageHeader";
 export { Card, type CardProps, type CardPadding, type CardElevation, type CardTone } from "./Card";
 export { Divider, type DividerProps } from "./Divider";
 
+// Data display
+//
+// The table family ships from one file because none of its parts is
+// independently nameable: a `TableCell` outside a `TableRow` is invalid HTML, so
+// these are one compound component rather than several related primitives. Same
+// shape as `Menu` and its items.
+export {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  type TableBodyProps,
+  type TableCellProps,
+  type TableHeadProps,
+  type TableHeaderCellProps,
+  type TableProps,
+  type TableRowProps,
+} from "./Table";
+export {
+  DescriptionList,
+  type DescriptionItem,
+  type DescriptionListProps,
+} from "./DescriptionList";
+export { StatTile, type StatTileProps } from "./StatTile";
+// Charts, built from divs and theme tokens rather than a charting library: every
+// library ships its own colors and pixel dimensions, which is the token bypass
+// AGENTS.md §3 forbids. Both render an accessible table of the same figures
+// alongside the picture, because a picture of thirty numbers is nothing to a
+// screen reader.
+export { BarChart, type BarChartDatum, type BarChartProps } from "./BarChart";
+export { BreakdownBar, type BreakdownBarProps, type BreakdownSegment } from "./BreakdownBar";
+// A track split into several states of one whole, for progress rather than
+// composition: a campaign's contacts are done, dialling, failed, or waiting, and
+// four separate bars make that harder to read than one divided track. Distinct
+// from `BreakdownBar`, which compares parts of a total that is already complete.
+export {
+  ProgressBar,
+  type ProgressBarProps,
+  type ProgressSegment,
+  type ProgressTone,
+} from "./ProgressBar";
+
 // Display
 //
 // `Icon` is the only place an icon is rendered, and `IconSvgElement` is
@@ -33,6 +77,10 @@ export { Badge, type BadgeProps, type BadgeTone, type BadgeSize } from "./Badge"
 export { Spinner, type SpinnerProps, type SpinnerSize, type SpinnerTone } from "./Spinner";
 export { Skeleton, SkeletonText, type SkeletonProps, type SkeletonTextProps } from "./Skeleton";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
+// A persistent explanation attached to the content it concerns. Distinct from
+// `Toast`, which disappears on a timer: a legal constraint on calling hours or a
+// file type the ingester refuses has to stay on screen while the user acts on it.
+export { Callout, type CalloutProps, type CalloutTone } from "./Callout";
 
 // Overlays
 export { Dialog, DialogClose, DialogTrigger, type DialogProps } from "./Dialog";
@@ -53,10 +101,29 @@ export { Toaster, toast, type ToastOptions } from "./Toast";
 
 // Navigation
 export { NavItem, type NavItemProps } from "./NavItem";
+// A link that leaves the product. Separate from `ButtonLink` and `NavItem`, which
+// both navigate inside the app through the router's own link component: this one
+// owns the `target`/`rel` pairing that makes an outbound link safe, so no feature
+// file has to remember `noopener`.
+export {
+  ExternalLink,
+  type ExternalLinkProps,
+  type ExternalLinkSize,
+  type ExternalLinkTone,
+} from "./ExternalLink";
 export { Tabs, TabPanel, type TabsProps, type TabPanelProps, type TabDefinition } from "./Tabs";
 
 // Typography
 export { Text, type TextProps, type TextSize, type TextWeight, type TextTone } from "./Text";
+// A link in body text or a table cell, rendering the caller's element so a route
+// inside the app keeps client-side navigation. `ExternalLink` is the counterpart
+// for a destination outside the product, where `target`/`rel` is the point.
+export {
+  TextLink,
+  type TextLinkProps,
+  type TextLinkTone,
+  type TextLinkVariant,
+} from "./TextLink";
 export {
   Heading,
   type HeadingProps,
@@ -89,6 +156,15 @@ export { Checkbox, type CheckboxProps, type CheckboxSize } from "./Checkbox";
 export { Switch, type SwitchProps, type SwitchSize } from "./Switch";
 export { Slider, type SliderProps } from "./Slider";
 export { RadioGroup, type RadioGroupProps, type RadioOption } from "./RadioGroup";
+// A set of short values entered one at a time. Separate from `Input` because a
+// comma-separated string is the wrong model for a set: the user cannot see the
+// members, and removing one means cursor work rather than a click.
+export { TagInput, type TagInputProps, type TagInputSize } from "./TagInput";
+// A file picker. Separate from `Input`, whose text-entry types have nothing in
+// common with a control whose button lives in the shadow DOM and cannot be
+// restyled: the native input stays focusable and labelled while a `Button`
+// triggers it.
+export { FileInput, type FileInputProps } from "./FileInput";
 
 // Form structure
 export { Form, type FormProps } from "./Form";

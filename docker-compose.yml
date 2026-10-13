@@ -1,6 +1,6 @@
 # The whole VoxAI stack on one machine: Postgres with pgvector, S3-compatible
-# storage, the web app, the voice engine, and the scheduler that runs
-# background jobs.
+# storage, the web app, the voice engine, the worker that runs background
+# jobs, and the scheduler that enqueues them.
 #
 #   pnpm setup               # creates .env with generated secrets
 #   docker compose up --build
@@ -140,17 +140,25 @@ services:
       timeout: 5s
       retries: 6
 
-  # Runs one scheduler tick every five minutes, as the Render cron job does.
-  # The tick also runs the jobs it enqueues, because the queue is in-memory.
-  # For the same reason there is no separate worker service yet: with nothing
-  # able to enqueue into its queue it exits at startup (issue #8).
-  scheduler:
+  # Consumes the Postgres job queue: campaign runs, knowledge-base indexing, and
+  # whatever else the web app and the scheduler enqueue.
+  worker:
     <<: *app
-    build:
+    build: &worker-build
       context: .
       target: worker
       args:
         APP: worker
+    image: voxai-worker
+    environment: *app-environment
+    # An in-flight job gets time to finish after `docker compose stop`.
+    stop_grace_period: 1m
+
+  # Runs one scheduler tick every five minutes, as the Render cron job does.
+  # The tick only enqueues jobs; the worker above runs them.
+  scheduler:
+    <<: *app
+    build: *worker-build
     image: voxai-worker
     environment: *app-environment
     command:

@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  check,
   index,
   integer,
   jsonb,
@@ -48,12 +49,28 @@ export const knowledgeBase = pgTable(
     chunkOverlap: integer("chunk_overlap").notNull().default(128),
 
     /**
-     * The embedding model used. Stored because it cannot change without
-     * re-embedding everything: vectors from two models are not comparable, and
-     * mixing them returns confident nonsense.
+     * Where and how this base's text is embedded: any OpenAI-compatible endpoint.
+     * `EmbeddingConfig` in `@voxai/core` is the contract, and explains why this is
+     * per base rather than per workspace.
+     *
+     * None of the first three can change without re-embedding everything: vectors
+     * from two models are not comparable, and mixing them returns confident
+     * nonsense. `planEmbeddingChange` decides when a save has to clear the chunks.
      */
+    embeddingBaseUrl: text("embedding_base_url").notNull().default("https://api.openai.com/v1"),
     embeddingModel: text("embedding_model").notNull().default("text-embedding-3-small"),
+    /**
+     * The model's own vector width. Every response is checked against it, then
+     * zero-padded to `knowledge_chunk.embedding`'s fixed width; see the note on
+     * that table.
+     */
     embeddingDimensions: integer("embedding_dimensions").notNull().default(1536),
+    /**
+     * Which stored credential supplies the bearer token, by provider id. Null means
+     * no key, for a local server that takes none. The default keeps bases created
+     * before this was configurable on the OpenAI key they always used.
+     */
+    embeddingCredentialProvider: text("embedding_credential_provider").default("openai"),
 
     /** How many chunks to retrieve per query. */
     topK: integer("top_k").notNull().default(5),
@@ -67,6 +84,13 @@ export const knowledgeBase = pgTable(
   (table) => [
     uniqueIndex("knowledge_base_workspace_name_key").on(table.workspaceId, table.name),
     index("knowledge_base_workspace_idx").on(table.workspaceId),
+    // The application validates this too (`embeddingConfigSchema`), but a base set
+    // wider than the chunk column by hand would otherwise fail on every insert with
+    // an error that names the column rather than the setting.
+    check(
+      "knowledge_base_embedding_dimensions_check",
+      sql`${table.embeddingDimensions} between 1 and 1536`,
+    ),
   ],
 );
 
@@ -104,9 +128,13 @@ export const knowledgeSource = pgTable(
 /**
  * One embedded chunk.
  *
- * The vector column is fixed at 1536 dimensions, matching the default embedding
- * model. pgvector needs the dimension in the column type, so supporting a model
- * with a different width means a second table rather than a wider column.
+ * The vector column is fixed at 1536 dimensions, because pgvector needs the width in
+ * the column type to build the HNSW index. A base whose model is narrower stores its
+ * vectors zero-padded to 1536 (`toStorageVector` in `@voxai/core`), which leaves
+ * cosine, inner-product, and L2 distances exactly as they were, so one table and one
+ * index serve every model up to that width. Retrieval pads its query vector the same
+ * way. Chunks from different bases are never compared, since every search filters to
+ * one base first.
  */
 export const knowledgeChunk = pgTable(
   "knowledge_chunk",

@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
+import { allProviders, embeddingConfigSchema, planEmbeddingChange } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 
@@ -192,6 +193,158 @@ export async function addUrlSource(input: {
   revalidatePath("/knowledge");
   return { status: "ok" };
 }
+
+export type UpdateEmbeddingSettingsResult =
+  | { readonly status: "saved"; readonly isReindexing: boolean }
+  | { readonly status: "unchanged" }
+  /** The change would delete indexed passages; resubmit with `confirmReembed` to go ahead. */
+  | { readonly status: "confirmation_required"; readonly chunkCount: number }
+  | { readonly status: "error"; readonly message: string };
+
+/**
+ * Changes where and how a knowledge base is embedded.
+ *
+ * A change of model, width, or endpoint invalidates every stored vector, so it never
+ * happens as a side effect: with passages already indexed, the first save returns
+ * `confirmation_required` and nothing is written. Once confirmed, the settings, the
+ * chunk deletion, and the sources going back to `pending` commit together, so the base
+ * is never left holding vectors from the old model under the new model's name. A change
+ * of credential alone keeps the vectors.
+ *
+ * The `knowledge_base` row is locked `for update` before anything is deleted,
+ * deliberately: the ingester locks the same row `for share` before writing chunks, and
+ * that conflict is what makes the two transactions serialise, so an ingest that embedded
+ * with the old model cannot write after this save. See the guard in `knowledge-ingest.ts`.
+ */
+export async function updateEmbeddingSettings(input: {
+  readonly knowledgeBaseId: string;
+  readonly baseUrl: string;
+  readonly model: string;
+  readonly dimensions: number;
+  readonly credentialProvider: string | null;
+  readonly confirmReembed: boolean;
+}): Promise<UpdateEmbeddingSettingsResult> {
+  const { workspace } = await requireWorkspace();
+
+  if (!canAdminister(workspace.role)) {
+    return {
+      status: "error",
+      message:
+        "Only an owner or admin can change embedding settings, because re-indexing costs money.",
+    };
+  }
+
+  const parsed = embeddingConfigSchema.safeParse({
+    baseUrl: input.baseUrl,
+    model: input.model,
+    dimensions: input.dimensions,
+    credentialProvider: input.credentialProvider,
+  });
+  if (!parsed.success) {
+    return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the settings." };
+  }
+  const next = parsed.data;
+
+  if (
+    next.credentialProvider !== null &&
+    !embeddingCredentialProviders.has(next.credentialProvider)
+  ) {
+    return { status: "error", message: "Choose a connected provider that has an API key." };
+  }
+
+  const db = getDb();
+
+  return db.transaction(async (tx) => {
+    // Locked for the length of the save, so two admins saving at once cannot both
+    // read the old settings and each decide differently whether to clear the chunks.
+    const baseRows = await tx
+      .select({
+        baseUrl: schema.knowledgeBase.embeddingBaseUrl,
+        model: schema.knowledgeBase.embeddingModel,
+        dimensions: schema.knowledgeBase.embeddingDimensions,
+        credentialProvider: schema.knowledgeBase.embeddingCredentialProvider,
+      })
+      .from(schema.knowledgeBase)
+      .where(
+        and(
+          eq(schema.knowledgeBase.id, input.knowledgeBaseId),
+          eq(schema.knowledgeBase.workspaceId, workspace.id),
+        ),
+      )
+      .for("update");
+
+    const current = baseRows[0];
+    if (current === undefined) {
+      return { status: "error", message: "That knowledge base is not in this workspace." } as const;
+    }
+
+    const chunkRows = await tx
+      .select({ chunkCount: count() })
+      .from(schema.knowledgeChunk)
+      .where(eq(schema.knowledgeChunk.knowledgeBaseId, input.knowledgeBaseId));
+
+    const plan = planEmbeddingChange({
+      current,
+      next,
+      chunkCount: chunkRows[0]?.chunkCount ?? 0,
+      confirmReembed: input.confirmReembed,
+    });
+
+    if (plan.kind === "unchanged") return { status: "unchanged" } as const;
+    if (plan.kind === "confirmation_required") {
+      return { status: "confirmation_required", chunkCount: plan.chunkCount } as const;
+    }
+
+    const settings = {
+      embeddingBaseUrl: next.baseUrl,
+      embeddingModel: next.model,
+      embeddingDimensions: next.dimensions,
+      embeddingCredentialProvider: next.credentialProvider,
+    };
+
+    if (plan.kind === "update") {
+      await tx
+        .update(schema.knowledgeBase)
+        .set(settings)
+        .where(eq(schema.knowledgeBase.id, input.knowledgeBaseId));
+      revalidatePath(`/knowledge/${input.knowledgeBaseId}`);
+      return { status: "saved", isReindexing: false } as const;
+    }
+
+    // `reembed`. The sources go back to `pending` and wait for the worker, with the
+    // same limitation `addUrlSource` has: see this file's header.
+    const sources = await tx
+      .update(schema.knowledgeSource)
+      .set({ status: "pending", errorMessage: null, chunkCount: 0 })
+      .where(eq(schema.knowledgeSource.knowledgeBaseId, input.knowledgeBaseId))
+      .returning({ id: schema.knowledgeSource.id });
+
+    await tx
+      .update(schema.knowledgeBase)
+      // A base with sources is no longer searchable until they are indexed again. One
+      // with none keeps its status, since there is nothing to wait for.
+      .set(sources.length > 0 ? { ...settings, status: "pending", errorMessage: null } : settings)
+      .where(eq(schema.knowledgeBase.id, input.knowledgeBaseId));
+
+    await tx
+      .delete(schema.knowledgeChunk)
+      .where(eq(schema.knowledgeChunk.knowledgeBaseId, input.knowledgeBaseId));
+
+    revalidatePath(`/knowledge/${input.knowledgeBaseId}`);
+    revalidatePath("/knowledge");
+    return { status: "saved", isReindexing: sources.length > 0 } as const;
+  });
+}
+
+/**
+ * Providers whose stored credential can authenticate an embeddings request: every
+ * catalogued provider with an `apiKey` field, since that is the field the worker reads.
+ */
+const embeddingCredentialProviders = new Set(
+  allProviders
+    .filter((provider) => provider.credentials.some((field) => field.key === "apiKey"))
+    .map((provider) => provider.id),
+);
 
 /**
  * Removes a source and the chunks it contributed.

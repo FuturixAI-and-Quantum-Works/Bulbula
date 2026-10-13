@@ -61,6 +61,23 @@ export {
   ttsProviders,
 } from "./provider-registry";
 
+/**
+ * Knowledge base embedding settings. Shared because the dashboard validates and saves
+ * them, the worker embeds with them, and both must agree on what forces a re-index.
+ */
+export {
+  type EmbeddingChangePlan,
+  type EmbeddingConfig,
+  DEFAULT_EMBEDDING_BASE_URL,
+  DEFAULT_EMBEDDING_MODEL,
+  EMBEDDING_STORAGE_DIMENSIONS,
+  embeddingConfigSchema,
+  embeddingsEndpoint,
+  planEmbeddingChange,
+  requiresReembedding,
+  toStorageVector,
+} from "./embedding";
+
 export {
   type AgentConfig,
   type CallGuardrails,

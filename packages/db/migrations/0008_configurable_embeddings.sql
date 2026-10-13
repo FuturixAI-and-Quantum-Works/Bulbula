@@ -1,0 +1,3 @@
+ALTER TABLE "knowledge_base" ADD COLUMN "embedding_base_url" text DEFAULT 'https://api.openai.com/v1' NOT NULL;--> statement-breakpoint
+ALTER TABLE "knowledge_base" ADD COLUMN "embedding_credential_provider" text DEFAULT 'openai';--> statement-breakpoint
+ALTER TABLE "knowledge_base" ADD CONSTRAINT "knowledge_base_embedding_dimensions_check" CHECK ("knowledge_base"."embedding_dimensions" between 1 and 1536);

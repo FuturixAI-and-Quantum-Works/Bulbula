@@ -1,4 +1,13 @@
-import { appError, err, ok, type Result } from "@voxai/core";
+import {
+  appError,
+  embeddingConfigSchema,
+  err,
+  ok,
+  requiresReembedding,
+  toStorageVector,
+  type EmbeddingConfig,
+  type Result,
+} from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { and, eq, inArray } from "drizzle-orm";
 import type { EmbeddingClient } from "../clients/embedding-client";
@@ -36,7 +45,7 @@ export type KnowledgeIngestDependencies = {
   /** Built per workspace by the router, so a tenant's key is never reused. */
   readonly embeddingFor: (params: {
     readonly workspaceId: string;
-    readonly model: string;
+    readonly config: EmbeddingConfig;
   }) => EmbeddingClient;
   /** Absent when object storage is unconfigured; file sources then fail cleanly. */
   readonly storage: StorageClient | null;
@@ -73,7 +82,10 @@ export function createKnowledgeIngestHandler(
       .select({
         chunkSize: schema.knowledgeBase.chunkSize,
         chunkOverlap: schema.knowledgeBase.chunkOverlap,
+        embeddingBaseUrl: schema.knowledgeBase.embeddingBaseUrl,
         embeddingModel: schema.knowledgeBase.embeddingModel,
+        embeddingDimensions: schema.knowledgeBase.embeddingDimensions,
+        embeddingCredentialProvider: schema.knowledgeBase.embeddingCredentialProvider,
         sourceKind: schema.knowledgeSource.kind,
         origin: schema.knowledgeSource.origin,
         storageKey: schema.knowledgeSource.storageKey,
@@ -168,10 +180,28 @@ export function createKnowledgeIngestHandler(
     }
 
     // --- embed ------------------------------------------------------------
-    const embeddings = dependencies.embeddingFor({
-      workspaceId,
+    // Parsed rather than trusted: the dashboard validates on save, but a row edited by
+    // hand could hold a base URL the client cannot use or a width the column cannot hold.
+    const parsedConfig = embeddingConfigSchema.safeParse({
+      baseUrl: source.embeddingBaseUrl,
       model: source.embeddingModel,
+      dimensions: source.embeddingDimensions,
+      credentialProvider: source.embeddingCredentialProvider,
     });
+    if (!parsedConfig.success) {
+      const message =
+        "This knowledge base's embedding settings are not valid. Fix them in its settings.";
+      await markSource({ sourceId, status: "failed", errorMessage: message });
+      await markBase({ knowledgeBaseId, workspaceId, status: "failed", errorMessage: message });
+      logger.warn("invalid embedding settings", {
+        // The field names only. The values include the base URL, which can carry a token.
+        fields: parsedConfig.error.issues.map((issue) => issue.path.join(".")).join(", "),
+      });
+      return { status: "dead_letter", reason: "invalid embedding settings" };
+    }
+    const embeddingConfig = parsedConfig.data;
+
+    const embeddings = dependencies.embeddingFor({ workspaceId, config: embeddingConfig });
 
     const vectors = await embeddings.embed(chunks.map((chunk) => chunk.content));
     if (!vectors.ok) {
@@ -192,11 +222,59 @@ export function createKnowledgeIngestHandler(
       return { status: "retry", reason: "embedding count did not match chunk count" };
     }
 
+    // Checked and padded to the column's width before the transaction opens, so a bad
+    // vector fails the source without touching the chunks it already has.
+    const storageVectors: number[][] = [];
+    for (const vector of vectors.value.vectors) {
+      const stored = toStorageVector(vector, embeddingConfig.dimensions);
+      if (!stored.ok) {
+        await markSource({ sourceId, status: "failed", errorMessage: stored.error.message });
+        logger.warn("embedding failed the width check", errorFields(stored.error));
+        return { status: "dead_letter", reason: stored.error.code };
+      }
+      storageVectors.push(stored.value);
+    }
+
     // --- write ------------------------------------------------------------
     const title = extracted.value.title;
 
+    /** Set when the base's embedding settings changed while this job was embedding. */
+    let isSuperseded = false;
+
     try {
       await db.transaction(async (tx) => {
+        /*
+          The guard against mixing models. Saving new embedding settings deletes the
+          base's chunks in its own transaction, but this job may have read the old
+          settings and embedded with them before that. Writing now would put old-model
+          vectors into a base that has just been emptied for the new model.
+
+          `for share` conflicts with the row lock an UPDATE takes, and the settings save
+          updates this row before it deletes any chunks. So either the settings change
+          commits first and is seen here (Postgres re-reads a row it waited on), or this
+          write commits first and the save's later delete, which takes a fresh snapshot,
+          removes what it wrote. Either way, no vector from the old model survives.
+        */
+        const current = await tx
+          .select({
+            baseUrl: schema.knowledgeBase.embeddingBaseUrl,
+            model: schema.knowledgeBase.embeddingModel,
+            dimensions: schema.knowledgeBase.embeddingDimensions,
+          })
+          .from(schema.knowledgeBase)
+          .where(
+            and(
+              eq(schema.knowledgeBase.id, knowledgeBaseId),
+              eq(schema.knowledgeBase.workspaceId, workspaceId),
+            ),
+          )
+          .for("share");
+        const currentConfig = current[0];
+        if (currentConfig === undefined || requiresReembedding(embeddingConfig, currentConfig)) {
+          isSuperseded = true;
+          return;
+        }
+
         // The idempotency guarantee. Everything this source previously contributed goes,
         // inside the same transaction that writes its replacement.
         await tx.delete(schema.knowledgeChunk).where(eq(schema.knowledgeChunk.sourceId, sourceId));
@@ -213,7 +291,7 @@ export function createKnowledgeIngestHandler(
               ordinal: chunk.ordinal,
               content: chunk.content,
               // Index into the full vector list, not the slice.
-              embedding: [...(vectors.value.vectors[start + offset] ?? [])],
+              embedding: storageVectors[start + offset] ?? [],
               metadata: chunkMetadata({
                 title,
                 origin: source.origin,
@@ -246,6 +324,12 @@ export function createKnowledgeIngestHandler(
         errorMessage: "Could not save the indexed content. This will be retried.",
       });
       return { status: "retry", reason: "chunk write failed" };
+    }
+
+    if (isSuperseded) {
+      // Nothing was written. The retry reads the new settings and embeds with them.
+      logger.info("embedding settings changed during ingest; discarding vectors");
+      return { status: "retry", reason: "embedding settings changed during ingest" };
     }
 
     await markBase({ knowledgeBaseId, workspaceId, status: "ready", errorMessage: null });

@@ -106,10 +106,10 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
     createKnowledgeIngestHandler({
       logger,
       storage,
-      // A client per workspace, so one tenant's OpenAI key is never used to embed
-      // another tenant's documents. Constructed per job rather than cached across
-      // them, which is what makes that guarantee structural.
-      embeddingFor: ({ workspaceId, model }) => createEmbeddingClient({ workspaceId, model }),
+      // A client per workspace, so one tenant's key is never used to embed another
+      // tenant's documents. Constructed per job rather than cached across them, which
+      // is what makes that guarantee structural.
+      embeddingFor: ({ workspaceId, config }) => createEmbeddingClient({ workspaceId, config }),
     }),
   );
 

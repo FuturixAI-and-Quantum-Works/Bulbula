@@ -1,10 +1,17 @@
-import { appError, err, ok, type Result } from "@voxai/core";
-import { getCredential } from "@voxai/db";
+import {
+  appError,
+  embeddingsEndpoint,
+  err,
+  ok,
+  type EmbeddingConfig,
+  type Result,
+} from "@voxai/core";
+import { getCredential, type CredentialFields } from "@voxai/db";
 import { providerFetchJson, requireCredential } from "@voxai/providers";
 import { z } from "zod";
 
 /**
- * Embeddings for knowledge base ingestion.
+ * Embeddings for knowledge base ingestion, against any OpenAI-compatible endpoint.
  *
  * ## Why this is here rather than in `packages/providers`
  *
@@ -20,23 +27,24 @@ import { z } from "zod";
  * no provider body echoed into a log, and a 401 mapped to `credential_missing` rather
  * than a generic failure.
  *
+ * ## Which endpoint
+ *
+ * The knowledge base's `EmbeddingConfig` names the base URL, model, width, and which
+ * stored credential to use. OpenAI, Ollama, vLLM, LM Studio, Hugging Face TEI, and
+ * LiteLLM all accept the same `POST {baseUrl}/embeddings` with `{ model, input }`, so
+ * one client serves them. The `dimensions` request field is not sent: OpenAI's
+ * `text-embedding-3-*` models accept it, but other servers ignore or reject it, and
+ * the configured width is checked against every response instead.
+ *
  * ## Credentials
  *
  * Read through `getCredential`, which `packages/db/src/index.ts` names as the only
  * sanctioned path to a provider secret. Querying `providerCredential` directly returns
  * ciphertext and no way to read it, which is the intended dead end — so this never
  * does that, and the decrypted value never leaves this module's scope or enters a log.
+ * A config with no credential provider sends no `Authorization` header at all, which
+ * is what a local server expects.
  */
-
-/**
- * The model the knowledge base schema is built around.
- *
- * `knowledgeChunk.embedding` is a fixed 1536-dimension pgvector column, and that
- * table's comment is explicit that a model of a different width needs a second table
- * rather than a wider column. So the dimension is not a parameter here: a mismatch is
- * a schema change, not a configuration option.
- */
-export const EMBEDDING_DIMENSIONS = 1536;
 
 /**
  * How many chunks go in one request.
@@ -66,14 +74,17 @@ const embeddingResponseSchema = z.object({
   ),
   usage: z
     .object({
-      prompt_tokens: z.number().int().min(0),
+      prompt_tokens: z.number().int().min(0).optional(),
       total_tokens: z.number().int().min(0),
     })
     .optional(),
 });
 
 export type EmbeddingResult = {
-  /** One vector per input, in input order. */
+  /**
+   * One vector per input, in input order, each exactly `config.dimensions` wide. Not
+   * yet padded to the column's width: `toStorageVector` does that at write time.
+   */
   readonly vectors: readonly (readonly number[])[];
   /** Tokens consumed, where the provider reported them. */
   readonly totalTokens: number;
@@ -84,7 +95,21 @@ export type EmbeddingClient = {
 };
 
 /**
- * Builds a client for one workspace.
+ * Names the endpoint in errors by host, never by full URL.
+ *
+ * A base URL can carry a token in its query string or userinfo, and `AppError`'s
+ * `details` and message are logged and shown to the user.
+ */
+function endpointLabel(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return "the embedding endpoint";
+  }
+}
+
+/**
+ * Builds a client for one workspace and one knowledge base's settings.
  *
  * Workspace-scoped at construction rather than per call, so there is no path where a
  * caller embeds one tenant's documents with another tenant's key. The credential is
@@ -92,26 +117,34 @@ export type EmbeddingClient = {
  */
 export function createEmbeddingClient(params: {
   readonly workspaceId: string;
-  readonly model: string;
-  /** Injected for tests, which must never reach a real provider. */
-  readonly embedImpl?: (texts: readonly string[]) => Promise<Result<EmbeddingResult>>;
+  readonly config: EmbeddingConfig;
+  /** Injected for tests, which must never reach the database. */
+  readonly credentialFor?: (params: {
+    readonly workspaceId: string;
+    readonly provider: string;
+  }) => Promise<Result<CredentialFields>>;
 }): EmbeddingClient {
-  if (params.embedImpl !== undefined) {
-    return { embed: params.embedImpl };
-  }
+  const { config } = params;
+  const credentialFor = params.credentialFor ?? getCredential;
+  const label = endpointLabel(config.baseUrl);
+  const url = embeddingsEndpoint(config.baseUrl);
 
-  let apiKey: string | undefined;
+  /** `undefined` until resolved; `null` once resolved to "send no key". */
+  let apiKey: string | null | undefined;
 
-  const resolveKey = async (): Promise<Result<string>> => {
+  const resolveKey = async (): Promise<Result<string | null>> => {
     if (apiKey !== undefined) return ok(apiKey);
 
-    const credential = await getCredential({
-      workspaceId: params.workspaceId,
-      provider: "openai",
-    });
+    const provider = config.credentialProvider;
+    if (provider === null) {
+      apiKey = null;
+      return ok(null);
+    }
+
+    const credential = await credentialFor({ workspaceId: params.workspaceId, provider });
     if (!credential.ok) return credential;
 
-    const field = requireCredential(credential.value, "openai", "apiKey");
+    const field = requireCredential(credential.value, provider, "apiKey");
     if (!field.ok) return field;
 
     apiKey = field.value;
@@ -125,6 +158,16 @@ export function createEmbeddingClient(params: {
       const key = await resolveKey();
       if (!key.ok) return key;
 
+      const headers =
+        key.value === null
+          ? { "content-type": "application/json" }
+          : {
+              "content-type": "application/json",
+              // The one place the key is used. It goes into a header and nowhere else —
+              // never into an error's `details`, which `AppError` documents as logged.
+              authorization: `Bearer ${key.value}`,
+            };
+
       const vectors: (readonly number[])[] = [];
       let totalTokens = 0;
 
@@ -135,18 +178,14 @@ export function createEmbeddingClient(params: {
         // fastest way to a 429, and the retry that follows costs more than the
         // serialisation saved.
         const response = await providerFetchJson<unknown>({
-          url: "https://api.openai.com/v1/embeddings",
+          url,
           method: "POST",
-          headers: {
-            // The one place the key is used. It goes into a header and nowhere else —
-            // never into an error's `details`, which `AppError` documents as logged.
-            authorization: `Bearer ${key.value}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({ model: params.model, input: batch }),
-          providerId: "openai",
+          headers,
+          body: JSON.stringify({ model: config.model, input: batch }),
+          providerId: label,
           // Longer than the 10s default: a hundred inputs is a real amount of work,
-          // and unlike a live call nothing is waiting on the other end of a phone.
+          // more so on a self-hosted model, and unlike a live call nothing is waiting
+          // on the other end of a phone.
           timeoutMs: 60_000,
         });
 
@@ -157,8 +196,8 @@ export function createEmbeddingClient(params: {
           return err(
             appError(
               "provider_error",
-              "OpenAI's embeddings response did not match the expected shape.",
-              { details: { provider: "openai", model: params.model }, retryable: false },
+              `${label} returned an embeddings response that is not in the OpenAI format.`,
+              { details: { provider: label, model: config.model }, retryable: false },
             ),
           );
         }
@@ -169,10 +208,10 @@ export function createEmbeddingClient(params: {
           return err(
             appError(
               "provider_error",
-              `OpenAI returned ${parsed.data.data.length} embeddings for ${batch.length} inputs.`,
+              `${label} returned ${parsed.data.data.length} embeddings for ${batch.length} inputs.`,
               {
                 details: {
-                  provider: "openai",
+                  provider: label,
                   expected: batch.length,
                   received: parsed.data.data.length,
                 },
@@ -189,26 +228,26 @@ export function createEmbeddingClient(params: {
         for (const item of parsed.data.data) {
           if (item.index >= batch.length) {
             return err(
-              appError("provider_error", "OpenAI returned an embedding index out of range.", {
-                details: { provider: "openai", index: item.index },
+              appError("provider_error", `${label} returned an embedding index out of range.`, {
+                details: { provider: label, index: item.index },
                 retryable: false,
               }),
             );
           }
-          if (item.embedding.length !== EMBEDDING_DIMENSIONS) {
-            // A width mismatch must fail loudly. pgvector would reject the insert
-            // anyway, but the error there names a column rather than a model, and the
-            // real cause — a configured model whose width does not match the column —
-            // would take a while to find.
+          if (item.embedding.length !== config.dimensions) {
+            // A width mismatch must fail loudly, and before anything is written. A
+            // narrower vector would otherwise be padded and stored, and sit in the
+            // base beside vectors it cannot be compared with.
             return err(
               appError(
                 "provider_error",
-                `Model ${params.model} returned ${item.embedding.length}-dimension vectors; the knowledge_chunk column is ${EMBEDDING_DIMENSIONS}.`,
+                `Model ${config.model} returned ${item.embedding.length}-dimension vectors, but this knowledge base is set to ${config.dimensions}. Change the dimensions in its settings to match the model.`,
                 {
                   details: {
-                    provider: "openai",
-                    model: params.model,
-                    dimensions: item.embedding.length,
+                    provider: label,
+                    model: config.model,
+                    expected: config.dimensions,
+                    received: item.embedding.length,
                   },
                   retryable: false,
                 },
@@ -224,8 +263,8 @@ export function createEmbeddingClient(params: {
             // length check above cannot catch on its own (two items could share an
             // index).
             return err(
-              appError("provider_error", "OpenAI's embeddings response had a missing index.", {
-                details: { provider: "openai" },
+              appError("provider_error", `${label}'s embeddings response had a missing index.`, {
+                details: { provider: label },
                 retryable: true,
               }),
             );

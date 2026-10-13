@@ -9,7 +9,8 @@ import {
   Link01Icon,
 } from "@hugeicons/core-free-icons";
 import { and, asc, eq } from "drizzle-orm";
-import { getDb, schema } from "@voxai/db";
+import { allProviders } from "@voxai/core";
+import { getDb, listCredentials, schema } from "@voxai/db";
 import {
   Badge,
   ButtonLink,
@@ -37,6 +38,10 @@ import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import { presentIngestStatus } from "../../../../lib/knowledge-status";
 import { AddSourceForm } from "../../../../components/AddSourceForm";
 import { DeleteSourceButton } from "../../../../components/DeleteSourceButton";
+import {
+  EmbeddingSettingsForm,
+  type EmbeddingCredentialOption,
+} from "../../../../components/EmbeddingSettingsForm";
 
 export const metadata: Metadata = { title: "Knowledge base" };
 
@@ -81,8 +86,10 @@ export default async function KnowledgeBaseDetailPage({
       errorMessage: schema.knowledgeBase.errorMessage,
       chunkSize: schema.knowledgeBase.chunkSize,
       chunkOverlap: schema.knowledgeBase.chunkOverlap,
+      embeddingBaseUrl: schema.knowledgeBase.embeddingBaseUrl,
       embeddingModel: schema.knowledgeBase.embeddingModel,
       embeddingDimensions: schema.knowledgeBase.embeddingDimensions,
+      embeddingCredentialProvider: schema.knowledgeBase.embeddingCredentialProvider,
       topK: schema.knowledgeBase.topK,
     })
     .from(schema.knowledgeBase)
@@ -118,6 +125,26 @@ export default async function KnowledgeBaseDetailPage({
   const presentation = presentIngestStatus(base.status);
   const mayAdminister = canAdminister(workspace.role);
 
+  // Connected providers whose credential has an API key, which is the field the
+  // worker sends. Only read for an admin, who is the only one shown the form.
+  const credentialOptions: EmbeddingCredentialOption[] = [];
+  if (mayAdminister) {
+    const connected = new Set(
+      (await listCredentials({ workspaceId: workspace.id })).map((summary) => summary.provider),
+    );
+    const named = new Map<string, string>();
+    for (const provider of allProviders) {
+      if (
+        connected.has(provider.id) &&
+        !named.has(provider.id) &&
+        provider.credentials.some((field) => field.key === "apiKey")
+      ) {
+        named.set(provider.id, provider.name);
+      }
+    }
+    for (const [id, name] of named) credentialOptions.push({ id, name });
+  }
+
   const totalChunks = sources.reduce((sum, source) => sum + source.chunkCount, 0);
   const failed = sources.filter((source) => source.status === "failed");
   const notIndexed = sources.filter(
@@ -134,6 +161,14 @@ export default async function KnowledgeBaseDetailPage({
     {
       term: "Passages per answer",
       value: String(base.topK),
+    },
+    {
+      term: "Embedding endpoint",
+      value: (
+        <Text size="sm" mono className="wrap-anywhere">
+          {base.embeddingBaseUrl}
+        </Text>
+      ),
     },
     {
       term: "Embedding model",
@@ -377,17 +412,35 @@ export default async function KnowledgeBaseDetailPage({
           <DescriptionList items={settings} layout="columns" />
           <Text size="xs" tone="subtle">
             {/*
-              Why the model cannot simply be changed. Stated because it is the obvious
-              next question when a model name is on screen, and the answer is
+              Why changing the model is not a simple edit. Stated because it is the
+              obvious next question when a model name is on screen, and the answer is
               non-obvious: vectors from two models are not comparable, and mixing them
               returns confident nonsense.
             */}
-            The embedding model cannot be changed without re-indexing everything: vectors from two
+            Changing the endpoint, model, or dimensions re-indexes everything: vectors from two
             different models are not comparable, and mixing them returns confident nonsense rather
             than an error.
           </Text>
         </Stack>
       </Card>
+
+      {mayAdminister ? (
+        <Card elevation="flat">
+          <Stack gap="md">
+            <Heading level={2} size="sm">
+              Embedding model
+            </Heading>
+            <EmbeddingSettingsForm
+              knowledgeBaseId={base.id}
+              baseUrl={base.embeddingBaseUrl}
+              model={base.embeddingModel}
+              dimensions={base.embeddingDimensions}
+              credentialProvider={base.embeddingCredentialProvider}
+              credentialOptions={credentialOptions}
+            />
+          </Stack>
+        </Card>
+      ) : null}
     </PageBody>
   );
 }

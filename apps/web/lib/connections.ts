@@ -1,0 +1,252 @@
+import {
+  providerKinds,
+  providers,
+  type CredentialField,
+  type Provider,
+  type ProviderKind,
+} from "@voxai/core";
+
+/**
+ * What the Connections page knows about each provider, as plain data.
+ *
+ * Kept out of the components so the rules that decide what a user sees (what order,
+ * what counts as a match, which of four states a connection is in) are testable
+ * without rendering, and so a server component can build the list once and hand a
+ * client component something it can serialise.
+ */
+
+/**
+ * One provider in one layer.
+ *
+ * A credential is stored once per provider id, so OpenAI is connected for the model,
+ * transcription and voice layers at once. It still gets an item per layer, because
+ * each layer is a list of choices and each choice has its own count of agents.
+ */
+export type ConnectionItem = {
+  readonly kind: ProviderKind;
+  readonly id: string;
+  readonly name: string;
+  readonly fields: readonly CredentialField[];
+  /** Where a user gets their key. Null when the provider has no console page. */
+  readonly docsUrl: string | null;
+  readonly isConnected: boolean;
+  /** Masked tail of the stored secret. Null when nothing is stored. */
+  readonly displayHint: string | null;
+  /** When a test last passed. Null when never tested, or when the last test failed. */
+  readonly verifiedAt: Date | null;
+  /** Why the last test failed. A provider's message, never a credential. */
+  readonly lastErrorMessage: string | null;
+  readonly isTestable: boolean;
+  /** Why it cannot be tested, when it cannot. Null when it can. */
+  readonly untestableReason: string | null;
+  /** Agents whose live version names this provider for this layer. */
+  readonly agentCount: number;
+  /** Knowledge bases embedding with this provider's key. */
+  readonly knowledgeBaseCount: number;
+  /** What the same key also covers, when it is more than this layer. */
+  readonly alsoCovers: readonly ProviderKind[];
+};
+
+/** A provider the catalogue lists but VoxAI cannot run a call on yet. */
+export type ComingSoonItem = {
+  readonly kind: ProviderKind;
+  readonly id: string;
+  readonly name: string;
+};
+
+/**
+ * The layers, in the order a person thinks about a call, with the words used for each.
+ *
+ * The model comes first because it is the part with the most choice, and telephony
+ * comes after the two speech layers because it is the one that needs an account
+ * outside the product. `short` is the noun a summary uses; `title` heads the group.
+ */
+export const LAYERS = [
+  {
+    kind: "llm",
+    title: "Language models",
+    short: "Model",
+    description: "Decides what the agent says next.",
+  },
+  {
+    kind: "stt",
+    title: "Speech-to-text",
+    short: "Transcription",
+    description: "Turns what the caller says into text, as they say it.",
+  },
+  {
+    kind: "tts",
+    title: "Voice",
+    short: "Voice",
+    description: "Turns the agent's replies into audio.",
+  },
+  {
+    kind: "telephony",
+    title: "Telephony",
+    short: "Telephony",
+    description: "Places and receives the calls themselves.",
+  },
+] as const satisfies readonly {
+  kind: ProviderKind;
+  title: string;
+  short: string;
+  description: string;
+}[];
+
+export function layerFor(kind: ProviderKind) {
+  const layer = LAYERS.find((candidate) => candidate.kind === kind);
+  if (layer === undefined) {
+    throw new Error(`no layer for provider kind ${kind}`);
+  }
+  return layer;
+}
+
+/**
+ * The four a first-time user should connect, one per layer.
+ *
+ * Chosen because each is the most common choice for its layer and because OpenAI alone
+ * covers three of them: a workspace with OpenAI and Twilio can already make a call.
+ */
+export const STARTER_SET = [
+  { kind: "llm", id: "openai" },
+  { kind: "stt", id: "deepgram" },
+  { kind: "tts", id: "elevenlabs" },
+  { kind: "telephony", id: "twilio" },
+] as const satisfies readonly { kind: ProviderKind; id: string }[];
+
+export function isStarter(item: Pick<ConnectionItem, "kind" | "id">): boolean {
+  return STARTER_SET.some((entry) => entry.kind === item.kind && entry.id === item.id);
+}
+
+/*
+  Widened to the `Provider` union on the way out. `providers[kind]` is a union of
+  `as const` tuples, which cannot be filtered directly, and the widened type is the
+  shape these helpers want anyway.
+*/
+function catalogueFor(kind: ProviderKind): readonly Provider[] {
+  return providers[kind];
+}
+
+/** Runnable providers of a kind. */
+export function runnableIn(kind: ProviderKind): readonly Provider[] {
+  return catalogueFor(kind).filter((provider) => provider.runnable);
+}
+
+/** The other layers a provider's one key also serves, for "also covers" on a row. */
+export function otherKindsServedBy(kind: ProviderKind, id: string): readonly ProviderKind[] {
+  return providerKinds.filter(
+    (other) => other !== kind && runnableIn(other).some((provider) => provider.id === id),
+  );
+}
+
+export function comingSoonItems(): readonly ComingSoonItem[] {
+  return providerKinds.flatMap((kind) =>
+    catalogueFor(kind)
+      .filter((provider) => !provider.runnable)
+      .map((provider) => ({ kind, id: provider.id, name: provider.name })),
+  );
+}
+
+/** The four states a connection can be in, and the word and dot colour for each. */
+export type ConnectionState = {
+  readonly key: "not-connected" | "untested" | "verified" | "failed";
+  readonly label: string;
+  readonly tone: "neutral" | "warning" | "success" | "danger";
+};
+
+/**
+ * "Connected" and "working" are different claims. A key nobody has tested says exactly
+ * that, a tested one says so, and a failed one says it failed, so nobody debugs a call
+ * on a key the page called good.
+ */
+export function connectionState(
+  item: Pick<ConnectionItem, "isConnected" | "verifiedAt" | "lastErrorMessage">,
+): ConnectionState {
+  if (!item.isConnected) {
+    return { key: "not-connected", label: "Not connected", tone: "neutral" };
+  }
+  if (item.lastErrorMessage !== null) {
+    return { key: "failed", label: "Test failed", tone: "danger" };
+  }
+  if (item.verifiedAt !== null) {
+    return { key: "verified", label: "Verified", tone: "success" };
+  }
+  return { key: "untested", label: "Untested", tone: "warning" };
+}
+
+/**
+ * Connected providers first, then the rest in catalogue order.
+ *
+ * Stable on purpose: inside each half the registry's order is kept, because it already
+ * puts the most common provider first, and a sort by name would bury it.
+ */
+export function connectedFirst<T extends Pick<ConnectionItem, "isConnected">>(
+  items: readonly T[],
+): T[] {
+  return [...items.filter((item) => item.isConnected), ...items.filter((item) => !item.isConnected)];
+}
+
+/**
+ * Row order inside a layer: connected first, and the OpenAI-compatible endpoint right
+ * behind them. It is last in the catalogue, but it is how Ollama, vLLM, LM Studio and
+ * any proxy connect, so it must never sit behind "Show all".
+ */
+export function orderLayer<T extends Pick<ConnectionItem, "isConnected" | "id">>(
+  items: readonly T[],
+): T[] {
+  const ordered = connectedFirst(items);
+  const custom = ordered.find((item) => item.id === "custom" && !item.isConnected);
+  if (custom === undefined) return ordered;
+  const connectedCount = ordered.filter((item) => item.isConnected).length;
+  const rest = ordered.filter((item) => item !== custom);
+  return [...rest.slice(0, connectedCount), custom, ...rest.slice(connectedCount)];
+}
+
+/**
+ * Whether a search matches. Name, id and layer words all count, so "voice", "stt" and
+ * "eleven" all find what a person means. Whitespace-only searches match everything.
+ */
+export function matchesQuery(
+  item: { readonly kind: ProviderKind; readonly id: string; readonly name: string },
+  query: string,
+): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle === "") return true;
+  const layer = layerFor(item.kind);
+  const haystack = [item.name, item.id, layer.title, layer.short, item.kind].join(" ").toLowerCase();
+  return needle.split(/\s+/).every((word) => haystack.includes(word));
+}
+
+/** "1 agent", "3 agents". */
+export function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * The line under a row's name: what is stored, and who depends on it.
+ *
+ * An unconnected provider that agents already name is the one case worth a warning
+ * rather than a count, because those agents cannot take a call until it is connected.
+ */
+export function usageSummary(
+  item: Pick<ConnectionItem, "isConnected" | "agentCount" | "knowledgeBaseCount">,
+): { readonly text: string; readonly isWarning: boolean } | null {
+  const parts: string[] = [];
+  if (item.agentCount > 0) {
+    parts.push(
+      item.isConnected
+        ? `Used by ${pluralize(item.agentCount, "agent")}`
+        : `Needed by ${pluralize(item.agentCount, "agent")}`,
+    );
+  }
+  if (item.knowledgeBaseCount > 0) {
+    parts.push(`${pluralize(item.knowledgeBaseCount, "knowledge base")} embed with it`);
+  }
+  if (parts.length > 0) {
+    return { text: parts.join(" · "), isWarning: !item.isConnected };
+  }
+  if (item.isConnected) {
+    return { text: "Not used by any agent yet", isWarning: false };
+  }
+  return null;
+}

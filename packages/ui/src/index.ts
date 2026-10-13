@@ -91,6 +91,10 @@ export { EmptyState, type EmptyStateProps } from "./EmptyState";
 // file type the ingester refuses has to stay on screen while the user acts on it.
 export { Callout, type CalloutProps, type CalloutTone } from "./Callout";
 
+// A heading that shows or hides what is under it, for content that is real but rarely
+// wanted. Not a place for anything the user has to act on.
+export { Disclosure, type DisclosureProps } from "./Disclosure";
+
 // Overlays
 export { Dialog, DialogClose, DialogTrigger, type DialogProps } from "./Dialog";
 // An edge-anchored panel. Separate from `Dialog` because a drawer is pinned,

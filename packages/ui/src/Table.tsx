@@ -243,7 +243,7 @@ export function TableHeaderCell({
         `sr-only` header takes the cell out of the layout, so the rule under the header
         row stops short above that column and the table looks cut off at the edge.
       */}
-      {labelHidden ? <span className="sr-only">{children}</span> : children}
+      {labelHidden ? <VisuallyHidden>{children}</VisuallyHidden> : children}
     </th>
   );
 }

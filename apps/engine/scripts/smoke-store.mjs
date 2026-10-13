@@ -458,7 +458,9 @@ try {
   const startedWeb = await store.loadCall(firstWeb.value.callId);
   check(
     "markCallStarted moves a queued call to in_progress",
-    startedWeb.ok && startedWeb.value.status === "in_progress" && startedWeb.value.startedAt !== null,
+    startedWeb.ok &&
+      startedWeb.value.status === "in_progress" &&
+      startedWeb.value.startedAt !== null,
   );
 
   // Every queued web call counts as abandoned once `staleBefore` is in the future. The second
@@ -466,7 +468,10 @@ try {
   const afterStale = await webCall(new Date(Date.now() + 60_000));
   check("a stale queued web call frees its slot", afterStale.ok);
   const abandoned = await store.loadCall(secondWeb.value.callId);
-  check("the abandoned web call is cancelled", abandoned.ok && abandoned.value.status === "canceled");
+  check(
+    "the abandoned web call is cancelled",
+    abandoned.ok && abandoned.value.status === "canceled",
+  );
 
   await store.markCallStarted({ callId: secondWeb.value.callId, workspaceId: workspace.id });
   const stillCancelled = await store.loadCall(secondWeb.value.callId);

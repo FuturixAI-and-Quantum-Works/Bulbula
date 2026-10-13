@@ -1,8 +1,8 @@
-import { appError, err, ok, type Result } from "@voxai/core";
+import { appError, audioProfileFor, err, ok, type Result } from "@voxai/core";
 import { getCredential } from "@voxai/db";
 import { telephonyFor, telephonyWebhookUrl, type MediaSession } from "@voxai/providers";
+import { providersForCall } from "../conversation/providers.js";
 import { runSession, type CallControl } from "../conversation/session.js";
-import { resolveProviders } from "../conversation/providers.js";
 import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
 import { loadPinnedVersion } from "../store/agent.js";
@@ -10,6 +10,7 @@ import {
   failCall,
   finaliseCall,
   loadCall,
+  markCallStarted,
   recordLiveProviderCallId,
   type CallRow,
 } from "../store/call.js";
@@ -190,16 +191,16 @@ export class CallManager {
       });
       if (!agent.ok) {
         logError("A call's agent version could not be loaded.", agent.error, { callId });
-        await failCall({
+        await failBeforeSession({
           callId,
           workspaceId: call.value.workspaceId,
+          media,
           message: agent.error.message,
         });
-        await media.close();
         return;
       }
 
-      const providers = await resolveProviders({
+      const providers = await providersForCall(this.env, {
         workspaceId: call.value.workspaceId,
         config: agent.value.config,
       });
@@ -207,13 +208,19 @@ export class CallManager {
         // A missing key or an unimplemented provider. Reported as a failed call with the
         // user-facing message, which says which provider to reconnect.
         logError("A call's providers could not be resolved.", providers.error, { callId });
-        await failCall({
+        await failBeforeSession({
           callId,
           workspaceId: call.value.workspaceId,
+          media,
           message: providers.error.message,
         });
-        await media.close();
         return;
+      }
+
+      // A carrier call is already `in_progress` or moved there by its status webhook. A
+      // browser call has no carrier, so its media connecting is the moment it starts.
+      if (call.value.direction === "web") {
+        await markCallStarted({ callId, workspaceId: call.value.workspaceId });
       }
 
       log.info("A call started.", {
@@ -233,6 +240,7 @@ export class CallManager {
         variables: call.value.variables,
         tools: agent.value.tools,
         media,
+        mediaAudio: audioProfileFor(call.value.telephonyProvider),
         providers: providers.value,
         callControl: this.callControlFor({
           call: call.value,
@@ -444,6 +452,28 @@ export class CallManager {
     // turns a clean stop into a SIGKILL.
     await Promise.race([allFinished, new Promise<void>((resolve) => setTimeout(resolve, 5_000))]);
   }
+}
+
+/**
+ * Ends a call that failed before its conversation started, and says why.
+ *
+ * The record gets the user-facing message, and so does a client that can show it: without
+ * the `ended` event a browser test call would connect and then simply drop, with the reason
+ * only visible later in the call log.
+ */
+async function failBeforeSession(params: {
+  readonly callId: string;
+  readonly workspaceId: string;
+  readonly media: MediaSession;
+  readonly message: string;
+}): Promise<void> {
+  const { media, message } = params;
+  await failCall({ callId: params.callId, workspaceId: params.workspaceId, message });
+  await media.publish?.({
+    event: "ended",
+    ended: { status: "failed", hangupReason: "provider_failure", message },
+  });
+  await media.close();
 }
 
 /**

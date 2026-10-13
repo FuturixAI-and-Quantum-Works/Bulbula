@@ -148,6 +148,8 @@ mock.module("../store/call.js", {
     mapProviderStatus: unexpected("mapProviderStatus"),
     finaliseCall: unexpected("finaliseCall"),
     failCall: unexpected("failCall"),
+    createWebCall: unexpected("createWebCall"),
+    markCallStarted: unexpected("markCallStarted"),
   },
 });
 

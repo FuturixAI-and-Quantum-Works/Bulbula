@@ -8,6 +8,8 @@ import {
   type SynthesizerAdapter,
   type TranscriberAdapter,
 } from "@voxai/providers";
+import type { Env } from "../env.js";
+import { stubProviders } from "./stub-providers.js";
 
 /**
  * Resolving the three provider adapters a call needs, with their credentials.
@@ -59,13 +61,30 @@ function unimplemented(kind: string, providerId: string) {
 }
 
 /**
+ * The providers a call runs on: the stubs under `ENGINE_STUB_PROVIDERS`, the agent's own
+ * otherwise.
+ *
+ * The one place that choice is made. `POST /calls/web` resolves providers before handing the
+ * browser a media URL, so a missing key is reported while the user is still looking at the
+ * button rather than after the call connects; the call manager resolves them again when the
+ * media arrives. If the two chose differently, the check up front would vouch for providers
+ * the call never uses.
+ */
+export async function providersForCall(
+  env: Pick<Env, "ENGINE_STUB_PROVIDERS">,
+  params: { readonly workspaceId: string; readonly config: AgentConfig },
+): Promise<Result<CallProviders>> {
+  return env.ENGINE_STUB_PROVIDERS ? ok(stubProviders) : resolveProviders(params);
+}
+
+/**
  * Resolves all three providers for a call.
  *
  * The three credential reads run concurrently. They are independent database round trips
  * on the path between a phone being answered and the agent speaking, and doing them in
  * sequence adds two needless latencies to the moment the caller is already listening.
  */
-export async function resolveProviders(params: {
+async function resolveProviders(params: {
   readonly workspaceId: string;
   readonly config: AgentConfig;
 }): Promise<Result<CallProviders>> {

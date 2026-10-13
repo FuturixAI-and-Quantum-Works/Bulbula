@@ -1,13 +1,14 @@
 import {
   appError,
-  audioProfileFor,
   err,
   type AgentConfig,
   type AudioProfile,
   type CallStatus,
   type HangupReason,
   type LanguageTag,
+  type LiveCallEvent,
   type Result,
+  type Tool,
   type TransferConfig,
 } from "@voxai/core";
 import {
@@ -166,6 +167,13 @@ export type SessionParams = {
   /** The workspace tools the agent names. The config's builtins are added to these. */
   readonly tools: readonly CallTool[];
   readonly media: MediaSession;
+  /**
+   * The media leg's audio format, from the call row's telephony provider rather than the
+   * agent's configured one. A browser test call on an agent configured for Twilio carries
+   * 16kHz linear16; taking the format from the agent would send 8kHz μ-law into a browser
+   * that plays it as noise.
+   */
+  readonly mediaAudio: AudioProfile;
   readonly providers: CallProviders;
   readonly callControl: CallControl;
   /** Aborted when the process is shutting down or the call must stop now. */
@@ -253,7 +261,6 @@ class Session {
   private readonly params: SessionParams;
   private readonly bargeInConfig: BargeInConfig;
   private readonly endpointingConfig: EndpointingConfig;
-  private readonly telephonyAudio: AudioProfile;
 
   private bargeIn: BargeInState = initialBargeInState();
   private endpointing: EndpointingState = initialEndpointingState();
@@ -284,6 +291,19 @@ class Session {
    */
   private isForwarding = false;
 
+  /**
+   * When a turn's first synthesised audio arrived and when it reached the caller.
+   *
+   * Recorded by the synthesis pump, which is the only place that sees audio, and read when
+   * the turn is recorded. Keyed by generation so the greeting's audio, or an abandoned
+   * turn's, is never credited to the turn that follows it.
+   */
+  private firstAudio: {
+    readonly generation: number;
+    readonly receivedAtMs: number;
+    readonly sentAtMs: number;
+  } | null = null;
+
   private language: LanguageTag;
   private hangup: { status: CallStatus; reason: HangupReason; message?: string } | null = null;
 
@@ -303,7 +323,6 @@ class Session {
     this.params = params;
     this.tools = toolsForCall(params.config, params.tools);
     this.language = params.config.primaryLanguage;
-    this.telephonyAudio = audioProfileFor(params.config.telephonyProvider);
 
     this.bargeInConfig = {
       interruptionWordCount: params.config.conversation.interruptionWordCount,
@@ -400,8 +419,8 @@ class Session {
       // The telephony leg's format, not the transcriber's preference: the provider
       // transcodes rather than us. Getting this wrong yields audio that flows and is
       // unintelligible, with nothing raising an error.
-      encoding: this.telephonyAudio.encoding,
-      sampleRate: this.telephonyAudio.sampleRate,
+      encoding: params.mediaAudio.encoding,
+      sampleRate: params.mediaAudio.sampleRate,
       signal: params.signal,
     });
 
@@ -417,8 +436,8 @@ class Session {
     const synthesizer = await params.providers.synthesizer.adapter.open({
       config: params.config.synthesizer,
       credentials: params.providers.synthesizer.credentials,
-      encoding: this.telephonyAudio.encoding,
-      sampleRate: this.telephonyAudio.sampleRate,
+      encoding: params.mediaAudio.encoding,
+      sampleRate: params.mediaAudio.sampleRate,
       signal: params.signal,
     });
 
@@ -616,7 +635,7 @@ class Session {
     );
 
     try {
-      await transcriber.write(this.toTelephonyFormat(chunk, this.telephonyAudio));
+      await transcriber.write(this.toTelephonyFormat(chunk, this.params.mediaAudio));
     } catch (cause) {
       // A transcriber that has gone away must not take the call down with it. The caller is
       // still on the line, and the agent can still speak.
@@ -703,6 +722,10 @@ class Session {
     // before working out whether the turn has ended.
     this.applyBargeIn(event);
     this.applyEndpointing(event);
+
+    if ((event.type === "partial" || event.type === "final") && event.text.trim() !== "") {
+      void this.publish({ event: "user_speech", text: event.text });
+    }
   }
 
   private applyBargeIn(event: Exclude<TranscriptEvent, { type: "error" }>): void {
@@ -848,6 +871,10 @@ class Session {
     if (this.language !== this.params.config.primaryLanguage) turn.language = this.language;
     this.sequence += 1;
     await appendTurn(turn);
+    await this.publish({
+      event: "turn",
+      turn: { sequence: turn.sequence, role: "user", text, interrupted: false },
+    });
 
     if (this.params.config.conversation.voicemailDetection) this.checkVoicemail(text);
     if (this.hangup !== null) return;
@@ -949,7 +976,7 @@ class Session {
         await this.recordAgentTurn({
           text: spokenText,
           startedAtMs,
-          marks,
+          marks: this.withFirstAudio(marks, generation),
           interrupted: false,
           toolCalls: invocations,
           alreadyInHistory: true,
@@ -962,7 +989,7 @@ class Session {
     await this.recordAgentTurn({
       text: spokenText,
       startedAtMs,
-      marks,
+      marks: this.withFirstAudio(marks, generation),
       interrupted,
       toolCalls: invocations,
       alreadyInHistory: requestedTools,
@@ -1076,6 +1103,11 @@ class Session {
       this.stop("completed", "provider_failure");
       return null;
     }
+
+    // An adapter may end its stream quietly when the turn's signal aborts, rather than
+    // yielding anything the loop above could check. Recording that as a finished reply
+    // would write an empty agent turn after the call ended.
+    if (this.isStale(params.generation) || this.hangup !== null) return null;
 
     if (buffered !== "") {
       await this.safely("send trailing text to the synthesizer", async () => {
@@ -1254,6 +1286,22 @@ class Session {
     return result;
   }
 
+  /**
+   * Adds the synthesis pump's first-audio instants for this turn, when it has seen any.
+   *
+   * Absent when the turn ends before its first chunk is forwarded, which leaves the latency
+   * incomplete and therefore unrecorded rather than wrong.
+   */
+  private withFirstAudio(marks: LatencyMarks, generation: number): LatencyMarks {
+    const firstAudio = this.firstAudio;
+    if (firstAudio?.generation !== generation) return marks;
+    return mark(
+      mark(marks, "firstAudioAtMs", firstAudio.receivedAtMs),
+      "firstAudioSentAtMs",
+      firstAudio.sentAtMs,
+    );
+  }
+
   /** Records an agent turn, with its latency and any tool calls. */
   private async recordAgentTurn(params: {
     readonly text: string;
@@ -1302,6 +1350,24 @@ class Session {
     if (params.toolCalls.length > 0) record.toolCalls = params.toolCalls;
     this.sequence += 1;
     await appendTurn(record);
+    await this.publish({
+      event: "turn",
+      turn:
+        complete === null
+          ? {
+              sequence: record.sequence,
+              role: "agent",
+              text: heard,
+              interrupted: params.interrupted,
+            }
+          : {
+              sequence: record.sequence,
+              role: "agent",
+              text: heard,
+              interrupted: params.interrupted,
+              latency: complete,
+            },
+    });
 
     this.endSpeaking();
   }
@@ -1381,9 +1447,14 @@ class Session {
 
         if (!this.isForwarding) continue;
 
+        const generation = this.turn.generation;
+        const receivedAtMs = this.nowMs();
         await this.safely("write audio to the caller", () =>
-          this.params.media.writeAudio(this.toTelephonyFormat(event.chunk, this.telephonyAudio)),
+          this.params.media.writeAudio(this.toTelephonyFormat(event.chunk, this.params.mediaAudio)),
         );
+        if (this.firstAudio?.generation !== generation) {
+          this.firstAudio = { generation, receivedAtMs, sentAtMs: this.nowMs() };
+        }
       }
     } catch (cause) {
       logError(
@@ -1489,12 +1560,30 @@ class Session {
       await this.transcriber?.close();
     });
 
+    // Before the hangup, which closes the browser's socket: after it there is nowhere to say
+    // why the call ended.
+    const hangup = this.hangup ?? { status: "completed" as const, reason: "unknown" as const };
+    await this.publish({
+      event: "ended",
+      ended:
+        hangup.message === undefined
+          ? { status: hangup.status, hangupReason: hangup.reason }
+          : { status: hangup.status, hangupReason: hangup.reason, message: hangup.message },
+    });
+
     // The media session last: closing it is what hangs up on most providers, so it happens
     // after the others have stopped generating anything to send.
     if (this.hangup === null || !carrierAlreadyLetGo.has(this.hangup.reason)) {
       await this.safely("hang up", () => this.params.media.hangup());
     }
     await this.safely("close the media session", () => this.params.media.close());
+  }
+
+  /** Shows the caller what is happening, on a media session that has a client to show it. */
+  private async publish(event: LiveCallEvent): Promise<void> {
+    await this.safely("publish a live call event", async () => {
+      await this.params.media.publish?.(event);
+    });
   }
 
   /**

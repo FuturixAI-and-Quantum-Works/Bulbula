@@ -139,6 +139,7 @@ function fakeCall(params: {
       },
       close: async () => media.close(),
     },
+    mediaAudio: audioProfileFor(params.config.telephonyProvider),
     providers: {
       transcriber: {
         credentials: {},

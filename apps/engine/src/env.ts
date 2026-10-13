@@ -76,6 +76,41 @@ const envSchema = z.object({
    * at boot. When it is set, it is enforced in every environment.
    */
   ENGINE_INTERNAL_TOKEN: z.string().min(16).optional(),
+
+  /**
+   * The dashboard's origin, which a browser test call's media socket must come from.
+   *
+   * The media URL is a bearer credential, so the `Origin` check is what stops another site
+   * a user visits from opening a test call it somehow learned the URL of. Normalised the way
+   * `PUBLIC_ENGINE_URL` is, so Render's bare `host` works, and reduced to scheme, host and
+   * port because that is all a browser puts in `Origin`. Unset refuses browser test calls
+   * outright rather than accepting any origin.
+   */
+  WEB_APP_ORIGIN: z
+    .string()
+    .min(1)
+    .transform(engineOrigin)
+    .pipe(z.url())
+    .transform((url) => new URL(url).origin)
+    .optional(),
+
+  /**
+   * Browser test calls one workspace may have running at once. Each holds three provider
+   * sessions billed to the workspace's own keys, and a dashboard tab left open is the
+   * easiest way to leave one running.
+   */
+  MAX_WEB_CALLS_PER_WORKSPACE: z.coerce.number().int().min(1).max(50).default(2),
+
+  /**
+   * Runs every call on canned providers that need no keys: an energy detector for a
+   * transcriber, an echo for a model, a tone for a voice. For exercising the whole call path
+   * locally. `readEnv` refuses it in production, because a customer's call answered by a
+   * stub is a call that silently did nothing.
+   */
+  ENGINE_STUB_PROVIDERS: z
+    .enum(["0", "1", "false", "true"])
+    .default("0")
+    .transform((value) => value === "1" || value === "true"),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -102,6 +137,9 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (parsed.data.NODE_ENV === "production" && parsed.data.ENGINE_INTERNAL_TOKEN === undefined) {
     throw new Error("The engine cannot start: ENGINE_INTERNAL_TOKEN is required in production.");
+  }
+  if (parsed.data.NODE_ENV === "production" && parsed.data.ENGINE_STUB_PROVIDERS) {
+    throw new Error("The engine cannot start: ENGINE_STUB_PROVIDERS is not allowed in production.");
   }
   return parsed.data;
 }

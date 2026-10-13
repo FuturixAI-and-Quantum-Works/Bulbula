@@ -87,6 +87,12 @@ services:
           type: web
           name: voxai-engine
           property: hostport
+      # The dashboard creates browser test calls on the engine's internal POST /calls/web.
+      - key: ENGINE_INTERNAL_TOKEN
+        fromService:
+          type: web
+          name: voxai-engine
+          envVarKey: ENGINE_INTERNAL_TOKEN
       # Registered with carriers as the inbound webhook when a number is configured.
       # Without it the web app falls back to localhost and the number reaches nobody.
       - key: PUBLIC_ENGINE_URL
@@ -161,8 +167,14 @@ services:
           type: web
           name: voxai-engine
           property: host
-      # Bearer token for POST /calls. Generated here and copied into the worker
-      # with envVarKey, so both hold one value. The scheduler only enqueues jobs
+      # The only origin a browser test call's media socket is accepted from.
+      - key: WEB_APP_ORIGIN
+        fromService:
+          type: web
+          name: voxai-web
+          property: host
+      # Bearer token for POST /calls and POST /calls/web. Generated here and copied
+      # into the worker and the web app with envVarKey, so all three hold one value. The scheduler only enqueues jobs
       # and never calls the engine, so it does not need it. The engine refuses to
       # boot in production without it.
       - key: ENGINE_INTERNAL_TOKEN

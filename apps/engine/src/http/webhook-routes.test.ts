@@ -20,6 +20,8 @@ before(async () => {
     CREDENTIAL_ENCRYPTION_KEY: "dGVzdC1tYXN0ZXIta2V5LWZvci11bml0LXRlc3RzLW9ubHk=",
     DRAIN_TIMEOUT_SEC: 210,
     MAX_CONCURRENT_CALLS: 200,
+    MAX_WEB_CALLS_PER_WORKSPACE: 2,
+    ENGINE_STUB_PROVIDERS: false,
   };
   engine = createEngineServer({ env, calls: new CallManager(env) });
   await new Promise<void>((resolve) => engine.server.listen(0, "127.0.0.1", resolve));

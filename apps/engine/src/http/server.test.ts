@@ -97,6 +97,34 @@ describe("readEnv", () => {
     assert.throws(() => readEnv({ ...baseEnv, NODE_ENV: "production" }), /ENGINE_INTERNAL_TOKEN/);
   });
 
+  test("refuses stub providers in production", () => {
+    assert.throws(
+      () =>
+        readEnv({
+          ...baseEnv,
+          NODE_ENV: "production",
+          ENGINE_INTERNAL_TOKEN: token,
+          ENGINE_STUB_PROVIDERS: "1",
+        }),
+      /ENGINE_STUB_PROVIDERS/,
+    );
+  });
+
+  test("allows stub providers outside production", () => {
+    const env = readEnv({ ...baseEnv, NODE_ENV: "development", ENGINE_STUB_PROVIDERS: "true" });
+    assert.equal(env.ENGINE_STUB_PROVIDERS, true);
+  });
+
+  test("reduces WEB_APP_ORIGIN to an origin, accepting Render's bare host", () => {
+    const fromHost = readEnv({ ...baseEnv, WEB_APP_ORIGIN: "voxai-web.onrender.com" });
+    assert.equal(fromHost.WEB_APP_ORIGIN, "https://voxai-web.onrender.com");
+
+    const fromUrl = readEnv({ ...baseEnv, WEB_APP_ORIGIN: "http://localhost:3000/" });
+    assert.equal(fromUrl.WEB_APP_ORIGIN, "http://localhost:3000");
+
+    assert.equal(readEnv(baseEnv).WEB_APP_ORIGIN, undefined);
+  });
+
   test("refuses a token shorter than 16 characters", () => {
     assert.throws(
       () => readEnv({ ...baseEnv, NODE_ENV: "development", ENGINE_INTERNAL_TOKEN: "short" }),

@@ -74,6 +74,19 @@ async function main(): Promise<void> {
     });
   }
 
+  if (env.ENGINE_STUB_PROVIDERS) {
+    log.warn(
+      "ENGINE_STUB_PROVIDERS is on: every call runs on stub providers and no real transcriber, model or voice is used.",
+      { nodeEnv: env.NODE_ENV },
+    );
+  }
+
+  if (env.WEB_APP_ORIGIN === undefined) {
+    log.warn("WEB_APP_ORIGIN is unset, so browser test calls are refused.", {
+      nodeEnv: env.NODE_ENV,
+    });
+  }
+
   await engine.listen();
 
   /** Guards against a second signal starting a second shutdown mid-drain. */

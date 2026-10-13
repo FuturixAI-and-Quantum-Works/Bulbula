@@ -182,6 +182,8 @@ const env = {
   CREDENTIAL_ENCRYPTION_KEY: "test-master-key-material-not-a-secret",
   DRAIN_TIMEOUT_SEC: 1,
   MAX_CONCURRENT_CALLS: 10,
+  MAX_WEB_CALLS_PER_WORKSPACE: 2,
+  ENGINE_STUB_PROVIDERS: false,
 } as const;
 
 const engine = createEngineServer({ env, calls: new CallManager(env) });

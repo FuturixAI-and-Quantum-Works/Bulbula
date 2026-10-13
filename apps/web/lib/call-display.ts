@@ -219,7 +219,7 @@ export function hangupTextTone(reason: HangupReason): TextTone {
 const directionLabel = {
   inbound: "Inbound",
   outbound: "Outbound",
-  web: "Web",
+  web: "Test call",
 } as const satisfies Record<CallDirection, string>;
 
 export function callDirectionLabel(direction: CallDirection): string {
@@ -227,12 +227,13 @@ export function callDirectionLabel(direction: CallDirection): string {
 }
 
 /**
- * A one-line description of a browser call's endpoints.
+ * A one-line description of a test call's endpoints.
  *
- * A web call has no number on either end, and rendering two em dashes in the from
- * and to columns reads as missing data rather than as the correct answer.
+ * A web call is the in-browser test call from the agent builder. It has no number on
+ * either end, and rendering two em dashes in the from and to columns reads as missing
+ * data rather than as the correct answer.
  */
-export const WEB_CALL_ENDPOINT = "Browser";
+export const WEB_CALL_ENDPOINT = "Browser test";
 
 /**
  * Which of the four response stages was the slow one.

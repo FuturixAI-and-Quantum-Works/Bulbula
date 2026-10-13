@@ -343,7 +343,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         */}
         <Heading level={1} size="xl">
           {call.direction === "web" ? (
-            `Browser call with ${call.agentName}`
+            `Test call with ${call.agentName}`
           ) : (
             <PhoneNumber value={counterparty} fallback="Unknown number" size="figure" />
           )}

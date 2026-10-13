@@ -48,6 +48,11 @@ export class PlaybackTimeline {
     return this.endsAt > now;
   }
 
+  /** Seconds of scheduled audio still to play. */
+  remaining(now: number): number {
+    return Math.max(0, this.endsAt - now);
+  }
+
   /**
    * Forgets all scheduled audio and returns every pending mark, because the engine expects
    * a cleared mark to be echoed straight away rather than never.

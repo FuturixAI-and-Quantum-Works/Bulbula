@@ -1,8 +1,10 @@
 "use server";
 
 import { serverEnv } from "../../../../lib/env";
-import { createEngineWebCall } from "../../../../lib/test-call/engine-web-call";
-import type { StartFailure } from "../../../../lib/test-call/failure";
+import {
+  createEngineWebCall,
+  type EngineWebCallResult,
+} from "../../../../lib/test-call/engine-web-call";
 import { assertWorkspaceOwns, requireWorkspace } from "../../../../lib/session";
 
 /**
@@ -15,11 +17,7 @@ import { assertWorkspaceOwns, requireWorkspace } from "../../../../lib/session";
  * Next checks the Origin header on every server action, which is the CSRF protection here.
  */
 
-export type StartTestCallResult =
-  | { readonly ok: true; readonly callId: string; readonly mediaUrl: string }
-  | { readonly ok: false; readonly failure: StartFailure };
-
-export async function startTestCall(agentId: string): Promise<StartTestCallResult> {
+export async function startTestCall(agentId: string): Promise<EngineWebCallResult> {
   const { workspace } = await requireWorkspace(`/agents/${agentId}`);
 
   const owned = await assertWorkspaceOwns(workspace.id, "agent", agentId);

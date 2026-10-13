@@ -93,7 +93,7 @@ export function floatToInt16(samples: Float32Array): Int16Array {
 }
 
 /** Little-endian 16-bit bytes to float samples. A trailing odd byte is ignored. */
-export function int16BytesToFloat(bytes: Uint8Array): Float32Array {
+export function int16BytesToFloat(bytes: Uint8Array): Float32Array<ArrayBuffer> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const output = new Float32Array(Math.floor(bytes.byteLength / 2));
   for (let index = 0; index < output.length; index += 1) {

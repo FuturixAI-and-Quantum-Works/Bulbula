@@ -1,0 +1,133 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { startTestCall } from "../../app/(dashboard)/agents/[agentId]/test-call-actions";
+import { initialTestCallState, isActive, reduceTestCall } from "../../lib/test-call/call-state";
+import { silentLevels, TestCallConnection, type CallLevels } from "../../lib/test-call/connection";
+import {
+  deriveAgentState,
+  initialTranscript,
+  reduceTranscript,
+  visibleTurns,
+} from "../../lib/test-call/transcript";
+import { phaseOf, type TestCallAvailability, type TestCallSession } from "./test-call";
+
+/**
+ * Runs a browser test call and returns what the "Talk to agent" panel draws.
+ *
+ * The call itself lives in `TestCallConnection`. This hook holds the two reducers it
+ * reports into, starts a connection on Start, keeps the microphone's mute in step with the
+ * call state, and tears the connection down when the panel goes away.
+ */
+
+const UNSUPPORTED: TestCallAvailability = {
+  status: "unavailable",
+  reason: "This browser can't open a microphone here. Test calls need HTTPS or localhost.",
+};
+
+const AVAILABLE: TestCallAvailability = { status: "available" };
+
+function subscribeToNothing(): () => void {
+  return () => {};
+}
+
+function canCaptureAudio(): boolean {
+  return (
+    window.isSecureContext &&
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    "AudioContext" in window &&
+    "AudioWorkletNode" in window
+  );
+}
+
+/** Level changes smaller than this are not worth a re-render. */
+const LEVEL_EPSILON = 0.02;
+
+function isSimilar(a: CallLevels, b: CallLevels): boolean {
+  return (
+    a.isPlaying === b.isPlaying &&
+    Math.abs(a.agent - b.agent) < LEVEL_EPSILON &&
+    Math.abs(a.microphone - b.microphone) < LEVEL_EPSILON
+  );
+}
+
+export function useTestCall({ agentId }: { agentId: string }): TestCallSession {
+  const [call, dispatchCall] = useReducer(reduceTestCall, initialTestCallState);
+  const [transcript, dispatchTranscript] = useReducer(reduceTranscript, initialTranscript);
+  const [levels, setLevels] = useState<CallLevels>(silentLevels);
+  const [microphone, setMicrophone] = useState<MediaStream | undefined>(undefined);
+  const connectionRef = useRef<TestCallConnection | null>(null);
+
+  const isSupported = useSyncExternalStore(subscribeToNothing, canCaptureAudio, () => true);
+
+  const start = useCallback(() => {
+    if (isActive(call)) {
+      return;
+    }
+    connectionRef.current?.dispose();
+    dispatchTranscript({ type: "reset" });
+    dispatchCall({ type: "start_requested" });
+
+    // Constructed here, inside the click, so the AudioContext is allowed to run.
+    const connection = new TestCallConnection({
+      startCall: () => startTestCall(agentId),
+      listener: {
+        onCall: dispatchCall,
+        onTranscript: dispatchTranscript,
+        onMicrophone: setMicrophone,
+        onLevels: (next) => setLevels((current) => (isSimilar(current, next) ? current : next)),
+      },
+    });
+    connectionRef.current = connection;
+    void connection.run();
+  }, [call, agentId]);
+
+  const end = useCallback(() => {
+    connectionRef.current?.hangUp();
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    dispatchCall({ type: "mute_toggled" });
+  }, []);
+
+  const isMuted = call.phase === "live" && call.isMuted;
+  useEffect(() => {
+    connectionRef.current?.setMuted(isMuted);
+  }, [isMuted]);
+
+  useEffect(
+    () => () => {
+      connectionRef.current?.dispose();
+    },
+    [],
+  );
+
+  const turns = useMemo(() => visibleTurns(transcript), [transcript]);
+
+  return {
+    availability: isSupported ? AVAILABLE : UNSUPPORTED,
+    phase: phaseOf(call),
+    call,
+    agentState: deriveAgentState({
+      isLive: call.phase === "live",
+      isAwaitingAgent: transcript.isAwaitingAgent,
+      isPlaying: levels.isPlaying,
+    }),
+    level: levels.agent,
+    microphoneLevel: isMuted ? 0 : levels.microphone,
+    microphone,
+    turns,
+    isMuted,
+    start,
+    end,
+    toggleMute,
+  };
+}

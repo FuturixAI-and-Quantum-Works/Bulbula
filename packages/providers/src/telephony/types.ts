@@ -1,4 +1,4 @@
-import type { AppError, AudioProfile, Result } from "@voxai/core";
+import type { AppError, AudioProfile, LiveCallEvent, Result } from "@voxai/core";
 import type { AudioChunk, Credentials } from "../types";
 
 /**
@@ -117,6 +117,12 @@ export type MediaSession = {
   /** Hangs up. */
   readonly hangup: () => Promise<void>;
   readonly close: () => Promise<void>;
+  /**
+   * Shows the caller what the conversation is doing: live transcript, turn latency, how
+   * the call ended. Only a client we wrote can display these, so only the browser adapter
+   * implements it; a carrier's media socket has nowhere to put them.
+   */
+  readonly publish?: (event: LiveCallEvent) => Promise<void>;
 };
 
 // ---------------------------------------------------------------- webhooks

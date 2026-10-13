@@ -133,6 +133,20 @@ export {
 } from "./call";
 
 export {
+  type EngineWebCallRequest,
+  type EngineWebCallResponse,
+  type LiveCallEvent,
+  type WebClientFrame,
+  type WebServerFrame,
+  engineErrorBodySchema,
+  engineWebCallRequestSchema,
+  engineWebCallResponseSchema,
+  liveCallEventSchema,
+  webClientFrameSchema,
+  webServerFrameSchema,
+} from "./web-call";
+
+export {
   type CampaignContactInput,
   type CampaignProgress,
   type CampaignStatus,

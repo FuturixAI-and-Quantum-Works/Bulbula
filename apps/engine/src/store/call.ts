@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   appError,
   err,
@@ -204,8 +204,10 @@ export async function loadCall(callId: string): Promise<Result<CallRow>> {
  *
  * Note the deliberate absence of a workspace predicate. There is none available — the
  * carrier tells us a dialled number and nothing else — and that is safe here precisely
- * because `phone_number_e164_key` is unique platform-wide: the number *is* the tenant
- * identifier, and the workspace it resolves to is then used to scope everything after.
+ * because `phone_number_e164_active_key` makes the number unique among active rows: the
+ * number *is* the tenant identifier, and the workspace it resolves to is then used to
+ * scope everything after. Removed rows are filtered in the query, because the same
+ * number can have several of them, one per workspace it was once in.
  */
 export async function findInboundAgent(
   dialledNumber: string,
@@ -216,14 +218,13 @@ export async function findInboundAgent(
     .select({
       workspaceId: schema.phoneNumber.workspaceId,
       inboundAgentId: schema.phoneNumber.inboundAgentId,
-      releasedAt: schema.phoneNumber.releasedAt,
     })
     .from(schema.phoneNumber)
-    .where(eq(schema.phoneNumber.e164, dialledNumber))
+    .where(and(eq(schema.phoneNumber.e164, dialledNumber), isNull(schema.phoneNumber.releasedAt)))
     .limit(1);
 
   const row = rows[0];
-  if (row === undefined || row.releasedAt !== null) {
+  if (row === undefined) {
     return err(
       appError(
         "not_found",

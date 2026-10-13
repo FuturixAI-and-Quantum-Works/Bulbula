@@ -170,6 +170,14 @@ try {
   check("another workspace cannot load this agent's version", !crossTenant.ok);
 
   // --- inbound routing -----------------------------------------------------
+  // A removed row for the same number, inserted first so an unfiltered lookup finds it.
+  await db.insert(schema.phoneNumber).values({
+    workspaceId: workspace.id,
+    e164: dialled,
+    provider: "twilio",
+    releasedAt: new Date(),
+  });
+
   const [number] = await db
     .insert(schema.phoneNumber)
     .values({
@@ -183,7 +191,7 @@ try {
 
   const routed = await store.findInboundAgent(dialled);
   check(
-    "a dialled number resolves to its workspace and agent",
+    "a dialled number resolves to its active row's workspace and agent",
     routed.ok && routed.value.agentId === agent.id && routed.value.workspaceId === workspace.id,
   );
 
@@ -259,7 +267,10 @@ try {
   );
   check("tool invocations round-trip through jsonb", agentTurn?.toolCalls?.[0]?.durationMs === 412);
   const userTurn = turns.find((turn) => turn.role === "user");
-  check("transcriber confidence persists on a user turn", Math.abs((userTurn?.confidence ?? 0) - 0.94) < 0.001);
+  check(
+    "transcriber confidence persists on a user turn",
+    Math.abs((userTurn?.confidence ?? 0) - 0.94) < 0.001,
+  );
 
   // A retried write must not fail the unique index. This is what makes the write path safe to
   // call again after an acknowledgement is lost.
@@ -332,10 +343,7 @@ try {
     .from(schema.call)
     .where(eq(schema.call.id, callId));
   check("the status stayed terminal", afterTerminal[0]?.status === "no_answer");
-  check(
-    "the duration from the final webhook is still taken",
-    afterTerminal[0]?.durationSec === 42,
-  );
+  check("the duration from the final webhook is still taken", afterTerminal[0]?.durationSec === 42);
 
   // A webhook naming another provider must not match this call, even with the same id string.
   const wrongProvider = await store.applyProviderStatus({
@@ -362,10 +370,7 @@ try {
     answeredByVoicemail: false,
   });
 
-  const finalised = await db
-    .select()
-    .from(schema.call)
-    .where(eq(schema.call.id, callId));
+  const finalised = await db.select().from(schema.call).where(eq(schema.call.id, callId));
   const record = finalised[0];
 
   check("the final status is written", record?.status === "completed");

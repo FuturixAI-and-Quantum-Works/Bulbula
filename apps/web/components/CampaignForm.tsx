@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Box,
   Button,
   Callout,
   Card,
@@ -12,14 +13,19 @@ import {
   Form,
   HelpText,
   Input,
+  MultiSelect,
   Row,
   Select,
   Stack,
+  Status,
   Text,
   toast,
+  type MultiSelectOption,
 } from "@voxai/ui";
 import type { CallGuardrails, ParsedContactList } from "@voxai/core";
 import { createCampaign } from "../app/(dashboard)/campaigns/actions";
+import { describeCampaignPlan, describeCampaignPlanSentence } from "../lib/campaign-plan";
+import { formatPhoneNumber } from "../lib/format";
 import { ContactUploadField } from "./ContactUploadField";
 import { CallingWindowNotice } from "./CallingWindowNotice";
 
@@ -31,6 +37,14 @@ import { CallingWindowNotice } from "./CallingWindowNotice";
  * it belongs to the agent because it is a legal constraint rather than a per-batch
  * preference, so this form discloses it rather than offering it. See
  * `CallingWindowNotice`.
+ *
+ * ## Two columns, one sentence
+ *
+ * The form is long and the thing it commits to is one sentence: who gets called, from
+ * where, how fast, how often, and when. The right column keeps that sentence and the
+ * submit button in view while the left scrolls, so the consequence of each choice is
+ * visible as it is made and the button never sits a screen below the field that is
+ * blocking it.
  *
  * ## Why the agent is chosen first
  *
@@ -104,6 +118,21 @@ const RETRY_PRESETS = [
 
 type RetryPresetValue = (typeof RETRY_PRESETS)[number]["value"];
 
+/** What is still needed before the campaign can be created, in the order to fix it. */
+function missingSteps(params: {
+  readonly name: string;
+  readonly agentId: string;
+  readonly agentIsCallable: boolean;
+  readonly contactCount: number;
+}): readonly string[] {
+  const missing: string[] = [];
+  if (params.name.trim() === "") missing.push("Name the campaign");
+  if (params.agentId === "") missing.push("Choose an agent");
+  else if (!params.agentIsCallable) missing.push("Choose an agent that has a saved version");
+  if (params.contactCount === 0) missing.push("Upload a contact list with at least one usable row");
+  return missing;
+}
+
 export function CampaignForm({ agents, numbers }: CampaignFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -137,9 +166,42 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
     );
   }, [parsed]);
 
+  const numberOptions: readonly MultiSelectOption[] = useMemo(
+    () =>
+      numbers.map((number) => {
+        const spaced = formatPhoneNumber(number.e164) ?? number.e164;
+        return {
+          value: number.id,
+          textValue: number.label === null ? spaced : `${spaced} ${number.label}`,
+          label: (
+            <Text as="span" size="sm" mono>
+              {spaced}
+            </Text>
+          ),
+          description: number.label,
+        };
+      }),
+    [numbers],
+  );
+
   const contactCount = parsed?.contacts.length ?? 0;
-  const canSubmit =
-    name.trim() !== "" && agent !== undefined && agent.isCallable && contactCount > 0;
+  const missing = missingSteps({
+    name,
+    agentId,
+    agentIsCallable: agent?.isCallable ?? false,
+    contactCount,
+  });
+  const canSubmit = missing.length === 0;
+
+  const planInput = {
+    contactCount,
+    numberCount: selectedNumberIds.length,
+    concurrency,
+    maxRetries: preset.maxRetries,
+    retryGapsMinutes: preset.intervalsMinutes,
+    guardrails: agent?.guardrails,
+  };
+  const plan = describeCampaignPlan(planInput);
 
   function handleSubmit(): void {
     setError(null);
@@ -187,187 +249,258 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
 
   return (
     <Form onSubmit={handleSubmit}>
-      <Fieldset legend="What this campaign is">
-        <Field
-          label="Campaign name"
-          hint="How you will recognise it in the list later. Include the month or the segment."
-          required
-        >
-          {(control) => (
-            <Input
-              {...control}
-              autoFocus
-              placeholder="August renewals — India"
-              maxLength={200}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          )}
-        </Field>
+      <Box className="grid grid-cols-1 gap-8 items-start lg:grid-cols-3">
+        <Stack gap="lg" className="min-w-0 lg:col-span-2">
+          <Card padding="lg">
+            <Fieldset legend="Campaign">
+              <Field
+                label="Campaign name"
+                hint="How you will recognise it in the list later. Include the month or the segment."
+                required
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    autoFocus
+                    placeholder="August renewals, India"
+                    maxLength={200}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                )}
+              </Field>
 
-        <Field
-          label="Agent"
-          hint="The agent decides the prompt, the voice, and the hours calls may go out in."
-          required
-        >
-          {(control) => (
-            <Select
-              {...control}
-              placeholder="Choose an agent"
-              value={agentId}
-              onChange={(event) => setAgentId(event.target.value)}
+              <Field
+                label="Agent"
+                hint="The agent decides the prompt, the voice, and the hours calls may go out in."
+                required
+              >
+                {(control) => (
+                  <Select
+                    {...control}
+                    placeholder="Choose an agent"
+                    value={agentId}
+                    onChange={(event) => setAgentId(event.target.value)}
+                  >
+                    {agents.map((candidate) => (
+                      <option
+                        key={candidate.id}
+                        value={candidate.id}
+                        disabled={!candidate.isCallable}
+                      >
+                        {candidate.isCallable
+                          ? candidate.name
+                          : // Shown but unselectable, with the reason inline: hiding it would
+                            // leave a user hunting for an agent they know exists.
+                            `${candidate.name} (no saved version yet)`}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+
+              {/*
+                The window, as soon as an agent is chosen and before the upload. Disclosure
+                rather than a control: the hours belong to the agent.
+              */}
+              {agent === undefined ? null : (
+                <CallingWindowNotice
+                  guardrails={agent.guardrails}
+                  agentName={agent.name}
+                  contactsCarryTimezone={contactsCarryTimezone}
+                />
+              )}
+            </Fieldset>
+          </Card>
+
+          <Card padding="lg">
+            <Fieldset
+              legend="Contacts"
+              hint="Every row is checked before anything is created. Rows that cannot be used are listed with the reason and the line to fix."
             >
-              {agents.map((candidate) => (
-                <option key={candidate.id} value={candidate.id} disabled={!candidate.isCallable}>
-                  {candidate.isCallable
-                    ? candidate.name
-                    : // Shown but unselectable, with the reason inline: hiding it would
-                      // leave a user hunting for an agent they know exists.
-                      `${candidate.name} — no saved version yet`}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+              <ContactUploadField onContactsChange={setParsed} />
+            </Fieldset>
+          </Card>
+
+          <Card padding="lg">
+            <Fieldset legend="How to dial">
+              <Field
+                label="Dial from"
+                hint={
+                  numbers.length === 0
+                    ? "No numbers in this workspace yet, so the agent's telephony provider picks the caller ID. Import a number to control it."
+                    : "Rotated across contacts when several are chosen, which spreads the traffic. A retry always comes from the number that called first. Leave empty to use the provider's default."
+                }
+              >
+                {(control) => (
+                  <MultiSelect
+                    id={control.id}
+                    aria-describedby={control["aria-describedby"]}
+                    label="Dial from"
+                    placeholder="Provider default number"
+                    options={numberOptions}
+                    value={selectedNumberIds}
+                    onValueChange={setSelectedNumberIds}
+                    renderSummary={(selected) => (
+                      <Text as="span" size="sm" mono>
+                        {selected
+                          .map((option) => {
+                            const number = numbers.find(
+                              (candidate) => candidate.id === option.value,
+                            );
+                            return number === undefined
+                              ? option.textValue
+                              : (formatPhoneNumber(number.e164) ?? number.e164);
+                          })
+                          .join(", ")}
+                      </Text>
+                    )}
+                  />
+                )}
+              </Field>
+
+              <Field
+                label="Retry policy"
+                hint="Which outcomes get another attempt is fixed: no answer, busy, and a dropped connection. A number that failed outright is not retried, because it would fail the same way again."
+              >
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={retryPreset}
+                    onChange={(event) => {
+                      // The select's value is constrained to the preset list by its own
+                      // options, and the lookup below falls back rather than trusting it,
+                      // so no assertion is needed here.
+                      const chosen = RETRY_PRESETS.find(
+                        (candidate) => candidate.value === event.target.value,
+                      );
+                      if (chosen !== undefined) setRetryPreset(chosen.value);
+                    }}
+                  >
+                    {RETRY_PRESETS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <HelpText>{preset.detail}</HelpText>
+
+              <Field
+                label="Calls at once"
+                hint="The setting that decides whether a campaign works. Too high and the carrier rate-limits the traffic or flags it as spam, and the agent's own providers all slow down together. Start low."
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="number"
+                    min={1}
+                    max={100}
+                    wrapperClassName="max-w-40"
+                    value={String(concurrency)}
+                    onChange={(event) => {
+                      const next = Number.parseInt(event.target.value, 10);
+                      // Clamped rather than rejected: the schema bounds this 1-100 and a
+                      // form that refuses on submit for a number the user can see is worse
+                      // than one that holds the bound as they type.
+                      setConcurrency(Number.isNaN(next) ? 1 : Math.min(Math.max(next, 1), 100));
+                    }}
+                  />
+                )}
+              </Field>
+            </Fieldset>
+          </Card>
+
+          <Card padding="lg">
+            <Fieldset legend="When to start">
+              <Checkbox
+                label="Start dialling as soon as this is created"
+                checked={startNow}
+                onChange={(event) => setStartNow(event.target.checked)}
+              />
+              <HelpText>
+                {startNow
+                  ? "Calls begin as soon as the campaign is created, inside each person's calling window."
+                  : "Left off, the campaign is saved as a draft and dials nothing until you start it."}
+              </HelpText>
+            </Fieldset>
+          </Card>
+        </Stack>
 
         {/*
-          The window, as soon as an agent is chosen and before the upload. Disclosure
-          rather than a control — the hours belong to the agent.
+          The summary rides along while the form scrolls. Below the form on a narrow
+          screen, where there is no second column to put it in.
         */}
-        {agent === undefined ? null : (
-          <CallingWindowNotice
-            guardrails={agent.guardrails}
-            agentName={agent.name}
-            contactsCarryTimezone={contactsCarryTimezone}
-          />
-        )}
-      </Fieldset>
-
-      <Fieldset
-        legend="Who to call"
-        hint="Every row is checked before anything is dialled, and any row that cannot be used is listed with its line number."
-      >
-        <ContactUploadField onContactsChange={setParsed} />
-      </Fieldset>
-
-      <Fieldset legend="How to dial">
-        <Field
-          label="Retry policy"
-          hint="Which outcomes get another attempt is fixed: no answer, busy, and a dropped connection. A number that failed outright is not retried, because it would fail the same way again."
-        >
-          {(control) => (
-            <Select
-              {...control}
-              value={retryPreset}
-              onChange={(event) => {
-                // The select's value is constrained to the preset list by its own
-                // options, and the lookup below falls back rather than trusting it, so
-                // no assertion is needed here.
-                const chosen = RETRY_PRESETS.find(
-                  (candidate) => candidate.value === event.target.value,
-                );
-                if (chosen !== undefined) setRetryPreset(chosen.value);
-              }}
-            >
-              {RETRY_PRESETS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <HelpText>{preset.detail}</HelpText>
-
-        <Field
-          label="Calls at once"
-          hint="The setting that decides whether a campaign works. Too high and the carrier rate-limits the traffic or flags it as spam, and the agent's own providers all slow down together. Ten is a conservative start."
-        >
-          {(control) => (
-            <Input
-              {...control}
-              type="number"
-              min={1}
-              max={100}
-              value={String(concurrency)}
-              onChange={(event) => {
-                const next = Number.parseInt(event.target.value, 10);
-                // Clamped rather than rejected: the schema bounds this 1-100 and a
-                // form that refuses on submit for a number the user can see is worse
-                // than one that holds the bound as they type.
-                setConcurrency(Number.isNaN(next) ? 1 : Math.min(Math.max(next, 1), 100));
-              }}
-            />
-          )}
-        </Field>
-
-        {numbers.length === 0 ? (
-          <Callout tone="info" title="No numbers to dial from">
-            This campaign will use whatever number the agent's telephony provider defaults to. Add a
-            number to control the caller ID people see.
-          </Callout>
-        ) : (
-          <Stack gap="xs">
-            <Text size="sm" weight="medium">
-              Dial from
-            </Text>
-            <Text size="xs" tone="muted">
-              Rotated across contacts when several are chosen, which spreads the traffic rather than
-              concentrating it on one number. A retry of the same contact always comes from the
-              number that called them first.
-            </Text>
-            <Card padding="sm" variant="sunken">
-              <Stack gap="none">
-                {numbers.map((number) => (
-                  <Checkbox
-                    key={number.id}
-                    label={number.label === null ? number.e164 : `${number.e164} · ${number.label}`}
-                    checked={selectedNumberIds.includes(number.id)}
-                    onChange={(event) =>
-                      setSelectedNumberIds((current) =>
-                        event.target.checked
-                          ? [...current, number.id]
-                          : current.filter((id) => id !== number.id),
-                      )
-                    }
-                  />
-                ))}
+        <Box as="aside" className="min-w-0 lg:sticky lg:top-6" aria-label="Campaign summary">
+          <Card padding="lg" variant="sunken">
+            <Stack gap="lg">
+              <Stack gap="sm">
+                <Text eyebrow size="xs" tone="muted">
+                  Summary
+                </Text>
+                <Text size="md" weight="medium">
+                  {describeCampaignPlanSentence(planInput)}
+                </Text>
               </Stack>
-            </Card>
-          </Stack>
-        )}
-      </Fieldset>
 
-      <Fieldset legend="When to start">
-        <Checkbox
-          label="Start dialling as soon as this is created"
-          checked={startNow}
-          onChange={(event) => setStartNow(event.target.checked)}
-        />
-        <HelpText>
-          {startNow
-            ? // The consequence, in people. This is the last point before real phones ring.
-              contactCount === 0
-              ? "Upload a contact list first."
-              : `${contactCount.toLocaleString("en-US")} ${contactCount === 1 ? "person" : "people"} will start receiving calls within their calling window.`
-            : "Left off, the campaign is saved as a draft and dials nothing until you start it."}
-        </HelpText>
-      </Fieldset>
+              <Stack gap="xs" as="ul" aria-label="What is needed">
+                <ChecklistItem done={name.trim() !== ""}>Campaign named</ChecklistItem>
+                <ChecklistItem done={agent !== undefined && agent.isCallable}>
+                  {agent === undefined ? "Agent chosen" : `Agent: ${agent.name}`}
+                </ChecklistItem>
+                <ChecklistItem done={contactCount > 0}>
+                  {contactCount > 0 ? `${plan.contacts} ready` : "Contacts uploaded"}
+                </ChecklistItem>
+              </Stack>
 
-      {error === null ? null : (
-        <Callout tone="danger" title="The campaign was not created" live>
-          {error}
-        </Callout>
-      )}
+              {error === null ? null : (
+                <Callout tone="danger" title="The campaign was not created" live>
+                  {error}
+                </Callout>
+              )}
 
-      <Row gap="sm" align="center">
-        <Button type="submit" variant="primary" loading={isPending} disabled={!canSubmit}>
-          {startNow ? "Create and start calling" : "Create draft campaign"}
-        </Button>
-        <Button variant="ghost" onClick={() => router.push("/campaigns")}>
-          Cancel
-        </Button>
-      </Row>
+              <Stack gap="sm">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={isPending}
+                  disabled={!canSubmit}
+                  aria-describedby="campaign-submit-reason"
+                >
+                  {startNow ? "Create and start calling" : "Create draft campaign"}
+                </Button>
+                {/*
+                  Why the button is off, in the words of what to do. A disabled button
+                  with no reason is indistinguishable from a broken one.
+                */}
+                <HelpText id="campaign-submit-reason">
+                  {canSubmit
+                    ? startNow
+                      ? "Calls start as soon as you create it."
+                      : "Saved as a draft. Nothing is dialled until you start it."
+                    : `To create it: ${missing.map((step) => step.toLowerCase()).join(", ")}.`}
+                </HelpText>
+                <Button variant="ghost" onClick={() => router.push("/campaigns")}>
+                  Cancel
+                </Button>
+              </Stack>
+            </Stack>
+          </Card>
+        </Box>
+      </Box>
     </Form>
+  );
+}
+
+function ChecklistItem({ done, children }: { done: boolean; children: React.ReactNode }) {
+  return (
+    <Row as="li" gap="sm" align="center" wrap={false}>
+      <Status tone={done ? "success" : "neutral"} size="sm">
+        <Text as="span" size="sm" tone={done ? "default" : "muted"}>
+          {children}
+        </Text>
+      </Status>
+    </Row>
   );
 }

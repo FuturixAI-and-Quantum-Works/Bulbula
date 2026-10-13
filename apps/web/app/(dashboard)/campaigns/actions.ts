@@ -5,7 +5,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { createCampaignSchema, type CampaignStatus } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
-import { canTransition } from "../../../lib/campaign-status";
+import { canTransition, deletableCampaignStatuses } from "../../../lib/campaign-status";
 
 /**
  * Campaign mutations.
@@ -80,6 +80,12 @@ export async function setCampaignStatus(
   next: CampaignStatus,
 ): Promise<CampaignActionResult> {
   const { workspace, user } = await requireWorkspace();
+
+  // The page hides these controls from a member, but a server action is reachable
+  // without the page, so the role is checked here as well.
+  if (!canAdminister(workspace.role)) {
+    return { status: "error", message: "Only an owner or admin can change a campaign." };
+  }
 
   const db = getDb();
 
@@ -193,6 +199,47 @@ export async function setCampaignStatus(
   // gets asked.
   void user;
 
+  return { status: "ok" };
+}
+
+/**
+ * Deletes a campaign and its contact list.
+ *
+ * Only from a state that cannot dial. The status predicate sits in the `DELETE`'s own
+ * `WHERE`, so a campaign someone resumed a moment ago is refused rather than removed
+ * from under the worker. The contacts go with it (the foreign key cascades); the calls
+ * it placed stay, because a call is the audit record and keeps its transcript and
+ * recording whether or not the batch that produced it still exists.
+ */
+export async function deleteCampaign(campaignId: string): Promise<CampaignActionResult> {
+  const { workspace } = await requireWorkspace();
+
+  if (!canAdminister(workspace.role)) {
+    return { status: "error", message: "Only an owner or admin can delete a campaign." };
+  }
+
+  const db = getDb();
+
+  const deleted = await db
+    .delete(schema.campaign)
+    .where(
+      and(
+        eq(schema.campaign.id, campaignId),
+        eq(schema.campaign.workspaceId, workspace.id),
+        inArray(schema.campaign.status, [...deletableCampaignStatuses]),
+      ),
+    )
+    .returning({ id: schema.campaign.id });
+
+  if (deleted.length === 0) {
+    return {
+      status: "error",
+      message:
+        "This campaign cannot be deleted right now. Stop it first if it is running, scheduled or paused, or reload if it is already gone.",
+    };
+  }
+
+  revalidatePath("/campaigns");
   return { status: "ok" };
 }
 

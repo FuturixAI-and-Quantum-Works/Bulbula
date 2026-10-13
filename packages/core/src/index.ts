@@ -157,9 +157,12 @@ export {
 export {
   type ContactListError,
   type ContactListResult,
+  type ContactProblemGroup,
   type ParsedContactList,
   type RejectedContactRow,
+  CONTACT_CSV_TEMPLATE,
   MAX_CONTACT_ROWS,
+  groupContactProblems,
   parseContactCsv,
 } from "./contact-csv";
 

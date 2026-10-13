@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { AlertCircleIcon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
+import { useMemo, useState } from "react";
+import { AlertCircleIcon, Download04Icon } from "@hugeicons/core-free-icons";
 import {
   Callout,
   Card,
@@ -9,6 +9,8 @@ import {
   Icon,
   Row,
   Stack,
+  StatTile,
+  Status,
   Table,
   TableBody,
   TableCell,
@@ -16,11 +18,21 @@ import {
   TableHeaderCell,
   TableRow,
   Text,
+  TextLink,
 } from "@voxai/ui";
-import { MAX_CONTACT_ROWS, parseContactCsv, type ParsedContactList } from "@voxai/core";
+import {
+  CONTACT_CSV_TEMPLATE,
+  MAX_CONTACT_ROWS,
+  groupContactProblems,
+  parseContactCsv,
+  type ParsedContactList,
+  type RejectedContactRow,
+} from "@voxai/core";
+import { formatPhoneNumber } from "../lib/format";
 
 /**
- * Choosing a contact list, and reporting exactly what was in it.
+ * Choosing a contact list, and reporting exactly what was in it before anything is
+ * created.
  *
  * ## Why the rejected rows are the main content
  *
@@ -28,8 +40,9 @@ import { MAX_CONTACT_ROWS, parseContactCsv, type ParsedContactList } from "@voxa
  * nothing anywhere reports it: the customer uploads 5,000 rows, 4,850 get dialled, and
  * the 150 who were never called are indistinguishable from people who did not answer.
  * So this component treats the rejection report as content rather than as an error
- * state — every bad row appears with its line number and the reason, and the count of
- * accepted rows is stated plainly next to it.
+ * state. Three counts say how the file split (ready, duplicate, rejected), the first
+ * rows show what the parser actually read, and every reason a row was refused appears
+ * once with how many rows it covers and the lines to look at.
  *
  * The parse itself lives in `@voxai/core` so the API applies the same rules. What
  * happens here is only presentation.
@@ -45,8 +58,16 @@ import { MAX_CONTACT_ROWS, parseContactCsv, type ParsedContactList } from "@voxa
 /** Ceiling on a file we will read into memory in the browser. */
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
-/** How many rejected rows to list before summarising the rest. */
-const MAX_LISTED_PROBLEMS = 12;
+/** How many contacts the preview table shows. */
+const PREVIEW_ROWS = 5;
+
+/** How many variable columns fit beside the number before the table scrolls. */
+const PREVIEW_COLUMNS = 3;
+
+/** How many distinct reasons to list before summarising the rest. */
+const MAX_LISTED_REASONS = 8;
+
+const TEMPLATE_HREF = `data:text/csv;charset=utf-8,${encodeURIComponent(CONTACT_CSV_TEMPLATE)}`;
 
 export type ContactUploadFieldProps = {
   /**
@@ -55,6 +76,16 @@ export type ContactUploadFieldProps = {
    */
   onContactsChange: (parsed: ParsedContactList | null) => void;
 };
+
+/**
+ * One duplicate's reason without the reference id in it, so a hundred rows repeating a
+ * hundred different references read as one reason and not a hundred.
+ */
+function genericDuplicateReason(row: RejectedContactRow): RejectedContactRow {
+  return row.reason.startsWith("Repeats reference")
+    ? { ...row, reason: "Repeats a reference id from an earlier row." }
+    : row;
+}
 
 export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps) {
   const [fileName, setFileName] = useState<string | undefined>(undefined);
@@ -99,9 +130,26 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
     onContactsChange(result.value.contacts.length === 0 ? null : result.value);
   }
 
-  const problems = parsed === null ? [] : [...parsed.rejected, ...parsed.duplicates];
-  const listed = problems.slice(0, MAX_LISTED_PROBLEMS);
-  const unlisted = problems.length - listed.length;
+  const reasons = useMemo(() => {
+    if (parsed === null) return [];
+    return [
+      ...groupContactProblems(parsed.rejected).map((group) => ({
+        ...group,
+        kind: "rejected" as const,
+      })),
+      ...groupContactProblems(parsed.duplicates.map(genericDuplicateReason)).map((group) => ({
+        ...group,
+        kind: "duplicate" as const,
+      })),
+    ];
+  }, [parsed]);
+
+  const listed = reasons.slice(0, MAX_LISTED_REASONS);
+  const unlisted = reasons.length - listed.length;
+
+  const previewColumns = parsed?.variableColumns.slice(0, PREVIEW_COLUMNS) ?? [];
+  const hiddenColumns = (parsed?.variableColumns.length ?? 0) - previewColumns.length;
+  const previewRows = parsed?.contacts.slice(0, PREVIEW_ROWS) ?? [];
 
   return (
     <Stack gap="md">
@@ -110,9 +158,25 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
         accept=".csv,.tsv,text/csv,text/tab-separated-values"
         fileName={fileName}
         invalid={fileError !== null}
-        hint={`A CSV with one column called phone_number, in full international format. Every other column becomes a prompt variable. Up to ${MAX_CONTACT_ROWS.toLocaleString("en-US")} rows.`}
+        hint={`A CSV with a phone_number column in full international format, such as +14155550142. Every other column becomes a prompt variable. Up to ${MAX_CONTACT_ROWS.toLocaleString("en-US")} rows.`}
         onFileChange={(file) => void handleFile(file)}
       />
+
+      <Row gap="xs" align="center">
+        <Icon icon={Download04Icon} size="sm" />
+        <Text size="sm" tone="muted">
+          Not sure of the format?{" "}
+          <TextLink
+            href={TEMPLATE_HREF}
+            download="voxai-contacts-template.csv"
+            tone="accent"
+            variant="inline"
+          >
+            Download a template
+          </TextLink>
+          .
+        </Text>
+      </Row>
 
       {isReading ? (
         <Text size="sm" tone="muted" aria-live="polite">
@@ -134,9 +198,30 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
       {parsed === null ? null : (
         <Stack gap="md">
           {/*
-            The count first, and stated as people rather than rows. This is the number
-            that decides whether the upload was what the user intended.
+            The split first, and stated as people rather than rows. These three numbers
+            add up to every non-blank row in the file, which is what lets the user trust
+            that nothing went missing.
           */}
+          <Card variant="sunken" padding="md">
+            <Row gap="lg" align="stretch" className="grid grid-cols-1 sm:grid-cols-3">
+              <StatTile
+                label="Ready to call"
+                value={parsed.contacts.length.toLocaleString("en-US")}
+                detail="Accepted, in the order of the file"
+              />
+              <StatTile
+                label="Duplicates"
+                value={parsed.duplicates.length.toLocaleString("en-US")}
+                detail="Repeats of an earlier row, called once"
+              />
+              <StatTile
+                label="Rejected"
+                value={parsed.rejected.length.toLocaleString("en-US")}
+                detail="Not called until the file is fixed"
+              />
+            </Row>
+          </Card>
+
           {parsed.contacts.length === 0 ? (
             <Callout
               tone="danger"
@@ -144,24 +229,50 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
               icon={<Icon icon={AlertCircleIcon} />}
               live
             >
-              Every row was rejected. The reasons are listed below — the commonest is a number
+              Every row was rejected. The reasons are listed below. The commonest is a number
               without a country code.
             </Callout>
           ) : (
-            <Callout
-              tone={problems.length === 0 ? "success" : "warning"}
-              title={
-                problems.length === 0
-                  ? `${parsed.contacts.length.toLocaleString("en-US")} contacts ready to call`
-                  : `${parsed.contacts.length.toLocaleString("en-US")} contacts ready, ${problems.length.toLocaleString("en-US")} not used`
-              }
-              icon={<Icon icon={problems.length === 0 ? CheckmarkCircle02Icon : AlertCircleIcon} />}
-              live
-            >
-              {problems.length === 0
-                ? "Every row in the file will be dialled."
-                : "Only the rows listed as ready will be dialled. Fix the file and upload it again to include the rest — rows carrying a reference id will not be called twice."}
-            </Callout>
+            <Stack gap="xs">
+              <Text size="sm" weight="medium">
+                {`First ${previewRows.length} of ${parsed.contacts.length.toLocaleString("en-US")} contacts that will be called`}
+              </Text>
+              <Card padding="none">
+                <Table
+                  caption={`First ${previewRows.length} of ${parsed.contacts.length.toLocaleString("en-US")} contacts that will be called`}
+                  density="compact"
+                >
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell>phone_number</TableHeaderCell>
+                      {previewColumns.map((column) => (
+                        <TableHeaderCell key={column}>{column}</TableHeaderCell>
+                      ))}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {previewRows.map((contact, index) => (
+                      <TableRow key={`${contact.toNumber}-${index}`}>
+                        <TableCell nowrap>
+                          <Text as="span" size="sm" mono>
+                            {formatPhoneNumber(contact.toNumber) ?? contact.toNumber}
+                          </Text>
+                        </TableCell>
+                        {previewColumns.map((column) => (
+                          <TableCell key={column} nowrap>
+                            {contact.variables[column] ?? (
+                              <Text as="span" size="sm" tone="subtle">
+                                —
+                              </Text>
+                            )}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Card>
+            </Stack>
           )}
 
           {/*
@@ -178,13 +289,18 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
               <Text size="sm" weight="medium">
                 Prompt variables from this file
               </Text>
-              <Row gap="xs" align="center">
+              <Row gap="sm" align="center">
                 {parsed.variableColumns.map((column) => (
-                  <Text key={column} size="sm" mono tone="muted">
+                  <Text key={column} as="span" size="sm" mono tone="muted">
                     {`{${column}}`}
                   </Text>
                 ))}
               </Row>
+              {hiddenColumns > 0 ? (
+                <Text size="xs" tone="subtle">
+                  The preview shows the first {PREVIEW_COLUMNS} columns.
+                </Text>
+              ) : null}
               <Text size="xs" tone="subtle">
                 Use these names in the agent&apos;s prompt exactly as written. A column called
                 timezone is also read as the recipient&apos;s zone for the calling window.
@@ -192,49 +308,70 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
             </Stack>
           )}
 
-          {problems.length === 0 ? null : (
-            <Card padding="none" variant="sunken">
-              <Table caption="Rows that will not be called, with the reason" captionVisible>
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell>Line</TableHeaderCell>
-                    <TableHeaderCell>Value</TableHeaderCell>
-                    <TableHeaderCell>Why it was not used</TableHeaderCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {listed.map((problem) => (
-                    <TableRow key={`${problem.line}-${problem.reason}`}>
-                      <TableCell nowrap tabular>
-                        {problem.line}
-                      </TableCell>
-                      <TableCell nowrap>
-                        {problem.value === undefined ? (
-                          <Text size="sm" tone="subtle">
-                            empty
-                          </Text>
-                        ) : (
-                          <Text size="sm" mono>
-                            {problem.value}
-                          </Text>
-                        )}
-                      </TableCell>
-                      <TableCell>{problem.reason}</TableCell>
+          {reasons.length === 0 ? null : (
+            <Stack gap="xs">
+              <Text size="sm" weight="medium">
+                Rows that will not be called, grouped by reason
+              </Text>
+              <Card padding="none">
+                <Table caption="Rows that will not be called, grouped by reason" density="compact">
+                  <TableHead>
+                    <TableRow>
+                      <TableHeaderCell>Why</TableHeaderCell>
+                      <TableHeaderCell align="end">Rows</TableHeaderCell>
+                      <TableHeaderCell>Lines</TableHeaderCell>
+                      <TableHeaderCell>Example</TableHeaderCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {unlisted > 0 ? (
-                <Text size="xs" tone="muted" className="px-4 py-3">
-                  {/*
-                    The remainder is counted rather than listed. A file with 4,000 bad
-                    rows has one systematic problem, and 4,000 rows of the same message
-                    buries the two rows that are different.
-                  */}
-                  and {unlisted.toLocaleString("en-US")} more rows with similar problems.
-                </Text>
-              ) : null}
-            </Card>
+                  </TableHead>
+                  <TableBody>
+                    {listed.map((group) => (
+                      <TableRow key={`${group.kind}-${group.reason}`}>
+                        <TableCell>
+                          <Stack gap="xs">
+                            <Status
+                              tone={group.kind === "rejected" ? "danger" : "warning"}
+                              size="sm"
+                            >
+                              {group.kind === "rejected" ? "Rejected" : "Duplicate"}
+                            </Status>
+                            <Text size="sm" tone="muted">
+                              {group.reason}
+                            </Text>
+                          </Stack>
+                        </TableCell>
+                        <TableCell align="end" tabular>
+                          {group.count.toLocaleString("en-US")}
+                        </TableCell>
+                        <TableCell nowrap>
+                          <Text as="span" size="sm" mono tone="muted">
+                            {group.lines.join(", ")}
+                            {group.count > group.lines.length ? ", …" : ""}
+                          </Text>
+                        </TableCell>
+                        <TableCell nowrap>
+                          {group.example === undefined ? (
+                            <Text as="span" size="sm" tone="subtle">
+                              empty
+                            </Text>
+                          ) : (
+                            <Text as="span" size="sm" mono>
+                              {group.example}
+                            </Text>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {unlisted > 0 ? (
+                  <Text size="xs" tone="muted" className="px-4 py-3">
+                    And {unlisted.toLocaleString("en-US")} more{" "}
+                    {unlisted === 1 ? "reason" : "reasons"}. Fix these and upload again; rows
+                    carrying a reference id are not called twice.
+                  </Text>
+                ) : null}
+              </Card>
+            </Stack>
           )}
         </Stack>
       )}

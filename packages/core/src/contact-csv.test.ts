@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseContactCsv } from "./contact-csv";
+import { CONTACT_CSV_TEMPLATE, groupContactProblems, parseContactCsv } from "./contact-csv";
 
 /**
  * Tests for the contact list parser.
@@ -202,5 +202,31 @@ describe("parseContactCsv, whole-file failures", () => {
   it("explains a missing header row rather than listing contact data as columns", () => {
     const result = parseContactCsv("");
     assert.equal(result.ok, false);
+  });
+});
+
+describe("CONTACT_CSV_TEMPLATE", () => {
+  it("is accepted whole by the parser it is offered for", () => {
+    const value = parsed(CONTACT_CSV_TEMPLATE);
+    assert.equal(value.contacts.length, 2);
+    assert.equal(value.rejected.length, 0);
+    assert.equal(value.duplicates.length, 0);
+    assert.deepEqual(value.variableColumns, ["name", "timezone"]);
+  });
+});
+
+describe("groupContactProblems", () => {
+  it("counts rows per reason and keeps only the first lines of each", () => {
+    const value = parsed(
+      ["phone_number", "4155550101", "4155550102", "4155550103", "+1", "4155550104"].join("\n"),
+    );
+
+    const groups = groupContactProblems(value.rejected, 2);
+
+    assert.equal(groups.length, 2);
+    const missing = groups.find((group) => group.reason.startsWith("Missing a country code"));
+    assert.equal(missing?.count, 4);
+    assert.deepEqual(missing?.lines, [2, 3]);
+    assert.equal(missing?.example, "4155550101");
   });
 });

@@ -110,19 +110,14 @@ export function CallingWindowNotice({
             The zone rule first. This is the sentence that stops an operator concluding
             the campaign is broken when it dials nothing during their own afternoon.
           */}
-          Not your timezone — each contact&apos;s. A contact outside the window is held until it
-          opens for them, so a list spanning several countries dials in waves rather than all at
-          once.
-        </Text>
-        <Text size="sm" tone="muted">
+          Read in each contact&apos;s own timezone, not yours. Someone outside the window is held
+          until it opens for them, so a list spanning several countries dials in waves.{" "}
           {contactsCarryTimezone === false
-            ? `None of the uploaded contacts carries a timezone column, so every one of them is treated as ${guardrails.fallbackTimezone}. Add a timezone column to the file if the list spans more than one zone.`
-            : `A contact with no timezone column falls back to ${guardrails.fallbackTimezone}.`}
+            ? `No uploaded contact carries a timezone column, so all of them are treated as ${guardrails.fallbackTimezone}.`
+            : `A contact with no timezone falls back to ${guardrails.fallbackTimezone}.`}
         </Text>
         <Text size="xs" tone="subtle">
-          These hours are a legal constraint in most jurisdictions rather than a preference, so they
-          belong to {agentName} rather than to this campaign. Change them in the agent&apos;s call
-          guardrails.
+          The hours belong to {agentName}, not to this campaign. Change them in its call guardrails.
         </Text>
       </Stack>
     </Callout>

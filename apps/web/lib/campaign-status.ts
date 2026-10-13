@@ -1,4 +1,4 @@
-import type { BadgeTone } from "@voxai/ui";
+import type { StatusTone } from "@voxai/ui";
 import type { CampaignStatus, ContactStatus } from "@voxai/core";
 
 /**
@@ -15,7 +15,7 @@ import type { CampaignStatus, ContactStatus } from "@voxai/core";
 
 export type StatusPresentation = {
   readonly label: string;
-  readonly tone: BadgeTone;
+  readonly tone: StatusTone;
   /**
    * What the state means for the phones, in a clause. Shown beside the badge on the
    * detail page, because "aborted" tells an operator the campaign stopped but not
@@ -44,7 +44,8 @@ export const campaignStatusPresentation = {
   },
   running: {
     label: "Running",
-    tone: "success",
+    // Blue and pulsing: a running campaign is a live thing, the same as a live call.
+    tone: "live",
     meaning: "Dialling now, within each contact's calling window.",
   },
   paused: {
@@ -54,11 +55,11 @@ export const campaignStatusPresentation = {
   },
   completed: {
     label: "Completed",
-    tone: "accent",
+    tone: "success",
     meaning: "Every contact reached a final state.",
   },
   aborted: {
-    label: "Stopped for good",
+    label: "Stopped",
     tone: "danger",
     meaning: "Cancelled. The remaining contacts will not be called.",
   },
@@ -79,8 +80,8 @@ export const contactStatusPresentation = {
     meaning: "Not yet dialled, or waiting out a retry interval.",
   },
   dialing: {
-    label: "Dialling",
-    tone: "info",
+    label: "Calling now",
+    tone: "live",
     meaning: "A call is in flight right now.",
   },
   done: {
@@ -110,15 +111,37 @@ export const contactStatusPresentation = {
  *
  * `completed` has no entry: a campaign whose every contact is finished has nothing to
  * resume, and re-running it is a new campaign rather than a state change on this one.
+ *
+ * A draft cannot be stopped. Nothing has been dialled, so there is nothing to stop; a
+ * draft nobody wants is deleted, which `deletableCampaignStatuses` allows.
  */
 export const allowedCampaignTransitions = {
-  draft: ["running", "aborted"],
+  draft: ["running"],
   scheduled: ["running", "paused", "aborted"],
   running: ["paused", "aborted"],
   paused: ["running", "aborted"],
   completed: [],
   aborted: [],
 } as const satisfies Record<CampaignStatus, readonly CampaignStatus[]>;
+
+/**
+ * The states a campaign may be deleted from.
+ *
+ * Never one that is dialling or could dial again: a running, scheduled or paused
+ * campaign has to be stopped first, so deleting is never the way a campaign with
+ * calls in flight disappears from under the worker.
+ */
+export const deletableCampaignStatuses = [
+  "draft",
+  "completed",
+  "aborted",
+] as const satisfies readonly CampaignStatus[];
+
+/** Whether a campaign may be deleted in its current state. */
+export function canDeleteCampaign(status: CampaignStatus): boolean {
+  const deletable: readonly CampaignStatus[] = deletableCampaignStatuses;
+  return deletable.includes(status);
+}
 
 /** Whether a campaign may move to `next`. */
 export function canTransition(from: CampaignStatus, next: CampaignStatus): boolean {

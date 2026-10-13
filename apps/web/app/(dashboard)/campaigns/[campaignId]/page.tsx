@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft01Icon, Clock01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Clock01Icon,
+  FilterHorizontalIcon,
+  UserGroupIcon,
+} from "@hugeicons/core-free-icons";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { callGuardrailsSchema, retryConfigSchema } from "@voxai/core";
 import { getDb, readCampaignProgress, schema } from "@voxai/db";
 import {
-  Badge,
+  BarChart,
+  Button,
   ButtonLink,
   Callout,
   Card,
@@ -19,6 +26,7 @@ import {
   Row,
   Stack,
   StatTile,
+  Status,
   Table,
   TableBody,
   TableCell,
@@ -26,19 +34,43 @@ import {
   TableHeaderCell,
   TableRow,
   Text,
+  TextLink,
+  type BarChartDatum,
   type DescriptionItem,
 } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
+import { callStatusLabel } from "../../../../lib/call-display";
 import { campaignStatusPresentation } from "../../../../lib/campaign-status";
+import { formatRetryGap } from "../../../../lib/campaign-plan";
+import {
+  CONTACT_PAGE_SIZE,
+  pageWindow,
+  parseContactListQuery,
+  type ContactListQuery,
+} from "../../../../lib/campaign-query";
 import {
   describeContactWait,
   summariseWaits,
   type ContactWait,
 } from "../../../../lib/contact-wait";
 import {
+  formatCount,
+  formatDateTime,
+  formatDuration,
+  formatPercent,
+  formatPhoneNumber,
+} from "../../../../lib/format";
+import {
+  ACTIVITY_SPAN,
+  chooseActivityUnit,
+  fillActivityGaps,
+  readCampaignActivity,
+} from "../../../../lib/queries/campaign-activity";
+import {
   CampaignProgressSummary,
-  ContactStatusBadge,
+  ContactStatusMark,
 } from "../../../../components/CampaignProgressSummary";
+import { CampaignContactFilters } from "../../../../components/CampaignContactFilters";
 import { CampaignStatusControls } from "../../../../components/CampaignStatusControls";
 import { CallingWindowNotice } from "../../../../components/CallingWindowNotice";
 
@@ -51,26 +83,51 @@ export const metadata: Metadata = { title: "Campaign" };
  *
  * A campaign is the one object here that is still moving while you look at it, so the
  * question is never "what are the counts" but "is anything stuck". A contact in
- * `pending` is in one of four different situations — outside its recipient's calling
+ * `pending` is in one of four different situations (outside its recipient's calling
  * window, serving a retry interval, ready for the next free slot, or unable to be
- * evaluated at all — and only the last is a problem. A table that renders all four as
+ * evaluated at all) and only the last is a problem. A table that renders all four as
  * "waiting" hides it. `describeContactWait` turns each row into the sentence that
  * distinguishes them, using the same functions the worker gates the dial on.
  *
- * ## How many contacts are shown
+ * ## How the contact list is paged
  *
- * The most recently updated 100. A campaign may hold 150,000 rows, and the useful view
- * is the moving edge rather than the whole list — the rows that just changed are the
- * ones that answer "what is happening now". Pagination over a list this size belongs
- * with a filter by status, which is a slice of its own.
+ * Fifty rows a page, filtered and searched in SQL. A campaign may hold 150,000 rows,
+ * so the filter, the count and the page all run in the database and only one page of
+ * rows ever reaches the server component. The state filter and the page live in the
+ * address bar, so a view of "everything not reached" can be linked to.
  */
 
-/** How many contact rows to render. See the note above. */
-const CONTACT_LIMIT = 100;
+/** How many waiting contacts are sampled to say what the campaign is waiting on. */
+const WAIT_SAMPLE = 500;
 
-export default async function CampaignDetailPage({ params }: PageProps<"/campaigns/[campaignId]">) {
+/** Escapes `LIKE` wildcards so a search for "50%" is a search for "50%". */
+function likePattern(search: string): string {
+  return `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+/** A link back to this page with the contact view changed. */
+function contactsHref(campaignId: string, query: ContactListQuery, page: number): string {
+  const params = new URLSearchParams();
+  if (query.search !== "") params.set("q", query.search);
+  if (query.state !== undefined) params.set("state", query.state);
+  if (page > 1) params.set("page", String(page));
+  const search = params.toString();
+  return search === "" ? `/campaigns/${campaignId}` : `/campaigns/${campaignId}?${search}`;
+}
+
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "short",
+});
+
+export default async function CampaignDetailPage({
+  params,
+  searchParams,
+}: PageProps<"/campaigns/[campaignId]">) {
   const { campaignId } = await params;
   const { workspace } = await requireWorkspace(`/campaigns/${campaignId}`);
+  const contactQuery = parseContactListQuery(await searchParams);
 
   const db = getDb();
 
@@ -92,7 +149,6 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
       concurrency: schema.campaign.concurrency,
       retryConfig: schema.campaign.retryConfig,
       fromNumberIds: schema.campaign.fromNumberIds,
-      scheduledAt: schema.campaign.scheduledAt,
       startedAt: schema.campaign.startedAt,
       completedAt: schema.campaign.completedAt,
       createdAt: schema.campaign.createdAt,
@@ -118,15 +174,50 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
     notFound();
   }
 
+  const now = new Date();
+
   const progress = await readCampaignProgress({ workspaceId: workspace.id, campaignId });
 
+  const unit = chooseActivityUnit({ startedAt: campaign.startedAt, now });
+  const activity = fillActivityGaps(
+    await readCampaignActivity({
+      workspaceId: workspace.id,
+      campaignId,
+      timezone: workspace.timezone,
+      unit,
+      now,
+    }),
+    unit,
+  );
+
   /*
-    The contacts, most recently touched first, with the call each produced.
+    The contacts that match the filter, one page of them, and how many match in total.
 
     Left join on the call: a contact that has not been dialled has no `lastCallId`, and
-    an inner join would silently drop every pending row — which is most of a campaign
+    an inner join would silently drop every pending row, which is most of a campaign
     that is still running.
   */
+  const contactFilter = and(
+    eq(schema.campaignContact.campaignId, campaignId),
+    contactQuery.state === undefined
+      ? undefined
+      : eq(schema.campaignContact.status, contactQuery.state),
+    contactQuery.search === ""
+      ? undefined
+      : or(
+          ilike(schema.campaignContact.toNumber, likePattern(contactQuery.search)),
+          // The variables as text, so a search for "Priya" finds her by name.
+          sql`${schema.campaignContact.variables}::text ilike ${likePattern(contactQuery.search)}`,
+        ),
+  );
+
+  const matched = await db
+    .select({ total: count() })
+    .from(schema.campaignContact)
+    .where(contactFilter);
+  const matchedTotal = matched[0]?.total ?? 0;
+  const window = pageWindow({ page: contactQuery.page, total: matchedTotal });
+
   const contacts = await db
     .select({
       id: schema.campaignContact.id,
@@ -135,17 +226,38 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
       status: schema.campaignContact.status,
       attempts: schema.campaignContact.attempts,
       nextAttemptAt: schema.campaignContact.nextAttemptAt,
-      referenceId: schema.campaignContact.referenceId,
-      updatedAt: schema.campaignContact.updatedAt,
       callId: schema.call.id,
       callStatus: schema.call.status,
       callDurationSec: schema.call.durationSec,
     })
     .from(schema.campaignContact)
     .leftJoin(schema.call, eq(schema.call.id, schema.campaignContact.lastCallId))
-    .where(eq(schema.campaignContact.campaignId, campaignId))
-    .orderBy(desc(schema.campaignContact.updatedAt))
-    .limit(CONTACT_LIMIT);
+    .where(contactFilter)
+    .orderBy(desc(schema.campaignContact.updatedAt), asc(schema.campaignContact.id))
+    .limit(CONTACT_PAGE_SIZE)
+    .offset(window.offset);
+
+  // A bounded sample of the waiting contacts, for the sentence that says what the
+  // campaign as a whole is waiting on. The table's own rows cannot answer that: they
+  // are one page, possibly of a filter.
+  const waitSample =
+    progress.pending === 0
+      ? []
+      : await db
+          .select({
+            variables: schema.campaignContact.variables,
+            nextAttemptAt: schema.campaignContact.nextAttemptAt,
+            attempts: schema.campaignContact.attempts,
+          })
+          .from(schema.campaignContact)
+          .where(
+            and(
+              eq(schema.campaignContact.campaignId, campaignId),
+              eq(schema.campaignContact.status, "pending"),
+            ),
+          )
+          .orderBy(asc(schema.campaignContact.nextAttemptAt))
+          .limit(WAIT_SAMPLE);
 
   // The numbers this campaign dials from. `fromNumberIds` is a `jsonb` array with no
   // foreign key, so this is scoped to the workspace for the same reason the runner
@@ -168,7 +280,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
   // Parsed rather than trusted: both are `jsonb` columns whose `$type<>()` annotations
   // are compile-time claims the database does not enforce, and these rows can predate
   // the current shape of either schema. Defaulting to enabled guardrails is the only
-  // defensible direction — a missing config must not widen a legal constraint.
+  // defensible direction: a missing config must not widen a legal constraint.
   const guardrailsParsed = callGuardrailsSchema.safeParse(campaign.agentConfig?.guardrails ?? {});
   const guardrails = guardrailsParsed.success
     ? guardrailsParsed.data
@@ -178,18 +290,12 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
   const retryConfig = retryParsed.success ? retryParsed.data : retryConfigSchema.parse({});
 
   const presentation = campaignStatusPresentation[campaign.status];
-
-  /*
-    One instant for the whole page.
-
-    A list where each row asks the clock separately can show two contacts in
-    contradictory states when the second crosses an hour boundary mid-render.
-  */
-  const now = new Date();
+  const mayAdminister = canAdminister(workspace.role);
 
   // The wait reason per pending contact, keyed so the table can look one up without
   // recomputing. Only `pending` rows have a wait: a dialling contact is on the phone
-  // and a finished one is finished.
+  // and a finished one is finished. One instant for the whole page, so two rows cannot
+  // disagree about whether a window has opened.
   const waitByContact = new Map<string, ContactWait>();
   for (const contact of contacts) {
     if (contact.status !== "pending") continue;
@@ -205,49 +311,82 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
     );
   }
 
-  const waitSummary = summariseWaits([...waitByContact.values()]);
+  const waitSummary = summariseWaits(
+    waitSample.map((contact) =>
+      describeContactWait({
+        guardrails,
+        variables: contact.variables,
+        nextAttemptAt: contact.nextAttemptAt,
+        attempts: contact.attempts,
+        now,
+      }),
+    ),
+  );
+
+  const chartData: readonly BarChartDatum[] = activity.map((bucket) => {
+    const date = bucket.start.slice(0, 10);
+    const time = bucket.start.slice(11);
+    const day = dayFormat.format(new Date(`${date}T00:00:00Z`));
+    return unit === "hour"
+      ? {
+          label: `${day} ${time}`,
+          shortLabel: time,
+          value: bucket.attempted,
+          subValue: bucket.answered,
+        }
+      : { label: day, value: bucket.attempted, subValue: bucket.answered };
+  });
 
   const details: readonly DescriptionItem[] = [
     {
       term: "Agent",
       value: (
-        <Link href={`/agents/${campaign.agentId}`} className="text-accent-foreground">
+        <TextLink as={Link} href={`/agents/${campaign.agentId}`} tone="accent">
           {campaign.agentName}
-        </Link>
+        </TextLink>
       ),
     },
-    {
-      term: "Calls at once",
-      value: String(campaign.concurrency),
-    },
+    { term: "Calls at once", value: String(campaign.concurrency) },
     {
       term: "Retries",
       value:
         retryConfig.maxRetries === 0
-          ? "None — one attempt each"
-          : `Up to ${retryConfig.maxRetries}, after ${retryConfig.intervalsMinutes.map((minutes) => (minutes >= 60 ? `${Math.round(minutes / 60)}h` : `${minutes}m`)).join(", then ")}`,
+          ? "None, one attempt each"
+          : `Up to ${retryConfig.maxRetries}, at ${retryConfig.intervalsMinutes
+              .slice(0, retryConfig.maxRetries)
+              .map(formatRetryGap)
+              .join(", ")}`,
     },
     {
       term: "Dials from",
       value:
-        fromNumbers.length === 0
-          ? // Not an error: the agent's provider picks a number. Worth stating, because
-            // the caller ID people see is then out of the workspace's hands.
-            "The provider's default number"
-          : fromNumbers.map((number) => number.e164).join(", "),
+        fromNumbers.length === 0 ? (
+          // Not an error: the agent's provider picks a number. Worth stating, because
+          // the caller ID people see is then out of the workspace's hands.
+          "The provider's default number"
+        ) : (
+          <Text as="span" size="sm" mono>
+            {fromNumbers.map((number) => formatPhoneNumber(number.e164) ?? number.e164).join(", ")}
+          </Text>
+        ),
     },
     {
-      term: "Started",
+      term: "Created",
+      value: formatDateTime(campaign.createdAt, workspace.timezone),
+    },
+    {
+      term: campaign.completedAt === null ? "Started" : "Ended",
       value:
-        campaign.startedAt === null
-          ? "Not started"
-          : new Intl.DateTimeFormat("en-GB", {
-              dateStyle: "medium",
-              timeStyle: "short",
-              timeZone: workspace.timezone,
-            }).format(campaign.startedAt),
+        campaign.completedAt !== null
+          ? formatDateTime(campaign.completedAt, workspace.timezone)
+          : campaign.startedAt === null
+            ? "Not started"
+            : formatDateTime(campaign.startedAt, workspace.timezone),
     },
   ];
+
+  const isFiltered = contactQuery.state !== undefined || contactQuery.search !== "";
+  const isFinished = campaign.status === "completed" || campaign.status === "aborted";
 
   return (
     <PageBody>
@@ -271,12 +410,26 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
           actions={
             <CampaignStatusControls
               campaignId={campaign.id}
+              campaignName={campaign.name}
               status={campaign.status}
               remainingContacts={progress.pending}
-              canAdminister={canAdminister(workspace.role)}
+              totalContacts={progress.total}
+              canAdminister={mayAdminister}
+              placement="header"
             />
           }
         />
+
+        <Row gap="md" align="center">
+          <Status tone={presentation.tone}>{presentation.label}</Status>
+          <Text size="sm" tone="muted">
+            {formatCount(progress.total)} {progress.total === 1 ? "contact" : "contacts"}
+            {" · "}
+            <TextLink as={Link} href={`/agents/${campaign.agentId}`} tone="muted">
+              {campaign.agentName}
+            </TextLink>
+          </Text>
+        </Row>
       </Stack>
 
       {/*
@@ -292,20 +445,15 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
           {campaign.agentName} cannot place calls until it has been saved once, so nothing on this
           campaign will be dialled. Open the agent and save it.
         </Callout>
-      ) : (
+      ) : isFinished ? null : (
         <CallingWindowNotice guardrails={guardrails} agentName={campaign.agentName} />
       )}
 
-      <Card>
+      <Card padding="lg">
         <Stack gap="lg">
-          <Row gap="sm" align="center" justify="between">
-            <Heading level={2} size="sm">
-              Progress
-            </Heading>
-            <Badge tone={presentation.tone} size="sm">
-              {presentation.label}
-            </Badge>
-          </Row>
+          <Heading level={2} size="sm">
+            Progress
+          </Heading>
 
           {progress.total === 0 ? (
             <Text size="sm" tone="subtle">
@@ -321,24 +469,26 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
               */}
               {waitSummary === null ? null : (
                 <Text size="sm" tone="muted">
-                  {waitSummary}
+                  {progress.pending > WAIT_SAMPLE
+                    ? `Of the next ${WAIT_SAMPLE} in line: ${waitSummary}`
+                    : waitSummary}
                 </Text>
               )}
 
               <Row gap="lg" align="stretch" className="grid grid-cols-1 sm:grid-cols-3">
                 <StatTile
-                  label="Dialled"
-                  value={(progress.done + progress.failed).toLocaleString("en-US")}
+                  label="Finished"
+                  value={formatCount(progress.done + progress.failed)}
                   detail="Contacts that reached a final state"
                 />
                 <StatTile
-                  label="Connected"
-                  value={`${Math.round(progress.connectRate * 100)}%`}
-                  detail="Answered, over every attempt placed"
+                  label="Answered"
+                  value={formatPercent(progress.connectRate)}
+                  detail="Of every call placed, retries included"
                 />
                 <StatTile
-                  label="To go"
-                  value={progress.pending.toLocaleString("en-US")}
+                  label={campaign.status === "aborted" ? "Never called" : "Still to call"}
+                  value={formatCount(progress.pending)}
                   detail={
                     campaign.status === "aborted"
                       ? "Will not be called"
@@ -351,7 +501,31 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
         </Stack>
       </Card>
 
-      <Card>
+      {chartData.length === 0 ? null : (
+        <Card padding="lg">
+          <Stack gap="md">
+            <Row gap="sm" align="baseline" justify="between">
+              <Heading level={2} size="sm">
+                Calls over time
+              </Heading>
+              <Text size="xs" tone="muted">
+                {unit === "hour"
+                  ? `Per hour, last ${ACTIVITY_SPAN.hour} hours`
+                  : `Per day, last ${ACTIVITY_SPAN.day} days`}
+                {` · ${workspace.timezone}`}
+              </Text>
+            </Row>
+            <BarChart
+              data={chartData}
+              label="Calls placed by this campaign over time"
+              valueLabel="Calls placed"
+              subValueLabel="Answered"
+            />
+          </Stack>
+        </Card>
+      )}
+
+      <Card padding="lg">
         <Stack gap="md">
           <Heading level={2} size="sm">
             Settings
@@ -361,39 +535,53 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
       </Card>
 
       <Card padding="none">
-        <Stack gap="none">
-          <Row gap="sm" align="center" justify="between" className="p-4 pb-2">
-            <Heading level={2} size="sm">
-              Contacts
-            </Heading>
-            {progress.total > CONTACT_LIMIT ? (
-              <Text size="xs" tone="subtle">
-                {/*
-                  Says what is shown rather than implying the whole list is here. A user
-                  who uploaded 5,000 rows and counts 100 would otherwise assume the rest
-                  were lost.
-                */}
-                Most recently updated {CONTACT_LIMIT} of {progress.total.toLocaleString("en-US")}
+        <Stack gap="md">
+          <Stack gap="md" className="p-4 pb-0">
+            <Row gap="sm" align="baseline" justify="between">
+              <Heading level={2} size="sm">
+                Contacts
+              </Heading>
+              <Text size="xs" tone="muted">
+                {matchedTotal === 0
+                  ? "0 contacts"
+                  : `${formatCount(window.from)}–${formatCount(window.to)} of ${formatCount(matchedTotal)}${isFiltered ? " matching" : ""}`}
               </Text>
-            ) : null}
-          </Row>
+            </Row>
+            {progress.total === 0 ? null : (
+              <CampaignContactFilters progress={progress} hasFilters={isFiltered} />
+            )}
+          </Stack>
 
           {contacts.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<Icon icon={UserGroupIcon} size="lg" />}
-              title="No contacts yet"
-              description="Upload a contact list to give this campaign someone to call."
-            />
+            isFiltered ? (
+              <EmptyState
+                compact
+                icon={<Icon icon={FilterHorizontalIcon} size="lg" />}
+                title="No contacts match"
+                description="Nothing in this campaign fits that search and state."
+                action={
+                  <ButtonLink as={Link} href={`/campaigns/${campaignId}`} variant="secondary">
+                    Clear filters
+                  </ButtonLink>
+                }
+              />
+            ) : (
+              <EmptyState
+                compact
+                icon={<Icon icon={UserGroupIcon} size="lg" />}
+                title="No contacts"
+                description="This campaign has no one to call. Contacts are added when a campaign is created, so create a new campaign with a list."
+              />
+            )
           ) : (
             <Table caption="Contacts in this campaign, most recently updated first">
               <TableHead>
                 <TableRow>
-                  <TableHeaderCell>Number</TableHeaderCell>
+                  <TableHeaderCell>Contact</TableHeaderCell>
                   <TableHeaderCell>State</TableHeaderCell>
                   <TableHeaderCell align="end">Attempts</TableHeaderCell>
                   <TableHeaderCell>What is happening</TableHeaderCell>
-                  <TableHeaderCell>Call</TableHeaderCell>
+                  <TableHeaderCell>Last call</TableHeaderCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -406,7 +594,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
                       <TableCell nowrap>
                         <Stack gap="none">
                           <Text size="sm" mono>
-                            {contact.toNumber}
+                            {formatPhoneNumber(contact.toNumber) ?? contact.toNumber}
                           </Text>
                           {name === undefined ? null : (
                             <Text size="xs" tone="muted">
@@ -417,7 +605,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
                       </TableCell>
 
                       <TableCell nowrap>
-                        <ContactStatusBadge status={contact.status} />
+                        <ContactStatusMark status={contact.status} />
                       </TableCell>
 
                       <TableCell align="end" nowrap tabular>
@@ -427,20 +615,17 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
                       <TableCell>
                         {/*
                           The reason, not the state. `wait` is only set for pending
-                          contacts; everything else describes itself from its status and
-                          its call.
+                          contacts; everything else describes itself from its status.
                         */}
                         {wait === undefined ? (
                           <Text size="sm" tone={contact.status === "skipped" ? "warning" : "muted"}>
                             {contact.status === "dialing"
                               ? "On the phone now."
                               : contact.status === "done"
-                                ? contact.callDurationSec === null || contact.callDurationSec === 0
-                                  ? "Connected."
-                                  : `Connected for ${contact.callDurationSec}s.`
+                                ? "Connected."
                                 : contact.status === "failed"
-                                  ? "Every attempt used without connecting."
-                                  : "Never dialled — an unusable number, or the campaign was stopped."}
+                                  ? "Every attempt was used without connecting."
+                                  : "Never dialled: an unusable number, or the campaign was stopped."}
                           </Text>
                         ) : (
                           <Text
@@ -456,17 +641,22 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
                       </TableCell>
 
                       <TableCell nowrap>
-                        {contact.callId === null ? (
-                          <Text size="sm" tone="subtle">
-                            —
+                        {contact.callId === null || contact.callStatus === null ? (
+                          <Text as="span" size="sm" tone="subtle">
+                            No call yet
                           </Text>
                         ) : (
-                          <Link
+                          <TextLink
+                            as={Link}
                             href={`/calls/${contact.callId}`}
-                            className="text-accent-foreground text-sm"
+                            tone="accent"
+                            variant="quiet"
                           >
-                            {contact.callStatus ?? "View"}
-                          </Link>
+                            {callStatusLabel(contact.callStatus)}
+                            {contact.callDurationSec === null || contact.callDurationSec === 0
+                              ? ""
+                              : ` · ${formatDuration(contact.callDurationSec)}`}
+                          </TextLink>
                         )}
                       </TableCell>
                     </TableRow>
@@ -475,6 +665,46 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
               </TableBody>
             </Table>
           )}
+
+          {window.pageCount > 1 ? (
+            <Row gap="sm" align="center" justify="between" className="px-4 pb-4">
+              <Text size="xs" tone="muted">
+                Page {window.page} of {formatCount(window.pageCount)}
+              </Text>
+              <Row gap="sm" align="center">
+                {window.page > 1 ? (
+                  <ButtonLink
+                    as={Link}
+                    href={contactsHref(campaignId, contactQuery, window.page - 1)}
+                    variant="secondary"
+                    size="sm"
+                    startIcon={<Icon icon={ArrowLeft01Icon} />}
+                  >
+                    Previous
+                  </ButtonLink>
+                ) : (
+                  <Button variant="secondary" size="sm" disabled>
+                    Previous
+                  </Button>
+                )}
+                {window.page < window.pageCount ? (
+                  <ButtonLink
+                    as={Link}
+                    href={contactsHref(campaignId, contactQuery, window.page + 1)}
+                    variant="secondary"
+                    size="sm"
+                    endIcon={<Icon icon={ArrowRight01Icon} />}
+                  >
+                    Next
+                  </ButtonLink>
+                ) : (
+                  <Button variant="secondary" size="sm" disabled>
+                    Next
+                  </Button>
+                )}
+              </Row>
+            </Row>
+          ) : null}
         </Stack>
       </Card>
     </PageBody>

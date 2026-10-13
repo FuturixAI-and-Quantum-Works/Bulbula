@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Megaphone01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
-import { desc, eq } from "drizzle-orm";
+import { FilterHorizontalIcon, Megaphone01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { and, asc, desc, eq, ilike, type SQL } from "drizzle-orm";
 import { getDb, readCampaignProgressMany, schema } from "@voxai/db";
 import {
-  Badge,
   ButtonLink,
   Card,
   EmptyState,
@@ -14,14 +13,37 @@ import {
   PageHeader,
   Row,
   Stack,
+  Status,
   Text,
+  TextLink,
 } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 import { campaignStatusPresentation } from "../../../lib/campaign-status";
+import {
+  isCampaignListFiltered,
+  parseCampaignListQuery,
+  type CampaignSort,
+} from "../../../lib/campaign-query";
+import { formatCount, formatDayLabel } from "../../../lib/format";
+import { CampaignListFilters } from "../../../components/CampaignListFilters";
 import { CampaignProgressSummary } from "../../../components/CampaignProgressSummary";
 import { CampaignStatusControls } from "../../../components/CampaignStatusControls";
 
 export const metadata: Metadata = { title: "Campaigns" };
+
+/** How many campaigns one page of the list holds. */
+const LIST_LIMIT = 50;
+
+/** `LIKE` treats these as wildcards, so a search for "50%" must escape them. */
+function likePattern(search: string): string {
+  return `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+const orderBy = {
+  newest: desc(schema.campaign.createdAt),
+  oldest: asc(schema.campaign.createdAt),
+  name: asc(schema.campaign.name),
+} as const satisfies Record<CampaignSort, SQL>;
 
 /**
  * Batch calling.
@@ -33,13 +55,20 @@ export const metadata: Metadata = { title: "Campaigns" };
  * ## Why each row carries its own progress bar
  *
  * The question someone opens this page to answer is "is anything stuck", and that is
- * not answerable from a status badge. A campaign can sit in `running` for hours with
+ * not answerable from a status mark. A campaign can sit in `running` for hours with
  * every contact deferred to a calling window, which is healthy, or with every contact
- * failing, which is not — and both read as "Running". The bar plus the counts is what
+ * failing, which is not, and both read as "Running". The bar plus the counts is what
  * separates them at a glance.
+ *
+ * ## Why the controls are split
+ *
+ * Start, Pause and Resume are on the row. Stop and Delete are irreversible and sit in
+ * the row's overflow menu behind a confirmation. See `CampaignStatusControls`.
  */
-export default async function CampaignsPage() {
+export default async function CampaignsPage({ searchParams }: PageProps<"/campaigns">) {
   const { workspace } = await requireWorkspace("/campaigns");
+  const query = parseCampaignListQuery(await searchParams);
+  const isFiltered = isCampaignListFiltered(query);
 
   const db = getDb();
 
@@ -48,26 +77,32 @@ export default async function CampaignsPage() {
     rather than fetched per row: a campaign without its agent's name is a row the user
     cannot identify, and N+1 lookups for a page of ten is ten round trips.
 
-    Ordered newest first, which the `campaign_workspace_created_idx` serves directly so
-    the page needs no sort.
+    One row beyond the limit is fetched so the page can say there is more, instead of
+    showing fifty and implying that is everything.
   */
-  const campaigns = await db
+  const fetched = await db
     .select({
       id: schema.campaign.id,
       name: schema.campaign.name,
       status: schema.campaign.status,
-      concurrency: schema.campaign.concurrency,
-      scheduledAt: schema.campaign.scheduledAt,
-      startedAt: schema.campaign.startedAt,
       createdAt: schema.campaign.createdAt,
       agentId: schema.agent.id,
       agentName: schema.agent.name,
     })
     .from(schema.campaign)
     .innerJoin(schema.agent, eq(schema.agent.id, schema.campaign.agentId))
-    .where(eq(schema.campaign.workspaceId, workspace.id))
-    .orderBy(desc(schema.campaign.createdAt))
-    .limit(50);
+    .where(
+      and(
+        eq(schema.campaign.workspaceId, workspace.id),
+        query.status === undefined ? undefined : eq(schema.campaign.status, query.status),
+        query.search === "" ? undefined : ilike(schema.campaign.name, likePattern(query.search)),
+      ),
+    )
+    .orderBy(orderBy[query.sort])
+    .limit(LIST_LIMIT + 1);
+
+  const hasMore = fetched.length > LIST_LIMIT;
+  const campaigns = fetched.slice(0, LIST_LIMIT);
 
   // One batched query for every row's progress rather than two per row. See
   // `readCampaignProgressMany`.
@@ -78,115 +113,142 @@ export default async function CampaignsPage() {
 
   const mayAdminister = canAdminister(workspace.role);
 
+  const newCampaign = mayAdminister ? (
+    <ButtonLink
+      as={Link}
+      href="/campaigns/new"
+      variant="primary"
+      startIcon={<Icon icon={PlusSignIcon} />}
+    >
+      New campaign
+    </ButtonLink>
+  ) : undefined;
+
   return (
     <PageBody>
       <PageHeader
         title="Campaigns"
         description="Give an agent a list of contacts and a window to call in, then watch the batch work through it."
-        actions={
-          mayAdminister ? (
-            <ButtonLink
-              as={Link}
-              href="/campaigns/new"
-              variant="primary"
-              startIcon={<Icon icon={PlusSignIcon} />}
-            >
-              New campaign
-            </ButtonLink>
-          ) : undefined
-        }
+        actions={newCampaign}
       />
+
+      {/* Offered only once there is something to narrow. On an empty workspace it is noise. */}
+      {campaigns.length === 0 && !isFiltered ? null : (
+        <CampaignListFilters hasFilters={isFiltered} />
+      )}
 
       {campaigns.length === 0 ? (
         <Card padding="none">
-          <EmptyState
-            icon={<Icon icon={Megaphone01Icon} size="display" />}
-            title="No campaigns yet"
-            description="A campaign pairs an agent with a contact list and calls through it on a schedule, retrying the numbers that did not answer."
-            action={
-              mayAdminister ? (
-                <ButtonLink
-                  as={Link}
-                  href="/campaigns/new"
-                  variant="primary"
-                  startIcon={<Icon icon={PlusSignIcon} />}
-                >
-                  New campaign
+          {isFiltered ? (
+            <EmptyState
+              icon={<Icon icon={FilterHorizontalIcon} size="display" />}
+              title="No campaigns match"
+              description="Nothing in this workspace fits that search and status. Try a shorter name or any status."
+              action={
+                <ButtonLink as={Link} href="/campaigns" variant="secondary">
+                  Clear filters
                 </ButtonLink>
-              ) : undefined
-            }
-          />
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<Icon icon={Megaphone01Icon} size="display" />}
+              title="No campaigns yet"
+              description="A campaign pairs an agent with a contact list and calls through it on a schedule, retrying the numbers that did not answer."
+              action={newCampaign}
+            />
+          )}
         </Card>
       ) : (
-        /*
-          A stack of cards rather than a table. A campaign row carries a progress bar,
-          a legend, and a cluster of controls, none of which fits a table cell — and
-          the bar is the widest thing on the row, so a table would either squeeze it
-          or scroll horizontally on every screen.
-        */
-        <Stack gap="md">
-          {campaigns.map((campaign) => {
-            const presentation = campaignStatusPresentation[campaign.status];
-            const progress = progressByCampaign.get(campaign.id);
+        <Stack gap="sm">
+          <Card padding="none" as="section" aria-label="Campaigns">
+            <Stack gap="none" as="ul" className="list-none m-0 p-0">
+              {campaigns.map((campaign) => {
+                const presentation = campaignStatusPresentation[campaign.status];
+                const progress = progressByCampaign.get(campaign.id);
+                const total = progress?.total ?? 0;
 
-            return (
-              <Card key={campaign.id}>
-                <Stack gap="lg">
-                  <Row gap="md" align="start" justify="between">
-                    <Stack gap="xs" className="min-w-0">
-                      <Row gap="sm" align="center">
-                        {/*
-                          The name is the link. A whole-card link would swallow the
-                          control buttons inside it, and nesting an interactive element
-                          in a link is invalid.
-                        */}
-                        <Heading level={2} size="sm">
-                          <Link
-                            href={`/campaigns/${campaign.id}`}
-                            className="no-underline text-inherit hover:underline"
-                          >
-                            {campaign.name}
-                          </Link>
-                        </Heading>
-                        <Badge tone={presentation.tone} size="sm">
-                          {presentation.label}
-                        </Badge>
+                return (
+                  <Stack
+                    as="li"
+                    key={campaign.id}
+                    gap="md"
+                    className="p-5 border-b border-b-border-subtle last:border-b-0"
+                  >
+                    <Stack gap="md">
+                      <Row gap="md" align="start" justify="between">
+                        <Stack gap="xs" className="min-w-0">
+                          <Row gap="md" align="center">
+                            {/*
+                              The name is the link. A whole-row link would swallow the
+                              control buttons inside it, and nesting an interactive
+                              element in a link is invalid.
+                            */}
+                            <Heading level={2} size="sm">
+                              <Link
+                                href={`/campaigns/${campaign.id}`}
+                                className="no-underline text-inherit hover:underline"
+                              >
+                                {campaign.name}
+                              </Link>
+                            </Heading>
+                            <Status tone={presentation.tone} size="sm">
+                              {presentation.label}
+                            </Status>
+                          </Row>
+                          <Text size="sm" tone="muted">
+                            <TextLink as={Link} href={`/agents/${campaign.agentId}`} tone="muted">
+                              {campaign.agentName}
+                            </TextLink>
+                            {" · "}
+                            {total === 0 ? "no contacts" : `${formatCount(total)} contacts`}
+                            {" · created "}
+                            {formatDayLabel(campaign.createdAt, workspace.timezone)}
+                          </Text>
+                        </Stack>
+
+                        <CampaignStatusControls
+                          campaignId={campaign.id}
+                          campaignName={campaign.name}
+                          status={campaign.status}
+                          remainingContacts={progress?.pending ?? 0}
+                          totalContacts={total}
+                          canAdminister={mayAdminister}
+                          placement="row"
+                        />
                       </Row>
-                      <Text size="sm" tone="muted">
-                        {campaign.agentName}
-                        {" · "}
-                        {progress === undefined || progress.total === 0
-                          ? "no contacts"
-                          : `${progress.total.toLocaleString("en-US")} contacts`}
-                      </Text>
+
+                      {/*
+                        A campaign with no contacts gets the reason rather than an empty
+                        bar. A zero-width progress bar is indistinguishable from a
+                        campaign that has not started, and only one of those needs an
+                        upload.
+                      */}
+                      {progress === undefined || total === 0 ? (
+                        <Text size="sm" tone="subtle">
+                          {campaign.status === "draft"
+                            ? "No contacts uploaded yet, so there is nothing to dial."
+                            : "No contacts on this campaign."}
+                        </Text>
+                      ) : (
+                        <CampaignProgressSummary
+                          progress={progress}
+                          status={campaign.status}
+                          compact
+                        />
+                      )}
                     </Stack>
+                  </Stack>
+                );
+              })}
+            </Stack>
+          </Card>
 
-                    <CampaignStatusControls
-                      campaignId={campaign.id}
-                      status={campaign.status}
-                      remainingContacts={progress?.pending ?? 0}
-                      canAdminister={mayAdminister}
-                    />
-                  </Row>
-
-                  {/*
-                    A campaign with no contacts gets the reason rather than an empty
-                    bar. A zero-width progress bar is indistinguishable from a campaign
-                    that has not started, and only one of those needs an upload.
-                  */}
-                  {progress === undefined || progress.total === 0 ? (
-                    <Text size="sm" tone="subtle">
-                      {campaign.status === "draft"
-                        ? "No contacts uploaded yet, so there is nothing to dial."
-                        : "No contacts on this campaign."}
-                    </Text>
-                  ) : (
-                    <CampaignProgressSummary progress={progress} status={campaign.status} />
-                  )}
-                </Stack>
-              </Card>
-            );
-          })}
+          {hasMore ? (
+            <Text size="xs" tone="muted">
+              Showing the first {LIST_LIMIT}. Search or filter by status to find the rest.
+            </Text>
+          ) : null}
         </Stack>
       )}
     </PageBody>

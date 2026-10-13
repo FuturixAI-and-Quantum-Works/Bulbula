@@ -1,20 +1,29 @@
-import { Badge, ProgressBar, Row, Stack, Text, type ProgressSegment } from "@voxai/ui";
+import {
+  ProgressBar,
+  Row,
+  Stack,
+  Status,
+  Text,
+  type ProgressSegment,
+  type StatusTone,
+} from "@voxai/ui";
 import type { CampaignProgress, CampaignStatus } from "@voxai/core";
 import { contactStatusPresentation } from "../lib/campaign-status";
 
 /**
- * A campaign's progress as one bar plus a legend.
+ * A campaign's progress as one bar plus a legend written beside it.
  *
  * ## Why the legend is not optional
  *
  * A stacked bar distinguishes its parts by fill, which fails for a colorblind user and
- * in greyscale. So the counts are always written out beside it — the bar is the
- * summary on top of the numbers, not a replacement for them. `AGENTS.md` §8.
+ * in greyscale. So the counts are always written out under it, each with the same dot
+ * the bar uses — the bar is the summary on top of the numbers, not a replacement for
+ * them. `AGENTS.md` §8.
  *
  * ## The honesty requirement
  *
  * A paused campaign mid-dial has to say so. The bar alone cannot: a paused campaign
- * and a running one with the same counts draw identically, and "3 dialling" on a
+ * and a running one with the same counts draw identically, and "3 calling now" on a
  * campaign nobody is working reads as activity that is not happening. So a paused or
  * stopped campaign gets an explicit clause about what those in-flight calls are, which
  * is the difference between a progress bar and a progress bar you can trust.
@@ -27,33 +36,36 @@ export type CampaignProgressSummaryProps = {
    * whatever the status; what it *means* is not.
    */
   status: CampaignStatus;
-  /** Hides the legend, for a dense list row where the figures sit in their own columns. */
-  hideLegend?: boolean;
+  /** A thin bar and a one-line legend, for a list row. */
+  compact?: boolean;
 };
+
+type LegendEntry = ProgressSegment & { readonly dot: StatusTone };
 
 export function CampaignProgressSummary({
   progress,
   status,
-  hideLegend = false,
+  compact = false,
 }: CampaignProgressSummaryProps) {
   /*
-    Segment order follows the contact lifecycle rather than size: reached, dialling,
+    Segment order follows the contact lifecycle rather than size: reached, calling,
     not reached, skipped, and whatever is left stays as empty track. A bar whose
     segments reorder as the numbers change is one the eye cannot track between
     refreshes.
   */
-  const segments: readonly ProgressSegment[] = [
-    { value: progress.done, label: "reached", tone: "success" },
+  const entries: readonly LegendEntry[] = [
+    { value: progress.done, label: "reached", tone: "success", dot: "success" },
     {
       value: progress.dialing,
-      label: "dialling",
-      tone: "accent",
+      label: "calling now",
+      tone: "live",
+      dot: "live",
       // Only animate when calls are genuinely in flight. A pulsing segment on a
       // paused campaign claims activity that has stopped.
       active: status === "running",
     },
-    { value: progress.failed, label: "not reached", tone: "danger" },
-    { value: progress.skipped, label: "skipped", tone: "warning" },
+    { value: progress.failed, label: "not reached", tone: "danger", dot: "danger" },
+    { value: progress.skipped, label: "skipped", tone: "warning", dot: "warning" },
   ];
 
   const remaining = progress.pending;
@@ -77,44 +89,38 @@ export function CampaignProgressSummary({
   return (
     <Stack gap="sm">
       <ProgressBar
-        segments={segments}
+        segments={entries}
         total={progress.total}
         label="Campaign progress"
-        size={hideLegend ? "sm" : "md"}
+        size={compact ? "sm" : "md"}
       />
 
-      {hideLegend ? null : (
-        // A wrapping row rather than a grid: these are four short pairs and they
-        // should reflow on a phone rather than get their own columns.
-        <Row gap="lg" align="center" className="gap-y-2">
-          {segments.map((segment) =>
-            segment.value === 0 ? null : (
-              <Row key={segment.label} gap="xs" align="center" wrap={false}>
-                <Text size="sm" weight="medium" tabular>
-                  {segment.value.toLocaleString("en-US")}
-                </Text>
-                <Text size="sm" tone="muted">
-                  {segment.label}
-                </Text>
-              </Row>
-            ),
-          )}
-          {remaining === 0 ? null : (
-            <Row gap="xs" align="center" wrap={false}>
-              <Text size="sm" weight="medium" tabular>
-                {remaining.toLocaleString("en-US")}
+      {/* A wrapping row: these are a handful of short pairs and they reflow on a phone. */}
+      <Row gap="lg" align="center" className="gap-y-2">
+        {entries.map((entry) =>
+          entry.value === 0 ? null : (
+            <Status key={entry.label} tone={entry.dot} size="sm" pulse={false}>
+              <Text as="span" size="xs" weight="semibold" mono tabular>
+                {entry.value.toLocaleString("en-US")}
+              </Text>{" "}
+              <Text as="span" size="xs" tone="muted">
+                {entry.label}
               </Text>
-              <Text size="sm" tone="muted">
-                {/*
-                  "to go" rather than "waiting": on a stopped campaign nothing is
-                  waiting, and the count is what was left when it stopped.
-                */}
-                {status === "aborted" ? "never called" : "to go"}
-              </Text>
-            </Row>
-          )}
-        </Row>
-      )}
+            </Status>
+          ),
+        )}
+        {remaining === 0 ? null : (
+          <Status tone="neutral" size="sm">
+            <Text as="span" size="xs" weight="semibold" mono tabular>
+              {remaining.toLocaleString("en-US")}
+            </Text>{" "}
+            <Text as="span" size="xs" tone="muted">
+              {/* On a stopped campaign nothing is waiting: the count is what was left. */}
+              {status === "aborted" ? "never called" : "still to call"}
+            </Text>
+          </Status>
+        )}
+      </Row>
 
       {inFlightNote === null ? null : (
         <Text size="xs" tone="warning">
@@ -125,18 +131,12 @@ export function CampaignProgressSummary({
   );
 }
 
-/**
- * A contact's state as a badge.
- *
- * Here rather than in `campaign-status.ts` because that module is data and this is
- * markup, and a page importing the presentation table should not also have to know how
- * to render it.
- */
-export function ContactStatusBadge({ status }: { status: keyof typeof contactStatusPresentation }) {
+/** A contact's state, in the same dot-and-word the campaign and call statuses use. */
+export function ContactStatusMark({ status }: { status: keyof typeof contactStatusPresentation }) {
   const presentation = contactStatusPresentation[status];
   return (
-    <Badge tone={presentation.tone} size="sm">
+    <Status tone={presentation.tone} size="sm">
       {presentation.label}
-    </Badge>
+    </Status>
   );
 }

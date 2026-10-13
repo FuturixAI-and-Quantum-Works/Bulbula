@@ -51,7 +51,7 @@ export type ProgressSegment = {
   active?: boolean;
 };
 
-export type ProgressTone = "accent" | "success" | "warning" | "danger" | "neutral";
+export type ProgressTone = "accent" | "success" | "warning" | "danger" | "neutral" | "live";
 
 /**
  * Fills per tone.
@@ -68,6 +68,8 @@ const toneFill = {
   warning: "bg-warning-solid",
   danger: "bg-danger-solid",
   neutral: "bg-neutral-solid",
+  // Work in flight, the same blue as a live call and `Status`'s `live` dot.
+  live: "bg-live",
 } satisfies Record<ProgressTone, string>;
 
 export type ProgressBarProps = {

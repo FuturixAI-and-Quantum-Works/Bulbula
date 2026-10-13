@@ -65,6 +65,62 @@ const NUMBER_HEADERS = [
  */
 const REFERENCE_HEADERS = ["referenceid", "reference_id", "reference", "id", "externalid"] as const;
 
+/**
+ * A file a person can start from.
+ *
+ * Lives beside the parser so the two cannot drift: a test parses this text, and a
+ * header the parser stops recognising fails that test rather than handing every new
+ * user a template their own upload rejects. The timezone column is included because
+ * the calling window is read in each contact's zone, and a user who never learns the
+ * column exists gets one fallback zone for the whole list.
+ */
+export const CONTACT_CSV_TEMPLATE = [
+  "phone_number,name,timezone,reference_id",
+  "+14155550142,Dana Okafor,America/Los_Angeles,crm-1001",
+  "+919845012345,Priya Nair,Asia/Kolkata,crm-1002",
+  "",
+].join("\n");
+
+/** Rows that share one reason, for a report that stays short on a long bad file. */
+export type ContactProblemGroup = {
+  readonly reason: string;
+  readonly count: number;
+  /** The first few lines, in file order, so the user can open the spreadsheet to one. */
+  readonly lines: readonly number[];
+  /** The first offending cell, as an example of what the reason means. */
+  readonly example?: string;
+};
+
+/**
+ * Collapses per-row problems into one entry per reason.
+ *
+ * A file with 4,000 numbers missing a country code has one problem, and 4,000 rows of
+ * the same sentence hides the two rows that are different. The groups keep first-seen
+ * order so the report reads the same on every render.
+ */
+export function groupContactProblems(
+  problems: readonly RejectedContactRow[],
+  linesPerGroup = 5,
+): readonly ContactProblemGroup[] {
+  const groups = new Map<string, { count: number; lines: number[]; example: string | undefined }>();
+
+  for (const problem of problems) {
+    const group = groups.get(problem.reason) ?? {
+      count: 0,
+      lines: [],
+      example: problem.value,
+    };
+    group.count += 1;
+    if (group.lines.length < linesPerGroup) group.lines.push(problem.line);
+    groups.set(problem.reason, group);
+  }
+
+  return [...groups.entries()].map(([reason, group]) => {
+    const entry: ContactProblemGroup = { reason, count: group.count, lines: group.lines };
+    return group.example === undefined ? entry : { ...entry, example: group.example };
+  });
+}
+
 /** One row that could not be used, and why. */
 export type RejectedContactRow = {
   /**

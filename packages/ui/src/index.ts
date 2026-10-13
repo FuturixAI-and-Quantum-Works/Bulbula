@@ -214,6 +214,8 @@ export { Select, type SelectProps, type SelectSize } from "./Select";
 // Several values from a short list, in one field. For a long, searchable list a
 // combobox would be the next step; this is the check-row list under a trigger.
 export { MultiSelect, type MultiSelectOption, type MultiSelectProps } from "./MultiSelect";
+// A value to copy elsewhere, such as a URL to paste into another product's settings.
+export { CopyField, type CopyFieldProps } from "./CopyField";
 export { Checkbox, type CheckboxProps, type CheckboxSize } from "./Checkbox";
 export { Switch, type SwitchProps, type SwitchSize } from "./Switch";
 export { Slider, type SliderProps } from "./Slider";

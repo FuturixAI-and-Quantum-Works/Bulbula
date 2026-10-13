@@ -1,4 +1,5 @@
 import { cn } from "./cn";
+import { VisuallyHidden } from "./VisuallyHidden";
 
 /**
  * A data table.
@@ -155,16 +156,32 @@ export type TableRowProps = {
    * false affordance.
    */
   interactive?: boolean;
+  /**
+   * Marks a row that needs attention: a tinted ground and a bar on its leading
+   * edge. The tint alone would be colour as the only channel, so the row's own
+   * content must still say what is wrong.
+   */
+  tone?: "default" | "warning";
   className?: string;
 };
 
-export function TableRow({ children, interactive = false, className }: TableRowProps) {
+export function TableRow({
+  children,
+  interactive = false,
+  tone = "default",
+  className,
+}: TableRowProps) {
   return (
     <tr
+      data-tone={tone === "default" ? undefined : tone}
       className={cn(
         // A rule between rows rather than around them, and dropped on the last row so
         // the table does not end in a line that reads as a cut-off row.
         "border-b border-b-border-subtle last:border-b-0",
+        // The bar is a border on the first cell, since a border on `<tr>` does not
+        // draw in a collapsed-border table.
+        tone === "warning" &&
+          "bg-warning-subtle [&>:first-child]:border-s-3 [&>:first-child]:border-s-warning [&>:first-child]:ps-3.25",
         interactive && "transition-colors duration-instant ease-out hover:bg-surface-hover",
         className,
       )}

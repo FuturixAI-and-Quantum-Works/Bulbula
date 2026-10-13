@@ -7,24 +7,16 @@ import { setInboundAgent } from "../app/(dashboard)/numbers/actions";
 /**
  * Which agent answers calls to one number.
  *
- * ## Why this is a select rather than a form with a save button
- *
- * Binding a number to an agent is a single value with an immediate effect, and there is
- * nothing to compose alongside it — so a save step would be a second click for no
- * benefit. The change is announced by a toast, which is the right use of one: it
- * confirms something that worked and the user can carry on from where they are.
- *
- * ## Why unbinding is an option rather than a separate control
- *
- * "No agent" is a real state a number can be in — `phoneNumber.inboundAgentId` is
- * nullable precisely so archiving an agent leaves the number in the workspace rather
- * than releasing something the customer pays for. Making it a choice in the same list
- * means the control shows the number's actual state instead of hiding one of its
- * values behind a different button.
+ * A select rather than a form with a save button: binding a number is one value with an
+ * immediate effect, so a save step would be a second click for nothing. "No agent" is a
+ * real state a number can be in, so it is an option in the list rather than a separate
+ * control, and the select always shows what is true.
  */
 
 export type NumberRoutingControlProps = {
   numberId: string;
+  /** The number as the user reads it, so each select in the table has its own name. */
+  numberLabel: string;
   /** The currently bound agent, or null when inbound calls reach nobody. */
   inboundAgentId: string | null;
   /** The workspace's callable agents. */
@@ -38,6 +30,7 @@ const UNBOUND = "";
 
 export function NumberRoutingControl({
   numberId,
+  numberLabel,
   inboundAgentId,
   agents,
   canAdminister,
@@ -58,8 +51,8 @@ export function NumberRoutingControl({
 
       toast.success(
         value === UNBOUND
-          ? "Number unbound. Inbound calls to it will not reach an agent."
-          : "Inbound calls will now reach that agent.",
+          ? "Agent removed. Calls to this number won't be answered."
+          : "Calls to this number now go to that agent.",
       );
     });
   }
@@ -67,18 +60,13 @@ export function NumberRoutingControl({
   return (
     <Select
       size="sm"
-      // The number is the row's heading, so the control's own name has to say which
-      // number it belongs to — "Agent" repeated down a table names nothing.
-      aria-label="Agent that answers this number"
+      aria-label={`Agent that answers ${numberLabel}`}
       value={inboundAgentId ?? UNBOUND}
       disabled={!canAdminister || isPending}
       onChange={(event) => handleChange(event.target.value)}
+      wrapperClassName="min-w-48"
     >
-      {/*
-        Named for its consequence rather than as "None". A number with no agent is not
-        an empty setting, it is a number that rings and reaches nobody.
-      */}
-      <option value={UNBOUND}>No agent — calls not answered</option>
+      <option value={UNBOUND}>No agent</option>
       {agents.map((agent) => (
         <option key={agent.id} value={agent.id}>
           {agent.name}

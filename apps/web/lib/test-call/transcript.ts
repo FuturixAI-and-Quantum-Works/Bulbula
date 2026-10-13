@@ -87,9 +87,15 @@ export function reduceTranscript(state: TranscriptState, event: TranscriptEvent)
 
 const STREAMING_USER_ID = "user-speech";
 
-/** The turns to draw: the final ones, then the caller's bubble while they are mid-sentence. */
-export function visibleTurns(state: TranscriptState): readonly TestCallTurn[] {
-  if (state.partialUserText === "") {
+/**
+ * The turns to draw: the final ones, then the caller's bubble while they are mid-sentence.
+ * Once the call is over that bubble can never become final, so it is dropped.
+ */
+export function visibleTurns(
+  state: TranscriptState,
+  isCallActive: boolean,
+): readonly TestCallTurn[] {
+  if (state.partialUserText === "" || !isCallActive) {
     return state.turns;
   }
   return [

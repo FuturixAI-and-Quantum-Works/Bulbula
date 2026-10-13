@@ -111,7 +111,8 @@ export function useTestCall({ agentId }: { agentId: string }): TestCallSession {
     [],
   );
 
-  const turns = useMemo(() => visibleTurns(transcript), [transcript]);
+  const isCallActive = isActive(call);
+  const turns = useMemo(() => visibleTurns(transcript, isCallActive), [transcript, isCallActive]);
 
   return {
     availability: isSupported ? AVAILABLE : UNSUPPORTED,

@@ -152,7 +152,9 @@ export function TalkToAgentPanel({
                 The transcript appears here
               </Text>
               <Text size="xs" tone="muted">
-                Start a call and speak. Each turn shows up as it is said.
+                {isInCall
+                  ? "Say something. Each turn shows up as it is said."
+                  : "Start a call and speak. Each turn shows up as it is said."}
               </Text>
             </Stack>
           ) : (

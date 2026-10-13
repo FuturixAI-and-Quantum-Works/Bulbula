@@ -27,7 +27,7 @@ describe("transcript", () => {
       { type: "user_speech", text: "book me" },
       { type: "user_speech", text: "book me a table" },
     ]);
-    assert.deepEqual(visibleTurns(state), [
+    assert.deepEqual(visibleTurns(state, true), [
       {
         id: "user-speech",
         role: "user",
@@ -43,7 +43,7 @@ describe("transcript", () => {
       { type: "user_speech", text: "book me a tab" },
       userTurn(0, "Book me a table."),
     ]);
-    const turns = visibleTurns(state);
+    const turns = visibleTurns(state, true);
     assert.equal(turns.length, 1);
     assert.equal(turns[0]?.text, "Book me a table.");
     assert.equal(turns[0]?.isStreaming, false);
@@ -56,13 +56,21 @@ describe("transcript", () => {
       { type: "user_speech", text: "um" },
     ]);
     assert.deepEqual(
-      visibleTurns(state).map((turn) => turn.role),
+      visibleTurns(state, true).map((turn) => turn.role),
       ["user", "agent", "user"],
     );
   });
 
+  it("drops the streaming bubble once the call is over", () => {
+    const state = run([userTurn(0, "Hi."), { type: "user_speech", text: "and one more" }]);
+    assert.deepEqual(
+      visibleTurns(state, false).map((turn) => turn.text),
+      ["Hi."],
+    );
+  });
+
   it("does not draw a bubble for empty speech", () => {
-    assert.equal(visibleTurns(run([{ type: "user_speech", text: "  " }])).length, 0);
+    assert.equal(visibleTurns(run([{ type: "user_speech", text: "  " }]), true).length, 0);
   });
 
   it("carries latency and interruption on a turn", () => {

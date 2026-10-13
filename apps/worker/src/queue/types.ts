@@ -4,49 +4,32 @@ import { z } from "zod";
 /**
  * The job contract, and the queue interface every backend implements.
  *
- * ## Queue choice: Redis (BullMQ-shaped), not Postgres
+ * ## Queue choice: a Postgres table
  *
- * `REDIS_URL` is provisioned for this service and `render.yaml` already commits to
- * it — the key value store is configured `maxmemoryPolicy: noeviction` with a note
- * saying BullMQ needs its jobs to survive a restart. So the decision here is really
- * whether to *disagree* with that, and the answer is no, for one reason that
- * outweighs the rest: **the campaign runner is a long-lived job that holds a lease.**
+ * Production runs `PostgresJobQueue` (`postgres-queue.ts`): jobs are rows in the `job`
+ * table, claimed with `SELECT ... FOR UPDATE SKIP LOCKED` and held by a lease that the
+ * worker extends while a handler runs. A self-hoster needs nothing beyond the Postgres
+ * they already run for the app, jobs survive a restart, and the scheduler cron and every
+ * worker share one queue.
  *
- * A Postgres-backed queue is genuinely better for a lot of workloads — one fewer
- * datastore, jobs enqueued in the same transaction as the rows they describe, which
- * kills a whole class of "committed the row, lost the job" bugs. That last point is
- * real and we lose it. What we get instead:
+ * An earlier version of this file chose Redis and never implemented it, so both
+ * processes ran a private in-memory queue. pg-boss and graphile-worker were weighed
+ * against the in-repo table (both MIT, so licence was not the decider):
  *
- * - **Visibility timeouts without polling.** A campaign job runs for minutes while
- *   it walks a contact list. Postgres gives no lease primitive, so a
- *   `SELECT ... FOR UPDATE SKIP LOCKED` implementation either holds a transaction
- *   open for the whole job — pinning a pooled connection, which PgBouncer in
- *   transaction mode makes actively hostile — or fakes a lease with a
- *   `locked_until` column and a sweeper, which is a distributed lock built by hand.
- * - **Delayed jobs are the common case, not the exception.** Every retry is a
- *   delayed job 45 minutes out, and every out-of-hours contact is delayed to its
- *   window. Redis sorted sets do this natively; Postgres does it with an index scan
- *   over a `run_after` column on every poll, against a table that also holds every
- *   completed job.
- * - **The queue is not the source of truth, so losing a job is survivable.** Every
- *   job here is reconstructible from database state: a campaign's pending contacts,
- *   a call with no recording, an undelivered webhook. The five-minute scheduler is
- *   the reconciler that re-enqueues anything lost. That is what makes the
- *   transactional-enqueue advantage of Postgres less decisive than it first looks —
- *   we get correctness from reconciliation rather than from the enqueue being atomic.
+ * - **graphile-worker** relies on `LISTEN/NOTIFY` and session-level connections, which
+ *   PgBouncer in transaction mode (Render's pooling) does not support, and it manages
+ *   its own schema outside our Drizzle migrations.
+ * - **pg-boss** works through a pooler, but brings its own schema and migrations, its
+ *   own retry and backoff model, and a deduplication window that would have to be
+ *   mapped onto the one below rather than being it.
+ * - **The table** is about 400 lines, lives in our migrations, keeps `backoffMs`, the
+ *   per-kind attempt ceilings and the live-job deduplication window exactly as they
+ *   were, and every statement is short enough for a transaction pooler.
  *
- * The cost we accept: a job can be enqueued for a row that was rolled back, and a
- * committed row can have no job. Both are handled by idempotency plus the
- * reconciler, which we would need anyway.
- *
- * ## Why this file declares an interface rather than importing BullMQ
- *
- * There is no Redis in the environment these jobs were developed against, and
- * `bullmq` is not installed. An interface with an in-memory implementation means the
- * job handlers are testable now, and it is the same seam that makes the Postgres
- * backend a swap rather than a rewrite if the tradeoff above turns out wrong. The
- * Redis implementation lives in `redis-queue.ts` and is the only file that would
- * import the driver.
+ * `MemoryJobQueue` stays as the in-process test double for the same interface. The
+ * queue is still not the source of truth: every job is reconstructible from database
+ * state, and the five-minute scheduler is the reconciler that re-enqueues anything a
+ * bug drops.
  */
 
 /**
@@ -136,7 +119,7 @@ export const usageRollupPayloadSchema = z.object({
  *
  * Declared as a union of Zod schemas rather than a mapped type so `parseJob` below
  * can validate an untrusted payload off the wire and hand back a narrowed value in
- * one step. A job that came out of Redis was serialised by a previous deploy, and
+ * one step. A job read back from the `job` table was serialised by a previous deploy, and
  * that is an external payload like any other.
  */
 export const jobSchema = z.discriminatedUnion("kind", [
@@ -294,7 +277,7 @@ export type JobQueue = {
 /**
  * Validates a payload that came off the wire.
  *
- * A job in Redis was serialised by whatever code was deployed when it was
+ * A queued job was serialised by whatever code was deployed when it was
  * enqueued, which may be a release older than the handler about to run. So this is
  * a real trust boundary, not ceremony: a renamed payload field would otherwise
  * reach a handler as `undefined` and be discovered by whatever it broke.

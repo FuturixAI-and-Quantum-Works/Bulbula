@@ -1,16 +1,18 @@
-import { closeDb } from "@voxai/db";
+import { closeDb, getDb } from "@voxai/db";
 import { describeEnv, hasStorageConfig, workerEnv } from "./config/env";
 import { createLogger, thrownFields } from "./observability/logger";
-import { createJobQueue } from "./queue/redis-queue";
+import { PostgresJobQueue } from "./queue/postgres-queue";
 import { registerHandlers } from "./router";
 
 /**
  * The worker entry point — `pnpm --filter @voxai/worker start`, the `voxai-worker`
  * service in `render.yaml`.
  *
- * A long-running process that consumes the queue. It does not schedule anything; the
- * cron in `scheduler.ts` does that, and keeping the two apart is what lets the worker
- * scale on queue depth while the scheduler stays a single ticking instance.
+ * A long-running process that consumes the Postgres job queue. It does not schedule
+ * anything; the cron in `scheduler.ts` enqueues into the same table, and keeping the two
+ * apart is what lets the worker scale on queue depth while the scheduler stays a single
+ * ticking instance. Several worker instances can run at once: each claim locks its rows
+ * with `SKIP LOCKED`, so no job is handed to two of them.
  *
  * ## Draining on SIGTERM
  *
@@ -32,13 +34,10 @@ async function main(): Promise<void> {
 
   logger.info("worker starting", describeEnv(env));
 
-  const { queue, backend } = createJobQueue({
-    redisUrl: env.REDIS_URL,
-    logger,
-    // Never throw at startup for a missing queue backend in this process. The worker's
-    // whole job is consuming the queue, so a hard failure here would crash-loop the
-    // service — and the fallback logs loudly enough to be found.
-    requireDurable: false,
+  const queue = new PostgresJobQueue({
+    db: getDb(),
+    logger: logger.child({ component: "queue" }),
+    concurrency: env.WORKER_CONCURRENCY,
   });
 
   const { storage } = registerHandlers({ env, queue, logger });
@@ -46,7 +45,7 @@ async function main(): Promise<void> {
   await queue.start();
 
   logger.info("worker ready", {
-    backend,
+    backend: "postgres",
     hasStorage: hasStorageConfig(env) && storage !== null,
     concurrency: env.WORKER_CONCURRENCY,
   });

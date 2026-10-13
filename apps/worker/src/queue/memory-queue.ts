@@ -12,11 +12,11 @@ import {
 } from "./types";
 
 /**
- * An in-process `JobQueue`, for tests and for a local run without Redis.
+ * An in-process `JobQueue`, for tests. Production uses `PostgresJobQueue`.
  *
- * ## Why this exists rather than a Redis test container
+ * ## Why this exists alongside the Postgres queue
  *
- * The properties worth testing about this service are not properties of Redis. They
+ * The properties worth testing about the job handlers are not properties of Postgres. They
  * are: does the same idempotency key produce one job, does a failed handler retry
  * with backoff and eventually dead-letter, and does the scheduler enqueue once when
  * it fires twice. All three are queue-*semantics* questions, and a fake that
@@ -24,9 +24,9 @@ import {
  * because time is injectable here, so an 8-attempt backoff sequence that would take
  * 20 real minutes runs instantly.
  *
- * What this deliberately does *not* test is whether BullMQ honours the same
- * contract. That is stated plainly in the report rather than implied by a passing
- * suite.
+ * Whether the Postgres queue honours the same contract, plus the two things only a
+ * shared store can show (a job surviving a restart, and two workers never running one
+ * job), is covered against a real database in `postgres-queue.test.ts`.
  *
  * ## The clock
  *
@@ -120,7 +120,7 @@ export class MemoryJobQueue implements JobQueue {
         const existing = this.#jobs.find((candidate) => candidate.id === existingId);
         // A key is only live while its job is. Once a job has finished, the same
         // key must be enqueueable again, or a campaign could never be run a second
-        // time. This is exactly BullMQ's own deduplication window semantics, and
+        // time. `PostgresJobQueue` enforces the same window with a partial unique index, and
         // getting it wrong in either direction is a bug: too long strands the
         // campaign, too short double-dials.
         if (

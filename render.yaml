@@ -1,6 +1,6 @@
 # Render Blueprint for VoxAI.
 #
-# Four services and two datastores. The split is driven by how each part
+# Four services and one datastore. The split is driven by how each part
 # scales and fails, not by tidiness:
 #
 #   web     the dashboard and REST API. Bursty, stateless, scales on CPU.
@@ -10,6 +10,9 @@
 #   worker  batch campaigns, knowledge base ingestion, webhook delivery,
 #           recording post-processing. Queue-driven, no inbound traffic.
 #   cron    scheduled call dispatch and retention cleanup.
+#
+# The job queue is the `job` table in Postgres, shared by the cron (which
+# enqueues) and the worker (which runs jobs), so there is no Redis.
 #
 # Keeping the engine separate from web is the important one. A voice call that
 # drops mid-sentence because the dashboard got redeployed is unacceptable, and
@@ -43,24 +46,15 @@ databases:
     postgresMajorVersion: "17"
     # Transaction-mode pooling. The engine opens a connection per call and the
     # worker runs many short jobs, so without pooling we exhaust Postgres
-    # connection slots long before we exhaust CPU.
+    # connection slots long before we exhaust CPU. The job queue is built for
+    # this: every claim, heartbeat and settle is one short statement, and it
+    # uses no LISTEN/NOTIFY or session state.
     connectionPool: pgbouncer
     diskSizeGB: 10
     storageAutoscalingEnabled: true
     ipAllowList: [] # private network only, no public access
 
 services:
-  # ---------------------------------------------------------------- key value
-  - type: keyvalue
-    name: voxai-keyvalue
-    plan: starter
-    region: oregon
-    # BullMQ needs its jobs to survive a restart, so snapshot persistence is
-    # required and eviction must be off. Evicting a key here would silently
-    # drop a queued call.
-    maxmemoryPolicy: noeviction
-    ipAllowList: []
-
   # ----------------------------------------------------------------- web app
   - type: web
     name: voxai-web
@@ -87,11 +81,6 @@ services:
       - key: DATABASE_URL
         fromDatabase:
           name: voxai-postgres
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: voxai-keyvalue
           property: connectionString
       - key: ENGINE_INTERNAL_URL
         fromService:
@@ -167,19 +156,15 @@ services:
         fromDatabase:
           name: voxai-postgres
           property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: voxai-keyvalue
-          property: connectionString
       - key: PUBLIC_ENGINE_URL
         fromService:
           type: web
           name: voxai-engine
           property: host
       # Bearer token for POST /calls. Generated here and copied into the worker
-      # and scheduler with envVarKey, so all three hold one value. The engine
-      # refuses to boot in production without it.
+      # with envVarKey, so both hold one value. The scheduler only enqueues jobs
+      # and never calls the engine, so it does not need it. The engine refuses to
+      # boot in production without it.
       - key: ENGINE_INTERNAL_TOKEN
         generateValue: true
       - key: CREDENTIAL_ENCRYPTION_KEY
@@ -215,11 +200,6 @@ services:
       - key: DATABASE_URL
         fromDatabase:
           name: voxai-postgres
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: voxai-keyvalue
           property: connectionString
       - key: ENGINE_INTERNAL_URL
         fromService:
@@ -262,20 +242,3 @@ services:
         fromDatabase:
           name: voxai-postgres
           property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: voxai-keyvalue
-          property: connectionString
-      # The scheduler registers the same job handlers as the worker, including
-      # the one that calls the engine, so it needs the URL and token as well.
-      - key: ENGINE_INTERNAL_URL
-        fromService:
-          type: web
-          name: voxai-engine
-          property: hostport
-      - key: ENGINE_INTERNAL_TOKEN
-        fromService:
-          type: web
-          name: voxai-engine
-          envVarKey: ENGINE_INTERNAL_TOKEN

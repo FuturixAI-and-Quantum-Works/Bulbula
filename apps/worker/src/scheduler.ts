@@ -1,8 +1,7 @@
-import { closeDb } from "@voxai/db";
+import { closeDb, getDb } from "@voxai/db";
 import { describeEnv, hasStorageConfig, workerEnv } from "./config/env";
 import { createLogger, thrownFields } from "./observability/logger";
-import { createJobQueue } from "./queue/redis-queue";
-import { registerHandlers } from "./router";
+import { PostgresJobQueue } from "./queue/postgres-queue";
 import { runSchedulerTick } from "./scheduling/tick";
 
 /**
@@ -12,19 +11,12 @@ import { runSchedulerTick } from "./scheduling/tick";
  * Runs one tick and exits. A cron process that lingered would overlap the next
  * invocation and hold a database connection between them for nothing.
  *
- * ## Why this registers handlers at all
+ * ## It enqueues and nothing else
  *
- * A tick only enqueues. But `render.yaml` gives the cron `REDIS_URL` and expects the
- * worker service to consume what it enqueues, and this process must not be the one
- * running the jobs — so handlers are registered **only** when the queue backend is the
- * in-process one, where the jobs would otherwise vanish with the process. With a real
- * broker the tick enqueues and exits, and `voxai-worker` picks the work up.
- *
- * That distinction is the one thing to get right here. Registering handlers
- * unconditionally would have the cron executing campaign runs on a five-minute
- * schedule, competing with the worker for the same contacts — which the claim query
- * would survive, but which would make the cron's runtime unbounded and defeat the
- * point of the split.
+ * The tick writes jobs into the Postgres queue and `voxai-worker` runs them. This
+ * process registers no handlers and never starts the queue's poll loop, so it cannot
+ * end up running a campaign itself and competing with the worker for the same
+ * contacts. The jobs it enqueues outlive it, which is the point.
  *
  * ## Exit codes
  *
@@ -48,18 +40,7 @@ async function main(): Promise<void> {
 
   logger.info("scheduler tick starting", describeEnv(env));
 
-  const { queue, backend } = createJobQueue({
-    redisUrl: env.REDIS_URL,
-    logger,
-    requireDurable: false,
-  });
-
-  // Only when the jobs would otherwise be lost with this process. See the header.
-  if (backend === "memory") {
-    logger.warn("in-process queue: this tick will also run the jobs it enqueues", { backend });
-    registerHandlers({ env, queue, logger });
-    await queue.start();
-  }
+  const queue = new PostgresJobQueue({ db: getDb(), logger: logger.child({ component: "queue" }) });
 
   const timeout = setTimeout(() => {
     logger.error("tick exceeded its time limit; exiting", { limitMs: TICK_TIMEOUT_MS });

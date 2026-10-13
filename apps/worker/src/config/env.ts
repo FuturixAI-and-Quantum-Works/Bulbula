@@ -18,15 +18,8 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
 
+  /** Also holds the job queue (the `job` table), so the worker needs nothing else. */
   DATABASE_URL: z.string().url("DATABASE_URL must be a postgres:// connection string."),
-
-  /**
-   * Optional so the queue can fall back to the in-process fake in a test or a
-   * local run without Redis. In production its absence is a misconfiguration, and
-   * `requireQueueUrl` below is what turns that into a startup failure rather than
-   * a silently unqueued job.
-   */
-  REDIS_URL: z.string().url().optional(),
 
   /** Where the engine's `POST /calls` lives. Private network on Render. */
   ENGINE_INTERNAL_URL: z.string().url().default("http://localhost:3001"),
@@ -130,7 +123,6 @@ export function describeEnv(env: WorkerEnv) {
     nodeEnv: env.NODE_ENV,
     logLevel: env.LOG_LEVEL,
     concurrency: env.WORKER_CONCURRENCY,
-    hasRedisUrl: env.REDIS_URL !== undefined,
     hasEngineToken: env.ENGINE_INTERNAL_TOKEN !== undefined,
     hasStorage: hasStorageConfig(env),
     hasWebhookSecret: env.WEBHOOK_SIGNING_SECRET !== undefined,

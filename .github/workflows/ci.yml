@@ -16,6 +16,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # A throwaway Postgres for the job queue tests, which need a real database to show
+    # that a job survives a restart and that two workers never run one job. pgvector,
+    # because the migrations the suite applies create the `vector` extension.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: voxai
+          POSTGRES_PASSWORD: voxai
+          POSTGRES_DB: voxai_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U voxai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v6
 
@@ -60,3 +78,5 @@ jobs:
 
       - name: Test
         run: pnpm turbo run test
+        env:
+          TEST_DATABASE_URL: postgresql://voxai:voxai@localhost:5432/voxai_test

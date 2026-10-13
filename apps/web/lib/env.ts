@@ -18,7 +18,6 @@ const serverSchema = z.object({
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
 
   DATABASE_URL: z.string().url(),
-  REDIS_URL: z.string().url().optional(),
 
   /**
    * Signs session cookies. Long enough that it cannot be brute forced, and

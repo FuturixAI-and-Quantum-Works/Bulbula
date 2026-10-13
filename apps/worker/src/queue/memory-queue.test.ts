@@ -12,8 +12,8 @@ import { backoffMs, type Job, type JobOutcome } from "./types";
  * them assertable without a broker — time is injected, so an eight-attempt backoff
  * sequence that would take twenty real minutes runs instantly.
  *
- * What these do *not* prove is that a Redis-backed implementation honours the same
- * contract. That gap is real and is stated in the report rather than implied by a pass.
+ * `postgres-queue.test.ts` checks the production queue against the same contract on a
+ * real database.
  */
 
 const campaignJob = (campaignId: string): Job => ({

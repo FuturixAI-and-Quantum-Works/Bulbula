@@ -10,10 +10,11 @@ import { canAdminister, requireWorkspace } from "../../../lib/session";
  *
  * ## The honest limitation, stated once here
  *
- * **Nothing in the web app can enqueue a worker job.** The queue lives in the worker
- * process (`apps/worker/src/queue/redis-queue.ts`), the dashboard has no Redis
- * dependency, and `.env` configures no `REDIS_URL` — so a source created here is
- * written as `pending` and waits for the worker's scheduler to notice it. Except the
+ * **Nothing in the web app enqueues a worker job.** The queue is the Postgres `job`
+ * table, but its job contract and enqueue logic live in the worker
+ * (`apps/worker/src/queue/`), and the dashboard does not write to it — so a source
+ * created here is written as `pending` and waits for the worker's scheduler to notice
+ * it. Except the
  * scheduler reconciles campaigns, recordings, and rollups; it does **not** sweep for
  * unqueued knowledge sources. See `apps/worker/src/scheduling/tick.ts`.
  *

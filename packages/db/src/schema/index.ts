@@ -15,3 +15,4 @@ export * from "./telephony";
 export * from "./campaign";
 export * from "./knowledge-base";
 export * from "./usage";
+export * from "./job";

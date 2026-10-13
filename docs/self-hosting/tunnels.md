@@ -80,6 +80,10 @@ tunnel.
 The tunnel exposes every engine route, including `POST /calls`, which places calls on your
 carrier account. Keep `ENGINE_INTERNAL_TOKEN` set so the engine rejects callers without it.
 
+Exotel cannot sign its webhooks, so the Exotel webhook secret travels in the callback URL's
+query string, and it can appear in access logs (your tunnel's or Render's, and Exotel's own).
+Treat those logs as sensitive, and rotate the secret if they leak.
+
 ## 3. Configure the carrier
 
 **Outbound calls need no carrier configuration.** The engine sends the status and audio URLs

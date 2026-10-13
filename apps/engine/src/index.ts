@@ -68,6 +68,12 @@ async function main(): Promise<void> {
     drainTimeoutSec: env.DRAIN_TIMEOUT_SEC,
   });
 
+  if (env.ENGINE_INTERNAL_TOKEN === undefined) {
+    log.warn("ENGINE_INTERNAL_TOKEN is unset, so POST /calls accepts any caller.", {
+      nodeEnv: env.NODE_ENV,
+    });
+  }
+
   await engine.listen();
 
   /** Guards against a second signal starting a second shutdown mid-drain. */

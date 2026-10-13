@@ -9,8 +9,8 @@ import { z } from "zod";
  * provider being told to dial `wss://undefined/media/...`, which fails silently at
  * the carrier and looks like a Twilio outage.
  *
- * Nothing in here is a secret except `CREDENTIAL_ENCRYPTION_KEY`, and that value is
- * never read outside `secrets.ts`.
+ * The secrets are `CREDENTIAL_ENCRYPTION_KEY` and `ENGINE_INTERNAL_TOKEN`, and neither
+ * value is compared or derived from outside `secrets.ts`.
  */
 
 /**
@@ -80,6 +80,16 @@ const envSchema = z.object({
    * progress.
    */
   MAX_CONCURRENT_CALLS: z.coerce.number().int().min(1).max(2000).default(200),
+
+  /**
+   * The bearer token the worker presents on `POST /calls`.
+   *
+   * Required in production by `readEnv`, because the engine is a public web service and
+   * that endpoint dials a phone number on a workspace's carrier account. Optional elsewhere
+   * so a local engine starts without one; then `POST /calls` is open and the engine says so
+   * at boot. When it is set, it is enforced in every environment.
+   */
+  ENGINE_INTERNAL_TOKEN: z.string().min(16).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -95,14 +105,17 @@ export type Env = z.infer<typeof envSchema>;
  * The Zod message names the offending variables and never their values, so this is
  * safe to let reach a crash log.
  */
-export function readEnv(): Env {
-  const parsed = envSchema.safeParse(process.env);
+export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(source);
   if (!parsed.success) {
     const fields = parsed.error.issues
       .map((issue) => issue.path.join("."))
       .filter((path) => path !== "")
       .join(", ");
     throw new Error(`The engine cannot start: check these environment variables: ${fields}`);
+  }
+  if (parsed.data.NODE_ENV === "production" && parsed.data.ENGINE_INTERNAL_TOKEN === undefined) {
+    throw new Error("The engine cannot start: ENGINE_INTERNAL_TOKEN is required in production.");
   }
   return parsed.data;
 }

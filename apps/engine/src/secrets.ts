@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { appError, err, ok, type Result } from "@voxai/core";
 
 /**
@@ -153,6 +153,28 @@ function signaturesMatch(expected: string, provided: string): boolean {
   const right = Buffer.from(provided, "utf8");
   if (left.length !== right.length) return false;
   return timingSafeEqual(left, right);
+}
+
+/**
+ * Whether a request carries the internal bearer token.
+ *
+ * An undefined `expected` means no token is configured, which `env.ts` only permits outside
+ * production, and every caller is let through. Both sides are hashed before comparing so
+ * the comparison is fixed-length and constant-time, and the token's length does not leak
+ * through an early return the way it does in `signaturesMatch`.
+ */
+export function isInternalCaller(params: {
+  readonly expected: string | undefined;
+  readonly authorization: string | undefined;
+}): boolean {
+  if (params.expected === undefined) return true;
+  const presented = /^Bearer (.+)$/.exec(params.authorization ?? "")?.[1];
+  if (presented === undefined) return false;
+  return timingSafeEqual(digest(presented), digest(params.expected));
+}
+
+function digest(value: string): Buffer {
+  return createHash("sha256").update(value, "utf8").digest();
 }
 
 /**

@@ -170,6 +170,11 @@ services:
           type: web
           name: voxai-engine
           property: host
+      # Bearer token for POST /calls. Generated here and copied into the worker
+      # and scheduler with envVarKey, so all three hold one value. The engine
+      # refuses to boot in production without it.
+      - key: ENGINE_INTERNAL_TOKEN
+        generateValue: true
       - key: CREDENTIAL_ENCRYPTION_KEY
         sync: false
       - key: S3_BUCKET
@@ -214,6 +219,11 @@ services:
           type: web
           name: voxai-engine
           property: hostport
+      - key: ENGINE_INTERNAL_TOKEN
+        fromService:
+          type: web
+          name: voxai-engine
+          envVarKey: ENGINE_INTERNAL_TOKEN
       - key: CREDENTIAL_ENCRYPTION_KEY
         sync: false
       - key: S3_BUCKET
@@ -250,3 +260,15 @@ services:
           type: keyvalue
           name: voxai-keyvalue
           property: connectionString
+      # The scheduler registers the same job handlers as the worker, including
+      # the one that calls the engine, so it needs the URL and token as well.
+      - key: ENGINE_INTERNAL_URL
+        fromService:
+          type: web
+          name: voxai-engine
+          property: hostport
+      - key: ENGINE_INTERNAL_TOKEN
+        fromService:
+          type: web
+          name: voxai-engine
+          envVarKey: ENGINE_INTERNAL_TOKEN

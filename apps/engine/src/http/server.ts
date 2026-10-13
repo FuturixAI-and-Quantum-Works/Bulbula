@@ -17,7 +17,7 @@ import { attachMedia, type CallManager } from "../calls/manager.js";
 import { mediaStreamUrl, statusCallbackUrl, type Env } from "../env.js";
 import { log, logError, redactUrl } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
-import { issueMediaToken, verifyMediaToken } from "../secrets.js";
+import { isInternalCaller, issueMediaToken, verifyMediaToken } from "../secrets.js";
 import { loadPinnedVersion, resolveCurrentVersion } from "../store/agent.js";
 import {
   applyProviderStatus,
@@ -41,7 +41,8 @@ import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
  *   numbers. Answers with markup that opens a media stream back to us.
  * - `POST /webhook/:provider/status` — carrier status changes.
  * - `WS /media/:callId` — the carrier's audio stream. **Authenticated**, see below.
- * - `POST /calls` — internal, called by the web app to place an outbound call.
+ * - `POST /calls` — internal, called by the worker to place an outbound call. Requires the
+ *   `ENGINE_INTERNAL_TOKEN` bearer token.
  *
  * ## The media endpoint is the security-critical one
  *
@@ -230,6 +231,20 @@ async function handleRequest(params: {
   }
 
   if (request.method === "POST" && path === "/calls") {
+    if (
+      !isInternalCaller({
+        expected: env.ENGINE_INTERNAL_TOKEN,
+        authorization: request.headers.authorization,
+      })
+    ) {
+      sendError(
+        response,
+        appError("unauthenticated", "This endpoint needs the engine's internal token.", {
+          retryable: false,
+        }),
+      );
+      return;
+    }
     await handlePlaceCall({ env, calls, request, response });
     return;
   }
@@ -574,16 +589,9 @@ async function answerIncomingCall(params: {
 /**
  * Places an outbound call.
  *
- * Internal: called by the web app, over Render's private network. There is no signature to
- * verify here, which is worth stating plainly — **this endpoint has no authentication of its
- * own.** It is reachable on the public URL because the service must be public for carriers to
- * dial our media socket, and `render.yaml` gives the web app `ENGINE_INTERNAL_URL` rather
- * than a shared secret. Anyone who can reach the port can place a call billed to a workspace
- * they name.
- *
- * That is a real gap rather than an accepted risk, and closing it needs a shared secret in
- * the blueprint that both services hold. Flagged in the report rather than papered over with
- * a check that looks like authentication and is not.
+ * Internal: called by the worker. The service is public so carriers can reach it, so this
+ * endpoint is reachable from the internet too, and `handleRequest` admits only callers that
+ * present `ENGINE_INTERNAL_TOKEN` before this runs.
  */
 async function handlePlaceCall(params: {
   readonly env: Env;

@@ -32,8 +32,9 @@ const envSchema = z.object({
   ENGINE_INTERNAL_URL: z.string().url().default("http://localhost:3001"),
 
   /**
-   * Authenticates the worker to the engine. Optional because a local engine runs
-   * unauthenticated; on Render the shared env group supplies it.
+   * Authenticates the worker to the engine. Optional because a local engine may run
+   * without one; on Render it is copied from the engine's generated value, and the
+   * engine refuses to boot in production without it.
    */
   ENGINE_INTERNAL_TOKEN: z.string().min(16).optional(),
 

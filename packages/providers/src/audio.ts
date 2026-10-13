@@ -132,7 +132,7 @@ export function linearToMulawSample(sample: number): number {
     exponent -= 1;
   }
   const mantissa = (magnitude >> (exponent + 3)) & 0x0f;
-  return (~(sign | (exponent << 4) | mantissa)) & 0xff;
+  return ~(sign | (exponent << 4) | mantissa) & 0xff;
 }
 
 /** One μ-law byte back to a linear16 sample. */
@@ -180,11 +180,7 @@ export function linear16ToMulaw(linear: Uint8Array): Uint8Array {
  * suffers, the fix is to ask the provider for the right rate rather than to
  * build a better resampler here.
  */
-export function resampleLinear16(
-  linear: Uint8Array,
-  fromRate: number,
-  toRate: number,
-): Uint8Array {
+export function resampleLinear16(linear: Uint8Array, fromRate: number, toRate: number): Uint8Array {
   if (fromRate === toRate) return linear;
 
   const inputSamples = Math.floor(linear.length / 2);

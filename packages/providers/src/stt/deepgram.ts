@@ -1,7 +1,13 @@
 import { appError, ok, type AudioEncoding, type Result, type TranscriberConfig } from "@voxai/core";
 import { deepgramEncoding } from "../audio";
 import { requireCredential, socketMessages, socketOpen } from "../http";
-import type { AudioChunk, Credentials, TranscriberAdapter, TranscriberSession, TranscriptEvent } from "../types";
+import type {
+  AudioChunk,
+  Credentials,
+  TranscriberAdapter,
+  TranscriberSession,
+  TranscriptEvent,
+} from "../types";
 import { z } from "zod";
 
 /**

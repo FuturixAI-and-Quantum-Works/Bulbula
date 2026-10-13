@@ -36,10 +36,7 @@ test("parseFrame: an audio frame decodes its base64 payload", () => {
   const audio = bytesToBase64(new Uint8Array([0xff, 0x7f, 0x00, 0x80]));
   const parsed = parseFrame(JSON.stringify({ audio, isFinal: null }));
   assert.equal(parsed.kind, "audio");
-  assert.deepEqual(
-    parsed.kind === "audio" ? [...parsed.data] : [],
-    [0xff, 0x7f, 0x00, 0x80],
-  );
+  assert.deepEqual(parsed.kind === "audio" ? [...parsed.data] : [], [0xff, 0x7f, 0x00, 0x80]);
 });
 
 test("parseFrame: a frame carrying BOTH audio and isFinal keeps its audio", () => {
@@ -73,7 +70,9 @@ test("parseFrame: an alignment-only frame is ignored", () => {
 test("parseFrame: an error frame is an error even when it also says isFinal", () => {
   // Classifying this as a normal end-of-utterance reports success on a turn that
   // produced silence.
-  const parsed = parseFrame('{"error":"voice_not_found","message":"Voice does not exist","isFinal":true}');
+  const parsed = parseFrame(
+    '{"error":"voice_not_found","message":"Voice does not exist","isFinal":true}',
+  );
   assert.equal(parsed.kind, "error");
   assert.equal(parsed.kind === "error" ? parsed.message : "", "Voice does not exist");
 });

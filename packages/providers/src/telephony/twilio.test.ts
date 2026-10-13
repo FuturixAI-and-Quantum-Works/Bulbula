@@ -66,7 +66,9 @@ test("Twilio signature: parameter order in the body does not change the signatur
   // Twilio sorts by key, so a body whose fields arrive in a different order must produce
   // the same signature. If this fails, the adapter is signing body order rather than key
   // order and would reject roughly every real webhook.
-  const reordered = "To=%2B14155555678&CallSid=CA11111111111111111111111111111111&CallStatus=completed&CallDuration=42&From=%2B14155551234&AccountSid=" + accountSid;
+  const reordered =
+    "To=%2B14155555678&CallSid=CA11111111111111111111111111111111&CallStatus=completed&CallDuration=42&From=%2B14155551234&AccountSid=" +
+    accountSid;
   assert.equal(
     twilioFormSignature(webhookUrl, reordered, authToken),
     twilioFormSignature(webhookUrl, formBody(statusParams), authToken),
@@ -82,7 +84,10 @@ test("Twilio webhook: a known-good signature verifies and normalises", () => {
     url: webhookUrl,
   });
 
-  assert.ok(result.ok, `expected verification to succeed, got ${result.ok ? "" : result.error.code}`);
+  assert.ok(
+    result.ok,
+    `expected verification to succeed, got ${result.ok ? "" : result.error.code}`,
+  );
   assert.equal(result.value.type, "status");
   assert.equal(result.value.providerCallId, statusParams.CallSid);
   assert.ok(result.value.type === "status");
@@ -382,7 +387,9 @@ test("frame: a media frame missing its payload yields an error, not undefined au
 test("frame: an error event never carries the frame's audio payload", () => {
   // A media frame's payload *is* the caller's voice, and `cause` reaches the logs.
   const secret = encodeBase64Audio(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]));
-  const event = expectEvent(JSON.stringify({ event: "media", streamSid: "MZ0", media: { payload: secret } }));
+  const event = expectEvent(
+    JSON.stringify({ event: "media", streamSid: "MZ0", media: { payload: secret } }),
+  );
   assert.ok(event.type === "error");
   assert.equal(JSON.stringify(event.error).includes(secret), false);
 });

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultAgentConfig, type AgentConfig } from "@voxai/core";
-import { buildMessages, fillVariables, spokenPrefix, systemPrompt, type Exchange } from "./prompt.js";
+import {
+  buildMessages,
+  fillVariables,
+  spokenPrefix,
+  systemPrompt,
+  type Exchange,
+} from "./prompt.js";
 
 const config: AgentConfig = defaultAgentConfig;
 
@@ -42,7 +48,10 @@ test("the suffix is appended after the agent's own prompt", () => {
     basePrompt: "You are a support agent.",
     localizedPrompts: {},
     language: "en-US",
-    config: { ...config, llm: { ...config.llm, systemPromptSuffix: "Keep replies to one sentence." } },
+    config: {
+      ...config,
+      llm: { ...config.llm, systemPromptSuffix: "Keep replies to one sentence." },
+    },
     variables: {},
   });
 

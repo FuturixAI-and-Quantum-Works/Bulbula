@@ -82,10 +82,7 @@ test("parseEvent: a thinking delta parses and is recognised", () => {
   const event = expectEvent(
     '{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me"}}',
   );
-  assert.equal(
-    event.type === "content_block_delta" ? event.delta.type : "",
-    "thinking_delta",
-  );
+  assert.equal(event.type === "content_block_delta" ? event.delta.type : "", "thinking_delta");
 });
 
 test("parseEvent: an event type this adapter does not model is ignored", () => {

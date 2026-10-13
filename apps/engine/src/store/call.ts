@@ -390,9 +390,7 @@ export async function attachProviderCallId(params: {
   await db
     .update(schema.call)
     .set({ providerCallId: params.providerCallId, status: "initiated" })
-    .where(
-      and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)),
-    );
+    .where(and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)));
 }
 
 /**
@@ -460,9 +458,7 @@ export async function applyProviderStatus(params: {
       await db
         .update(schema.call)
         .set(updates)
-        .where(
-          and(eq(schema.call.id, row.id), eq(schema.call.workspaceId, row.workspaceId)),
-        );
+        .where(and(eq(schema.call.id, row.id), eq(schema.call.workspaceId, row.workspaceId)));
     }
     return ok({ callId: row.id, status: row.status });
   }
@@ -638,7 +634,5 @@ export async function failCall(params: {
       // the schema's ceiling.
       errorMessage: params.message.slice(0, 2000),
     })
-    .where(
-      and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)),
-    );
+    .where(and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)));
 }

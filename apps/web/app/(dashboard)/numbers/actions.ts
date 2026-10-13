@@ -31,8 +31,7 @@ import { canAdminister, requireWorkspace } from "../../../lib/session";
  */
 
 export type NumberActionResult =
-  | { readonly status: "ok" }
-  | { readonly status: "error"; readonly message: string };
+  { readonly status: "ok" } | { readonly status: "error"; readonly message: string };
 
 /**
  * Where a carrier should send inbound calls for a number we own.
@@ -56,7 +55,11 @@ async function resolveProvisioner(params: {
   readonly workspaceId: string;
   readonly providerId: string;
 }): Promise<
-  | { readonly ok: true; readonly adapter: NonNullable<ReturnType<typeof telephonyFor>>; readonly credentials: Readonly<Record<string, string>> }
+  | {
+      readonly ok: true;
+      readonly adapter: NonNullable<ReturnType<typeof telephonyFor>>;
+      readonly credentials: Readonly<Record<string, string>>;
+    }
   | { readonly ok: false; readonly message: string }
 > {
   const parsedId = telephonyProviderIdSchema.safeParse(params.providerId);

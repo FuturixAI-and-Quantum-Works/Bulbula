@@ -52,9 +52,7 @@ export type CreateAgentResult =
   | { status: "invalid"; message: string; fieldErrors: FieldErrors }
   | { status: "error"; message: string };
 
-export type AgentMutationResult =
-  | { status: "ok" }
-  | { status: "error"; message: string };
+export type AgentMutationResult = { status: "ok" } | { status: "error"; message: string };
 
 // -------------------------------------------------------------------- helpers
 
@@ -400,10 +398,7 @@ export async function archiveAgent(agentId: string): Promise<AgentMutationResult
  * read the first's number. That is cheap here because the lock is per agent and
  * held for one insert.
  */
-export async function saveAgent(
-  agentId: string,
-  input: SaveAgentInput,
-): Promise<SaveAgentResult> {
+export async function saveAgent(agentId: string, input: SaveAgentInput): Promise<SaveAgentResult> {
   const { user, workspace } = await requireWorkspace(`/agents/${agentId}`);
 
   if (!(await assertWorkspaceOwns(workspace.id, "agent", agentId))) {

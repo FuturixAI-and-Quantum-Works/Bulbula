@@ -126,11 +126,15 @@ export function parseWebFrame(text: string): MediaEvent {
   if (!parsed.success) {
     return {
       type: "error",
-      error: appError("provider_error", "The browser client sent a frame in an unrecognised shape.", {
-        details: { provider: providerId },
-        retryable: false,
-        cause: parsed.error,
-      }),
+      error: appError(
+        "provider_error",
+        "The browser client sent a frame in an unrecognised shape.",
+        {
+          details: { provider: providerId },
+          retryable: false,
+          cause: parsed.error,
+        },
+      ),
     };
   }
 

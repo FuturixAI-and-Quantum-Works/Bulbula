@@ -3,17 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
-import {
-  Button,
-  Callout,
-  Dialog,
-  Field,
-  Icon,
-  Input,
-  Stack,
-  Textarea,
-  toast,
-} from "@voxai/ui";
+import { Button, Callout, Dialog, Field, Icon, Input, Stack, Textarea, toast } from "@voxai/ui";
 import { createKnowledgeBase } from "../app/(dashboard)/knowledge/actions";
 
 /**

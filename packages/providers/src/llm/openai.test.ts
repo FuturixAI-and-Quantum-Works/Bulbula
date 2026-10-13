@@ -92,9 +92,7 @@ test("parseChunk: cached prompt tokens are reported when present", () => {
 });
 
 test("parseChunk: cachedPromptTokens is absent, not undefined, when unreported", () => {
-  const delta = expectDelta(
-    '{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2}}',
-  );
+  const delta = expectDelta('{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2}}');
   // `exactOptionalPropertyTypes` distinguishes these, and so does the cost
   // calculation downstream.
   assert.equal(delta.usage !== undefined && "cachedPromptTokens" in delta.usage, false);

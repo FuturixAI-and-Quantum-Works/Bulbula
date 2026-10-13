@@ -260,9 +260,7 @@ export type PhoneNumberOption = {
  * `voiceEnabled` is checked because an SMS-only number cannot answer a call — a
  * picker offering one produces a binding that silently never rings.
  */
-export async function listPhoneNumbers(
-  workspaceId: string,
-): Promise<readonly PhoneNumberOption[]> {
+export async function listPhoneNumbers(workspaceId: string): Promise<readonly PhoneNumberOption[]> {
   const db = getDb();
 
   return await db

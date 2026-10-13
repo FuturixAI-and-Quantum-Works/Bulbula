@@ -116,7 +116,10 @@ test("Plivo webhook: a known-good signature verifies and normalises", () => {
     url: webhookUrl,
   });
 
-  assert.ok(result.ok, `expected verification to succeed, got ${result.ok ? "" : result.error.code}`);
+  assert.ok(
+    result.ok,
+    `expected verification to succeed, got ${result.ok ? "" : result.error.code}`,
+  );
   assert.ok(result.value.type === "status");
   assert.equal(result.value.providerCallId, statusParams.CallUUID);
   assert.equal(result.value.providerStatus, "completed");
@@ -233,7 +236,8 @@ test("Plivo webhook: several invalid comma-separated signatures are still reject
   const result = plivoAdapter.parseWebhook({
     rawBody: formBody(statusParams),
     headers: {
-      "X-Plivo-Signature-V3": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
+      "X-Plivo-Signature-V3":
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
       "X-Plivo-Signature-V3-Nonce": nonce,
     },
     credentials,

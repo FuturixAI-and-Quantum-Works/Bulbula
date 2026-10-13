@@ -1,4 +1,11 @@
-import { appError, err, ok, type AudioEncoding, type Result, type SynthesizerConfig } from "@voxai/core";
+import {
+  appError,
+  err,
+  ok,
+  type AudioEncoding,
+  type Result,
+  type SynthesizerConfig,
+} from "@voxai/core";
 import { base64ToBytes, cartesiaOutputFormat } from "../audio";
 import {
   providerFetchJson,

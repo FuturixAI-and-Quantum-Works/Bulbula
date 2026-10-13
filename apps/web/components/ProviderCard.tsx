@@ -183,11 +183,7 @@ export function ProviderCard({
               <Heading level={3} size="sm" className="min-w-0">
                 {name}
               </Heading>
-              <Badge
-                tone={status.tone}
-                size="sm"
-                startIcon={<Icon icon={status.icon} size="xs" />}
-              >
+              <Badge tone={status.tone} size="sm" startIcon={<Icon icon={status.icon} size="xs" />}>
                 {status.label}
               </Badge>
             </Row>
@@ -251,9 +247,7 @@ export function ProviderCard({
           gone in five seconds and the reason a provider is failing is something a user
           comes back to this page to read.
         */}
-        {lastErrorMessage !== null ? (
-          <HelpText tone="error">{lastErrorMessage}</HelpText>
-        ) : null}
+        {lastErrorMessage !== null ? <HelpText tone="error">{lastErrorMessage}</HelpText> : null}
 
         {isConnected && !isTestable && untestableReason !== undefined ? (
           <HelpText>{untestableReason}</HelpText>
@@ -261,8 +255,7 @@ export function ProviderCard({
 
         {hasNoFields ? (
           <HelpText>
-            This provider needs no credentials. It is available to every agent in the
-            workspace.
+            This provider needs no credentials. It is available to every agent in the workspace.
           </HelpText>
         ) : null}
 
@@ -280,8 +273,8 @@ export function ProviderCard({
             {isConnected ? (
               <Row gap="sm" justify="between" align="center">
                 <Text size="xs" tone="subtle">
-                  Disconnecting deletes the stored key. Agents using this provider will
-                  stop working until it is reconnected.
+                  Disconnecting deletes the stored key. Agents using this provider will stop working
+                  until it is reconnected.
                 </Text>
                 <Button
                   size="sm"

@@ -314,15 +314,14 @@ export default async function BillingSettingsPage() {
             Why calls stop before the balance reaches zero
           </Heading>
           <Text size="sm" prose>
-            A call is billed as it runs, so its final cost is not known when it starts.
-            VoxAI keeps {formatMicroDollars(balances.balanceFloorMicros)} in reserve and
-            stops placing new calls once the balance reaches it. Without that reserve a
-            campaign could spend the last of the credit part-way through a conversation
-            and cut the caller off mid-sentence.
+            A call is billed as it runs, so its final cost is not known when it starts. VoxAI keeps{" "}
+            {formatMicroDollars(balances.balanceFloorMicros)} in reserve and stops placing new calls
+            once the balance reaches it. Without that reserve a campaign could spend the last of the
+            credit part-way through a conversation and cut the caller off mid-sentence.
           </Text>
           <Text size="xs" tone="muted">
-            Calls already in progress are allowed to finish, which is why a balance can
-            dip below the floor.
+            Calls already in progress are allowed to finish, which is why a balance can dip below
+            the floor.
           </Text>
         </Stack>
       </Card>
@@ -365,8 +364,8 @@ export default async function BillingSettingsPage() {
             Transactions
           </Heading>
           <Text size="xs" tone="muted">
-            Every charge and credit, newest first. A charge is negative and a credit
-            positive, so the balance is the sum of this list.
+            Every charge and credit, newest first. A charge is negative and a credit positive, so
+            the balance is the sum of this list.
           </Text>
         </Stack>
 
@@ -414,8 +413,8 @@ export default async function BillingSettingsPage() {
 
         {ledger.length === LEDGER_PAGE_SIZE ? (
           <HelpText>
-            Showing the most recent {LEDGER_PAGE_SIZE} transactions. Older entries are
-            kept and will be reachable from an invoice.
+            Showing the most recent {LEDGER_PAGE_SIZE} transactions. Older entries are kept and will
+            be reachable from an invoice.
           </HelpText>
         ) : null}
       </Stack>

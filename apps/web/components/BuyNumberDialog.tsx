@@ -149,9 +149,8 @@ export function BuyNumberDialog({ provisioners }: BuyNumberDialogProps) {
         <Stack gap="lg">
           {provisioners.length === 0 ? (
             <Callout tone="warning" title="No carrier can provision numbers yet">
-              Connect Twilio, Plivo, or Telnyx in Settings → Providers first. Exotel and SIP
-              trunks have no provisioning API, so their numbers are bought at the provider and
-              added here.
+              Connect Twilio, Plivo, or Telnyx in Settings → Providers first. Exotel and SIP trunks
+              have no provisioning API, so their numbers are bought at the provider and added here.
             </Callout>
           ) : (
             <>

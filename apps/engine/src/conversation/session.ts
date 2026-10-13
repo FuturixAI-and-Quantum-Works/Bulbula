@@ -46,7 +46,13 @@ import {
   turnLatency,
   type LatencyMarks,
 } from "./latency.js";
-import { buildMessages, fillVariables, spokenPrefix, systemPrompt, type Exchange } from "./prompt.js";
+import {
+  buildMessages,
+  fillVariables,
+  spokenPrefix,
+  systemPrompt,
+  type Exchange,
+} from "./prompt.js";
 import type { CallProviders } from "./providers.js";
 import { executeTool, parseToolArguments, toolDefinition, type ToolFetch } from "./tools.js";
 
@@ -142,7 +148,9 @@ type Turn = {
  * where an explicit `undefined` is a different type from a missing key. Same pattern as
  * `appError`'s draft in `@voxai/core`.
  */
-type EndpointingConfigDraft = { -readonly [Key in keyof EndpointingConfig]: EndpointingConfig[Key] };
+type EndpointingConfigDraft = {
+  -readonly [Key in keyof EndpointingConfig]: EndpointingConfig[Key];
+};
 type SessionOutcomeDraft = { -readonly [Key in keyof SessionOutcome]: SessionOutcome[Key] };
 type TurnRecordDraft = { -readonly [Key in keyof TurnRecord]: TurnRecord[Key] };
 
@@ -580,8 +588,7 @@ class Session {
     // silence timers and the duration ceiling live in the same set. Tracking them
     // separately would mean two sets to keep in sync on every audio frame; re-arming the
     // ceiling from its original deadline keeps it honest.
-    const remainingMs =
-      this.params.config.conversation.maxDurationSec * 1_000 - this.nowMs();
+    const remainingMs = this.params.config.conversation.maxDurationSec * 1_000 - this.nowMs();
     this.clearTimers();
     if (remainingMs > 0) {
       this.setTimer(remainingMs, () => {
@@ -641,9 +648,9 @@ class Session {
           ? { type: "partial", text: event.text, atMs }
           : event.type === "final"
             ? { type: "final", text: event.text, atMs }
-            // A `turn_end` is not a barge-in signal: it means the caller *stopped*. Fed
-            // through as a no-op event so the reducer stays the only thing that decides.
-            : { type: "partial", text: "", atMs },
+            : // A `turn_end` is not a barge-in signal: it means the caller *stopped*. Fed
+              // through as a no-op event so the reducer stays the only thing that decides.
+              { type: "partial", text: "", atMs },
     );
 
     this.bargeIn = decision.state;
@@ -1272,9 +1279,7 @@ class Session {
         if (!this.isForwarding) continue;
 
         await this.safely("write audio to the caller", () =>
-          this.params.media.writeAudio(
-            this.toTelephonyFormat(event.chunk, this.telephonyAudio),
-          ),
+          this.params.media.writeAudio(this.toTelephonyFormat(event.chunk, this.telephonyAudio)),
         );
       }
     } catch (cause) {
@@ -1431,8 +1436,7 @@ class Session {
       p95ResponseMs: p95Ms,
       // Guarded against a zero denominator: a caller who never spoke would otherwise
       // produce Infinity, which fails the numeric column on write.
-      talkToListenRatio:
-        this.userSpeechMs === 0 ? 0 : this.agentSpeechMs / this.userSpeechMs,
+      talkToListenRatio: this.userSpeechMs === 0 ? 0 : this.agentSpeechMs / this.userSpeechMs,
       answeredByVoicemail: this.answeredByVoicemail,
     };
     if (hangup.message !== undefined) outcome.errorMessage = hangup.message;

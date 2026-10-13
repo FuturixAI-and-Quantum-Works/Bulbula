@@ -1,16 +1,6 @@
 import type { Metadata } from "next";
 import { PlugSocketIcon } from "@hugeicons/core-free-icons";
-import {
-  Card,
-  Heading,
-  HelpText,
-  Icon,
-  PageBody,
-  PageHeader,
-  Row,
-  Stack,
-  Text,
-} from "@voxai/ui";
+import { Card, Heading, HelpText, Icon, PageBody, PageHeader, Row, Stack, Text } from "@voxai/ui";
 import { providerKinds, providers, type Provider, type ProviderKind } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
 import { canVerify, verificationUnavailableReason } from "@voxai/providers";
@@ -102,9 +92,9 @@ export default async function ProviderSettingsPage() {
       <Card elevation="flat" tone="accent">
         <Stack gap="sm">
           <Text size="sm">
-            Keys are encrypted with a master key held outside the database, so a
-            database backup on its own cannot reveal them. VoxAI keeps only the last
-            four characters to help you tell two keys apart.
+            Keys are encrypted with a master key held outside the database, so a database backup on
+            its own cannot reveal them. VoxAI keeps only the last four characters to help you tell
+            two keys apart.
           </Text>
           <Text size="xs" tone="muted">
             {canEdit
@@ -116,8 +106,8 @@ export default async function ProviderSettingsPage() {
 
       {connectedCount === 0 ? (
         <HelpText>
-          Nothing is connected yet. A call needs a transcriber, a model, a voice, and a
-          carrier, so connect one from each group below.
+          Nothing is connected yet. A call needs a transcriber, a model, a voice, and a carrier, so
+          connect one from each group below.
         </HelpText>
       ) : null}
 
@@ -204,8 +194,8 @@ export default async function ProviderSettingsPage() {
       <Row gap="xs" align="center">
         <Icon icon={PlugSocketIcon} size="xs" />
         <Text size="xs" tone="subtle">
-          Connecting a provider makes it available to every agent in this workspace.
-          Agents choose which one to use in their own settings.
+          Connecting a provider makes it available to every agent in this workspace. Agents choose
+          which one to use in their own settings.
         </Text>
       </Row>
     </PageBody>

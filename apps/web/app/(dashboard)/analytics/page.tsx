@@ -151,9 +151,7 @@ export default async function AnalyticsPage() {
           <StatTile
             label="Average duration"
             value={
-              summary.averageDurationSec === null
-                ? "—"
-                : formatDuration(summary.averageDurationSec)
+              summary.averageDurationSec === null ? "—" : formatDuration(summary.averageDurationSec)
             }
             detail="Across answered calls only"
           />

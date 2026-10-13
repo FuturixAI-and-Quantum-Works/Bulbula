@@ -415,9 +415,7 @@ export async function testCredential(target: ProviderTarget): Promise<TestConnec
  * agent's transcriber because someone rotated a key is a much larger surprise than
  * a call that reports a missing credential.
  */
-export async function removeCredential(
-  target: ProviderTarget,
-): Promise<CredentialActionResult> {
+export async function removeCredential(target: ProviderTarget): Promise<CredentialActionResult> {
   const authorized = await authorizeProviderChange(target);
   if (!authorized.ok) {
     return { status: "error", message: authorized.message };

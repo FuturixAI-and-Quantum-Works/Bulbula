@@ -115,8 +115,8 @@ export function AddSourceForm({ knowledgeBaseId }: AddSourceFormProps) {
           )}
 
           <Text size="xs" tone="subtle">
-            One page per source. A URL is fetched once when it is indexed rather than
-            followed or re-checked, so a page that changes has to be added again.
+            One page per source. A URL is fetched once when it is indexed rather than followed or
+            re-checked, so a page that changes has to be added again.
           </Text>
         </Stack>
       </TabPanel>
@@ -129,8 +129,8 @@ export function AddSourceForm({ knowledgeBaseId }: AddSourceFormProps) {
           */}
           <Callout tone="warning" title="File upload is not wired up in this installation">
             The worker reads uploaded files out of object storage, and no storage bucket is
-            configured here. Until one is, add sources by URL — or paste the content into a
-            page the indexer can fetch.
+            configured here. Until one is, add sources by URL — or paste the content into a page the
+            indexer can fetch.
           </Callout>
 
           <FileInput
@@ -157,8 +157,8 @@ export function AddSourceForm({ knowledgeBaseId }: AddSourceFormProps) {
 
           {fileName !== undefined && looksUnsupported(fileName) ? (
             <Text size="sm" tone="danger">
-              {fileName} is one of those formats, so it would be rejected even once uploads
-              work. Convert it first.
+              {fileName} is one of those formats, so it would be rejected even once uploads work.
+              Convert it first.
             </Text>
           ) : null}
         </Stack>

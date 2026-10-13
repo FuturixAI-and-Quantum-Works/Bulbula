@@ -118,7 +118,8 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
   const [error, setError] = useState<string | null>(null);
 
   const agent = agents.find((candidate) => candidate.id === agentId);
-  const preset = RETRY_PRESETS.find((candidate) => candidate.value === retryPreset) ?? RETRY_PRESETS[1];
+  const preset =
+    RETRY_PRESETS.find((candidate) => candidate.value === retryPreset) ?? RETRY_PRESETS[1];
 
   /**
    * Whether any uploaded contact carried a timezone.
@@ -137,7 +138,8 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
   }, [parsed]);
 
   const contactCount = parsed?.contacts.length ?? 0;
-  const canSubmit = name.trim() !== "" && agent !== undefined && agent.isCallable && contactCount > 0;
+  const canSubmit =
+    name.trim() !== "" && agent !== undefined && agent.isCallable && contactCount > 0;
 
   function handleSubmit(): void {
     setError(null);
@@ -177,8 +179,8 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
   if (agents.length === 0) {
     return (
       <Callout tone="warning" title="No callable agent yet">
-        A campaign needs an agent with a saved version to place its calls. Create one, save
-        it, then come back.
+        A campaign needs an agent with a saved version to place its calls. Create one, save it, then
+        come back.
       </Callout>
     );
   }
@@ -301,8 +303,8 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
 
         {numbers.length === 0 ? (
           <Callout tone="info" title="No numbers to dial from">
-            This campaign will use whatever number the agent's telephony provider defaults
-            to. Add a number to control the caller ID people see.
+            This campaign will use whatever number the agent's telephony provider defaults to. Add a
+            number to control the caller ID people see.
           </Callout>
         ) : (
           <Stack gap="xs">
@@ -310,9 +312,9 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
               Dial from
             </Text>
             <Text size="xs" tone="muted">
-              Rotated across contacts when several are chosen, which spreads the traffic
-              rather than concentrating it on one number. A retry of the same contact always
-              comes from the number that called them first.
+              Rotated across contacts when several are chosen, which spreads the traffic rather than
+              concentrating it on one number. A retry of the same contact always comes from the
+              number that called them first.
             </Text>
             <Card padding="sm" elevation="sunken">
               <Stack gap="none">

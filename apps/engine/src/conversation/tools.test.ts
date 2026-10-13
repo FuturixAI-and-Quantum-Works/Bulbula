@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BuiltinToolKind, HttpBinding, JsonValue, Tool } from "@voxai/core";
-import {
-  fillTemplate,
-  placeholdersIn,
-  resolveRequest,
-  templateValues,
-} from "./tool-template.js";
+import { fillTemplate, placeholdersIn, resolveRequest, templateValues } from "./tool-template.js";
 import { executeTool, parseToolArguments, toolDefinition, type ToolFetch } from "./tools.js";
 
 // ------------------------------------------------------------------ templating
@@ -46,7 +41,11 @@ test("context variables fill placeholders the model never saw", () => {
 test("a missing placeholder fails rather than sending an empty value", () => {
   // An empty order id in a URL path silently requests a different endpoint; in a query
   // parameter it usually returns the whole collection.
-  const filled = fillTemplate("/orders/{orderId}", templateValues({ variables: {}, toolArguments: {} }), "url");
+  const filled = fillTemplate(
+    "/orders/{orderId}",
+    templateValues({ variables: {}, toolArguments: {} }),
+    "url",
+  );
 
   assert.equal(filled.ok, false);
   assert.equal(filled.ok === false && filled.error.code, "invalid_input");
@@ -150,7 +149,12 @@ test("a JSON body keeps its types and fills only its strings", () => {
     binding({
       method: "POST",
       url: "https://api.example.com/bookings",
-      body: { name: "{customerName}", partySize: 4, confirmed: false, nested: { ref: "{orderId}" } },
+      body: {
+        name: "{customerName}",
+        partySize: 4,
+        confirmed: false,
+        nested: { ref: "{orderId}" },
+      },
     }),
     templateValues({
       variables: { customerName: "Priya" },
@@ -390,7 +394,11 @@ test("the timeout fires at the binding's own deadline", async () => {
   // Real timer, so this asserts a range: it must have waited roughly the deadline rather
   // than returning instantly or hanging.
   assert.equal(elapsed >= 100, true, `expected to wait for the deadline, waited ${elapsed}ms`);
-  assert.equal(elapsed < 2_000, true, `expected the deadline to bound the wait, waited ${elapsed}ms`);
+  assert.equal(
+    elapsed < 2_000,
+    true,
+    `expected the deadline to bound the wait, waited ${elapsed}ms`,
+  );
 });
 
 test("the call ending abandons a tool in flight, distinctly from a timeout", async () => {
@@ -591,10 +599,7 @@ test("switch_language carries the requested tag", async () => {
     signal: new AbortController().signal,
   });
 
-  assert.equal(
-    execution.outcome.kind === "switch_language" && execution.outcome.language,
-    "hi-IN",
-  );
+  assert.equal(execution.outcome.kind === "switch_language" && execution.outcome.language, "hi-IN");
 });
 
 test("search_knowledge says it is unavailable rather than returning nothing", async () => {

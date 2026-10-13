@@ -271,11 +271,10 @@ function fetchFailure(
   cause: unknown,
 ): AppError {
   if (timeout.aborted) {
-    return appError(
-      "provider_timeout",
-      `it did not respond within ${timeoutMs}ms`,
-      { details: { tool: toolName, timeoutMs }, retryable: true },
-    );
+    return appError("provider_timeout", `it did not respond within ${timeoutMs}ms`, {
+      details: { tool: toolName, timeoutMs },
+      retryable: true,
+    });
   }
   if (callSignal.aborted) {
     // Nobody is listening any more, so this is not retryable and not worth a retry slot.

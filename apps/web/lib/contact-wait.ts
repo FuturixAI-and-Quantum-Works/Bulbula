@@ -90,9 +90,7 @@ export function describeContactWait(params: {
 
   // A guardrail that is switched off means the window imposes no wait at all — an
   // explicit opt-out for a callback someone asked for.
-  const withinWindow = guardrails.enabled
-    ? isWithinCallingWindow(window.value, now)
-    : true;
+  const withinWindow = guardrails.enabled ? isWithinCallingWindow(window.value, now) : true;
 
   /*
     A retry interval that has not elapsed. Checked before the window, because the two

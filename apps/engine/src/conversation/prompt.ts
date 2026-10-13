@@ -85,7 +85,11 @@ export type Exchange =
        */
       readonly text: string;
       readonly interrupted: boolean;
-      readonly toolCalls?: readonly { readonly id: string; readonly name: string; readonly argumentsJson: string }[];
+      readonly toolCalls?: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly argumentsJson: string;
+      }[];
     }
   | {
       readonly role: "tool";

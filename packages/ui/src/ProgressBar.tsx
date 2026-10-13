@@ -95,13 +95,7 @@ const trackHeight = {
   md: "h-2",
 } satisfies Record<NonNullable<ProgressBarProps["size"]>, string>;
 
-export function ProgressBar({
-  segments,
-  total,
-  label,
-  size = "md",
-  className,
-}: ProgressBarProps) {
+export function ProgressBar({ segments, total, label, size = "md", className }: ProgressBarProps) {
   const safeTotal = total > 0 ? total : 0;
 
   // Only segments that would actually paint. A zero-value segment contributes nothing

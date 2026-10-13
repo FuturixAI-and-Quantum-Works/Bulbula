@@ -80,11 +80,7 @@ export function noMarks(): LatencyMarks {
  * a turn re-generated after a tool call produces a second `llmRequestedAtMs`, and the
  * latency worth reporting is the one the caller actually waited through.
  */
-export function mark(
-  marks: LatencyMarks,
-  which: keyof LatencyMarks,
-  atMs: number,
-): LatencyMarks {
+export function mark(marks: LatencyMarks, which: keyof LatencyMarks, atMs: number): LatencyMarks {
   return { ...marks, [which]: atMs };
 }
 

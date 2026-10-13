@@ -203,17 +203,13 @@ export function reduceEndpointing(
       // committed to these words, and what happens next is either more speech or the
       // end of the turn.
       const text = event.text === "" ? state.text : event.text;
-      const wait =
-        config.endpointingMs +
-        (soundsMidSentence(text) ? config.incrementalDelayMs : 0);
+      const wait = config.endpointingMs + (soundsMidSentence(text) ? config.incrementalDelayMs : 0);
 
       return quiet({
         isSpeaking: false,
         deadlineMs: event.atMs + wait,
         endOfTurnDeadlineMs:
-          config.endOfTurnTimeoutMs === undefined
-            ? null
-            : event.atMs + config.endOfTurnTimeoutMs,
+          config.endOfTurnTimeoutMs === undefined ? null : event.atMs + config.endOfTurnTimeoutMs,
         text,
       });
     }

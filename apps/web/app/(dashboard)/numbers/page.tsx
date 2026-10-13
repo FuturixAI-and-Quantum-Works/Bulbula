@@ -82,10 +82,7 @@ export default async function NumbersPage() {
     .from(schema.phoneNumber)
     .leftJoin(schema.agent, eq(schema.agent.id, schema.phoneNumber.inboundAgentId))
     .where(
-      and(
-        eq(schema.phoneNumber.workspaceId, workspace.id),
-        isNull(schema.phoneNumber.releasedAt),
-      ),
+      and(eq(schema.phoneNumber.workspaceId, workspace.id), isNull(schema.phoneNumber.releasedAt)),
     )
     .orderBy(asc(schema.phoneNumber.e164));
 
@@ -109,9 +106,7 @@ export default async function NumbersPage() {
   const connectedProviders = new Set(credentials.map((credential) => credential.provider));
 
   const provisioners = telephonyProviders
-    .filter(
-      (provider) => provider.numberProvisioning && connectedProviders.has(provider.id),
-    )
+    .filter((provider) => provider.numberProvisioning && connectedProviders.has(provider.id))
     .map((provider) => ({ id: provider.id, name: provider.name }));
 
   /*
@@ -175,8 +170,8 @@ export default async function NumbersPage() {
               title={`${unboundCount} ${unboundCount === 1 ? "number has" : "numbers have"} no agent`}
               icon={<Icon icon={InformationCircleIcon} />}
             >
-              {unboundCount === 1 ? "It rings" : "They ring"} and nobody answers. Pick an agent
-              in the table below to make {unboundCount === 1 ? "it" : "them"} reachable.
+              {unboundCount === 1 ? "It rings" : "They ring"} and nobody answers. Pick an agent in
+              the table below to make {unboundCount === 1 ? "it" : "them"} reachable.
             </Callout>
           )}
 
@@ -269,9 +264,7 @@ export default async function NumbersPage() {
                             // A provider with no release API, or a row with no carrier
                             // id, cannot be released remotely — the dialog says so
                             // rather than implying the billing stops.
-                            canReleaseAtProvider={
-                              canProvision && number.providerNumberId !== null
-                            }
+                            canReleaseAtProvider={canProvision && number.providerNumberId !== null}
                             providerName={providerName}
                           />
                         ) : null}
@@ -296,21 +289,20 @@ export default async function NumbersPage() {
                 </Heading>
                 <Text size="sm" tone="muted">
                   {manualProviderNames.join(" and ")}{" "}
-                  {manualProviderNames.length === 1 ? "has" : "have"} no number-provisioning
-                  API, so {manualProviderNames.length === 1 ? "its" : "their"} numbers are
-                  bought and configured in the provider&apos;s own console. VoxAI holds the
-                  routing but cannot buy or release{" "}
-                  {manualProviderNames.length === 1 ? "it" : "them"} for you.
+                  {manualProviderNames.length === 1 ? "has" : "have"} no number-provisioning API, so{" "}
+                  {manualProviderNames.length === 1 ? "its" : "their"} numbers are bought and
+                  configured in the provider&apos;s own console. VoxAI holds the routing but cannot
+                  buy or release {manualProviderNames.length === 1 ? "it" : "them"} for you.
                 </Text>
                 <Text size="sm" tone="muted">
                   For inbound calls to reach an agent, the number&apos;s voice webhook at the
-                  provider has to point at this installation&apos;s engine. Until it does, the
-                  agent chosen above will never be called — the setting here is what we do
-                  with the call once the provider sends it.
+                  provider has to point at this installation&apos;s engine. Until it does, the agent
+                  chosen above will never be called — the setting here is what we do with the call
+                  once the provider sends it.
                 </Text>
                 <Text size="xs" tone="subtle">
-                  Releasing such a number here removes it from VoxAI only. Remove it at the
-                  provider too, or the monthly charge continues.
+                  Releasing such a number here removes it from VoxAI only. Remove it at the provider
+                  too, or the monthly charge continues.
                 </Text>
               </Stack>
             </Card>

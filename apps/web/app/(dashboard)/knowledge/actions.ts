@@ -38,8 +38,7 @@ import { canAdminister, requireWorkspace } from "../../../lib/session";
  */
 
 export type KnowledgeActionResult =
-  | { readonly status: "ok" }
-  | { readonly status: "error"; readonly message: string };
+  { readonly status: "ok" } | { readonly status: "error"; readonly message: string };
 
 export type CreateKnowledgeBaseResult =
   | { readonly status: "created"; readonly knowledgeBaseId: string }
@@ -76,15 +75,15 @@ export async function createKnowledgeBase(input: {
     .select({ id: schema.knowledgeBase.id })
     .from(schema.knowledgeBase)
     .where(
-      and(
-        eq(schema.knowledgeBase.workspaceId, workspace.id),
-        eq(schema.knowledgeBase.name, name),
-      ),
+      and(eq(schema.knowledgeBase.workspaceId, workspace.id), eq(schema.knowledgeBase.name, name)),
     )
     .limit(1);
 
   if (existing.length > 0) {
-    return { status: "error", message: "This workspace already has a knowledge base with that name." };
+    return {
+      status: "error",
+      message: "This workspace already has a knowledge base with that name.",
+    };
   }
 
   const description = input.description?.trim();

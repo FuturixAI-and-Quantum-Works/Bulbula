@@ -141,10 +141,7 @@ export function encryptCredential(fields: CredentialFields): Result<EncryptedCre
   const iv = randomBytes(IV_BYTES);
 
   const cipher = createCipheriv(ALGORITHM, dataKey, iv);
-  const ciphertext = Buffer.concat([
-    cipher.update(JSON.stringify(fields), "utf8"),
-    cipher.final(),
-  ]);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(fields), "utf8"), cipher.final()]);
   const authTag = cipher.getAuthTag();
 
   // The data key is itself encrypted, under the master key, with its own IV. That
@@ -272,8 +269,7 @@ export async function putCredential(params: {
   const encrypted = encryptCredential(params.fields);
   if (!encrypted.ok) return encrypted;
 
-  const hintSource =
-    params.hintField === undefined ? undefined : params.fields[params.hintField];
+  const hintSource = params.hintField === undefined ? undefined : params.fields[params.hintField];
   const displayHint = hintSource === undefined ? null : credentialHint(hintSource);
 
   const db = getDb();

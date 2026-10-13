@@ -188,9 +188,7 @@ export function ModelTab({
                   // The placeholder's empty value means "unset", which the schema
                   // expresses as the field being absent.
                   reasoningEffort:
-                    next === ""
-                      ? undefined
-                      : reasoningEfforts.find((effort) => effort === next),
+                    next === "" ? undefined : reasoningEfforts.find((effort) => effort === next),
                 });
               }}
             >

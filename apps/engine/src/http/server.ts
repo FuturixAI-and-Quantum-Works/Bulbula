@@ -162,18 +162,16 @@ export function createEngineServer(params: {
   const sockets = new WebSocketServer({ noServer: true });
 
   server.on("upgrade", (request, socket, head) => {
-    void handleUpgrade({ env, calls, sockets, request, socket, head }).catch(
-      (cause: unknown) => {
-        logError(
-          "A media upgrade failed.",
-          appError("internal", "The media stream could not be attached.", {
-            retryable: false,
-            cause,
-          }),
-        );
-        socket.destroy();
-      },
-    );
+    void handleUpgrade({ env, calls, sockets, request, socket, head }).catch((cause: unknown) => {
+      logError(
+        "A media upgrade failed.",
+        appError("internal", "The media stream could not be attached.", {
+          retryable: false,
+          cause,
+        }),
+      );
+      socket.destroy();
+    });
   });
 
   return {

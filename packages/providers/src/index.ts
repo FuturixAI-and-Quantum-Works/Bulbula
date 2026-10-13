@@ -96,19 +96,11 @@ export { openEventStream, schemaError, sseLines, streamStatusError, SSE_DONE } f
  * here implements resolves to `undefined`, so the caller reports it as unsupported
  * rather than failing a live call.
  */
-export {
-  transcriberAdapters,
-  transcriberFor,
-  type ImplementedSttProviderId,
-} from "./stt/registry";
+export { transcriberAdapters, transcriberFor, type ImplementedSttProviderId } from "./stt/registry";
 
 export { llmAdapters, llmFor, type ImplementedLlmProviderId } from "./llm/registry";
 
-export {
-  synthesizerAdapters,
-  synthesizerFor,
-  type ImplementedTtsProviderId,
-} from "./tts/registry";
+export { synthesizerAdapters, synthesizerFor, type ImplementedTtsProviderId } from "./tts/registry";
 
 export {
   hasTelephonyAdapter,

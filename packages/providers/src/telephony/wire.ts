@@ -100,7 +100,9 @@ export function readHeader(
  * bytes being hashed and breaks the signature on precisely the payloads that carry a
  * caller's name with a space in it.
  */
-export function groupedFormParams(rawBody: string): readonly (readonly [string, readonly string[]])[] {
+export function groupedFormParams(
+  rawBody: string,
+): readonly (readonly [string, readonly string[]])[] {
   const grouped = new Map<string, string[]>();
   for (const [key, value] of new URLSearchParams(rawBody)) {
     const existing = grouped.get(key);

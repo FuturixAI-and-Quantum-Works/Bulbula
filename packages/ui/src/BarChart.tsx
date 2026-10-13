@@ -116,12 +116,9 @@ export function BarChart({
       <div aria-hidden="true" className="flex flex-row items-end gap-1 h-40 min-w-0">
         {data.map((datum) => {
           const fraction = Math.min(Math.max(datum.value / scale, 0), 1);
-          const drawn =
-            datum.value > 0 ? Math.max(fraction, MIN_VISIBLE_FRACTION) : 0;
+          const drawn = datum.value > 0 ? Math.max(fraction, MIN_VISIBLE_FRACTION) : 0;
           const subFraction =
-            datum.subValue === undefined
-              ? null
-              : Math.min(Math.max(datum.subValue / scale, 0), 1);
+            datum.subValue === undefined ? null : Math.min(Math.max(datum.subValue / scale, 0), 1);
 
           return (
             <div

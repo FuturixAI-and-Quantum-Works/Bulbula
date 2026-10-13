@@ -2,7 +2,18 @@
 
 import Link from "next/link";
 import { BookOpen01Icon, PlugSocketIcon } from "@hugeicons/core-free-icons";
-import { Badge, ButtonLink, Card, Checkbox, EmptyState, Fieldset, Icon, Row, Stack, Text } from "@voxai/ui";
+import {
+  Badge,
+  ButtonLink,
+  Card,
+  Checkbox,
+  EmptyState,
+  Fieldset,
+  Icon,
+  Row,
+  Stack,
+  Text,
+} from "@voxai/ui";
 import type { KnowledgeBaseOption, ToolOption } from "../../lib/agent-queries";
 
 /**

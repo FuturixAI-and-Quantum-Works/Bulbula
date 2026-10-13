@@ -143,8 +143,8 @@ export function CampaignStatusControls({
         }
       >
         <Text size="sm" tone="muted">
-          Calls already in flight will finish and their results will be recorded. Pause
-          instead if you might want to continue later — a paused campaign keeps its place.
+          Calls already in flight will finish and their results will be recorded. Pause instead if
+          you might want to continue later — a paused campaign keeps its place.
         </Text>
       </Dialog>
     </Row>

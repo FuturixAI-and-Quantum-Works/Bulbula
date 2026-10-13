@@ -140,7 +140,8 @@ const hangupCopy = {
   },
   voicemail_detected: {
     label: "Voicemail",
-    detail: "An answering machine picked up, so the agent stopped rather than talking to a machine.",
+    detail:
+      "An answering machine picked up, so the agent stopped rather than talking to a machine.",
   },
   transferred: {
     label: "Transferred",

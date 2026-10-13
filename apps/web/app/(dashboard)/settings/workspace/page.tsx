@@ -168,8 +168,8 @@ export default async function WorkspaceSettingsPage() {
                 ]}
               />
               <HelpText>
-                Only an owner or admin can change these. The timezone is what a campaign's
-                calling window is measured in.
+                Only an owner or admin can change these. The timezone is what a campaign's calling
+                window is measured in.
               </HelpText>
             </Stack>
           )}

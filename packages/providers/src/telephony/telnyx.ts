@@ -210,13 +210,7 @@ async function endCall(params: {
   const apiKey = requireCredential(params.credentials, providerId, "apiKey");
   if (!apiKey.ok) return apiKey;
 
-  const result = await command(
-    apiKey.value,
-    params.providerCallId,
-    "hangup",
-    {},
-    params.signal,
-  );
+  const result = await command(apiKey.value, params.providerCallId, "hangup", {}, params.signal);
 
   // A call Telnyx no longer knows about has already ended, which is what was asked for.
   if (!result.ok && result.error.details?.status === 404) return ok(undefined);
@@ -300,11 +294,7 @@ function parseWebhook(params: {
     );
   }
 
-  const verified = verifyEd25519(
-    `${timestamp}|${params.rawBody}`,
-    signature,
-    publicKey.value,
-  );
+  const verified = verifyEd25519(`${timestamp}|${params.rawBody}`, signature, publicKey.value);
   if (!verified) {
     return err(
       appError("forbidden", "The Telnyx signature does not match this request.", {
@@ -367,10 +357,7 @@ function verifyEd25519(signedPayload: string, signature: string, publicKeyBase64
 
     // Node needs a key object rather than raw bytes, and the shortest route from 32 raw
     // bytes to one is the DER prefix for an Ed25519 SubjectPublicKeyInfo.
-    const der = Buffer.concat([
-      Buffer.from("302a300506032b6570032100", "hex"),
-      keyBytes,
-    ]);
+    const der = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), keyBytes]);
 
     return verify(
       null,
@@ -400,7 +387,9 @@ const webhookSchema = z.object({
       to: z.string().optional(),
       // On a hangup event; Telnyx reports duration on recordings rather than calls.
       hangup_cause: z.string().optional(),
-      recording_urls: z.object({ mp3: z.string().optional(), wav: z.string().optional() }).optional(),
+      recording_urls: z
+        .object({ mp3: z.string().optional(), wav: z.string().optional() })
+        .optional(),
       public_recording_urls: z
         .object({ mp3: z.string().optional(), wav: z.string().optional() })
         .optional(),
@@ -449,7 +438,11 @@ function normaliseWebhook(event: TelnyxEvent): Result<TelephonyWebhook> {
 
   // An inbound call is the one event that needs both numbers, and the only one where they
   // are guaranteed present.
-  if (event.event_type === "call.initiated" && event.payload.from !== undefined && event.payload.to !== undefined) {
+  if (
+    event.event_type === "call.initiated" &&
+    event.payload.from !== undefined &&
+    event.payload.to !== undefined
+  ) {
     return ok({
       type: "incoming_call",
       providerCallId: callId,

@@ -121,7 +121,12 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
       ) : null}
 
       {fileError === null ? null : (
-        <Callout tone="danger" title="This file cannot be used" icon={<Icon icon={AlertCircleIcon} />} live>
+        <Callout
+          tone="danger"
+          title="This file cannot be used"
+          icon={<Icon icon={AlertCircleIcon} />}
+          live
+        >
           {fileError}
         </Callout>
       )}
@@ -139,8 +144,8 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
               icon={<Icon icon={AlertCircleIcon} />}
               live
             >
-              Every row was rejected. The reasons are listed below — the commonest is a
-              number without a country code.
+              Every row was rejected. The reasons are listed below — the commonest is a number
+              without a country code.
             </Callout>
           ) : (
             <Callout
@@ -150,9 +155,7 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
                   ? `${parsed.contacts.length.toLocaleString("en-US")} contacts ready to call`
                   : `${parsed.contacts.length.toLocaleString("en-US")} contacts ready, ${problems.length.toLocaleString("en-US")} not used`
               }
-              icon={
-                <Icon icon={problems.length === 0 ? CheckmarkCircle02Icon : AlertCircleIcon} />
-              }
+              icon={<Icon icon={problems.length === 0 ? CheckmarkCircle02Icon : AlertCircleIcon} />}
               live
             >
               {problems.length === 0

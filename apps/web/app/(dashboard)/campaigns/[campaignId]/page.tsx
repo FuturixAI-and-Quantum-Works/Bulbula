@@ -30,7 +30,11 @@ import {
 } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import { campaignStatusPresentation } from "../../../../lib/campaign-status";
-import { describeContactWait, summariseWaits, type ContactWait } from "../../../../lib/contact-wait";
+import {
+  describeContactWait,
+  summariseWaits,
+  type ContactWait,
+} from "../../../../lib/contact-wait";
 import {
   CampaignProgressSummary,
   ContactStatusBadge,
@@ -106,9 +110,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
         eq(schema.agentVersion.version, schema.agent.currentVersion),
       ),
     )
-    .where(
-      and(eq(schema.campaign.id, campaignId), eq(schema.campaign.workspaceId, workspace.id)),
-    )
+    .where(and(eq(schema.campaign.id, campaignId), eq(schema.campaign.workspaceId, workspace.id)))
     .limit(1);
 
   const campaign = rows[0];
@@ -287,8 +289,8 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
           title="This campaign's agent has no saved version"
           icon={<Icon icon={Clock01Icon} />}
         >
-          {campaign.agentName} cannot place calls until it has been saved once, so nothing
-          on this campaign will be dialled. Open the agent and save it.
+          {campaign.agentName} cannot place calls until it has been saved once, so nothing on this
+          campaign will be dialled. Open the agent and save it.
         </Callout>
       ) : (
         <CallingWindowNotice guardrails={guardrails} agentName={campaign.agentName} />
@@ -376,8 +378,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
                   who uploaded 5,000 rows and counts 100 would otherwise assume the rest
                   were lost.
                 */}
-                Most recently updated {CONTACT_LIMIT} of{" "}
-                {progress.total.toLocaleString("en-US")}
+                Most recently updated {CONTACT_LIMIT} of {progress.total.toLocaleString("en-US")}
               </Text>
             ) : null}
           </Row>
@@ -435,10 +436,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
                           its call.
                         */}
                         {wait === undefined ? (
-                          <Text
-                            size="sm"
-                            tone={contact.status === "skipped" ? "warning" : "muted"}
-                          >
+                          <Text size="sm" tone={contact.status === "skipped" ? "warning" : "muted"}>
                             {contact.status === "dialing"
                               ? "On the phone now."
                               : contact.status === "done"

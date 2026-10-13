@@ -141,11 +141,7 @@ export function AgentRowActions({
         dismissible={false}
         footer={
           <>
-            <Button
-              variant="ghost"
-              disabled={isPending}
-              onClick={() => setIsConfirmOpen(false)}
-            >
+            <Button variant="ghost" disabled={isPending} onClick={() => setIsConfirmOpen(false)}>
               Keep it
             </Button>
             <Button variant="danger" loading={isPending} onClick={handleArchive}>

@@ -113,10 +113,7 @@ export class CallManager {
    * upgrade handler cannot wait several minutes for a conversation to finish. The task is
    * registered first so a SIGTERM arriving one tick later still finds it.
    */
-  start(params: {
-    readonly callId: string;
-    readonly media: MediaSession;
-  }): Result<void> {
+  start(params: { readonly callId: string; readonly media: MediaSession }): Result<void> {
     const admitted = this.admits();
     if (!admitted.ok) return admitted;
     if (this.live.has(params.callId)) {
@@ -327,10 +324,7 @@ export class CallManager {
     // A brief grace period for each session's teardown to write its final record. Bounded,
     // because Render's own ceiling is what actually ends the process and overrunning it
     // turns a clean stop into a SIGKILL.
-    await Promise.race([
-      allFinished,
-      new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
-    ]);
+    await Promise.race([allFinished, new Promise<void>((resolve) => setTimeout(resolve, 5_000))]);
   }
 }
 
@@ -352,11 +346,10 @@ export function attachMedia(params: {
   const adapter = telephonyFor(params.telephonyProvider);
   if (adapter === undefined) {
     return err(
-      appError(
-        "invalid_state",
-        `VoxAI has no telephony adapter for ${params.telephonyProvider}.`,
-        { details: { provider: params.telephonyProvider }, retryable: false },
-      ),
+      appError("invalid_state", `VoxAI has no telephony adapter for ${params.telephonyProvider}.`, {
+        details: { provider: params.telephonyProvider },
+        retryable: false,
+      }),
     );
   }
   return ok(adapter.attachMediaSocket({ socket: params.socket, signal: params.signal }));

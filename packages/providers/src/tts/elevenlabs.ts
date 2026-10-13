@@ -1,4 +1,11 @@
-import { appError, err, ok, type AudioEncoding, type Result, type SynthesizerConfig } from "@voxai/core";
+import {
+  appError,
+  err,
+  ok,
+  type AudioEncoding,
+  type Result,
+  type SynthesizerConfig,
+} from "@voxai/core";
 import { base64ToBytes, elevenLabsOutputFormat } from "../audio";
 import {
   providerFetchJson,
@@ -7,7 +14,13 @@ import {
   socketOpen,
   type ProviderRequest,
 } from "../http";
-import type { Credentials, SynthesisEvent, SynthesizerAdapter, SynthesizerSession, Voice } from "../types";
+import type {
+  Credentials,
+  SynthesisEvent,
+  SynthesizerAdapter,
+  SynthesizerSession,
+  Voice,
+} from "../types";
 import { z } from "zod";
 
 /**
@@ -132,9 +145,7 @@ type InitializeDraft = { -readonly [Key in keyof InitializeMessage]: InitializeM
  * ElevenLabs ignores fields it does not recognise, which would turn a misspelled
  * flush into an utterance that is never spoken and never errors.
  */
-type ClientMessage =
-  | { readonly text: string }
-  | { readonly text: ""; readonly flush: true };
+type ClientMessage = { readonly text: string } | { readonly text: ""; readonly flush: true };
 
 /** A `ProviderRequest` under construction, so `signal` can be left absent. */
 type ProviderRequestDraft = { -readonly [Key in keyof ProviderRequest]: ProviderRequest[Key] };
@@ -323,7 +334,9 @@ export const elevenLabsSynthesizerAdapter: SynthesizerAdapter = {
     // Sent immediately: ElevenLabs holds the connection but generates nothing until
     // it has the voice settings, so deferring this to the first `speak` adds its
     // round trip to the first word of the call.
-    socket.send(JSON.stringify(buildInitializeMessage({ config: params.config, apiKey: apiKey.value })));
+    socket.send(
+      JSON.stringify(buildInitializeMessage({ config: params.config, apiKey: apiKey.value })),
+    );
 
     const state: SessionState = { characterCount: 0, cancelled: false };
     const frames = socketMessages(socket, params.signal);

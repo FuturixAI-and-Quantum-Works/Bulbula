@@ -51,8 +51,7 @@ import type { Credentials } from "./types";
  * caller collapsing "we cannot test this" into "this is broken".
  */
 export type VerificationOutcome =
-  | { readonly status: "verified" }
-  | { readonly status: "unsupported"; readonly reason: string };
+  { readonly status: "verified" } | { readonly status: "unsupported"; readonly reason: string };
 
 /**
  * A probe: given credentials, make the provider authenticate us.

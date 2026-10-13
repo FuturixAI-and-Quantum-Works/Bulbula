@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Call02Icon, CallIncoming01Icon, CallOutgoing01Icon, GlobeIcon, PlayIcon } from "@hugeicons/core-free-icons";
+import {
+  Call02Icon,
+  CallIncoming01Icon,
+  CallOutgoing01Icon,
+  GlobeIcon,
+  PlayIcon,
+} from "@hugeicons/core-free-icons";
 import {
   Badge,
   ButtonLink,

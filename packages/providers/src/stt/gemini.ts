@@ -38,8 +38,7 @@ import { z } from "zod";
 
 const PROVIDER_ID = "gemini";
 const HOST = "wss://generativelanguage.googleapis.com";
-const ENDPOINT =
-  "ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+const ENDPOINT = "ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 
 /**
  * The rate Gemini is tuned for.

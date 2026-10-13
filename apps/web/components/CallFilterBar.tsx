@@ -226,7 +226,11 @@ export function CallFilterBar({ agents, hasFilters }: CallFilterBarProps) {
               "apply what I typed" affordance for a keyboard user who does not want
               to tab out of a field to trigger a blur.
             */}
-            <Button type="submit" variant="secondary" startIcon={<Icon icon={FilterHorizontalIcon} />}>
+            <Button
+              type="submit"
+              variant="secondary"
+              startIcon={<Icon icon={FilterHorizontalIcon} />}
+            >
               Apply
             </Button>
             {hasFilters ? (

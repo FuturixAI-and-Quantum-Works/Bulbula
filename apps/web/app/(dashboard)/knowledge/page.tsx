@@ -63,10 +63,8 @@ export default async function KnowledgePage() {
       embeddingModel: schema.knowledgeBase.embeddingModel,
       updatedAt: schema.knowledgeBase.updatedAt,
       sourceCount: count(schema.knowledgeSource.id),
-      failedCount:
-        sql<number>`count(${schema.knowledgeSource.id}) filter (where ${schema.knowledgeSource.status} = 'failed')::int`,
-      pendingCount:
-        sql<number>`count(${schema.knowledgeSource.id}) filter (where ${schema.knowledgeSource.status} in ('pending', 'processing'))::int`,
+      failedCount: sql<number>`count(${schema.knowledgeSource.id}) filter (where ${schema.knowledgeSource.status} = 'failed')::int`,
+      pendingCount: sql<number>`count(${schema.knowledgeSource.id}) filter (where ${schema.knowledgeSource.status} in ('pending', 'processing'))::int`,
       chunkCount: sql<number>`coalesce(sum(${schema.knowledgeSource.chunkCount}), 0)::int`,
     })
     .from(schema.knowledgeBase)

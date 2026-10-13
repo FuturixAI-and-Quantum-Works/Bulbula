@@ -172,9 +172,7 @@ function streamXml(streamUrl: string, customParameters?: Readonly<Record<string,
  * The separator is `,`. Plivo's own documentation shows `,` on one page and `;` on
  * another, unresolved; `,` is what the XML reference uses.
  */
-function encodeExtraHeaders(
-  customParameters?: Readonly<Record<string, string>>,
-): string | null {
+function encodeExtraHeaders(customParameters?: Readonly<Record<string, string>>): string | null {
   const entries = Object.entries(customParameters ?? {});
   if (entries.length === 0) return null;
 

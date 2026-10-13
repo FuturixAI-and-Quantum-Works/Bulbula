@@ -132,7 +132,10 @@ function escapeXml(value: string): string {
  * next verb and, finding none, hangs up — which is what makes `MediaSession.hangup`
  * work without credentials.
  */
-function streamTwiml(streamUrl: string, customParameters?: Readonly<Record<string, string>>): string {
+function streamTwiml(
+  streamUrl: string,
+  customParameters?: Readonly<Record<string, string>>,
+): string {
   const parameters = Object.entries(customParameters ?? {})
     .map(([name, value]) => `<Parameter name="${escapeXml(name)}" value="${escapeXml(value)}"/>`)
     .join("");

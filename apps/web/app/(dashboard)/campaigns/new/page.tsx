@@ -90,10 +90,7 @@ export default async function NewCampaignPage() {
     })
     .from(schema.phoneNumber)
     .where(
-      and(
-        eq(schema.phoneNumber.workspaceId, workspace.id),
-        isNull(schema.phoneNumber.releasedAt),
-      ),
+      and(eq(schema.phoneNumber.workspaceId, workspace.id), isNull(schema.phoneNumber.releasedAt)),
     )
     .orderBy(asc(schema.phoneNumber.e164));
 

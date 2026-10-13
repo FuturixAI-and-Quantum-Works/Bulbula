@@ -143,9 +143,8 @@ export function TelephonyTab({
           </Row>
           {telephonyProvider === "web" ? (
             <HelpText>
-              A browser call has no telephony leg, so it runs at 16 kHz and skips the downsample
-              the phone network forces on everything else. It cannot be reached by dialling a
-              number.
+              A browser call has no telephony leg, so it runs at 16 kHz and skips the downsample the
+              phone network forces on everything else. It cannot be reached by dialling a number.
             </HelpText>
           ) : null}
         </Stack>

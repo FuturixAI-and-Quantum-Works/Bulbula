@@ -50,7 +50,8 @@ const VOICE_SOURCE = new Map([
 export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
   const provider = findProvider("tts", value.provider);
 
-  const supportsSpeed = provider !== undefined && "speedControl" in provider && provider.speedControl;
+  const supportsSpeed =
+    provider !== undefined && "speedControl" in provider && provider.speedControl;
 
   /**
    * Where to find a voice id for the selected provider, when we know.

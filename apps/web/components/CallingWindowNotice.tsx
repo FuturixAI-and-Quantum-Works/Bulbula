@@ -65,13 +65,12 @@ export function CallingWindowNotice({
         <Stack gap="xs">
           <Text size="sm" tone="muted">
             {agentName} will dial at any hour, including the middle of the night in the
-            recipient&apos;s own timezone. That is only defensible for a callback someone
-            explicitly asked for — on a contact list it is a legal problem in most
-            jurisdictions, not a preference.
+            recipient&apos;s own timezone. That is only defensible for a callback someone explicitly
+            asked for — on a contact list it is a legal problem in most jurisdictions, not a
+            preference.
           </Text>
           <Text size="sm" tone="muted">
-            Turn the window back on in the agent&apos;s call guardrails before starting a
-            campaign.
+            Turn the window back on in the agent&apos;s call guardrails before starting a campaign.
           </Text>
         </Stack>
       </Callout>
@@ -92,9 +91,9 @@ export function CallingWindowNotice({
         icon={<Icon icon={Clock01Icon} />}
       >
         The window runs from {formatWindowHour(guardrails.callStartHour)} to{" "}
-        {formatWindowHour(guardrails.callEndHour)}, which ends before it starts. A window
-        may not span midnight, so no contact will be dialled at all. Fix it in{" "}
-        {agentName}&apos;s call guardrails.
+        {formatWindowHour(guardrails.callEndHour)}, which ends before it starts. A window may not
+        span midnight, so no contact will be dialled at all. Fix it in {agentName}&apos;s call
+        guardrails.
       </Callout>
     );
   }
@@ -111,9 +110,9 @@ export function CallingWindowNotice({
             The zone rule first. This is the sentence that stops an operator concluding
             the campaign is broken when it dials nothing during their own afternoon.
           */}
-          Not your timezone — each contact&apos;s. A contact outside the window is held until
-          it opens for them, so a list spanning several countries dials in waves rather
-          than all at once.
+          Not your timezone — each contact&apos;s. A contact outside the window is held until it
+          opens for them, so a list spanning several countries dials in waves rather than all at
+          once.
         </Text>
         <Text size="sm" tone="muted">
           {contactsCarryTimezone === false
@@ -121,9 +120,9 @@ export function CallingWindowNotice({
             : `A contact with no timezone column falls back to ${guardrails.fallbackTimezone}.`}
         </Text>
         <Text size="xs" tone="subtle">
-          These hours are a legal constraint in most jurisdictions rather than a
-          preference, so they belong to {agentName} rather than to this campaign. Change
-          them in the agent&apos;s call guardrails.
+          These hours are a legal constraint in most jurisdictions rather than a preference, so they
+          belong to {agentName} rather than to this campaign. Change them in the agent&apos;s call
+          guardrails.
         </Text>
       </Stack>
     </Callout>

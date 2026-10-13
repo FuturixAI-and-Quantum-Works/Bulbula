@@ -69,7 +69,10 @@ test("Telnyx webhook: a genuine signature verifies and normalises", () => {
     url: webhookUrl,
   });
 
-  assert.ok(result.ok, `expected verification to succeed, got ${result.ok ? "" : result.error.code}`);
+  assert.ok(
+    result.ok,
+    `expected verification to succeed, got ${result.ok ? "" : result.error.code}`,
+  );
   assert.ok(result.value.type === "status");
   assert.equal(result.value.providerStatus, "call.hangup");
   assert.equal(

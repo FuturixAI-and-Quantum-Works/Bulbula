@@ -206,7 +206,10 @@ function detectSeparator(text: string): string {
 
 /** Normalises a header for matching: lowercased, with spaces and punctuation gone. */
 function normaliseHeader(header: string): string {
-  return header.trim().toLowerCase().replace(/[\s_-]+/g, "");
+  return header
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
 }
 
 /**

@@ -86,8 +86,7 @@ export function DeleteSourceButton({
           </Text>
           {chunkCount === 0 ? null : (
             <Text size="sm" tone="muted">
-              Adding it back means indexing it again, which costs the embedding fee a second
-              time.
+              Adding it back means indexing it again, which costs the embedding fee a second time.
             </Text>
           )}
         </Stack>

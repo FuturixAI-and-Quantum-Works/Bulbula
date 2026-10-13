@@ -103,12 +103,7 @@ export function ProviderModelFields({
         )}
       </Field>
 
-      <Field
-        label={modelLabel}
-        hint={modelHint}
-        required
-        error={modelError}
-      >
+      <Field label={modelLabel} hint={modelHint} required error={modelError}>
         {(control) => (
           <Select
             {...control}
@@ -130,9 +125,7 @@ export function ProviderModelFields({
                 {entry}
               </option>
             ))}
-            {isUnlisted ? (
-              <option value={model}>{model} (not in our list)</option>
-            ) : null}
+            {isUnlisted ? <option value={model}>{model} (not in our list)</option> : null}
           </Select>
         )}
       </Field>

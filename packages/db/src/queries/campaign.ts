@@ -183,19 +183,18 @@ export async function readCampaignProgressMany(params: {
       ), 0)::text`,
     })
     .from(schema.call)
-    .where(
-      and(
-        eq(schema.call.workspaceId, params.workspaceId),
-        inArray(schema.call.batchId, ids),
-      ),
-    )
+    .where(and(eq(schema.call.workspaceId, params.workspaceId), inArray(schema.call.batchId, ids)))
     .groupBy(schema.call.batchId);
 
   const countsByCampaign = new Map<string, StatusCounts>();
   for (const row of contactRows) {
-    const counts =
-      countsByCampaign.get(row.campaignId) ??
-      { pending: 0, dialing: 0, done: 0, failed: 0, skipped: 0 };
+    const counts = countsByCampaign.get(row.campaignId) ?? {
+      pending: 0,
+      dialing: 0,
+      done: 0,
+      failed: 0,
+      skipped: 0,
+    };
     if (row.status in counts) {
       counts[row.status] = row.total;
     }
@@ -206,15 +205,24 @@ export async function readCampaignProgressMany(params: {
     callRows.flatMap((row) =>
       row.batchId === null
         ? []
-        : [[row.batchId, { attempted: row.attempted, answered: row.answered, spent: row.spentMicros }]],
+        : [
+            [
+              row.batchId,
+              { attempted: row.attempted, answered: row.answered, spent: row.spentMicros },
+            ],
+          ],
     ),
   );
 
   const progress = new Map<string, CampaignProgress>();
   for (const campaignId of params.campaignIds) {
-    const counts =
-      countsByCampaign.get(campaignId) ??
-      { pending: 0, dialing: 0, done: 0, failed: 0, skipped: 0 };
+    const counts = countsByCampaign.get(campaignId) ?? {
+      pending: 0,
+      dialing: 0,
+      done: 0,
+      failed: 0,
+      skipped: 0,
+    };
     const calls = callsByCampaign.get(campaignId);
     const attempted = calls?.attempted ?? 0;
     const answered = calls?.answered ?? 0;

@@ -123,9 +123,7 @@ test("classify: an empty transcript is dropped, not reported as speech", () => {
 });
 
 test("classify: timings and confidence come through for usage accounting", () => {
-  const frame = expectListen(
-    resultsFrame({ transcript: "yes", isFinal: true, confidence: 0.87 }),
-  );
+  const frame = expectListen(resultsFrame({ transcript: "yes", isFinal: true, confidence: 0.87 }));
   const classified = frame.type === "Results" ? classifyListenResult(frame) : undefined;
   assert.equal(classified?.confidence, 0.87);
   assert.equal(classified?.durationSec, 1.5);
@@ -186,13 +184,7 @@ test("parseListenFrame: unparseable JSON is malformed rather than a throw", () =
 // -------------------------------------------------------------- flux frames
 
 test("parseFluxFrame: every documented turn event is recognised", () => {
-  for (const event of [
-    "Update",
-    "StartOfTurn",
-    "EagerEndOfTurn",
-    "TurnResumed",
-    "EndOfTurn",
-  ]) {
+  for (const event of ["Update", "StartOfTurn", "EagerEndOfTurn", "TurnResumed", "EndOfTurn"]) {
     const frame = expectFlux(
       JSON.stringify({
         type: "TurnInfo",
@@ -242,7 +234,10 @@ test("parseFluxFrame: the error frame's wire type is Error, not FatalError", () 
 });
 
 test("parseFluxFrame: Connected is recognised", () => {
-  assert.equal(expectFlux('{"type":"Connected","request_id":"r","sequence_id":0}').type, "Connected");
+  assert.equal(
+    expectFlux('{"type":"Connected","request_id":"r","sequence_id":0}').type,
+    "Connected",
+  );
 });
 
 // --------------------------------------------------------- model predicates

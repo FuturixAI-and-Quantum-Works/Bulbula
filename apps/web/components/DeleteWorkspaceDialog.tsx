@@ -1,18 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Button,
-  Card,
-  Dialog,
-  Field,
-  HelpText,
-  Input,
-  Row,
-  Stack,
-  Text,
-  toast,
-} from "@voxai/ui";
+import { Button, Card, Dialog, Field, HelpText, Input, Row, Stack, Text, toast } from "@voxai/ui";
 import { deleteWorkspace } from "../app/(dashboard)/settings/workspace/actions";
 
 /**
@@ -100,16 +89,16 @@ export function DeleteWorkspaceDialog({
               Delete this workspace
             </Text>
             <Text size="sm" prose>
-              Deleting {workspaceName} removes every agent, call, recording, phone number,
-              knowledge base, and provider credential it owns. Nothing can be recovered
-              afterwards, including the encrypted provider keys.
+              Deleting {workspaceName} removes every agent, call, recording, phone number, knowledge
+              base, and provider credential it owns. Nothing can be recovered afterwards, including
+              the encrypted provider keys.
             </Text>
           </Stack>
 
           {hasBillingHistory ? (
             <HelpText>
-              This workspace has billing history, which VoxAI keeps as a financial record,
-              so it cannot be deleted here. Contact support to close the account.
+              This workspace has billing history, which VoxAI keeps as a financial record, so it
+              cannot be deleted here. Contact support to close the account.
             </HelpText>
           ) : null}
 
@@ -159,9 +148,8 @@ export function DeleteWorkspaceDialog({
       >
         <Stack gap="lg">
           <Text size="sm" prose>
-            Every agent, call, recording, phone number, knowledge base, and provider
-            credential in this workspace will be deleted. Anyone you have invited will lose
-            access immediately.
+            Every agent, call, recording, phone number, knowledge base, and provider credential in
+            this workspace will be deleted. Anyone you have invited will lose access immediately.
           </Text>
 
           <Field

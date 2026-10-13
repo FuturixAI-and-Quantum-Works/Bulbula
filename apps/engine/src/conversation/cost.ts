@@ -165,7 +165,6 @@ export function addLlmUsage(
 
 /** Formats a breakdown's total for a log line. */
 export function totalDollars(cost: CostBreakdown): number {
-  const total =
-    cost.transcriber + cost.llm + cost.synthesizer + cost.telephony + cost.platform;
+  const total = cost.transcriber + cost.llm + cost.synthesizer + cost.telephony + cost.platform;
   return total / MICRO_PER_DOLLAR;
 }

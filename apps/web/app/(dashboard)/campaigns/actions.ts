@@ -26,8 +26,7 @@ import { canTransition } from "../../../lib/campaign-status";
  */
 
 export type CampaignActionResult =
-  | { readonly status: "ok" }
-  | { readonly status: "error"; readonly message: string };
+  { readonly status: "ok" } | { readonly status: "error"; readonly message: string };
 
 /**
  * The columns one status transition writes.
@@ -89,9 +88,7 @@ export async function setCampaignStatus(
   const rows = await db
     .select({ status: schema.campaign.status, agentId: schema.campaign.agentId })
     .from(schema.campaign)
-    .where(
-      and(eq(schema.campaign.id, campaignId), eq(schema.campaign.workspaceId, workspace.id)),
-    )
+    .where(and(eq(schema.campaign.id, campaignId), eq(schema.campaign.workspaceId, workspace.id)))
     .limit(1);
 
   const campaign = rows[0];
@@ -114,9 +111,7 @@ export async function setCampaignStatus(
     const agentRows = await db
       .select({ currentVersion: schema.agent.currentVersion })
       .from(schema.agent)
-      .where(
-        and(eq(schema.agent.id, campaign.agentId), eq(schema.agent.workspaceId, workspace.id)),
-      )
+      .where(and(eq(schema.agent.id, campaign.agentId), eq(schema.agent.workspaceId, workspace.id)))
       .limit(1);
 
     if (agentRows[0]?.currentVersion === null || agentRows[0] === undefined) {
@@ -231,9 +226,7 @@ export type CreateCampaignResult =
  * this one decides what enters the database. A crafted request never went through the
  * first.
  */
-export async function createCampaign(
-  input: CreateCampaignInput,
-): Promise<CreateCampaignResult> {
+export async function createCampaign(input: CreateCampaignInput): Promise<CreateCampaignResult> {
   const { workspace, user } = await requireWorkspace();
 
   // Placing calls spends the workspace's balance, so it is an administrative action

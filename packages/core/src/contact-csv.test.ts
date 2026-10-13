@@ -87,19 +87,19 @@ describe("parseContactCsv, quoting", () => {
     // The failure this prevents: splitting on every comma shifts later columns by
     // one, so the phone column becomes a name and the row fails for a reason that
     // has nothing to do with what is wrong.
-    const value = parsed(['name,phone', '"Okafor, Dana",+14155550142'].join("\n"));
+    const value = parsed(["name,phone", '"Okafor, Dana",+14155550142'].join("\n"));
     assert.equal(value.contacts.length, 0 + 1);
     assert.equal(value.contacts[0]?.toNumber, "+14155550142");
     assert.equal(value.contacts[0]?.variables.name, "Okafor, Dana");
   });
 
   it("reads a doubled quote as an escaped quote", () => {
-    const value = parsed(['name,phone', '"Dana ""Dee"" Okafor",+14155550142'].join("\n"));
+    const value = parsed(["name,phone", '"Dana ""Dee"" Okafor",+14155550142'].join("\n"));
     assert.equal(value.contacts[0]?.variables.name, 'Dana "Dee" Okafor');
   });
 
   it("keeps a newline inside quotes as data rather than ending the row", () => {
-    const value = parsed(['note,phone', '"line one\nline two",+14155550142'].join("\n"));
+    const value = parsed(["note,phone", '"line one\nline two",+14155550142'].join("\n"));
     assert.equal(value.contacts.length, 1);
     assert.equal(value.contacts[0]?.variables.note, "line one\nline two");
   });
@@ -144,7 +144,9 @@ describe("parseContactCsv, headers", () => {
   });
 
   it("reports the variable columns so a prompt mismatch is visible", () => {
-    const value = parsed(["phone,first_name,company,reference_id", "+14155550142,Dana,Acme,c-1"].join("\n"));
+    const value = parsed(
+      ["phone,first_name,company,reference_id", "+14155550142,Dana,Acme,c-1"].join("\n"),
+    );
     // The number and reference are not variables; everything else is.
     assert.deepEqual(value.variableColumns, ["first_name", "company"]);
   });

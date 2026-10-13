@@ -118,12 +118,7 @@ export { Text, type TextProps, type TextSize, type TextWeight, type TextTone } f
 // A link in body text or a table cell, rendering the caller's element so a route
 // inside the app keeps client-side navigation. `ExternalLink` is the counterpart
 // for a destination outside the product, where `target`/`rel` is the point.
-export {
-  TextLink,
-  type TextLinkProps,
-  type TextLinkTone,
-  type TextLinkVariant,
-} from "./TextLink";
+export { TextLink, type TextLinkProps, type TextLinkTone, type TextLinkVariant } from "./TextLink";
 export {
   Heading,
   type HeadingProps,

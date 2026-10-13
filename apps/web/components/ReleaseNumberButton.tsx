@@ -95,8 +95,8 @@ export function ReleaseNumberButton({
         <Stack gap="sm">
           {inboundAgentName === null ? null : (
             <Text size="sm" tone="warning">
-              {inboundAgentName} answers calls to this number. Releasing it leaves that agent
-              with no number, so nobody will be able to reach it by phone.
+              {inboundAgentName} answers calls to this number. Releasing it leaves that agent with
+              no number, so nobody will be able to reach it by phone.
             </Text>
           )}
 
@@ -108,8 +108,8 @@ export function ReleaseNumberButton({
           </Text>
 
           <Text size="sm" tone="muted">
-            Calls already placed from this number keep their history — the record stays so
-            past calls still resolve which number they came from.
+            Calls already placed from this number keep their history — the record stays so past
+            calls still resolve which number they came from.
           </Text>
         </Stack>
       </Dialog>

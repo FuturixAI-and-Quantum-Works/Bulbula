@@ -223,9 +223,7 @@ export function WorkspaceMembers({
                           value={member.role}
                           disabled={isBusy}
                           aria-label={`Role for ${member.name}`}
-                          onChange={(event) =>
-                            void handleRoleChange(member.id, event.target.value)
-                          }
+                          onChange={(event) => void handleRoleChange(member.id, event.target.value)}
                         >
                           {ASSIGNABLE_ROLES.map((option) => (
                             <option key={option.value} value={option.value}>
@@ -340,8 +338,8 @@ export function WorkspaceMembers({
               before asking why nobody joined.
             */}
             <Text size="xs" tone="muted">
-              VoxAI records the invitation but does not email it yet. Tell the person
-              directly, and they will be able to join once they sign up with this address.
+              VoxAI records the invitation but does not email it yet. Tell the person directly, and
+              they will be able to join once they sign up with this address.
             </Text>
           </Stack>
 
@@ -398,7 +396,6 @@ export function WorkspaceMembers({
                     Invite
                   </Button>
                 </Row>
-
               </Stack>
             </Form>
           </Card>

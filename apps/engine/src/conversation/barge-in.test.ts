@@ -117,13 +117,10 @@ test("interruptionWordCount of 1 interrupts on speech onset, before any transcri
   // Its documented meaning is "any noise is an interruption", so waiting for a
   // transcript would throw away the couple of hundred milliseconds that make barge-in
   // feel like a real interruption.
-  const { effects, interruptions } = run(
-    { ...defaults, interruptionWordCount: 1 },
-    [
-      { type: "agent_started", atMs: 1_000 },
-      { type: "speech_started", atMs: 1_200 },
-    ],
-  );
+  const { effects, interruptions } = run({ ...defaults, interruptionWordCount: 1 }, [
+    { type: "agent_started", atMs: 1_000 },
+    { type: "speech_started", atMs: 1_200 },
+  ]);
 
   assert.equal(interruptions, 1);
   assert.deepEqual(effects, ["stop_forwarding", "clear_playback", "cancel_synthesis"]);
@@ -180,14 +177,11 @@ test("discardPreWelcomeUtterance ignores a reflex hello over the greeting", () =
   // On an outbound call the "hello?" that overlaps the greeting is a reflex rather than
   // an answer, and treating it as the first user turn makes the agent respond to
   // nothing.
-  const { effects, interruptions, state } = run(
-    { ...defaults, discardPreWelcomeUtterance: true },
-    [
-      { type: "welcome_started", atMs: 0 },
-      { type: "speech_started", atMs: 200 },
-      { type: "partial", text: "hello hello", atMs: 320 },
-    ],
-  );
+  const { effects, interruptions, state } = run({ ...defaults, discardPreWelcomeUtterance: true }, [
+    { type: "welcome_started", atMs: 0 },
+    { type: "speech_started", atMs: 200 },
+    { type: "partial", text: "hello hello", atMs: 320 },
+  ]);
 
   assert.equal(interruptions, 0);
   assert.deepEqual(effects, []);

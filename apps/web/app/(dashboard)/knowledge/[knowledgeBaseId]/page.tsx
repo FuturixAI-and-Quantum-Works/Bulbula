@@ -222,7 +222,9 @@ export default async function KnowledgeBaseDetailPage({
           <StatTile
             label="Not indexed"
             value={String(notIndexed.length)}
-            detail={notIndexed.length === 0 ? "Everything has been processed" : "Queued or in progress"}
+            detail={
+              notIndexed.length === 0 ? "Everything has been processed" : "Queued or in progress"
+            }
           />
           <StatTile
             label="Failed"
@@ -332,10 +334,7 @@ export default async function KnowledgeBaseDetailPage({
                           column can show it — so it is rendered as-is rather than being
                           replaced with something generic.
                         */}
-                        <Text
-                          size="sm"
-                          tone={source.status === "failed" ? "danger" : "muted"}
-                        >
+                        <Text size="sm" tone={source.status === "failed" ? "danger" : "muted"}>
                           {source.errorMessage ?? sourcePresentation.meaning}
                         </Text>
                       </TableCell>
@@ -383,9 +382,9 @@ export default async function KnowledgeBaseDetailPage({
               non-obvious: vectors from two models are not comparable, and mixing them
               returns confident nonsense.
             */}
-            The embedding model cannot be changed without re-indexing everything: vectors
-            from two different models are not comparable, and mixing them returns confident
-            nonsense rather than an error.
+            The embedding model cannot be changed without re-indexing everything: vectors from two
+            different models are not comparable, and mixing them returns confident nonsense rather
+            than an error.
           </Text>
         </Stack>
       </Card>

@@ -166,9 +166,7 @@ export type AnthropicRequestMessages = {
   readonly messages: readonly AnthropicMessage[];
 };
 
-export function toAnthropicMessages(
-  messages: readonly LlmMessage[],
-): AnthropicRequestMessages {
+export function toAnthropicMessages(messages: readonly LlmMessage[]): AnthropicRequestMessages {
   const systemParts: string[] = [];
   const mapped: { role: "user" | "assistant"; content: AnthropicContentBlock[] }[] = [];
 

@@ -412,7 +412,9 @@ export function AgentBuilder({
                   {...control}
                   maxLength={100}
                   value={draft.name}
-                  onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                  onChange={(event) =>
+                    setDraft((current) => ({ ...current, name: event.target.value }))
+                  }
                 />
               )}
             </Field>

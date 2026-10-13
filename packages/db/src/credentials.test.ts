@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-  credentialHint,
-  decryptCredential,
-  encryptCredential,
-  secretsMatch,
-} from "./credentials";
+import { credentialHint, decryptCredential, encryptCredential, secretsMatch } from "./credentials";
 
 /**
  * Tests for credential encryption.
@@ -63,10 +58,7 @@ describe("credential encryption", () => {
     assert.ok(encrypted.ok);
 
     const serialised = JSON.stringify(encrypted.value);
-    assert.ok(
-      !serialised.includes(secret),
-      "the secret must not appear in the stored record",
-    );
+    assert.ok(!serialised.includes(secret), "the secret must not appear in the stored record");
     // Nor should the field name's value be recoverable by base64-decoding a column.
     const decodedCiphertext = Buffer.from(encrypted.value.ciphertext, "base64").toString("utf8");
     assert.ok(

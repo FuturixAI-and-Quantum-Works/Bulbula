@@ -137,11 +137,7 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
               the turn above it.
             */}
             {turn.latency === null && turn.toolCalls.length === 0 && !isUnsure ? null : (
-              <Row
-                gap="sm"
-                wrap
-                className={turn.role === "user" ? "justify-end ps-3" : "ps-3"}
-              >
+              <Row gap="sm" wrap className={turn.role === "user" ? "justify-end ps-3" : "ps-3"}>
                 {turn.latency === null ? null : (
                   <Row gap="xs" wrap align="center">
                     {/*

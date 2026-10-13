@@ -102,7 +102,10 @@ test("web frame: start reports the call and its 16kHz profile", () => {
 test("web frame: media carries the browser's own capture timestamp", () => {
   const audio = new Uint8Array([1, 2, 3, 4]);
   const event = parseWebFrame(
-    JSON.stringify({ event: "media", media: { timestamp: 120, payload: encodeBase64Audio(audio) } }),
+    JSON.stringify({
+      event: "media",
+      media: { timestamp: 120, payload: encodeBase64Audio(audio) },
+    }),
   );
   assert.ok(event.type === "audio");
   assert.deepEqual([...event.chunk.data], [...audio]);
@@ -177,4 +180,3 @@ test("registry: every adapter's audio profile matches its registry entry", () =>
     );
   }
 });
-

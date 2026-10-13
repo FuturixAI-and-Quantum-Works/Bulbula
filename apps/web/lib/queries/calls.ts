@@ -82,7 +82,9 @@ export type CallsCursor = z.infer<typeof cursorSchema>;
  * and falls back to the first page rather than half-applying.
  */
 export function encodeCursor(cursor: CallsCursor): string {
-  return Buffer.from(`${cursor.createdAt.toISOString()}|${cursor.id}`, "utf8").toString("base64url");
+  return Buffer.from(`${cursor.createdAt.toISOString()}|${cursor.id}`, "utf8").toString(
+    "base64url",
+  );
 }
 
 export function decodeCursor(raw: string | undefined): CallsCursor | null {
@@ -534,8 +536,7 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
   const direction = callDirectionSchema.safeParse(row.direction);
   if (!status.success || !direction.success) return null;
 
-  const hangup =
-    row.hangupReason === null ? null : hangupReasonSchema.safeParse(row.hangupReason);
+  const hangup = row.hangupReason === null ? null : hangupReasonSchema.safeParse(row.hangupReason);
 
   return {
     id: row.id,
@@ -620,9 +621,7 @@ export async function getCallTranscript(
     })
     .from(schema.transcriptTurn)
     .innerJoin(schema.call, eq(schema.call.id, schema.transcriptTurn.callId))
-    .where(
-      and(eq(schema.transcriptTurn.callId, callId), eq(schema.call.workspaceId, workspaceId)),
-    )
+    .where(and(eq(schema.transcriptTurn.callId, callId), eq(schema.call.workspaceId, workspaceId)))
     .orderBy(asc(schema.transcriptTurn.sequence));
 
   const turns: CallTurn[] = [];

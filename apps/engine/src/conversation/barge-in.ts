@@ -205,11 +205,7 @@ function unchanged(state: BargeInState): BargeInDecision {
   return { state, effects: [], interrupted: false };
 }
 
-function interrupt(
-  config: BargeInConfig,
-  state: BargeInState,
-  atMs: number,
-): BargeInDecision {
+function interrupt(config: BargeInConfig, state: BargeInState, atMs: number): BargeInDecision {
   return {
     state: {
       phase: "idle",

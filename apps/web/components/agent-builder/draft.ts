@@ -1,5 +1,6 @@
-import type { AgentConfig } from "@voxai/core";
+import { defaultAgentConfig, type AgentConfig } from "@voxai/core";
 import type { FieldErrors } from "../../app/(dashboard)/agents/actions";
+import type { AgentDetail } from "../../lib/agent-queries";
 
 /**
  * The shape the builder edits, and the props every tab takes.
@@ -23,6 +24,24 @@ export type AgentDraft = {
   changeNote: string;
   config: AgentConfig;
 };
+
+/**
+ * The draft the builder opens with: the live version, or the defaults for an agent
+ * that has never been saved.
+ *
+ * The defaults leave the voice id empty, so a first save fails on the Voice tab
+ * until one is chosen. That is deliberate: inventing a voice would make a draft
+ * callable with a voice nobody picked.
+ */
+export function draftFromAgent(agent: AgentDetail): AgentDraft {
+  return {
+    name: agent.name,
+    description: agent.description ?? "",
+    systemPrompt: agent.live?.systemPrompt ?? "",
+    changeNote: "",
+    config: agent.live?.config ?? defaultAgentConfig,
+  };
+}
 
 /**
  * The props each tab receives for its own slice of the config.

@@ -1,28 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft01Icon, Robot01Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
+import { ButtonLink, Icon, PageBody, PageHeader, Row, Stack, Text } from "@voxai/ui";
+import { AgentBuilder } from "../../../../components/agent-builder/AgentBuilder";
+import { draftFromAgent } from "../../../../components/agent-builder/draft";
 import {
-  ButtonLink,
-  Card,
-  EmptyState,
-  Icon,
-  PageBody,
-  PageHeader,
-  Row,
-  Stack,
-  Text,
-} from "@voxai/ui";
+  getAgentDetail,
+  listAgentVersions,
+  listKnowledgeBases,
+  listPhoneNumbers,
+  listTools,
+} from "../../../../lib/agent-queries";
 import { assertWorkspaceOwns, requireWorkspace } from "../../../../lib/session";
 
 export const metadata: Metadata = { title: "Agent" };
 
 /**
  * The agent builder.
- *
- * Only the frame so far: the panes that will hold the prompt, the voice pipeline,
- * the tools, and the test call belong to whoever builds them, and the placeholder
- * says so rather than pretending to be one of them.
  *
  * The ownership check is the load-bearing part of this file. `agentId` arrives from
  * the URL, which is user input, and a query that fetches by id alone happily
@@ -39,6 +34,23 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
   if (!owned) {
     notFound();
   }
+
+  const [agent, versions, tools, knowledgeBases, numbers] = await Promise.all([
+    getAgentDetail(workspace.id, agentId),
+    listAgentVersions(workspace.id, agentId),
+    listTools(workspace.id),
+    listKnowledgeBases(workspace.id),
+    listPhoneNumbers(workspace.id),
+  ]);
+
+  // Archived agents pass the ownership check but are retired, so they 404 too.
+  if (agent === null) {
+    notFound();
+  }
+
+  // The number side of the binding, because that is what routes an inbound call.
+  const inboundPhoneNumberId =
+    numbers.find((number) => number.inboundAgentId === agentId)?.id ?? null;
 
   return (
     <PageBody>
@@ -62,18 +74,21 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
 
         <PageHeader
           eyebrow="Agent"
-          title="Agent builder"
+          title={agent.name}
           description="The prompt, the voice, the model, and the tools this agent can call."
         />
       </Stack>
 
-      <Card padding="none" elevation="flat">
-        <EmptyState
-          icon={<Icon icon={Robot01Icon} size="display" />}
-          title="The builder goes here"
-          description="Prompt and greeting, transcriber, model and voice, the tools the agent can call mid-conversation, and a test call to hear it before it takes a real one."
-        />
-      </Card>
+      <AgentBuilder
+        agentId={agentId}
+        initialDraft={draftFromAgent(agent)}
+        liveVersion={agent.live?.version ?? null}
+        versions={versions}
+        tools={tools}
+        knowledgeBases={knowledgeBases}
+        numbers={numbers}
+        initialInboundPhoneNumberId={inboundPhoneNumberId}
+      />
 
       {/*
         The id, shown rather than hidden. It is what an API call and a support

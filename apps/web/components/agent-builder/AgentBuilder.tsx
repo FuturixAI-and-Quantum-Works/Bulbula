@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   Alert01Icon,
@@ -25,6 +33,7 @@ import {
   Card,
   Dialog,
   Field,
+  Fieldset,
   HelpText,
   Icon,
   Input,
@@ -38,9 +47,11 @@ import {
   type TabDefinition,
 } from "@voxai/ui";
 import {
+  revertAgentToVersion,
   saveAgent,
   setInboundNumber,
   type FieldErrors,
+  type SaveAgentResult,
 } from "../../app/(dashboard)/agents/actions";
 import type {
   AgentVersionSummary,
@@ -137,6 +148,16 @@ const TAB_FOR_PREFIX = [
   { prefix: "config.additionalLanguages", tab: "telephony" },
 ] as const;
 
+/**
+ * A store that never changes, for `useSyncExternalStore` to tell server from client.
+ *
+ * Version timestamps render in the viewer's locale and timezone, which the server
+ * does not know, so they render only after hydration instead of mismatching.
+ */
+function subscribeToNothing(): () => void {
+  return () => {};
+}
+
 export function AgentBuilder({
   agentId,
   initialDraft,
@@ -170,7 +191,41 @@ export function AgentBuilder({
   /** The pending navigation an unsaved-changes prompt is holding back. */
   const [blockedHref, setBlockedHref] = useState<string | null>(null);
 
+  /**
+   * A restore, from the action through the refresh that delivers its config.
+   *
+   * The form is read-only for the whole span. An edit typed before the refreshed
+   * props land would be measured against the pre-restore snapshot, and the next
+   * save would silently overwrite the version just restored.
+   */
+  const [isRestoring, startRestore] = useTransition();
+  /** Which row's Restore was pressed, so only that one shows a spinner. */
+  const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
+
+  const isClient = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+
   const dirty = isDirty(savedDraft, draft);
+
+  /*
+    Adopt the server's draft when the live version moves under a clean draft.
+
+    A restore appends a version this component never edited, so its config only
+    arrives through the refreshed props. A dirty draft is left alone: those edits
+    were typed after the save that moved the version, and dropping them is the data
+    loss the unsaved-changes guard exists to prevent.
+  */
+  const [loadedVersion, setLoadedVersion] = useState(liveVersion);
+  if (liveVersion !== loadedVersion) {
+    setLoadedVersion(liveVersion);
+    if (!dirty) {
+      setSavedDraft(initialDraft);
+      setDraft(initialDraft);
+    }
+  }
 
   /*
     Mirrored into a ref so the event listeners below can read the current value
@@ -291,15 +346,18 @@ export function AgentBuilder({
     setFormError(null);
     setFieldErrors({});
 
-    const result = await saveAgent(agentId, {
-      name: draft.name,
-      description: draft.description.trim() === "" ? null : draft.description,
-      systemPrompt: draft.systemPrompt,
-      changeNote: draft.changeNote.trim() === "" ? null : draft.changeNote,
-      config: draft.config,
-    });
-
-    setIsSaving(false);
+    let result: SaveAgentResult;
+    try {
+      result = await saveAgent(agentId, {
+        name: draft.name,
+        description: draft.description.trim() === "" ? null : draft.description,
+        systemPrompt: draft.systemPrompt,
+        changeNote: draft.changeNote.trim() === "" ? null : draft.changeNote,
+        config: draft.config,
+      });
+    } finally {
+      setIsSaving(false);
+    }
 
     if (result.status === "invalid") {
       setFieldErrors(result.fieldErrors);
@@ -364,303 +422,345 @@ export function AgentBuilder({
     });
   }
 
+  function handleRestore(version: number): void {
+    setRestoringVersion(version);
+    startRestore(async () => {
+      try {
+        const result = await revertAgentToVersion(agentId, version);
+        if (result.status !== "saved") {
+          toast.error(result.message);
+          return;
+        }
+        toast.success(`Restored version ${version} as version ${result.version}`, {
+          description: "New calls will use this configuration.",
+        });
+        router.refresh();
+      } finally {
+        setRestoringVersion(null);
+      }
+    });
+  }
+
   const errorFor = (path: string): string | undefined => fieldErrors[path];
 
   return (
-    <Stack gap="xl">
-      <Card>
-        <Stack gap="lg">
-          <Row gap="lg" justify="between" align="start">
-            <Stack gap="xs" className="min-w-0">
-              <Row gap="sm" align="center">
-                {liveVersion === null ? (
-                  <Badge tone="neutral">Draft — never saved</Badge>
-                ) : (
-                  <Badge tone="success">Version {liveVersion} is live</Badge>
-                )}
-                {dirty ? <Badge tone="warning">Unsaved changes</Badge> : null}
-              </Row>
-              <Text size="xs" tone="muted">
-                {liveVersion === null
-                  ? "This agent cannot take a call until it is saved. Saving creates version 1."
-                  : "Saving creates a new version. Calls already in progress keep the version they started with."}
-              </Text>
-            </Stack>
-
-            <Row gap="sm" align="center" className="shrink-0">
-              <Button
-                variant="primary"
-                loading={isSaving}
-                disabled={!dirty}
-                onClick={() => void handleSave()}
-              >
-                {liveVersion === null ? "Save version 1" : "Save new version"}
-              </Button>
-            </Row>
-          </Row>
-
-          <Row gap="lg" align="start" stackOnMobile>
-            <Field
-              label="Name"
-              hint="Unique within the workspace."
-              required
-              error={errorFor("name")}
-              className="flex-1"
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  maxLength={100}
-                  value={draft.name}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, name: event.target.value }))
-                  }
-                />
-              )}
-            </Field>
-
-            <Field
-              label="Change note"
-              hint="What changed, for the version history. Optional."
-              error={errorFor("changeNote")}
-              className="flex-1"
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  maxLength={200}
-                  placeholder="Shortened the greeting"
-                  value={draft.changeNote}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, changeNote: event.target.value }))
-                  }
-                />
-              )}
-            </Field>
-          </Row>
-
-          <Field
-            label="Description"
-            hint="Shown in the agent list. Never spoken to a caller."
-            error={errorFor("description")}
-          >
-            {(control) => (
-              <Textarea
-                {...control}
-                rows={2}
-                maxLength={500}
-                value={draft.description}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, description: event.target.value }))
-                }
-              />
-            )}
-          </Field>
-
-          {formError === null ? null : (
-            <HelpText tone="error" role="alert">
-              {formError}
-            </HelpText>
-          )}
-        </Stack>
-      </Card>
-
-      <Tabs
-        label="Agent configuration"
-        value={activeTab}
-        onValueChange={setActiveTab}
-        tabs={[
-          tabDefinition(
-            "model",
-            "Model & prompt",
-            <Icon icon={SparklesIcon} size="sm" />,
-            errorCountByTab.get("model"),
-          ),
-          tabDefinition(
-            "voice",
-            "Voice",
-            <Icon icon={VoiceIcon} size="sm" />,
-            errorCountByTab.get("voice"),
-          ),
-          tabDefinition(
-            "transcriber",
-            "Transcriber",
-            <Icon icon={Mic01Icon} size="sm" />,
-            errorCountByTab.get("transcriber"),
-          ),
-          tabDefinition(
-            "conversation",
-            "Conversation",
-            <Icon icon={Chat01Icon} size="sm" />,
-            errorCountByTab.get("conversation"),
-          ),
-          tabDefinition(
-            "tools",
-            "Tools & knowledge",
-            <Icon icon={BookOpen01Icon} size="sm" />,
-            errorCountByTab.get("tools"),
-          ),
-          tabDefinition(
-            "telephony",
-            "Telephony",
-            <Icon icon={TelephoneIcon} size="sm" />,
-            errorCountByTab.get("telephony"),
-          ),
-        ]}
-      >
-        <TabPanel value="model">
-          <ModelTab
-            value={draft.config.llm}
-            onChange={(patch: Partial<LlmConfig>) => patchConfig("llm", patch)}
-            errorFor={errorLookup(fieldErrors, "config.llm")}
-            systemPrompt={draft.systemPrompt}
-            onSystemPromptChange={(next) =>
-              setDraft((current) => ({ ...current, systemPrompt: next }))
-            }
-            systemPromptError={errorFor("systemPrompt")}
-          />
-        </TabPanel>
-
-        <TabPanel value="voice">
-          <VoiceTab
-            value={draft.config.synthesizer}
-            onChange={(patch: Partial<SynthesizerConfig>) => patchConfig("synthesizer", patch)}
-            errorFor={errorLookup(fieldErrors, "config.synthesizer")}
-          />
-        </TabPanel>
-
-        <TabPanel value="transcriber">
-          <TranscriberTab
-            value={draft.config.transcriber}
-            onChange={(patch: Partial<TranscriberConfig>) => patchConfig("transcriber", patch)}
-            errorFor={errorLookup(fieldErrors, "config.transcriber")}
-          />
-        </TabPanel>
-
-        <TabPanel value="conversation">
-          <ConversationTab
-            value={draft.config.conversation}
-            onChange={(patch: Partial<ConversationConfig>) => patchConfig("conversation", patch)}
-            errorFor={errorLookup(fieldErrors, "config.conversation")}
-          />
-        </TabPanel>
-
-        <TabPanel value="tools">
-          <ToolsTab
-            tools={tools}
-            knowledgeBases={knowledgeBases}
-            selectedToolIds={draft.config.toolIds}
-            selectedKnowledgeBaseIds={draft.config.knowledgeBaseIds}
-            onToolsChange={(next) => setConfigField("toolIds", [...next])}
-            onKnowledgeBasesChange={(next) => setConfigField("knowledgeBaseIds", [...next])}
-            toolsError={errorFor("config.toolIds")}
-            knowledgeBasesError={errorFor("config.knowledgeBaseIds")}
-          />
-        </TabPanel>
-
-        <TabPanel value="telephony">
-          <TelephonyTab
-            agentId={agentId}
-            telephonyProvider={draft.config.telephonyProvider}
-            onTelephonyProviderChange={(next) => setConfigField("telephonyProvider", next)}
-            primaryLanguage={draft.config.primaryLanguage}
-            onPrimaryLanguageChange={(next) => setConfigField("primaryLanguage", next)}
-            additionalLanguages={draft.config.additionalLanguages}
-            onAdditionalLanguagesChange={(next) => setConfigField("additionalLanguages", [...next])}
-            guardrails={draft.config.guardrails}
-            onGuardrailsChange={(next: CallGuardrails | undefined) =>
-              setConfigField("guardrails", next)
-            }
-            numbers={numbers}
-            inboundPhoneNumberId={inboundNumberId}
-            onInboundNumberChange={handleInboundNumberChange}
-            errorFor={errorLookup(fieldErrors, "config")}
-          />
-        </TabPanel>
-      </Tabs>
-
-      {versions.length === 0 ? null : (
+    <Fieldset legend="Agent configuration" legendHidden disabled={isRestoring}>
+      <Stack gap="xl">
         <Card>
-          <Stack gap="md">
-            <Text size="sm" weight="medium">
-              Version history
-            </Text>
-            <Stack gap="sm">
-              {versions.map((version) => (
-                <Row key={version.version} gap="sm" justify="between" align="center">
-                  <Row gap="sm" align="center" className="min-w-0">
-                    {version.version === liveVersion ? (
-                      <Badge size="sm" tone="success">
-                        v{version.version} live
-                      </Badge>
-                    ) : (
-                      <Badge size="sm" tone="neutral">
-                        v{version.version}
-                      </Badge>
-                    )}
-                    <Text size="xs" tone="muted" truncate>
-                      {version.changeNote ?? "No note"}
-                    </Text>
-                  </Row>
-                  <Text size="xs" tone="subtle" className="shrink-0">
-                    {version.createdAt.toLocaleString(undefined, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </Text>
+          <Stack gap="lg">
+            <Row gap="lg" justify="between" align="start">
+              <Stack gap="xs" className="min-w-0">
+                <Row gap="sm" align="center">
+                  {liveVersion === null ? (
+                    <Badge tone="neutral">Draft — never saved</Badge>
+                  ) : (
+                    <Badge tone="success">Version {liveVersion} is live</Badge>
+                  )}
+                  {dirty ? <Badge tone="warning">Unsaved changes</Badge> : null}
                 </Row>
-              ))}
-            </Stack>
+                <Text size="xs" tone="muted">
+                  {liveVersion === null
+                    ? "This agent cannot take a call until it is saved. Saving creates version 1."
+                    : "Saving creates a new version. Calls already in progress keep the version they started with."}
+                </Text>
+              </Stack>
+
+              <Row gap="sm" align="center" className="shrink-0">
+                <Button
+                  variant="primary"
+                  loading={isSaving}
+                  disabled={!dirty}
+                  onClick={() => void handleSave()}
+                >
+                  {liveVersion === null ? "Save version 1" : "Save new version"}
+                </Button>
+              </Row>
+            </Row>
+
+            <Row gap="lg" align="start" stackOnMobile>
+              <Field
+                label="Name"
+                hint="Unique within the workspace."
+                required
+                error={errorFor("name")}
+                className="flex-1"
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    maxLength={100}
+                    value={draft.name}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, name: event.target.value }))
+                    }
+                  />
+                )}
+              </Field>
+
+              <Field
+                label="Change note"
+                hint="What changed, for the version history. Optional."
+                error={errorFor("changeNote")}
+                className="flex-1"
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    maxLength={200}
+                    placeholder="Shortened the greeting"
+                    value={draft.changeNote}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, changeNote: event.target.value }))
+                    }
+                  />
+                )}
+              </Field>
+            </Row>
+
+            <Field
+              label="Description"
+              hint="Shown in the agent list. Never spoken to a caller."
+              error={errorFor("description")}
+            >
+              {(control) => (
+                <Textarea
+                  {...control}
+                  rows={2}
+                  maxLength={500}
+                  value={draft.description}
+                  onChange={(event) =>
+                    setDraft((current) => ({ ...current, description: event.target.value }))
+                  }
+                />
+              )}
+            </Field>
+
+            {formError === null ? null : (
+              <HelpText tone="error" role="alert">
+                {formError}
+              </HelpText>
+            )}
           </Stack>
         </Card>
-      )}
 
-      <Dialog
-        open={blockedHref !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setBlockedHref(null);
-          }
-        }}
-        title="Leave without saving?"
-        description="This agent has changes that have not been saved as a version."
-        dismissible={false}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setBlockedHref(null)}>
-              Stay here
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                const href = blockedHref;
-                setBlockedHref(null);
-                if (href !== null) {
-                  /*
+        <Tabs
+          label="Agent configuration"
+          value={activeTab}
+          onValueChange={setActiveTab}
+          tabs={[
+            tabDefinition(
+              "model",
+              "Model & prompt",
+              <Icon icon={SparklesIcon} size="sm" />,
+              errorCountByTab.get("model"),
+            ),
+            tabDefinition(
+              "voice",
+              "Voice",
+              <Icon icon={VoiceIcon} size="sm" />,
+              errorCountByTab.get("voice"),
+            ),
+            tabDefinition(
+              "transcriber",
+              "Transcriber",
+              <Icon icon={Mic01Icon} size="sm" />,
+              errorCountByTab.get("transcriber"),
+            ),
+            tabDefinition(
+              "conversation",
+              "Conversation",
+              <Icon icon={Chat01Icon} size="sm" />,
+              errorCountByTab.get("conversation"),
+            ),
+            tabDefinition(
+              "tools",
+              "Tools & knowledge",
+              <Icon icon={BookOpen01Icon} size="sm" />,
+              errorCountByTab.get("tools"),
+            ),
+            tabDefinition(
+              "telephony",
+              "Telephony",
+              <Icon icon={TelephoneIcon} size="sm" />,
+              errorCountByTab.get("telephony"),
+            ),
+          ]}
+        >
+          <TabPanel value="model">
+            <ModelTab
+              value={draft.config.llm}
+              onChange={(patch: Partial<LlmConfig>) => patchConfig("llm", patch)}
+              errorFor={errorLookup(fieldErrors, "config.llm")}
+              systemPrompt={draft.systemPrompt}
+              onSystemPromptChange={(next) =>
+                setDraft((current) => ({ ...current, systemPrompt: next }))
+              }
+              systemPromptError={errorFor("systemPrompt")}
+            />
+          </TabPanel>
+
+          <TabPanel value="voice">
+            <VoiceTab
+              value={draft.config.synthesizer}
+              onChange={(patch: Partial<SynthesizerConfig>) => patchConfig("synthesizer", patch)}
+              errorFor={errorLookup(fieldErrors, "config.synthesizer")}
+            />
+          </TabPanel>
+
+          <TabPanel value="transcriber">
+            <TranscriberTab
+              value={draft.config.transcriber}
+              onChange={(patch: Partial<TranscriberConfig>) => patchConfig("transcriber", patch)}
+              errorFor={errorLookup(fieldErrors, "config.transcriber")}
+            />
+          </TabPanel>
+
+          <TabPanel value="conversation">
+            <ConversationTab
+              value={draft.config.conversation}
+              onChange={(patch: Partial<ConversationConfig>) => patchConfig("conversation", patch)}
+              errorFor={errorLookup(fieldErrors, "config.conversation")}
+            />
+          </TabPanel>
+
+          <TabPanel value="tools">
+            <ToolsTab
+              tools={tools}
+              knowledgeBases={knowledgeBases}
+              selectedToolIds={draft.config.toolIds}
+              selectedKnowledgeBaseIds={draft.config.knowledgeBaseIds}
+              onToolsChange={(next) => setConfigField("toolIds", [...next])}
+              onKnowledgeBasesChange={(next) => setConfigField("knowledgeBaseIds", [...next])}
+              toolsError={errorFor("config.toolIds")}
+              knowledgeBasesError={errorFor("config.knowledgeBaseIds")}
+            />
+          </TabPanel>
+
+          <TabPanel value="telephony">
+            <TelephonyTab
+              agentId={agentId}
+              telephonyProvider={draft.config.telephonyProvider}
+              onTelephonyProviderChange={(next) => setConfigField("telephonyProvider", next)}
+              primaryLanguage={draft.config.primaryLanguage}
+              onPrimaryLanguageChange={(next) => setConfigField("primaryLanguage", next)}
+              additionalLanguages={draft.config.additionalLanguages}
+              onAdditionalLanguagesChange={(next) =>
+                setConfigField("additionalLanguages", [...next])
+              }
+              guardrails={draft.config.guardrails}
+              onGuardrailsChange={(next: CallGuardrails | undefined) =>
+                setConfigField("guardrails", next)
+              }
+              numbers={numbers}
+              inboundPhoneNumberId={inboundNumberId}
+              onInboundNumberChange={handleInboundNumberChange}
+              errorFor={errorLookup(fieldErrors, "config")}
+            />
+          </TabPanel>
+        </Tabs>
+
+        {versions.length === 0 ? null : (
+          <Card>
+            <Stack gap="md">
+              <Text size="sm" weight="medium">
+                Version history
+              </Text>
+              <Stack gap="sm">
+                {versions.map((version) => (
+                  <Row key={version.version} gap="sm" justify="between" align="center">
+                    <Row gap="sm" align="center" className="min-w-0">
+                      {version.version === liveVersion ? (
+                        <Badge size="sm" tone="success">
+                          v{version.version} live
+                        </Badge>
+                      ) : (
+                        <Badge size="sm" tone="neutral">
+                          v{version.version}
+                        </Badge>
+                      )}
+                      <Text size="xs" tone="muted" truncate>
+                        {version.changeNote ?? "No note"}
+                      </Text>
+                    </Row>
+                    <Row gap="sm" align="center" className="shrink-0">
+                      <Text size="xs" tone="subtle">
+                        {isClient
+                          ? version.createdAt.toLocaleString(undefined, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })
+                          : null}
+                      </Text>
+                      {version.version === liveVersion ? null : (
+                        /*
+                        Disabled while the draft is dirty, because a restore replaces
+                        the draft and would discard those edits without asking.
+                      */
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={dirty}
+                          loading={isRestoring && restoringVersion === version.version}
+                          onClick={() => handleRestore(version.version)}
+                        >
+                          Restore
+                        </Button>
+                      )}
+                    </Row>
+                  </Row>
+                ))}
+              </Stack>
+            </Stack>
+          </Card>
+        )}
+
+        <Dialog
+          open={blockedHref !== null}
+          onOpenChange={(next) => {
+            if (!next) {
+              setBlockedHref(null);
+            }
+          }}
+          title="Leave without saving?"
+          description="This agent has changes that have not been saved as a version."
+          dismissible={false}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setBlockedHref(null)}>
+                Stay here
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const href = blockedHref;
+                  setBlockedHref(null);
+                  if (href !== null) {
+                    /*
                     The dirty flag is cleared before navigating, so `beforeunload`
                     does not fire a second prompt for a decision the user has
                     already made. The ref rather than state, because the navigation
                     happens in this same tick and a state update would not have
                     landed yet.
                   */
-                  dirtyRef.current = false;
-                  router.push(href);
-                }
-              }}
-            >
-              Discard changes
-            </Button>
-          </>
-        }
-      >
-        <Row gap="sm" align="start">
-          <Icon icon={Alert01Icon} size="md" />
-          <Text size="sm" tone="muted">
-            Your edits stay in this tab until you leave it. Saving first creates a new version and
-            keeps the one that is live now.
-          </Text>
-        </Row>
-      </Dialog>
-    </Stack>
+                    dirtyRef.current = false;
+                    router.push(href);
+                  }
+                }}
+              >
+                Discard changes
+              </Button>
+            </>
+          }
+        >
+          <Row gap="sm" align="start">
+            <Icon icon={Alert01Icon} size="md" />
+            <Text size="sm" tone="muted">
+              Your edits stay in this tab until you leave it. Saving first creates a new version and
+              keeps the one that is live now.
+            </Text>
+          </Row>
+        </Dialog>
+      </Stack>
+    </Fieldset>
   );
 }

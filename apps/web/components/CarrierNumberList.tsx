@@ -275,7 +275,11 @@ export function CarrierNumberList({
           Cancel
         </Button>
         <Button variant="primary" loading={isPending} disabled={count === 0} onClick={submit}>
-          {count === 1 ? "Import 1 number" : `Import ${count} numbers`}
+          {count === 0
+            ? "Import numbers"
+            : count === 1
+              ? "Import 1 number"
+              : `Import ${count} numbers`}
         </Button>
       </Row>
     </Stack>

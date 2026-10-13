@@ -333,6 +333,7 @@ export async function createOutboundCall(params: {
   readonly toNumber: string;
   readonly variables: Readonly<Record<string, string>>;
   readonly idempotencyKey?: string;
+  readonly batchId?: string;
 }): Promise<Result<{ readonly callId: string; readonly reused: boolean }>> {
   const db = getDb();
 
@@ -370,6 +371,7 @@ export async function createOutboundCall(params: {
       toNumber: params.toNumber,
       variables: { ...params.variables },
       idempotencyKey: params.idempotencyKey ?? null,
+      batchId: params.batchId ?? null,
     })
     .returning({ id: schema.call.id });
 

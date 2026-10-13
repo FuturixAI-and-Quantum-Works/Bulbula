@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach, mock, test } from "node:test";
+import { appError, err, ok } from "@voxai/core";
+import type { resolveCurrentVersion } from "../store/agent.js";
+import type { createOutboundCall, findCallWorkspace } from "../store/call.js";
+
+/**
+ * The engine's HTTP handlers, driven over a real socket with the database stubbed out.
+ *
+ * Two contracts are checked here, both against the real request handler rather than a parse
+ * function, because both bugs they guard lived in the space between a sender and the handler:
+ *
+ * - `POST /calls` is called by the worker. The test sends the request through the worker's own
+ *   engine client, so the two sides cannot pass their tests separately while disagreeing.
+ * - `POST /webhook/:provider/*` is called by carriers. The test sends each provider's real wire
+ *   format (Telnyx JSON, Twilio and Plivo form posts) and checks which lookup the body routed to.
+ */
+
+const workspaceId = "0b9d5a4e-2d0f-4b8e-9a51-6f1f0c3e8a11";
+const agentId = "6a2f3e1c-8b4d-4c7a-9e2b-1d3f5a7c9e0b";
+const campaignId = "c3d1b2a4-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+const callId = "9e8d7c6b-5a49-4382-a716-f5e4d3c2b1a0";
+
+type OutboundCallParams = Parameters<typeof createOutboundCall>[0];
+type CallLookupParams = Parameters<typeof findCallWorkspace>[0];
+type VersionParams = Parameters<typeof resolveCurrentVersion>[0];
+
+/** What each stubbed store function was asked, in order. */
+type SeenCalls = {
+  readonly findInboundAgent: string[];
+  readonly findCallWorkspace: CallLookupParams[];
+  readonly resolveCurrentVersion: VersionParams[];
+  readonly createOutboundCall: OutboundCallParams[];
+};
+
+const seen: SeenCalls = {
+  findInboundAgent: [],
+  findCallWorkspace: [],
+  resolveCurrentVersion: [],
+  createOutboundCall: [],
+};
+
+/** Which dialled number resolves to the test workspace. Anything else is not ours. */
+let ourNumber = "";
+
+const telnyxKeys = generateKeyPairSync("ed25519");
+
+/** Every workspace's provider credentials. Only the Telnyx test gets far enough to use them. */
+const credentials = {
+  apiKey: "KEY_test",
+  connectionId: "1234567890",
+  // The raw 32-byte public key, base64, the format the Telnyx portal shows.
+  publicKey: telnyxKeys.publicKey
+    .export({ format: "der", type: "spki" })
+    .subarray(12)
+    .toString("base64"),
+};
+
+const unexpected = (name: string) => () => {
+  throw new Error(`${name} was not expected in this test.`);
+};
+
+mock.module("../store/call.js", {
+  namedExports: {
+    findInboundAgent: async (dialled: string) => {
+      seen.findInboundAgent.push(dialled);
+      return dialled === ourNumber
+        ? ok({ workspaceId, agentId })
+        : err(appError("not_found", "Not our number.", { retryable: false }));
+    },
+    findCallWorkspace: async (params: CallLookupParams) => {
+      seen.findCallWorkspace.push(params);
+      return err(appError("not_found", "No such call.", { retryable: false }));
+    },
+    createOutboundCall: async (params: OutboundCallParams) => {
+      seen.createOutboundCall.push(params);
+      // Reused, so the handler answers without asking a carrier to dial.
+      return ok({ callId, reused: true });
+    },
+    appendTurn: unexpected("appendTurn"),
+    loadCall: unexpected("loadCall"),
+    // Refused, so an inbound call stops before the answer markup, which needs a real row.
+    createInboundCall: async () =>
+      err(appError("invalid_state", "Not in this test.", { retryable: false })),
+    attachProviderCallId: unexpected("attachProviderCallId"),
+    applyProviderStatus: unexpected("applyProviderStatus"),
+    mapProviderStatus: unexpected("mapProviderStatus"),
+    finaliseCall: unexpected("finaliseCall"),
+    failCall: unexpected("failCall"),
+  },
+});
+
+mock.module("../store/agent.js", {
+  namedExports: {
+    resolveCurrentVersion: async (params: VersionParams) => {
+      seen.resolveCurrentVersion.push(params);
+      return ok(3);
+    },
+    loadPinnedVersion: async () =>
+      ok({ config: { telephonyProvider: "twilio", conversation: { maxDurationSec: 600 } } }),
+  },
+});
+
+mock.module("@voxai/db", {
+  namedExports: { getCredential: async () => ok(credentials) },
+});
+
+const { CallManager } = await import("../calls/manager.js");
+const { createEngineServer } = await import("./server.js");
+const { createEngineClient } = await import("../../../worker/src/clients/engine-client.js");
+
+const env = {
+  NODE_ENV: "test",
+  PORT: 0,
+  LOG_LEVEL: "error",
+  PUBLIC_ENGINE_URL: "https://engine.voxai.test",
+  CREDENTIAL_ENCRYPTION_KEY: "test-master-key-material-not-a-secret",
+  DRAIN_TIMEOUT_SEC: 1,
+  MAX_CONCURRENT_CALLS: 10,
+} as const;
+
+const engine = createEngineServer({ env, calls: new CallManager(env) });
+let baseUrl = "";
+
+before(async () => {
+  await new Promise<void>((resolve) => engine.server.listen(0, "127.0.0.1", resolve));
+  // SAFETY: a server listening on a TCP host and port reports an `AddressInfo`. The string
+  // form is for pipes and the null for a server that is not listening, neither of which
+  // applies after the `listen` callback above.
+  const address = engine.server.address() as AddressInfo;
+  baseUrl = `http://127.0.0.1:${address.port}`;
+});
+
+after(() => engine.close());
+
+beforeEach(() => {
+  seen.findInboundAgent.length = 0;
+  seen.findCallWorkspace.length = 0;
+  seen.resolveCurrentVersion.length = 0;
+  seen.createOutboundCall.length = 0;
+  ourNumber = "";
+});
+
+// ------------------------------------------------------------ worker -> engine
+
+test("POST /calls accepts the request the worker's engine client sends", async () => {
+  const client = createEngineClient({ baseUrl });
+
+  const placed = await client.placeCall({
+    workspaceId,
+    agentId,
+    toNumber: "+14155550123",
+    fromNumber: "+14155550100",
+    variables: { name: "Ada" },
+    batchId: campaignId,
+    idempotencyKey: "campaign-call-key-0001",
+  });
+
+  assert.ok(placed.ok, `the engine accepted the worker's request: ${JSON.stringify(placed)}`);
+  assert.deepEqual(placed.value, { callId, reused: true });
+
+  assert.deepEqual(seen.resolveCurrentVersion, [{ workspaceId, agentId }]);
+  const created = seen.createOutboundCall[0];
+  assert.ok(created !== undefined, "the engine created the call row");
+  assert.equal(created.workspaceId, workspaceId);
+  assert.equal(created.idempotencyKey, "campaign-call-key-0001");
+  assert.equal(created.batchId, campaignId, "the campaign link reaches the call row");
+});
+
+// ----------------------------------------------------------- carrier webhooks
+
+function postTelnyx(path: string, body: string): Promise<Response> {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = sign(
+    null,
+    Buffer.from(`${timestamp}|${body}`, "utf8"),
+    telnyxKeys.privateKey,
+  ).toString("base64");
+  return fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "telnyx-signature-ed25519": signature,
+      "telnyx-timestamp": timestamp,
+    },
+    body,
+  });
+}
+
+function postForm(path: string, fields: Readonly<Record<string, string>>): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields).toString(),
+  });
+}
+
+/**
+ * An inbound `call.initiated` event, field for field from Telnyx's example at
+ * https://developers.telnyx.com/docs/voice/programmable-voice/receiving-webhooks
+ */
+const telnyxInboundCall = {
+  data: {
+    record_type: "event",
+    event_type: "call.initiated",
+    id: "0ccc7b54-4df3-4bca-a65a-3da1ecc777f0",
+    occurred_at: "2018-02-02T22:25:27.521992Z",
+    payload: {
+      call_control_id: "d14dbcee-880b-11eb-8204-02420a0f7568",
+      connection_id: "7267xxxxxxxxxxxxxx",
+      call_leg_id: "d14dbcee-880b-11eb-8204-02420a0f7568",
+      call_session_id: "428c31b6-abf3-3bc1-b7f4-5013ef9657c1",
+      client_state: "aGF2ZSBhIG5pY2UgZGF5ID1d",
+      from: "+1-202-555-0133",
+      to: "+12025550131",
+      direction: "incoming",
+      state: "parked",
+    },
+  },
+  meta: { attempt: 1, delivered_to: "http://example.com/webhooks" },
+};
+
+test("a Telnyx inbound call routes by its dialled number and verifies", async () => {
+  ourNumber = "+12025550131";
+
+  const response = await postTelnyx("/webhook/telnyx/incoming", JSON.stringify(telnyxInboundCall));
+  await response.body?.cancel();
+
+  assert.deepEqual(seen.findInboundAgent.slice(0, 1), ["+12025550131"]);
+  // Reaching the agent lookup means the signature verified and the event parsed as an
+  // inbound call: that lookup happens only after `parseWebhook` succeeds.
+  assert.deepEqual(seen.resolveCurrentVersion, [{ workspaceId, agentId }]);
+});
+
+test("a Telnyx status event routes by its call control id", async () => {
+  const hangup = {
+    data: {
+      record_type: "event",
+      event_type: "call.hangup",
+      payload: {
+        call_control_id: "v3:outbound-call-control-id",
+        from: "+12025550131",
+        to: "+14155550123",
+        hangup_cause: "normal_clearing",
+      },
+    },
+  };
+
+  const response = await postTelnyx("/webhook/telnyx/status", JSON.stringify(hangup));
+  await response.body?.cancel();
+
+  assert.deepEqual(seen.findInboundAgent, [], "the recipient's number is not looked up");
+  assert.deepEqual(seen.findCallWorkspace, [
+    { providerCallId: "v3:outbound-call-control-id", telephonyProvider: "telnyx" },
+  ]);
+});
+
+test("a Twilio inbound call still routes by its form-encoded To", async () => {
+  const response = await postForm("/webhook/twilio/incoming", {
+    CallSid: "CA0123456789abcdef0123456789abcdef",
+    From: "+14155550123",
+    To: "+12025550131",
+    Direction: "inbound",
+  });
+  await response.body?.cancel();
+
+  assert.deepEqual(seen.findInboundAgent, ["+12025550131"]);
+});
+
+test("a Twilio status callback for an outbound call routes by CallSid", async () => {
+  // On an outbound call `To` is the person we dialled, not one of our numbers.
+  const response = await postForm("/webhook/twilio/status", {
+    CallSid: "CA0123456789abcdef0123456789abcdef",
+    CallStatus: "completed",
+    From: "+12025550131",
+    To: "+14155550123",
+    Direction: "outbound-api",
+  });
+  await response.body?.cancel();
+
+  assert.deepEqual(seen.findInboundAgent, [], "the recipient's number is not looked up");
+  assert.deepEqual(seen.findCallWorkspace, [
+    { providerCallId: "CA0123456789abcdef0123456789abcdef", telephonyProvider: "twilio" },
+  ]);
+});
+
+test("a Plivo inbound call still routes by its form-encoded To", async () => {
+  const response = await postForm("/webhook/plivo/incoming", {
+    CallUUID: "e4a1b2c3-d4e5-4f60-8a9b-0c1d2e3f4a5b",
+    From: "14155550123",
+    To: "12025550131",
+    Direction: "inbound",
+  });
+  await response.body?.cancel();
+
+  assert.deepEqual(seen.findInboundAgent, ["12025550131"]);
+});

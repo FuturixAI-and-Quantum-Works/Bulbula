@@ -10,7 +10,7 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src",
-    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "test": "node --import tsx --experimental-test-module-mocks --test \"src/**/*.test.ts\"",
     "smoke:store": "node --import tsx scripts/smoke-store.mjs"
   },
   "dependencies": {

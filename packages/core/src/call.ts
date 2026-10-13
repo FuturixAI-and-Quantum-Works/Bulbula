@@ -278,6 +278,33 @@ export const placeCallRequestSchema = z.object({
 
 export type PlaceCallRequest = z.infer<typeof placeCallRequestSchema>;
 
+/**
+ * The engine's internal `POST /calls` request, which the worker sends and the engine parses.
+ *
+ * One schema for both sides, because they drifted when each kept its own: the worker sent the
+ * workspace in a header the engine never read, and every campaign call failed with a 400.
+ * Narrower than `placeCallRequestSchema`, with only the fields the engine acts on, so a
+ * sender cannot set one (`bypassGuardrails`, `scheduledAt`) that is then silently ignored.
+ */
+export const engineCallRequestSchema = placeCallRequestSchema
+  .pick({ agentId: true, toNumber: true, fromNumber: true, variables: true, idempotencyKey: true })
+  .extend({
+    workspaceId: z.string().uuid(),
+    /** The campaign this call belongs to. Campaign progress counts calls by it. */
+    batchId: z.string().uuid().optional(),
+  });
+
+/** What a sender builds. `variables` may be omitted, which the engine reads as none. */
+export type EngineCallRequest = z.input<typeof engineCallRequestSchema>;
+
+export const engineCallResponseSchema = z.object({
+  callId: z.string().uuid(),
+  /** True when the idempotency key matched an existing call, so nothing was dialled. */
+  reused: z.boolean(),
+});
+
+export type EngineCallResponse = z.infer<typeof engineCallResponseSchema>;
+
 // -------------------------------------------------------------------- filters
 
 export const callFilterSchema = z.object({

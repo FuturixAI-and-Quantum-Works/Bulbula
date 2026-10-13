@@ -319,11 +319,6 @@ async function dialContact(params: {
     variables: contact.variables,
     batchId: campaignId,
     idempotencyKey,
-    // The worker has already applied the window against the recipient's own zone,
-    // which is stricter than the engine's check can be — it has no access to the
-    // contact's timezone column. Passing `true` here would be wrong if the check above
-    // had been skipped, which is why there is no path to this line that bypasses it.
-    bypassGuardrails: true,
   });
 
   if (!result.ok) {
@@ -357,7 +352,7 @@ async function dialContact(params: {
 
   await attachCall({ contactId: contact.id, campaignId, callId: result.value.callId });
 
-  if (result.value.deduplicated) {
+  if (result.value.reused) {
     // The engine matched our key to a call it already had, so this attempt was
     // already placed — most likely by a previous worker that died before recording
     // it. Not an error, and worth a line only because a run where every call

@@ -2,11 +2,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from "node:stream";
 import {
   appError,
-  e164Schema,
+  engineCallRequestSchema,
   err,
   httpStatusForError,
   ok,
   type AppError,
+  type EngineCallResponse,
   type Result,
 } from "@voxai/core";
 import {
@@ -89,7 +90,7 @@ function sendError(response: ServerResponse, error: AppError): void {
 type ResponseBody =
   | { readonly status: "ok" | "draining"; readonly activeCalls: number }
   | { readonly ok: true }
-  | { readonly callId: string; readonly reused: boolean };
+  | EngineCallResponse;
 
 function sendJson(response: ServerResponse, status: number, body: ResponseBody): void {
   response.writeHead(status, { "content-type": "application/json" });
@@ -114,17 +115,6 @@ type OutboundCallDraft = {
     typeof createOutboundCall
   >[0][Key];
 };
-
-/** The body the web app posts to place an outbound call. */
-const placeCallBodySchema = z.object({
-  workspaceId: z.string().uuid(),
-  agentId: z.string().uuid(),
-  toNumber: e164Schema,
-  /** Omit to use the agent's bound number. */
-  fromNumber: e164Schema.optional(),
-  variables: z.record(z.string(), z.string()).default({}),
-  idempotencyKey: z.string().min(8).max(200).optional(),
-});
 
 export type EngineServer = {
   readonly server: Server;
@@ -305,7 +295,11 @@ async function handleWebhook(params: {
   // number: for an incoming call it identifies the workspace, and it is in the body. So the
   // body is read *without* trusting it, purely to find which workspace's auth token to
   // verify against, and nothing from it is acted on until the signature checks out.
-  const routing = routeFromRawBody(rawBody.value);
+  const routing = routeFromRawBody({
+    rawBody: rawBody.value,
+    contentType: request.headers["content-type"],
+    kind,
+  });
   if (routing === null) {
     sendError(
       response,
@@ -414,24 +408,74 @@ type WebhookRouting =
  * reading the body. So one field is read from an untrusted body — and used for nothing but a
  * database lookup, whose failure is reported identically to a bad signature.
  *
- * Every provider posts form-encoded webhooks with the same two candidate fields under
- * different names, so this reads all of the spellings rather than branching per provider.
+ * The endpoint decides which field to read. An incoming call names one of our numbers in its
+ * `to`. A status change routes by call id, because on an outbound call `to` is the person we
+ * dialled, and looking that up finds no workspace.
  */
-function routeFromRawBody(rawBody: string): WebhookRouting | null {
-  const form = new URLSearchParams(rawBody);
+function routeFromRawBody(params: {
+  readonly rawBody: string;
+  readonly contentType: string | undefined;
+  readonly kind: "incoming" | "status";
+}): WebhookRouting | null {
+  const fields = unverifiedFields(params.rawBody, params.contentType);
 
-  // The dialled number, for an inbound call: Twilio and Plivo use `To`, Telnyx `to`.
-  for (const field of ["To", "to"]) {
-    const dialled = form.get(field);
-    if (dialled !== null && dialled !== "") return { kind: "number", dialled };
+  if (params.kind === "incoming") {
+    // Twilio and Plivo use `To`, Telnyx `to`.
+    const dialled = fields.get("To") ?? fields.get("to");
+    return dialled === undefined ? null : { kind: "number", dialled };
   }
 
-  for (const field of ["CallSid", "CallUUID", "call_control_id", "call_leg_id"]) {
-    const id = form.get(field);
-    if (id !== null && id !== "") return { kind: "call", providerCallId: id };
+  // Twilio, Plivo, Telnyx. Telnyx's is `call_control_id` because that is what `placeCall`
+  // stores; its `call_leg_id` would never match.
+  const providerCallId =
+    fields.get("CallSid") ?? fields.get("CallUUID") ?? fields.get("call_control_id");
+  return providerCallId === undefined ? null : { kind: "call", providerCallId };
+}
+
+/**
+ * Telnyx's JSON envelope, as far as routing needs it. The adapter parses the whole of it, after
+ * verification.
+ */
+const telnyxEnvelopeSchema = z.object({
+  data: z.object({ payload: z.record(z.string(), z.unknown()) }),
+});
+
+const nonEmptyStringSchema = z.string().min(1);
+
+/**
+ * The top-level string fields of an unverified body, read according to its content type.
+ *
+ * Twilio and Plivo post form data. Telnyx posts JSON and nests the call under `data.payload`.
+ * Reading every body as a form found nothing in a Telnyx webhook, so none of them reached a
+ * workspace. Empty values are dropped, so a blank field is not mistaken for an identifier.
+ */
+function unverifiedFields(
+  rawBody: string,
+  contentType: string | undefined,
+): ReadonlyMap<string, string> {
+  const mediaType = contentType?.split(";")[0]?.trim().toLowerCase();
+  let entries: Iterable<readonly [string, unknown]>;
+
+  if (mediaType === "application/json") {
+    let json: unknown;
+    try {
+      json = JSON.parse(rawBody);
+    } catch {
+      return new Map();
+    }
+    const envelope = telnyxEnvelopeSchema.safeParse(json);
+    if (!envelope.success) return new Map();
+    entries = Object.entries(envelope.data.data.payload);
+  } else {
+    entries = new URLSearchParams(rawBody);
   }
 
-  return null;
+  const fields = new Map<string, string>();
+  for (const [name, value] of entries) {
+    const text = nonEmptyStringSchema.safeParse(value);
+    if (text.success) fields.set(name, text.data);
+  }
+  return fields;
 }
 
 /** A workspace and the provider credentials to verify its webhook against. */
@@ -617,7 +661,7 @@ async function handlePlaceCall(params: {
     return;
   }
 
-  const parsed = placeCallBodySchema.safeParse(json);
+  const parsed = engineCallRequestSchema.safeParse(json);
   if (!parsed.success) {
     sendError(
       response,
@@ -698,6 +742,7 @@ async function handlePlaceCall(params: {
     variables: body.variables,
   };
   if (body.idempotencyKey !== undefined) draft.idempotencyKey = body.idempotencyKey;
+  if (body.batchId !== undefined) draft.batchId = body.batchId;
 
   const created = await createOutboundCall(draft);
   if (!created.ok) {

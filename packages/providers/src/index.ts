@@ -23,6 +23,22 @@ export {
   type ProviderRequest,
 } from "./http";
 
+/**
+ * Credential health checks.
+ *
+ * Separate from the adapters because a probe is not part of a call: it is a free,
+ * read-only request whose only job is to make a provider authenticate us, so the
+ * settings page can say whether a stored key still works. See `verify.ts` for why
+ * every probe keeps the credential in a header rather than a query parameter.
+ */
+export {
+  canVerify,
+  notConnectedError,
+  verifyCredentials,
+  verificationUnavailableReason,
+  type VerificationOutcome,
+} from "./verify";
+
 export type {
   AudioChunk,
   Credentials,

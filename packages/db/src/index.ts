@@ -11,6 +11,16 @@ export * as schema from "./schema";
 export { closeDb, getDb, type Database } from "./client";
 
 /**
+ * Queries shared by more than one runtime.
+ *
+ * Campaign progress lives here because the worker logs it and the dashboard shows
+ * it, and two implementations would be two answers to "what is the connect rate" —
+ * a figure in the UI that disagrees with the one in the logs is a figure nobody
+ * trusts once someone compares them.
+ */
+export { readCampaignProgress, readCampaignProgressMany } from "./queries/campaign";
+
+/**
  * Credential storage is exported from here rather than reachable as a deep import,
  * because it is the only sanctioned path to a provider secret. A caller that
  * queries `schema.providerCredential` directly gets ciphertext and no way to read
@@ -19,11 +29,15 @@ export { closeDb, getDb, type Database } from "./client";
 export {
   credentialHint,
   decryptCredential,
+  deleteCredential,
   encryptCredential,
   getCredential,
+  listCredentials,
   putCredential,
+  recordCredentialVerification,
   secretsMatch,
   verifyCredentialReadable,
   type CredentialFields,
+  type CredentialSummary,
   type EncryptedCredential,
 } from "./credentials";

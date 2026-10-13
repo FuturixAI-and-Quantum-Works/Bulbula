@@ -382,6 +382,129 @@ export async function verifyCredentialReadable(params: {
 }
 
 /**
+ * What the settings UI is allowed to know about a stored credential.
+ *
+ * Every field here is safe to send to a browser, and the type exists to make that
+ * claim checkable: there is no `ciphertext`, no `wrappedDataKey`, and above all no
+ * plaintext. `displayHint` is the masked tail `credentialHint` produced at write
+ * time, which is the only part of a secret that ever leaves this module.
+ *
+ * A named type rather than an inline select shape because the providers page, the
+ * agent builder, and any future health check all need the same answer to "what is
+ * connected?", and three hand-written selects are three chances for one to add a
+ * column it should not.
+ */
+export type CredentialSummary = {
+  readonly provider: string;
+  readonly kind: string;
+  /** Masked tail, such as `••••a91f`. Never the value itself. */
+  readonly displayHint: string | null;
+  /** When a test against the provider last succeeded, or null if never. */
+  readonly verifiedAt: Date | null;
+  /** Why the last test failed. A provider's message, never a credential. */
+  readonly lastErrorMessage: string | null;
+  readonly updatedAt: Date;
+};
+
+/**
+ * Every credential a workspace has connected, as metadata only.
+ *
+ * The column list is the security boundary and is written out explicitly rather
+ * than selecting the row: `select()` with no argument would return the ciphertext
+ * and the wrapped data key, and from there one careless `return row` in a server
+ * action puts them in a React prop. Naming the six safe columns means the unsafe
+ * ones are not in scope to leak.
+ *
+ * Scoped by workspace in the query itself, for the reason `getCredential`
+ * explains: a filter applied after the fetch is one early return away from
+ * showing another tenant's connections.
+ */
+export async function listCredentials(params: {
+  readonly workspaceId: string;
+}): Promise<readonly CredentialSummary[]> {
+  const db = getDb();
+
+  return db
+    .select({
+      provider: schema.providerCredential.provider,
+      kind: schema.providerCredential.kind,
+      displayHint: schema.providerCredential.displayHint,
+      verifiedAt: schema.providerCredential.verifiedAt,
+      lastErrorMessage: schema.providerCredential.lastErrorMessage,
+      updatedAt: schema.providerCredential.updatedAt,
+    })
+    .from(schema.providerCredential)
+    .where(eq(schema.providerCredential.workspaceId, params.workspaceId));
+}
+
+/**
+ * Records the outcome of a test against the provider.
+ *
+ * Success sets `verifiedAt` and clears the error; failure does the opposite,
+ * rather than leaving a stale `verifiedAt` beside a fresh error. A credential that
+ * worked last week and fails today is not verified, and showing both a green tick
+ * and an error message is how a user concludes the page is lying.
+ *
+ * `message` is a provider's own error text, which is safe: the adapters build it
+ * from a status code and a truncated response body, and `providerFetch` documents
+ * that it never includes a request header. It must never be handed a credential.
+ *
+ * The update is scoped by workspace *and* provider, so a crafted provider id
+ * cannot mark another tenant's credential verified.
+ */
+export async function recordCredentialVerification(params: {
+  readonly workspaceId: string;
+  readonly provider: string;
+  readonly succeeded: boolean;
+  readonly message?: string;
+}): Promise<void> {
+  const db = getDb();
+
+  await db
+    .update(schema.providerCredential)
+    .set({
+      verifiedAt: params.succeeded ? new Date() : null,
+      lastErrorMessage: params.succeeded ? null : (params.message ?? null),
+    })
+    .where(
+      and(
+        eq(schema.providerCredential.workspaceId, params.workspaceId),
+        eq(schema.providerCredential.provider, params.provider),
+      ),
+    );
+}
+
+/**
+ * Forgets a credential.
+ *
+ * A hard delete rather than a soft one. A disconnected provider's secret has no
+ * further use, and keeping the ciphertext around "in case" is the liability the
+ * note on `providerCredential` describes — the value of deleting is that the
+ * encrypted secret is genuinely gone.
+ *
+ * Returns whether a row matched, so the caller can distinguish disconnecting a
+ * provider from disconnecting one that was never connected without a second query.
+ */
+export async function deleteCredential(params: {
+  readonly workspaceId: string;
+  readonly provider: string;
+}): Promise<boolean> {
+  const db = getDb();
+
+  const deleted = await db
+    .delete(schema.providerCredential)
+    .where(
+      and(
+        eq(schema.providerCredential.workspaceId, params.workspaceId),
+        eq(schema.providerCredential.provider, params.provider),
+      ),
+    )
+    .returning({ id: schema.providerCredential.id });
+
+  return deleted.length > 0;
+}
+
+/**
  * Whether two secrets match, in constant time.
  *
  * Exported for webhook signature checks in the telephony adapters. A `===`

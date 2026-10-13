@@ -109,11 +109,17 @@ export function TelephonyTab({
               value={telephonyProvider}
               onChange={(event) => onTelephonyProviderChange(event.target.value)}
             >
-              {telephonyProviders.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
+              {/*
+                Runnable carriers, plus the stored one when it is not, for the same
+                reason as `ProviderModelFields`.
+              */}
+              {telephonyProviders
+                .filter((entry) => entry.runnable || entry.id === telephonyProvider)
+                .map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.runnable ? entry.name : `${entry.name} (coming soon)`}
+                  </option>
+                ))}
             </Select>
           )}
         </Field>

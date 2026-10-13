@@ -270,6 +270,13 @@ export async function saveCredential(
     return { status: "error", message: authorized.message };
   }
 
+  if (!authorized.provider.runnable) {
+    return {
+      status: "error",
+      message: `VoxAI cannot run calls on ${authorized.provider.name} yet, so it cannot be connected.`,
+    };
+  }
+
   const parsedValues = credentialValuesSchema.safeParse(values);
   if (!parsedValues.success) {
     return {

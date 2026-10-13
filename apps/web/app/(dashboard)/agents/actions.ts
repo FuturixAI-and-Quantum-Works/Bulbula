@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, like } from "drizzle-orm";
 import { z } from "zod";
-import { agentConfigSchema, type AgentConfig } from "@voxai/core";
+import { runnableAgentConfigSchema, type AgentConfig } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { assertWorkspaceOwns, requireWorkspace } from "../../../lib/session";
 
@@ -117,15 +117,16 @@ const agentIdentitySchema = z.object({
 /**
  * The whole save payload.
  *
- * `config` is `agentConfigSchema` itself rather than a copy, so the dashboard and
- * the voice engine validate against one schema and cannot drift. The prompt is
- * separate because it is a separate column: large, edited constantly, and worth
- * reading without pulling the config blob.
+ * `config` is `agentConfigSchema` plus the check that every provider can run a call,
+ * so the dashboard and the voice engine validate against one schema and cannot
+ * drift, and a new version never names a provider whose calls would all fail. The
+ * prompt is separate because it is a separate column: large, edited constantly, and
+ * worth reading without pulling the config blob.
  */
 const saveAgentSchema = agentIdentitySchema.extend({
   systemPrompt: z.string().max(24_000, "The prompt is too long to store."),
   changeNote: z.string().trim().max(200, "Use 200 characters or fewer.").nullable(),
-  config: agentConfigSchema,
+  config: runnableAgentConfigSchema,
 });
 
 /** What the builder sends. Inferred from the schema, so the two cannot disagree. */
@@ -534,6 +535,14 @@ export async function revertAgentToVersion(
   const source = sourceRows[0];
   if (source === undefined) {
     return { status: "error", message: `Version ${version} does not exist.` };
+  }
+
+  const runnable = runnableAgentConfigSchema.safeParse(source.config);
+  if (!runnable.success) {
+    return {
+      status: "error",
+      message: runnable.error.issues[0]?.message ?? `Version ${version} cannot be restored.`,
+    };
   }
 
   const nextVersion = await db.transaction(async (tx) => {

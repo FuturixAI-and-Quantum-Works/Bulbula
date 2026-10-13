@@ -4,6 +4,7 @@ import { Card, Heading, HelpText, Icon, PageBody, PageHeader, Row, Stack, Text }
 import { providerKinds, providers, type Provider, type ProviderKind } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
 import { canVerify, verificationUnavailableReason } from "@voxai/providers";
+import { ComingSoonProviderCard } from "../../../../components/ComingSoonProviderCard";
 import { ProviderCard } from "../../../../components/ProviderCard";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
 
@@ -57,6 +58,28 @@ const KIND_COPY = {
     description: "Places and receives the calls themselves.",
   },
 } satisfies Record<ProviderKind, { title: string; description: string }>;
+
+/*
+  Widened to the `Provider` union deliberately.
+
+  `providers[kind]` is a union of `as const` arrays whose members are literal types,
+  and a literal only carries `docsUrl` if that provider happens to declare one — so
+  reading `provider.docsUrl` off the raw value is a type error on the members that
+  omit it. `ProviderBase` declares `docsUrl?: string`, which is the shape this page
+  actually wants. An assertion would have silenced the same error while giving up the
+  check that the other fields are present.
+*/
+function catalogueFor(kind: ProviderKind): readonly Provider[] {
+  return providers[kind];
+}
+
+function runnableIn(kind: ProviderKind): readonly Provider[] {
+  return catalogueFor(kind).filter((provider) => provider.runnable);
+}
+
+function comingSoonIn(kind: ProviderKind): readonly Provider[] {
+  return catalogueFor(kind).filter((provider) => !provider.runnable);
+}
 
 export default async function ProviderSettingsPage() {
   const { workspace } = await requireWorkspace("/settings/providers");
@@ -112,18 +135,7 @@ export default async function ProviderSettingsPage() {
       ) : null}
 
       {providerKinds.map((kind) => {
-        /*
-          Widened to the `Provider` union deliberately.
-
-          `providers[kind]` is a union of `as const` arrays whose members are literal
-          types, and a literal only carries `docsUrl` if that provider happens to
-          declare one — so reading `provider.docsUrl` off the raw value is a type error
-          on the members that omit it. `ProviderBase` declares `docsUrl?: string`, which
-          is the shape this page actually wants: every provider has a name, an id, and
-          credential fields, and may have a docs link. An assertion would have silenced
-          the same error while giving up the check that those four are present.
-        */
-        const kindProviders: readonly Provider[] = providers[kind];
+        const kindProviders = runnableIn(kind);
         const connectedInKind = kindProviders.filter((provider) =>
           byProvider.has(provider.id),
         ).length;
@@ -190,6 +202,41 @@ export default async function ProviderSettingsPage() {
           </Stack>
         );
       })}
+
+      {/*
+        Separate from the groups above so nothing here reads as connectable. These are
+        in the catalogue without an adapter; listing them tells someone looking for one
+        that it is planned rather than missing.
+      */}
+      <Stack gap="md" as="section" aria-labelledby="provider-coming-soon">
+        <Stack gap="xs">
+          <Heading level={2} size="sm" id="provider-coming-soon">
+            Coming soon
+          </Heading>
+          <Text size="xs" tone="muted">
+            VoxAI cannot run calls on these yet, so they cannot be connected or chosen for an agent.
+          </Text>
+        </Stack>
+
+        {providerKinds.map((kind) => {
+          const comingSoon = comingSoonIn(kind);
+          if (comingSoon.length === 0) {
+            return null;
+          }
+          return (
+            <Stack key={kind} gap="sm">
+              <Text size="xs" tone="subtle">
+                {KIND_COPY[kind].title}
+              </Text>
+              <Row gap="md" align="stretch" className="grid grid-cols-1 lg:grid-cols-2">
+                {comingSoon.map((provider) => (
+                  <ComingSoonProviderCard key={`${kind}:${provider.id}`} name={provider.name} />
+                ))}
+              </Row>
+            </Stack>
+          );
+        })}
+      </Stack>
 
       <Row gap="xs" align="center">
         <Icon icon={PlugSocketIcon} size="xs" />

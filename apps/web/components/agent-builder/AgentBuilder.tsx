@@ -574,7 +574,7 @@ export function AgentBuilder({
             numbers={numbers}
             inboundPhoneNumberId={inboundNumberId}
             onInboundNumberChange={handleInboundNumberChange}
-            errorFor={errorFor}
+            errorFor={errorLookup(fieldErrors, "config")}
           />
         </TabPanel>
       </Tabs>

@@ -1,6 +1,6 @@
 "use client";
 
-import { findProvider, providers, type ProviderKind } from "@voxai/core";
+import { findProvider, providers, type Provider, type ProviderKind } from "@voxai/core";
 import { Field, Select } from "@voxai/ui";
 
 /**
@@ -51,7 +51,14 @@ export function ProviderModelFields({
   providerError,
   modelError,
 }: ProviderModelFieldsProps) {
-  const options = providers[kind];
+  /*
+    Runnable providers only, plus the stored one when it is not. A config saved before
+    the catalogue said which providers run still has to display what it names, or the
+    select would show the first option and misreport the agent; the server rejects
+    saving it until the user picks a runnable one.
+  */
+  const catalogue: readonly Provider[] = providers[kind];
+  const options = catalogue.filter((entry) => entry.runnable || entry.id === provider);
   const selected = findProvider(kind, provider);
 
   /*
@@ -96,7 +103,7 @@ export function ProviderModelFields({
           >
             {options.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.name}
+                {entry.runnable ? entry.name : `${entry.name} (coming soon)`}
               </option>
             ))}
           </Select>

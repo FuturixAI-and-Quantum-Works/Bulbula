@@ -128,12 +128,7 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
         }
 
         return (
-          <PlaybackTurn
-            key={turn.id}
-            turn={turnProps}
-            startMs={turn.startMs}
-            endMs={turn.endMs}
-          >
+          <PlaybackTurn key={turn.id} turn={turnProps} startMs={turn.startMs} endMs={turn.endMs}>
             {/*
               The annotations, under the turn rather than inside it. `TranscriptTurn`
               is a primitive and knows nothing about latency stages, tool calls, or

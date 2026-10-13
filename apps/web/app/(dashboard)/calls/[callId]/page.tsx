@@ -194,7 +194,12 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
   const facts: DescriptionItem[] = [
     {
       term: "Our number",
-      value: <PhoneNumber value={ours} fallback={call.direction === "web" ? WEB_CALL_ENDPOINT : "Not recorded"} />,
+      value: (
+        <PhoneNumber
+          value={ours}
+          fallback={call.direction === "web" ? WEB_CALL_ENDPOINT : "Not recorded"}
+        />
+      ),
     },
     {
       term: "Agent",
@@ -477,55 +482,55 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         <CallPlaybackProvider enabled={hasPlayableRecording}>
           <Stack gap="lg" className="lg:col-span-2">
             {hasPlayableRecording ? (
-            /*
+              /*
               Served through our own route rather than the carrier's URL. The
               provider's link is time-limited and some are signed to expire sooner
               than their retention window, so linking it directly gives a player that
               works today and breaks silently next week.
             */
-            <Card padding="sm" className="sticky top-0 z-10">
-              <RecordingPlayer
-                src={`/api/calls/${call.id}/recording`}
-                peaks={getRecordingPeaks()}
-                durationSec={call.durationSec}
-              />
-            </Card>
-          ) : null}
+              <Card padding="sm" className="sticky top-0 z-10">
+                <RecordingPlayer
+                  src={`/api/calls/${call.id}/recording`}
+                  peaks={getRecordingPeaks()}
+                  durationSec={call.durationSec}
+                />
+              </Card>
+            ) : null}
 
-          <Card>
-            <Stack gap="md">
-              <Row gap="md" justify="between" align="center" wrap>
-                <Heading level={2} size="sm">
-                  Transcript
-                </Heading>
-                {/*
+            <Card>
+              <Stack gap="md">
+                <Row gap="md" justify="between" align="center" wrap>
+                  <Heading level={2} size="sm">
+                    Transcript
+                  </Heading>
+                  {/*
                   Interruption counts beside the heading rather than buried in the
                   figures above, because they are a property of the conversation and
                   this is where someone reading it will want them. Only shown when
                   non-zero: a row of zeros is noise.
                 */}
-                <Row gap="sm" align="center" wrap>
-                  {call.agentInterruptedUser > 0 ? (
-                    <Badge size="sm" tone="warning">
-                      {`Agent cut in ${call.agentInterruptedUser}×`}
-                    </Badge>
-                  ) : null}
-                  {call.userInterruptedAgent > 0 ? (
-                    <Badge size="sm" tone="neutral">
-                      {`Caller cut in ${call.userInterruptedAgent}×`}
-                    </Badge>
-                  ) : null}
+                  <Row gap="sm" align="center" wrap>
+                    {call.agentInterruptedUser > 0 ? (
+                      <Badge size="sm" tone="warning">
+                        {`Agent cut in ${call.agentInterruptedUser}×`}
+                      </Badge>
+                    ) : null}
+                    {call.userInterruptedAgent > 0 ? (
+                      <Badge size="sm" tone="neutral">
+                        {`Caller cut in ${call.userInterruptedAgent}×`}
+                      </Badge>
+                    ) : null}
+                  </Row>
                 </Row>
-              </Row>
 
-              <CallTranscript
-                turns={turns}
-                agentName={call.agentName}
-                isLive={isLive}
-                emptyReason={emptyTranscriptReason(call.status)}
-              />
-            </Stack>
-          </Card>
+                <CallTranscript
+                  turns={turns}
+                  agentName={call.agentName}
+                  isLive={isLive}
+                  emptyReason={emptyTranscriptReason(call.status)}
+                />
+              </Stack>
+            </Card>
           </Stack>
         </CallPlaybackProvider>
 

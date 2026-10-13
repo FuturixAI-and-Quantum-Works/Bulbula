@@ -138,11 +138,7 @@ export function CallFilterBar({ agents, hasFilters }: CallFilterBarProps) {
     });
   }, [router]);
 
-  const rangeChoice: RangeChoice = customOpen
-    ? "custom"
-    : isRange(rangeParam)
-      ? rangeParam
-      : "any";
+  const rangeChoice: RangeChoice = customOpen ? "custom" : isRange(rangeParam) ? rangeParam : "any";
 
   return (
     <Stack

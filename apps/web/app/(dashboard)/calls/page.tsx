@@ -216,7 +216,9 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
                         <Row gap="sm" align="center" wrap={false}>
                           <Text as="span" tone="subtle">
                             <Icon icon={directionIcon[row.direction]} size="sm" />
-                            <VisuallyHidden>{callDirectionLabel(row.direction)} call</VisuallyHidden>
+                            <VisuallyHidden>
+                              {callDirectionLabel(row.direction)} call
+                            </VisuallyHidden>
                           </Text>
                           <TextLink as={Link} href={`/calls/${row.id}`}>
                             <PhoneNumber

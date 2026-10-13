@@ -43,21 +43,21 @@ export function SegmentedControl<Value extends string>({
     <Box role="group" aria-label={label} className={cn("shrink-0", className)}>
       <Row gap="xs" wrap={false}>
         {options.map((option) => {
-        const isSelected = option.value === value;
-        return (
-          <Button
-            key={option.value}
-            size="sm"
-            variant={isSelected ? "secondary" : "ghost"}
-            aria-pressed={isSelected}
-            onClick={() => {
-              if (!isSelected) onChange(option.value);
-            }}
-          >
-            {option.label}
-          </Button>
-        );
-      })}
+          const isSelected = option.value === value;
+          return (
+            <Button
+              key={option.value}
+              size="sm"
+              variant={isSelected ? "secondary" : "ghost"}
+              aria-pressed={isSelected}
+              onClick={() => {
+                if (!isSelected) onChange(option.value);
+              }}
+            >
+              {option.label}
+            </Button>
+          );
+        })}
       </Row>
     </Box>
   );

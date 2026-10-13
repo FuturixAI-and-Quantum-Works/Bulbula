@@ -7,7 +7,10 @@ describe("rangeStart", () => {
   it("starts today at local midnight east of UTC", () => {
     // 21:30 UTC on 14 Oct is 03:00 on 15 Oct in Kolkata (UTC+5:30).
     const now = new Date("2026-10-14T21:30:00Z");
-    assert.equal(rangeStart("today", now, "Asia/Kolkata").toISOString(), "2026-10-14T18:30:00.000Z");
+    assert.equal(
+      rangeStart("today", now, "Asia/Kolkata").toISOString(),
+      "2026-10-14T18:30:00.000Z",
+    );
   });
 
   it("starts today at local midnight west of UTC", () => {

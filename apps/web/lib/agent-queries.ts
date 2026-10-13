@@ -77,7 +77,10 @@ export async function listAgents(workspaceId: string): Promise<readonly AgentLis
       // back as a string. Without the cast the list renders "12" as a string and
       // any arithmetic on it concatenates.
       callCount: sql<number>`count(*)::int`,
-      lastCallAt: sql<Date | null>`max(${schema.call.createdAt})`,
+      // `mapWith` because drizzle's pg driver returns `timestamptz` as text and only
+      // a column's decoder turns it into a Date. A bare aggregate has no column, so
+      // without it the list received a string and `/agents` crashed formatting it.
+      lastCallAt: sql`max(${schema.call.createdAt})`.mapWith(schema.call.createdAt),
     })
     .from(schema.call)
     .where(eq(schema.call.workspaceId, workspaceId))

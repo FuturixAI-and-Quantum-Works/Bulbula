@@ -546,7 +546,10 @@ export default function PrimitivesPage() {
                 {(control) => <PasswordInput {...control} defaultValue="correct horse" />}
               </Field>
 
-              <CopyField label="Invite link" value="https://voxai.example/accept-invitation/abc123" />
+              <CopyField
+                label="Invite link"
+                value="https://voxai.example/accept-invitation/abc123"
+              />
 
               <Stack gap="sm">
                 <Label htmlFor="standalone" required>

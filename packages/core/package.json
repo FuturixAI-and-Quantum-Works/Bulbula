@@ -9,12 +9,14 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint src"
+    "lint": "oxlint src",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "zod": "4.4.3"
   },
   "devDependencies": {
+    "tsx": "4.23.12",
     "typescript": "5.9.3"
   }
 }

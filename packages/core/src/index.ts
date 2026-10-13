@@ -126,6 +126,38 @@ export {
   retryConfigSchema,
 } from "./campaign";
 
+/**
+ * Parsing an uploaded contact list. Shared because the dashboard's upload form and
+ * the REST API must accept and reject exactly the same rows — a parser in the web
+ * app would mean an API that takes a list the UI refuses, or the reverse.
+ */
+export {
+  type ContactListError,
+  type ContactListResult,
+  type ParsedContactList,
+  type RejectedContactRow,
+  MAX_CONTACT_ROWS,
+  parseContactCsv,
+} from "./contact-csv";
+
+/**
+ * The calling window. Shared rather than owned by the worker, because three
+ * runtimes need the same answer: the worker gates a call on it, the scheduler
+ * pushes retries past it, and the dashboard has to *explain* a wait it causes. A
+ * second copy in the web app could disagree with the one that gates the call, and
+ * the disagreement would surface as a UI stating the wrong hour.
+ */
+export {
+  type CallingWindow,
+  contactTimezone,
+  formatWindowHour,
+  isValidTimezone,
+  isWithinCallingWindow,
+  mayCallNow,
+  millisecondsUntilWindowOpens,
+  resolveCallingWindow,
+} from "./calling-window";
+
 export {
   type IvrConfig,
   type IvrOption,

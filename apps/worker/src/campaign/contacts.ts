@@ -431,19 +431,15 @@ export async function hasDueContacts(params: {
 /**
  * The recipient's timezone for a contact, read from its uploaded columns.
  *
- * `campaignContact` has **no timezone column**, which is a real gap given that the
- * calling window is defined in the recipient's local time and is a legal constraint.
- * So the zone has to come from `variables`, which is where the CSV's other columns
- * land, and a customer who does not include one gets the agent's `fallbackTimezone`.
+ * Re-exported from `@voxai/core` rather than implemented here, because the dashboard
+ * needs the same answer: the campaign detail page explains *why* a contact is waiting
+ * ("outside the window until 09:00 in Asia/Kolkata"), which means resolving the same
+ * zone from the same `variables` JSON that the dialling path resolves. Two copies
+ * could disagree, and the disagreement would surface as a UI naming a zone the worker
+ * is not actually using.
  *
- * Several spellings are accepted because this is a header a customer typed. Returning
- * `null` rather than a default keeps the fallback decision in
- * `resolveCallingWindow`, which is the module that knows what a missing zone means.
+ * The gap it works around is worth restating where the dialling path can see it:
+ * `campaignContact` has **no timezone column**, so the zone has to come out of
+ * `variables`, and a customer who supplies none gets the agent's `fallbackTimezone`.
  */
-export function contactTimezone(variables: Readonly<Record<string, string>>): string | null {
-  for (const key of ["timezone", "timeZone", "tz", "time_zone"]) {
-    const value = variables[key];
-    if (value !== undefined && value.trim() !== "") return value.trim();
-  }
-  return null;
-}
+export { contactTimezone } from "@voxai/core";

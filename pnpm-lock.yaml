@@ -87,6 +87,9 @@ importers:
       '@voxai/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@voxai/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
       '@voxai/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -177,6 +180,9 @@ importers:
         specifier: 4.4.3
         version: 4.4.3
     devDependencies:
+      tsx:
+        specifier: 4.23.12
+        version: 4.23.12
       typescript:
         specifier: 5.9.3
         version: 5.9.3

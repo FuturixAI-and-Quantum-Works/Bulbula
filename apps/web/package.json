@@ -15,6 +15,7 @@
     "@tailwindcss/postcss": "4.3.3",
     "@voxai/core": "workspace:*",
     "@voxai/db": "workspace:*",
+    "@voxai/providers": "workspace:*",
     "@voxai/ui": "workspace:*",
     "better-auth": "1.7.1",
     "class-variance-authority": "0.7.1",

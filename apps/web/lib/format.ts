@@ -1,0 +1,204 @@
+/**
+ * Formatting for the values a call surface shows.
+ *
+ * Every function here takes the workspace's timezone or a raw integer and returns
+ * a string. None of them touch the DOM, so a server component can format and hand
+ * the result to a client component as a plain string — which is the point. A date
+ * formatted in the browser is formatted in the *browser's* zone, and a call
+ * timeline read in the wrong zone is worse than no timeline: "the agent called at
+ * 3am" is a compliance question, and it is only true in one zone.
+ */
+
+import { MICRO_PER_DOLLAR, formatMicroDollars, type MicroDollars } from "@voxai/core";
+
+/**
+ * A timestamp in the workspace's zone, as a date and a time.
+ *
+ * `Intl.DateTimeFormat` with an explicit `timeZone` rather than any
+ * `toLocaleString` default, because the default is the *host's* zone: on Render
+ * that is UTC, on a developer's laptop it is wherever they are, and neither is
+ * the customer's. `workspace.timezone` is the only correct answer and it is
+ * already loaded by `requireWorkspace`.
+ */
+export function formatDateTime(at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(at);
+}
+
+/**
+ * The same instant, split so a dense table can put the time above the date.
+ *
+ * Two fields rather than one string, because a call list is scanned by time
+ * within today and by date across weeks, and one line reading
+ * "26 Aug 2026, 14:32" makes both harder than either alone.
+ */
+export function formatDateTimeParts(at: Date, timeZone: string) {
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(at);
+
+  const date = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "2-digit",
+    month: "short",
+  }).format(at);
+
+  // Inferred rather than annotated. An explicit anonymous return type would discard
+  // the evidence the compiler already has about these two fields, which is what
+  // `anti-slop/no-known-value-widening` objects to.
+  return { time, date } as const;
+}
+
+/** A day, for a chart axis: "26 Aug". */
+export function formatDayLabel(at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "2-digit",
+    month: "short",
+  }).format(at);
+}
+
+/** A day as an ISO date in the workspace's zone, for a stable chart key. */
+export function formatIsoDay(at: Date, timeZone: string): string {
+  // `en-CA` yields `YYYY-MM-DD`, which sorts lexicographically. Building the
+  // string from `toISOString` instead would be the UTC day, which is a different
+  // day for a workspace east of UTC for several hours every night.
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(at);
+}
+
+/**
+ * A call's length as a clock reading: "3:42", or "1:02:18" past an hour.
+ *
+ * Minutes and seconds rather than "222 seconds", because a call is a duration
+ * someone experienced and nobody thinks in raw seconds past about ninety of them.
+ */
+export function formatDuration(totalSeconds: number): string {
+  const safe = Math.max(Math.trunc(totalSeconds), 0);
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  }
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+/**
+ * A duration spelled out, for an accessible name.
+ *
+ * "3:42" is read as a number or a time of day by most screen readers, so
+ * anywhere the clock form is the only label it needs this beside it. Same
+ * reasoning as `WaveformScrubber`'s `aria-valuetext`.
+ */
+export function spokenDuration(totalSeconds: number): string {
+  const safe = Math.max(Math.round(totalSeconds), 0);
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  const minutePart = minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  const secondPart = seconds === 1 ? "1 second" : `${seconds} seconds`;
+  if (minutes === 0) return secondPart;
+  if (seconds === 0) return minutePart;
+  return `${minutePart} ${secondPart}`;
+}
+
+/**
+ * A position within a recording, as `mm:ss`, for a transcript turn's timestamp.
+ *
+ * Offsets from the start of the call rather than wall-clock times, because a
+ * transcript is read against the recording: "00:19" is a place you can scrub to,
+ * where "14:32:19" is not.
+ */
+export function formatOffset(milliseconds: number): string {
+  return formatDuration(Math.round(Math.max(milliseconds, 0) / 1000));
+}
+
+/**
+ * A latency in milliseconds, switching to seconds once it stops being a
+ * millisecond figure anyone reads as one.
+ *
+ * The threshold is 1000 rather than higher: past a second, a caller has noticed
+ * the silence, and "1.4s" says that where "1400ms" reads as just another number
+ * in a column of them.
+ */
+export function formatLatency(milliseconds: number): string {
+  const safe = Math.max(Math.round(milliseconds), 0);
+  if (safe < 1000) return `${safe}ms`;
+  return `${(safe / 1000).toFixed(1)}s`;
+}
+
+/**
+ * A cost, at the precision the figure deserves.
+ *
+ * `formatMicroDollars` defaults to cents, which rounds a single call's cost —
+ * often under a cent — to `$0.00` and makes a whole column read as free. So a
+ * small amount gets four decimal places and a large one gets two. Always through
+ * `formatMicroDollars`, never a manual divide: the integer is the money and
+ * dividing it here is how a float creeps back in.
+ */
+export function formatCost(micros: MicroDollars): string {
+  if (micros === 0) return formatMicroDollars(0);
+  // Under a dollar, cents alone cannot express the difference between two calls,
+  // which is the comparison the column exists for.
+  return micros < MICRO_PER_DOLLAR ? formatMicroDollars(micros, 4) : formatMicroDollars(micros);
+}
+
+/**
+ * A phone number, spaced for reading rather than for dialling.
+ *
+ * E.164 is stored, and a fourteen-digit unbroken string is genuinely hard to
+ * compare against another one down the column, which is what someone scanning a
+ * call list is doing. Grouped from the right, so a number of any length keeps its
+ * subscriber digits together.
+ *
+ * Deliberately not a full libphonenumber-style national format. That needs a
+ * per-country rule set, and getting it half right — formatting a UK number as a
+ * US one — is worse than the plain grouping, because it implies a precision that
+ * is not there.
+ */
+export function formatPhoneNumber(number: string | null): string | null {
+  if (number === null) return null;
+  const trimmed = number.trim();
+  if (trimmed === "") return null;
+
+  const hasPlus = trimmed.startsWith("+");
+  const digits = hasPlus ? trimmed.slice(1) : trimmed;
+  // Anything that is not a bare run of digits is shown exactly as stored. A
+  // number we cannot parse must not be silently reshaped.
+  if (!/^\d+$/.test(digits)) return trimmed;
+
+  const groups: string[] = [];
+  for (let end = digits.length; end > 0; end -= 3) {
+    groups.unshift(digits.slice(Math.max(end - 3, 0), end));
+  }
+
+  return `${hasPlus ? "+" : ""}${groups.join(" ")}`;
+}
+
+/** A percentage from a ratio, with no decimals. For an answer rate. */
+export function formatPercent(fraction: number): string {
+  if (!Number.isFinite(fraction)) return "—";
+  return `${Math.round(fraction * 100)}%`;
+}
+
+/**
+ * An integer with thousands separators, so a four-digit call count is legible.
+ */
+export function formatCount(value: number): string {
+  return new Intl.NumberFormat("en-GB").format(value);
+}

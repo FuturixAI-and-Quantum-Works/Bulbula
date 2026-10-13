@@ -15,7 +15,8 @@ Licensed under [Apache-2.0](./LICENSE).
   to the version it started on, and you can revert to any earlier version.
 - **Outbound campaigns.** Upload contacts as CSV, set concurrency and a retry policy, and
   restrict dialling to calling hours in each contact's time zone.
-- **Inbound calls** on any Twilio or Plivo number whose voice webhook points at the engine.
+- **Inbound calls** on any Twilio, Plivo, or Telnyx number whose voice webhook points at the
+  engine.
 - **Phone numbers.** Search for and buy numbers through your own Twilio, Plivo, or Telnyx
   account.
 - **Call history and analytics.** Transcripts, hangup reasons, interruptions, talk ratio, and
@@ -29,9 +30,8 @@ Licensed under [Apache-2.0](./LICENSE).
 
 These features are not built yet: a browser test call in the dashboard, knowledge-base
 retrieval during a call, outbound webhooks, recording playback, call transfer, creating custom
-tools in the dashboard, post-call summaries, a durable job queue, and email (password reset and
-emailed invitations). OpenAI-compatible model servers such as Groq, OpenRouter, or a local
-Ollama appear in the catalogue but cannot run a call yet.
+tools in the dashboard, post-call summaries, and email (password reset and emailed
+invitations).
 
 ## Supported providers
 
@@ -50,9 +50,7 @@ fails at setup.
 
 <!-- providers:end -->
 
-"Browser call" has an adapter, but the dashboard has no button to start one yet. Telnyx can
-place outbound calls, but the engine cannot yet route Telnyx webhooks, so inbound Telnyx calls
-fail and Telnyx call status is not recorded.
+"Browser call" has an adapter, but the dashboard has no button to start one yet.
 
 ## Architecture
 
@@ -61,8 +59,8 @@ fail and Telnyx call status is not recorded.
         |                  |  webhooks      |  call audio (WebSocket)
         v                  v                v
   +-----------+     +-----------------------------+   POST /calls   +-------------+
-  |    web    |     |           engine            | <-------------- |  scheduler  |
-  | dashboard |     |  STT -> LLM -> TTS per call |                 |  (worker)   |
+  |    web    |     |           engine            | <-------------- |   worker    |
+  | dashboard |     |  STT -> LLM -> TTS per call |                 | + scheduler |
   +-----------+     +-----------------------------+                 +-------------+
         |                         |                                        |
         v                         v                                        v
@@ -75,10 +73,10 @@ fail and Telnyx call status is not recorded.
   numbers, and settings.
 - `apps/engine` runs live calls. Carriers post call events to it and stream call audio to it
   over a WebSocket. For each call it runs the transcriber, the language model, and the voice,
-  and it places outbound calls when the scheduler asks.
+  and it places outbound calls when the worker asks.
 - `apps/worker` holds the background jobs: campaign dialling, call retries, recording download,
-  and usage rollups. Its scheduler runs a tick every five minutes, and today that tick also runs
-  the jobs it enqueues.
+  and usage rollups. The jobs live in a Postgres table, so they survive restarts. A scheduler
+  tick every five minutes enqueues them, and the long-running worker process runs them.
 - Postgres stores everything, with the pgvector extension for knowledge-base embeddings.
 - An S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) stores recordings and uploads.
 
@@ -102,8 +100,8 @@ value that is already set, so it is safe to rerun. Back up `CREDENTIAL_ENCRYPTIO
 it, no stored provider key can be decrypted.
 
 The first build takes a few minutes. Compose starts Postgres and object storage, applies the
-database migrations, creates the storage bucket, and then starts the web app, the engine, and
-the scheduler. When it is up:
+database migrations, creates the storage bucket, and then starts the web app, the engine, the
+worker, and the scheduler. When it is up:
 
 1. Open <http://localhost:3000>, create an account, and create a workspace.
 2. In **Settings > Providers**, connect one provider of each kind from the "Works today"

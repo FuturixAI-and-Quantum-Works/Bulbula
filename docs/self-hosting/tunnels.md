@@ -74,7 +74,7 @@ engine checks each webhook's signature against `PUBLIC_ENGINE_URL` plus the requ
 different scheme or hostname makes every webhook fail with 403. When a quick tunnel restarts
 with a new address, update `PUBLIC_ENGINE_URL` and every carrier setting below.
 
-Leave `ENGINE_INTERNAL_URL` alone. The scheduler reaches the engine directly, not through the
+Leave `ENGINE_INTERNAL_URL` alone. The worker reaches the engine directly, not through the
 tunnel.
 
 The tunnel exposes every engine route, including `POST /calls`, which places calls on your
@@ -108,10 +108,6 @@ carrier's signatures.
 4. Open **Phone Numbers**, select the number, and assign it to the application.
 
 ### Telnyx
-
-The engine cannot route Telnyx webhooks yet: it reads their JSON body as a form, so inbound
-Telnyx calls fail with 400 and Telnyx call status is not recorded. Outbound Telnyx calls still
-connect. The steps below are what the fix will need.
 
 1. In the Telnyx Mission Control portal, open **Voice > Programmable Voice** and create a Call
    Control application.

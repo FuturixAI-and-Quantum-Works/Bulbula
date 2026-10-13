@@ -15,7 +15,6 @@ import type { SearchResults } from "./shell-search-schema";
 /** How many of each kind the palette shows. More is scrolling, not finding. */
 const PER_KIND = 5;
 
-
 /**
  * A `LIKE` pattern matching `term` literally anywhere.
  *
@@ -115,7 +114,9 @@ export async function searchWorkspace(workspaceId: string, term: string): Promis
         status: schema.campaign.status,
       })
       .from(schema.campaign)
-      .where(and(eq(schema.campaign.workspaceId, workspaceId), ilike(schema.campaign.name, pattern)))
+      .where(
+        and(eq(schema.campaign.workspaceId, workspaceId), ilike(schema.campaign.name, pattern)),
+      )
       .orderBy(desc(schema.campaign.createdAt))
       .limit(PER_KIND),
   ]);

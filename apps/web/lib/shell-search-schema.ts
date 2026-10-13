@@ -24,9 +24,7 @@ export const searchResultsSchema = z.object({
       createdAt: z.string(),
     }),
   ),
-  numbers: z.array(
-    z.object({ id: z.string(), e164: z.string(), label: z.string().nullable() }),
-  ),
+  numbers: z.array(z.object({ id: z.string(), e164: z.string(), label: z.string().nullable() })),
   campaigns: z.array(z.object({ id: z.string(), name: z.string(), status: z.string() })),
 });
 

@@ -126,15 +126,13 @@ export function AppCommandPalette({ open, onOpenChange }: AppCommandPaletteProps
       {
         id: "agents",
         heading: "Agents",
-        items: results.agents.map(
-          (agent): CommandItem => ({
-            id: `agent-${agent.id}`,
-            label: agent.name,
-            description: agent.description ?? undefined,
-            icon: <Icon icon={Robot01Icon} size="md" />,
-            onSelect: () => router.push(`/agents/${agent.id}`),
-          }),
-        ),
+        items: results.agents.map((agent): CommandItem => ({
+          id: `agent-${agent.id}`,
+          label: agent.name,
+          description: agent.description ?? undefined,
+          icon: <Icon icon={Robot01Icon} size="md" />,
+          onSelect: () => router.push(`/agents/${agent.id}`),
+        })),
       },
       {
         id: "calls",
@@ -155,28 +153,24 @@ export function AppCommandPalette({ open, onOpenChange }: AppCommandPaletteProps
       {
         id: "numbers",
         heading: "Numbers",
-        items: results.numbers.map(
-          (number): CommandItem => ({
-            id: `number-${number.id}`,
-            label: formatPhoneNumber(number.e164) ?? number.e164,
-            description: number.label ?? undefined,
-            icon: <Icon icon={TelephoneIcon} size="md" />,
-            onSelect: () => router.push("/numbers"),
-          }),
-        ),
+        items: results.numbers.map((number): CommandItem => ({
+          id: `number-${number.id}`,
+          label: formatPhoneNumber(number.e164) ?? number.e164,
+          description: number.label ?? undefined,
+          icon: <Icon icon={TelephoneIcon} size="md" />,
+          onSelect: () => router.push("/numbers"),
+        })),
       },
       {
         id: "campaigns",
         heading: "Campaigns",
-        items: results.campaigns.map(
-          (campaign): CommandItem => ({
-            id: `campaign-${campaign.id}`,
-            label: campaign.name,
-            trailing: campaign.status,
-            icon: <Icon icon={Megaphone01Icon} size="md" />,
-            onSelect: () => router.push(`/campaigns/${campaign.id}`),
-          }),
-        ),
+        items: results.campaigns.map((campaign): CommandItem => ({
+          id: `campaign-${campaign.id}`,
+          label: campaign.name,
+          trailing: campaign.status,
+          icon: <Icon icon={Megaphone01Icon} size="md" />,
+          onSelect: () => router.push(`/campaigns/${campaign.id}`),
+        })),
       },
     );
   }
@@ -185,14 +179,12 @@ export function AppCommandPalette({ open, onOpenChange }: AppCommandPaletteProps
   groups.push({
     id: "pages",
     heading: "Go to",
-    items: pages.map(
-      (entry): CommandItem => ({
-        id: `page-${entry.href}`,
-        label: entry.label,
-        icon: <Icon icon={entry.icon} size="md" />,
-        onSelect: () => router.push(entry.href),
-      }),
-    ),
+    items: pages.map((entry): CommandItem => ({
+      id: `page-${entry.href}`,
+      label: entry.label,
+      icon: <Icon icon={entry.icon} size="md" />,
+      onSelect: () => router.push(entry.href),
+    })),
   });
 
   const createActions: readonly CommandItem[] = [

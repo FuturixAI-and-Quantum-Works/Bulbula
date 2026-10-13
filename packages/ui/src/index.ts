@@ -83,6 +83,15 @@ export { Icon, type IconProps, type IconSize, type IconSvgElement } from "./Icon
 export { Badge, type BadgeProps, type BadgeTone, type BadgeSize } from "./Badge";
 // The one status mark: a dot and a word. `Badge` is for counts and tags.
 export { Status, type StatusProps, type StatusTone, type StatusSize } from "./Status";
+// A relative time with its exact moment kept alongside, in the title and for
+// screen readers.
+export { Timestamp, type TimestampProps } from "./Timestamp";
+// A short row of mutually exclusive choices, all visible: a date preset.
+export {
+  SegmentedControl,
+  type SegmentedControlProps,
+  type SegmentedOption,
+} from "./SegmentedControl";
 export { Spinner, type SpinnerProps, type SpinnerSize, type SpinnerTone } from "./Spinner";
 export { Skeleton, SkeletonText, type SkeletonProps, type SkeletonTextProps } from "./Skeleton";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
@@ -212,6 +221,7 @@ export {
   CallStatusDot,
   DtmfKeypad,
   LiveWaveform,
+  TranscriptList,
   TranscriptTurn,
   TranscriptView,
   VoiceOrb,
@@ -226,6 +236,7 @@ export {
   type DtmfKeypadProps,
   type LiveWaveformProps,
   type LiveWaveformTone,
+  type TranscriptListProps,
   type TranscriptRole,
   type TranscriptTurnProps,
   type TranscriptViewProps,

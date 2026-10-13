@@ -6,14 +6,14 @@ import {
   Row,
   Stack,
   Text,
-  TranscriptTurn,
-  TranscriptView,
+  TranscriptList,
   VisuallyHidden,
   type TranscriptTurnProps,
 } from "@voxai/ui";
 import { Message01Icon } from "@hugeicons/core-free-icons";
 import type { TurnRole } from "@voxai/core";
 import type { CallTurn } from "../lib/queries/calls";
+import { PlaybackTurn } from "./PlaybackTurn";
 import {
   LOW_CONFIDENCE,
   SLOW_RESPONSE_MS,
@@ -87,9 +87,11 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
   }
 
   return (
-    // `live` only while the call is running. On a finished transcript a live region
-    // is re-announced on every re-render, which is the primitive's own warning.
-    <TranscriptView label="Call transcript" live={isLive}>
+    // A flowing list, not a scroller: the page scrolls the transcript, so no turn is
+    // clipped and there is no second scrollbar inside the first. `live` only while
+    // the call is running, because on a finished transcript a live region is
+    // re-announced on every re-render.
+    <TranscriptList label="Call transcript" live={isLive}>
       {turns.map((turn) => {
         const bottleneck = turn.latency === null ? null : slowestStage(turn.latency);
         const isSlow = turn.latency !== null && turn.latency.totalMs >= SLOW_RESPONSE_MS;
@@ -126,9 +128,12 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
         }
 
         return (
-          <Stack key={turn.id} gap="xs">
-            <TranscriptTurn {...turnProps} />
-
+          <PlaybackTurn
+            key={turn.id}
+            turn={turnProps}
+            startMs={turn.startMs}
+            endMs={turn.endMs}
+          >
             {/*
               The annotations, under the turn rather than inside it. `TranscriptTurn`
               is a primitive and knows nothing about latency stages, tool calls, or
@@ -245,9 +250,9 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
                 ))}
               </Stack>
             )}
-          </Stack>
+          </PlaybackTurn>
         );
       })}
-    </TranscriptView>
+    </TranscriptList>
   );
 }

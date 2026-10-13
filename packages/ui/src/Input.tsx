@@ -97,7 +97,17 @@ export type InputSize = NonNullable<VariantProps<typeof wrapper>["size"]>;
  * primitives because their semantics and styling have nothing in common with a
  * text field, and `file` needs a different control entirely.
  */
-export type InputType = "text" | "email" | "password" | "tel" | "url" | "search" | "number";
+export type InputType =
+  | "text"
+  | "email"
+  | "password"
+  | "tel"
+  | "url"
+  | "search"
+  | "number"
+  // The browser's own date picker: it brings the OS picker on mobile, keyboard entry
+  // and locale-correct display, none of which a div-based calendar gets right.
+  | "date";
 
 export type InputProps = Omit<
   React.ComponentPropsWithRef<"input">,

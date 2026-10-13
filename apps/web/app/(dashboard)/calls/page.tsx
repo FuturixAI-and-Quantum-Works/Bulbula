@@ -8,9 +8,7 @@ import {
   PlayIcon,
 } from "@hugeicons/core-free-icons";
 import {
-  Badge,
   ButtonLink,
-  CallStatusDot,
   Card,
   EmptyState,
   Icon,
@@ -18,6 +16,7 @@ import {
   PageHeader,
   Row,
   Stack,
+  Status,
   Table,
   TableBody,
   TableCell,
@@ -25,38 +24,42 @@ import {
   TableHeaderCell,
   TableRow,
   Text,
-  Tooltip,
+  TextLink,
+  Timestamp,
   VisuallyHidden,
   type IconSvgElement,
 } from "@voxai/ui";
 import type { CallDirection } from "@voxai/core";
+import { AutoRefresh } from "../../../components/AutoRefresh";
 import { CallFilterBar } from "../../../components/CallFilterBar";
+import { PhoneNumber } from "../../../components/PhoneNumber";
 import {
   callDirectionLabel,
-  callStatusDot,
   callStatusLabel,
-  hangupBadgeTone,
+  callStatusTone,
   hangupLabel,
+  hangupTextTone,
   WEB_CALL_ENDPOINT,
 } from "../../../lib/call-display";
+import { formatCount, formatDateTime, formatDuration, spokenDuration } from "../../../lib/format";
+import { relativeTime } from "../../../lib/format-time";
 import {
-  formatCount,
-  formatDateTimeParts,
-  formatDuration,
-  formatPhoneNumber,
-  spokenDuration,
-} from "../../../lib/format";
-import {
+  applyRange,
   callFiltersSchema,
+  countLiveCalls,
   decodeCursor,
   hasActiveFilters,
   listAgentOptions,
   listCalls,
   normalizeSearchParams,
+  type CallListRow,
 } from "../../../lib/queries/calls";
 import { requireWorkspace } from "../../../lib/session";
 
 export const metadata: Metadata = { title: "Calls" };
+
+/** How often the list re-queries while any call is live. */
+const LIVE_REFRESH_MS = 5000;
 
 /**
  * Call history.
@@ -67,30 +70,43 @@ export const metadata: Metadata = { title: "Calls" };
  *
  * ## Density is the design
  *
- * This is built for someone who leaves it open and scans it, so it is a table
- * rather than a list of cards: eight facts per call, aligned into columns, is what
- * lets the eye run down "ended" or "duration" and find the outlier. Cards would show
- * three calls per screen and make that comparison impossible.
+ * This is built for someone who leaves it open and scans it, so it is a dense table
+ * with a pinned header rather than a list of cards: six facts per call, aligned into
+ * columns, is what lets the eye run down "outcome" or "duration" and find the outlier.
+ * Cards would show three calls per screen and make that comparison impossible.
+ *
+ * The columns are chosen for what differs between rows. The workspace's own number is
+ * the same on most of them, so it is not a column: the *counterparty* is, with an
+ * arrow for the direction, and our side is on the detail page.
  *
  * ## Paginated in SQL
  *
- * `listCalls` applies the filters and a `LIMIT` in the query, so this page costs
- * the same at fifty calls and at fifty thousand. Nothing is filtered or sliced in
- * the browser — the filter bar writes to the URL and the server re-queries. See the
- * notes in `lib/queries/calls.ts`.
+ * `listCalls` applies the filters and a `LIMIT` in the query, so this page costs the
+ * same at fifty calls and at fifty thousand. Nothing is filtered or sliced in the
+ * browser: the filter bar writes to the URL and the server re-queries. See the notes
+ * in `lib/queries/calls.ts`.
  *
- * A server component throughout, apart from the filter bar, which needs event
- * handlers. That keeps the timezone-correct formatting on the server: rendering a
- * timestamp in the browser would render it in the *browser's* zone, and "the agent
- * called at 3am" is only true in one zone.
+ * A server component throughout, apart from the filter bar and the refresh timer,
+ * which need effects. That keeps the timezone-correct formatting on the server:
+ * rendering a timestamp in the browser would render it in the *browser's* zone, and
+ * "the agent called at 3am" is only true in one zone.
  */
 
-/** Per-direction glyph. Decorative — the column's text says the same thing. */
+/** Per-direction glyph. Decorative, since the cell's hidden text says the same thing. */
 const directionIcon = {
   inbound: CallIncoming01Icon,
   outbound: CallOutgoing01Icon,
   web: GlobeIcon,
 } as const satisfies Record<CallDirection, IconSvgElement>;
+
+/**
+ * The number on the far end of the call.
+ *
+ * Outbound calls dial `to`, inbound calls arrive `from`. A browser call has neither.
+ */
+function counterparty(row: CallListRow): string | null {
+  return row.direction === "inbound" ? row.fromNumber : row.toNumber;
+}
 
 export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
   const { workspace } = await requireWorkspace("/calls");
@@ -105,22 +121,35 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
   const params = normalizeSearchParams(await searchParams);
   const filters = callFiltersSchema.parse(params);
   const cursor = decodeCursor(params["cursor"]);
+  const now = new Date();
 
-  const [page, agents] = await Promise.all([
-    listCalls(workspace.id, filters, cursor),
+  const [page, agents, liveCount] = await Promise.all([
+    // The preset becomes a concrete start instant here, in the workspace's zone.
+    listCalls(workspace.id, applyRange(filters, now, workspace.timezone), cursor),
     listAgentOptions(workspace.id),
+    countLiveCalls(workspace.id),
   ]);
 
   const filtered = hasActiveFilters(filters);
 
   return (
-    // `wide` because this table has eight columns. Capping it at the reading
-    // measure would force a horizontal scroll on a screen with room to spare.
+    // `wide` because this is a dense table. Capping it at the reading measure would
+    // waste a screen that has room to spare.
     <PageBody wide>
       <PageHeader
         title="Calls"
         description="Every call this workspace has placed or received, with its transcript and recording."
+        actions={
+          liveCount === 0 ? null : (
+            <TextLink as={Link} href="/calls?status=in_progress">
+              <Status tone="live">{`${formatCount(liveCount)} live now`}</Status>
+            </TextLink>
+          )
+        }
       />
+
+      {/* Quietly re-queries while something is happening, and not otherwise. */}
+      {liveCount > 0 ? <AutoRefresh intervalMs={LIVE_REFRESH_MS} /> : null}
 
       <CallFilterBar agents={agents} hasFilters={filtered} />
 
@@ -148,113 +177,83 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
           />
         ) : (
           <Stack gap="none">
-            <Table caption="Call history">
+            <Table caption="Call history" density="compact" stickyHeader stickyHeight="viewport">
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>Status</TableHeaderCell>
-                  <TableHeaderCell>Direction</TableHeaderCell>
-                  <TableHeaderCell>From</TableHeaderCell>
-                  <TableHeaderCell>To</TableHeaderCell>
+                  <TableHeaderCell>Caller or callee</TableHeaderCell>
                   <TableHeaderCell>Agent</TableHeaderCell>
-                  <TableHeaderCell>Ended</TableHeaderCell>
+                  <TableHeaderCell>Outcome</TableHeaderCell>
                   <TableHeaderCell align="end">Duration</TableHeaderCell>
-                  <TableHeaderCell>When</TableHeaderCell>
+                  <TableHeaderCell align="end">When</TableHeaderCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {page.rows.map((row) => {
-                  const when = formatDateTimeParts(row.createdAt, workspace.timezone);
-                  const from = formatPhoneNumber(row.fromNumber);
-                  const to = formatPhoneNumber(row.toNumber);
+                  const other = counterparty(row);
+                  const exactTime = formatDateTime(row.createdAt, workspace.timezone);
 
                   return (
                     <TableRow key={row.id} interactive>
                       <TableCell nowrap>
                         {/*
-                          The label is visible rather than hidden. A dot alone is
-                          color-only encoding, and this column is the first thing
-                          scanned — `CallStatusDot`'s own comment is explicit that
-                          the label is mandatory in one form or the other.
+                          Dot and word, from the one `Status` primitive. A live call is
+                          blue and pulses, so a screen with three of them reads as
+                          activity rather than as an incident.
                         */}
-                        <CallStatusDot
-                          status={callStatusDot(row.status)}
-                          label={callStatusLabel(row.status)}
-                        />
+                        <Status tone={callStatusTone(row.status)}>
+                          {callStatusLabel(row.status)}
+                        </Status>
                       </TableCell>
 
                       <TableCell nowrap>
-                        <Row gap="xs" align="center" wrap={false}>
-                          <Icon icon={directionIcon[row.direction]} size="xs" />
-                          <Text as="span" size="sm">
-                            {callDirectionLabel(row.direction)}
+                        {/*
+                          The link is on the number rather than the whole row: a
+                          row-wide anchor cannot hold the agent link without nesting
+                          interactive elements, and a real anchor is middle-clickable
+                          and copyable where an `onClick` row is not.
+                        */}
+                        <Row gap="sm" align="center" wrap={false}>
+                          <Text as="span" tone="subtle">
+                            <Icon icon={directionIcon[row.direction]} size="sm" />
+                            <VisuallyHidden>{callDirectionLabel(row.direction)} call</VisuallyHidden>
                           </Text>
+                          <TextLink as={Link} href={`/calls/${row.id}`}>
+                            <PhoneNumber
+                              value={other}
+                              fallback={row.direction === "web" ? WEB_CALL_ENDPOINT : "—"}
+                            />
+                          </TextLink>
                         </Row>
                       </TableCell>
 
-                      <TableCell nowrap>
-                        {from === null ? (
-                          // A web call has no number on either end, and two em
-                          // dashes read as missing data rather than as the correct
-                          // answer.
-                          <Text size="xs" tone="subtle">
-                            {row.direction === "web" ? WEB_CALL_ENDPOINT : "—"}
-                          </Text>
-                        ) : (
-                          <Text as="span" size="sm" mono>
-                            {from}
-                          </Text>
-                        )}
-                      </TableCell>
-
-                      <TableCell nowrap>
-                        {to === null ? (
-                          <Text size="xs" tone="subtle">
-                            {row.direction === "web" ? WEB_CALL_ENDPOINT : "—"}
-                          </Text>
-                        ) : (
-                          <Text as="span" size="sm" mono>
-                            {to}
-                          </Text>
-                        )}
-                      </TableCell>
-
                       <TableCell>
-                        {/*
-                          The link is on the agent name and the timestamp rather
-                          than the whole row: a row-wide anchor cannot hold the
-                          recording indicator without nesting interactive elements,
-                          and a real anchor is middle-clickable and copyable where
-                          an `onClick` row is not.
-                        */}
-                        <Text
-                          as="span"
-                          size="sm"
-                          weight="medium"
-                          className="[&>a]:no-underline [&>a:hover]:underline"
-                        >
-                          <Link href={`/calls/${row.id}`}>{row.agentName}</Link>
+                        <Text as="span" size="sm">
+                          <TextLink as={Link} href={`/agents/${row.agentId}`}>
+                            {row.agentName}
+                          </TextLink>
                         </Text>
                       </TableCell>
 
                       <TableCell nowrap>
                         {row.hangupReason === null ? (
-                          <Text size="xs" tone="subtle">
+                          <Text as="span" size="sm" tone="subtle">
                             {row.status === "in_progress" ? "In progress" : "—"}
                           </Text>
                         ) : (
-                          <Badge size="sm" tone={hangupBadgeTone(row.hangupReason)}>
+                          <Text as="span" size="sm" tone={hangupTextTone(row.hangupReason)}>
                             {hangupLabel(row.hangupReason)}
-                          </Badge>
+                          </Text>
                         )}
                       </TableCell>
 
                       <TableCell align="end" tabular nowrap>
                         {row.durationSec === 0 ? (
-                          <Text size="xs" tone="subtle">
+                          <Text as="span" size="sm" tone="subtle">
                             —
                           </Text>
                         ) : (
-                          <Text as="span" size="sm" tabular>
+                          <Text as="span" size="sm" mono>
                             {/*
                               "3:42" is read as a number or a time of day by most
                               screen readers, so the spoken form rides alongside it.
@@ -265,29 +264,25 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
                         )}
                       </TableCell>
 
-                      <TableCell nowrap>
-                        <Row gap="sm" align="center" wrap={false} justify="between">
-                          <Stack gap="none">
-                            <Text as="span" size="sm" tabular>
-                              {when.time}
-                            </Text>
-                            <Text as="span" size="xxs" tone="subtle" tabular>
-                              {when.date}
-                            </Text>
-                          </Stack>
+                      <TableCell align="end" nowrap>
+                        <Row gap="sm" align="center" justify="end" wrap={false}>
                           {row.hasRecording ? (
-                            <Tooltip content="This call has a recording">
-                              {/*
-                                A span rather than a button: the indicator says
-                                audio exists, and playing it happens on the detail
-                                page. A control here would be a second click target
-                                in a row that already has one.
-                              */}
-                              <span className="shrink-0 text-subtle-foreground">
-                                <Icon icon={PlayIcon} size="xs" label="Has a recording" />
-                              </span>
-                            </Tooltip>
+                            <Text as="span" tone="subtle">
+                              <Icon icon={PlayIcon} size="xs" label="Has a recording" />
+                            </Text>
                           ) : null}
+                          {/*
+                            Relative, because "3 hours ago" scans faster than a clock
+                            time and a date. The exact moment, in the workspace's own
+                            zone, is in the title and in the text a screen reader gets.
+                          */}
+                          <Text as="span" size="sm" tone="muted">
+                            <Timestamp
+                              dateTime={row.createdAt.toISOString()}
+                              relative={relativeTime(row.createdAt)}
+                              absolute={exactTime}
+                            />
+                          </Text>
                         </Row>
                       </TableCell>
                     </TableRow>

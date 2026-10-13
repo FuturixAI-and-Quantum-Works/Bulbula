@@ -164,6 +164,18 @@ export function formatPhoneNumber(number: string | null): string | null {
   // number we cannot parse must not be silently reshaped.
   if (!/^\d+$/.test(digits)) return trimmed;
 
+  // The two country codes most of this product's numbers carry get their own
+  // national grouping, because the right-to-left default splits a +91 mobile as
+  // "+919 845 012 345", which reads as a different country code.
+  if (hasPlus) {
+    const indian = /^91(\d{5})(\d{5})$/.exec(digits);
+    if (indian !== null) return `+91 ${indian[1]} ${indian[2]}`;
+    const northAmerican = /^1(\d{3})(\d{3})(\d{4})$/.exec(digits);
+    if (northAmerican !== null) {
+      return `+1 ${northAmerican[1]} ${northAmerican[2]} ${northAmerican[3]}`;
+    }
+  }
+
   const groups: string[] = [];
   for (let end = digits.length; end > 0; end -= 3) {
     groups.unshift(digits.slice(Math.max(end - 3, 0), end));

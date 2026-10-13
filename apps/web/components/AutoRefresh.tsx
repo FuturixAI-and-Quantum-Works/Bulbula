@@ -7,9 +7,9 @@ import { useEffect } from "react";
  * Re-runs the surrounding server component on a timer, so a page of live figures
  * stays live without a websocket.
  *
- * Polling rather than a push channel because the Overview is the only reader, the
- * data is a few rows, and `router.refresh()` re-renders on the server while keeping
- * client state, scroll position and focus. A push channel would be a second
+ * Polling rather than a push channel because the readers (Overview, and the call list
+ * and call detail while a call is live) show a few rows, and `router.refresh()`
+ * re-renders on the server while keeping client state, scroll position and focus. A push channel would be a second
  * connection to run and secure for a few seconds' better freshness.
  *
  * It skips ticks while the tab is hidden: nobody is looking, and a dashboard left

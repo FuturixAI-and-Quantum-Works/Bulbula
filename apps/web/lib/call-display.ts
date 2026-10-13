@@ -14,43 +14,40 @@
  */
 
 import type { CallDirection, CallStatus, HangupReason } from "@voxai/core";
-import type { BadgeTone, CallStatusValue } from "@voxai/ui";
+import type { BadgeTone, StatusTone, TextTone } from "@voxai/ui";
 
 /**
- * Core's twelve statuses onto `CallStatusDot`'s seven.
+ * Core's twelve statuses onto `Status`'s dot colours.
  *
- * The dot deliberately models fewer states than the domain does, because it draws
- * a shape per state and seven distinguishable shapes is already the limit. So the
- * mapping collapses the ones that look the same to someone scanning a list, and
- * the visible label — which is always shown — carries the exact status.
+ * The colour is a hint and the word beside it is the fact, so the mapping can
+ * collapse states that look alike to someone scanning a list:
  *
- * The collapses worth defending:
- *
- * - `scheduled`, `queued`, and `initiated` all read as "not started yet". They
- *   differ in *whose* problem a stuck call is (see the note in `call.ts`), which
+ * - `in_progress` is `live`, the blue that is reserved for a call happening right now.
+ *   It is never red, so a screen of live calls does not read as an incident.
+ * - `scheduled`, `queued`, and `initiated` all read as "not started yet" (neutral).
+ *   They differ in *whose* problem a stuck call is (see the note in `call.ts`), which
  *   matters when debugging one call and not when scanning a hundred.
- * - `disconnected` maps to `failed` rather than `completed`. A dropped media stream
- *   leaves a truncated transcript and a possibly incomplete recording, so treating
- *   it as a normal ending would be a lie about the data.
- * - `rejected` maps to `busy` rather than `failed`: both are the callee declining
- *   to take the call, which is not a fault in our system.
- * - `canceled` maps to `no_answer`, the hollow dot. Nothing happened and nothing
- *   went wrong, which is exactly what that shape says.
+ * - `disconnected` is danger rather than success. A dropped media stream leaves a
+ *   truncated transcript and a possibly incomplete recording, so treating it as a
+ *   normal ending would be a lie about the data.
+ * - `busy` and `rejected` are warning: the callee declined, which is not a fault in
+ *   our system but is not a connected call either.
+ * - `canceled` and `no_answer` are neutral. Nothing happened and nothing went wrong.
  */
-const statusDot = {
-  scheduled: "queued",
-  queued: "queued",
-  initiated: "queued",
-  ringing: "ringing",
-  in_progress: "in_progress",
-  completed: "completed",
-  no_answer: "no_answer",
-  busy: "busy",
-  rejected: "busy",
-  disconnected: "failed",
-  failed: "failed",
-  canceled: "no_answer",
-} as const satisfies Record<CallStatus, CallStatusValue>;
+const statusTone = {
+  scheduled: "neutral",
+  queued: "neutral",
+  initiated: "neutral",
+  ringing: "info",
+  in_progress: "live",
+  completed: "success",
+  no_answer: "neutral",
+  busy: "warning",
+  rejected: "warning",
+  disconnected: "danger",
+  failed: "danger",
+  canceled: "neutral",
+} as const satisfies Record<CallStatus, StatusTone>;
 
 /**
  * The word shown for each status.
@@ -74,8 +71,8 @@ const statusLabel = {
   canceled: "Canceled",
 } as const satisfies Record<CallStatus, string>;
 
-export function callStatusDot(status: CallStatus): CallStatusValue {
-  return statusDot[status];
+export function callStatusTone(status: CallStatus): StatusTone {
+  return statusTone[status];
 }
 
 export function callStatusLabel(status: CallStatus): string {
@@ -198,6 +195,25 @@ const hangupTone = {
 
 export function hangupBadgeTone(reason: HangupReason): BadgeTone {
   return hangupTone[reason];
+}
+
+/**
+ * The same judgement as a text colour, for the outcome column of a table.
+ *
+ * Plain coloured words rather than a badge: a status dot already sits at the start
+ * of the row, and a second bordered pill gave every row two marks of equal weight.
+ * Only the reasons that are a problem get colour, so the column stays quiet until
+ * something in it needs the eye.
+ */
+export function hangupTextTone(reason: HangupReason): TextTone {
+  switch (hangupTone[reason]) {
+    case "danger":
+      return "danger";
+    case "warning":
+      return "warning";
+    default:
+      return "muted";
+  }
 }
 
 const directionLabel = {

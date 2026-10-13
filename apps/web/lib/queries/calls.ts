@@ -14,6 +14,7 @@ import {
   type TurnRole,
 } from "@voxai/core";
 import { z } from "zod";
+import { callRanges, rangeStart } from "../date-range";
 
 /**
  * Reading calls.
@@ -129,6 +130,11 @@ export const callFiltersSchema = z.object({
   status: callStatusSchema.optional().catch(undefined),
   direction: callDirectionSchema.optional().catch(undefined),
   agentId: z.string().uuid().optional().catch(undefined),
+  /**
+   * A date preset. Resolved to a `from` instant in the workspace's timezone by the
+   * page (see `rangeStart`), so the query itself only ever sees concrete dates.
+   */
+  range: z.enum(callRanges).optional().catch(undefined),
   /** Inclusive lower bound on `createdAt`, as an ISO date from a date input. */
   from: z.coerce.date().optional().catch(undefined),
   to: z.coerce.date().optional().catch(undefined),
@@ -165,6 +171,18 @@ export function normalizeSearchParams(
     }
   }
   return flat;
+}
+
+/**
+ * Replaces a preset with the instant it starts at.
+ *
+ * A preset wins over a typed `from`: choosing "7 days" after typing a date means the
+ * newer choice, and the filter bar clears the other when either is set, so both
+ * present at once can only come from a hand-edited URL.
+ */
+export function applyRange(filters: CallFilters, now: Date, timeZone: string): CallFilters {
+  if (filters.range === undefined) return filters;
+  return { ...filters, from: rangeStart(filters.range, now, timeZone) };
 }
 
 /** Whether any filter is applied, so the empty state can offer to clear them. */
@@ -365,6 +383,21 @@ export async function listAgentOptions(
     .orderBy(asc(schema.agent.name));
 }
 
+/**
+ * How many calls are connected right now, for the live indicator on the list header.
+ *
+ * Its own count rather than a tally of the visible rows: the page shows one filtered
+ * page, and a live call outside the current filter is still live.
+ */
+export async function countLiveCalls(workspaceId: string): Promise<number> {
+  const db = getDb();
+  const rows = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(schema.call)
+    .where(and(eq(schema.call.workspaceId, workspaceId), eq(schema.call.status, "in_progress")));
+  return rows[0]?.total ?? 0;
+}
+
 // --------------------------------------------------------------------- detail
 
 export type CallTurn = {
@@ -394,6 +427,8 @@ export type CallDetail = {
   readonly agentName: string;
   readonly agentVersion: number;
   readonly batchId: string | null;
+  /** The campaign's name, so the link to it says which campaign. Null with no campaign. */
+  readonly campaignName: string | null;
   readonly fromNumber: string | null;
   readonly toNumber: string | null;
   readonly durationSec: number;
@@ -471,6 +506,7 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
       agentName: schema.agent.name,
       agentVersion: schema.call.agentVersion,
       batchId: schema.call.batchId,
+      campaignName: schema.campaign.name,
       fromNumber: schema.call.fromNumber,
       toNumber: schema.call.toNumber,
       durationSec: schema.call.durationSec,
@@ -500,6 +536,16 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
     })
     .from(schema.call)
     .innerJoin(schema.agent, eq(schema.agent.id, schema.call.agentId))
+    // A left join: most calls belong to no campaign. Scoped to the same workspace in
+    // the join condition, so a stale or forged `batchId` can never surface another
+    // workspace's campaign name.
+    .leftJoin(
+      schema.campaign,
+      and(
+        eq(schema.campaign.id, schema.call.batchId),
+        eq(schema.campaign.workspaceId, workspaceId),
+      ),
+    )
     // Both predicates, in one clause. This is the line that stops one customer
     // reading another's transcript.
     .where(and(eq(schema.call.id, callId), eq(schema.call.workspaceId, workspaceId)))
@@ -526,6 +572,7 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
     agentName: row.agentName,
     agentVersion: row.agentVersion,
     batchId: row.batchId,
+    campaignName: row.campaignName,
     fromNumber: row.fromNumber,
     toNumber: row.toNumber,
     durationSec: row.durationSec,

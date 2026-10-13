@@ -59,6 +59,13 @@ export type TableProps = {
    * this container (see Overflow above).
    */
   stickyHeader?: boolean;
+  /**
+   * How tall a sticky-header table may grow before it scrolls. `panel` (the default)
+   * is a fixed height, right for a table that is one section of a page. `viewport`
+   * fills what is left of the screen, right for a table that is the page, so it does
+   * not stop at a dozen rows above a block of empty space.
+   */
+  stickyHeight?: "panel" | "viewport";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -68,6 +75,7 @@ export function Table({
   captionVisible = false,
   density = "comfortable",
   stickyHeader = false,
+  stickyHeight = "panel",
   children,
   className,
 }: TableProps) {
@@ -76,7 +84,9 @@ export function Table({
       // Scrolls the table rather than the document. See the note above.
       className={cn(
         "w-full min-w-0 overflow-x-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-        stickyHeader && "max-h-panel-scroll overflow-y-auto",
+        stickyHeader && "overflow-y-auto",
+        stickyHeader && stickyHeight === "panel" && "max-h-panel-scroll",
+        stickyHeader && stickyHeight === "viewport" && "max-h-table-viewport",
       )}
       // Reachable by keyboard, and announced as a scrollable region rather than as a
       // stray focusable div.

@@ -947,6 +947,13 @@
   --spacing-palette-top: 12dvh;
   --spacing-palette-list: 25rem;
 
+  /* The height a page-sized table gets when its header is pinned: the rest of the
+   * viewport after the title, the filters and the footer row above and below it,
+   * never less than a few rows. For a list that *is* the page, such as the call log,
+   * where `panel-scroll` would stop it at fourteen rows with a screen of empty space
+   * under it. `dvh` so a mobile browser's collapsing toolbar does not clip it. */
+  --spacing-table-viewport: max(20rem, calc(100dvh - 22rem));
+
   /* Reading measures. */
   --container-prose: 68ch; /* Long-form text, ~70 characters. */
   --container-form: 30rem; /* Centered form or dialog body. */

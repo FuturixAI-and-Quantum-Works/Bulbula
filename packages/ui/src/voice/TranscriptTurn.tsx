@@ -1,4 +1,7 @@
+import { PlayIcon } from "@hugeicons/core-free-icons";
 import { cn } from "../cn";
+import { Icon } from "../Icon";
+import { IconButton } from "../IconButton";
 import { VisuallyHidden } from "../VisuallyHidden";
 
 /**
@@ -99,6 +102,17 @@ export type TranscriptTurnProps = Omit<
   streaming?: boolean;
   /** Overrides the default speaker name. */
   speaker?: string;
+  /**
+   * This is the turn being heard right now, for a transcript that follows a
+   * recording. Drawn as a ring on the bubble, so it survives greyscale.
+   */
+  active?: boolean;
+  /**
+   * Adds a play control to the turn's header that starts the recording from here.
+   * Omit it when there is no audio to play. Revealed on hover and focus, and always
+   * shown where there is no hover, so a touch user can still reach it.
+   */
+  onPlayFromHere?: () => void;
   className?: string;
 };
 
@@ -110,6 +124,8 @@ export function TranscriptTurn({
   interrupted = false,
   streaming = false,
   speaker,
+  active = false,
+  onPlayFromHere,
   className,
   ...rest
 }: TranscriptTurnProps) {
@@ -127,7 +143,7 @@ export function TranscriptTurn({
       // Announces that this turn is still being written, so a screen reader does
       // not read a half-finished sentence as final.
       aria-busy={streaming || undefined}
-      className={cn("flex min-w-0 flex-col gap-1", appearance.align, className)}
+      className={cn("group/turn flex min-w-0 flex-col gap-1", appearance.align, className)}
     >
       {/* Metadata must never be squeezed by a long speaker name, and must not
           wrap a timestamp mid-number. */}
@@ -147,6 +163,18 @@ export function TranscriptTurn({
         {interrupted ? (
           <span className="text-2xs font-medium text-warning-foreground">Interrupted</span>
         ) : null}
+        {onPlayFromHere === undefined ? null : (
+          <IconButton
+            icon={<Icon icon={PlayIcon} size="xs" />}
+            label={timestamp === undefined ? "Play from here" : `Play from ${timestamp}`}
+            size="sm"
+            // The button's visual box is the control height; negative margins keep it
+            // from making the header row taller than its text. The hit area is
+            // already 44px through the button's own pseudo-element.
+            className="-my-2 transition-opacity duration-instant opacity-0 group-hover/turn:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+            onClick={onPlayFromHere}
+          />
+        )}
       </div>
 
       <p
@@ -158,6 +186,9 @@ export function TranscriptTurn({
           // The interruption marker. A left edge rather than an icon, so it reads
           // at a glance in a scrolling list without competing for space.
           interrupted && "border-s-marker border-s-warning",
+          // The turn being heard. A ring rather than a fill change, because the
+          // bubble's fill already encodes the speaker.
+          active && "ring-2 ring-ring",
         )}
       >
         {text}

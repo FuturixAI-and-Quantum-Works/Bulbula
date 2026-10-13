@@ -32,6 +32,8 @@ export { TranscriptTurn, type TranscriptTurnProps, type TranscriptRole } from ".
 
 export { TranscriptView, type TranscriptViewProps } from "./TranscriptView";
 
+export { TranscriptList, type TranscriptListProps } from "./TranscriptList";
+
 export { DtmfKeypad, type DtmfKeypadProps, type DtmfKey } from "./DtmfKeypad";
 
 export { VoiceOrb, type VoiceOrbProps, type VoiceOrbSize } from "./VoiceOrb";

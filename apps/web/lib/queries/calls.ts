@@ -135,6 +135,8 @@ export const callFiltersSchema = z.object({
    * page (see `rangeStart`), so the query itself only ever sees concrete dates.
    */
   range: z.enum(callRanges).optional().catch(undefined),
+  /** Set by the analytics breakdown links. The filter bar has no control for it. */
+  hangupReason: hangupReasonSchema.optional().catch(undefined),
   /** Inclusive lower bound on `createdAt`, as an ISO date from a date input. */
   from: z.coerce.date().optional().catch(undefined),
   to: z.coerce.date().optional().catch(undefined),
@@ -234,6 +236,9 @@ function buildConditions(workspaceId: string, filters: CallFilters) {
   }
   if (filters.agentId !== undefined) {
     conditions.push(eq(schema.call.agentId, filters.agentId));
+  }
+  if (filters.hangupReason !== undefined) {
+    conditions.push(eq(schema.call.hangupReason, filters.hangupReason));
   }
   if (filters.from !== undefined) {
     conditions.push(gte(schema.call.createdAt, filters.from));

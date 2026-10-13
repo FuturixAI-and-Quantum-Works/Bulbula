@@ -21,6 +21,18 @@
  * rather than take on trust: if either ever appears while viewing Acme Support, a
  * query is missing its filter.
  *
+ * ## Volume and target
+ *
+ * With no arguments it writes the original 45 hand-spread calls over 30 days into the
+ * database named by `.env`. To make a chart-sized history, ask for more:
+ *
+ *   DATABASE_URL=postgresql://localhost/scratch node scripts/seed-calls.mjs --calls 600 --days 45
+ *
+ * `--calls` and `--days` scale the history, `DATABASE_URL` overrides `.env` so a scratch
+ * copy can be seeded without touching the shared dev database, and `--no-rollup` skips
+ * the `daily_usage` rows so the worker's own rollup job can write them (or so the
+ * "not processed yet" state can be looked at).
+ *
  * Run with `node scripts/seed-calls.mjs`.
  */
 import { readFileSync } from "node:fs";
@@ -69,6 +81,26 @@ function makeRandom(seed) {
   };
 }
 const random = makeRandom(20260826);
+
+/** `--calls 600`, `--days 45`, `--no-rollup`. Unknown flags fail loudly rather than being ignored. */
+function parseOptions(argv) {
+  const options = { calls: null, days: 30, rollup: true };
+  for (let position = 0; position < argv.length; position += 1) {
+    const flag = argv[position];
+    if (flag === "--no-rollup") {
+      options.rollup = false;
+    } else if (flag === "--calls" || flag === "--days") {
+      const value = Number(argv[position + 1]);
+      if (!Number.isInteger(value) || value < 1) throw new Error(`${flag} needs a positive integer`);
+      options[flag.slice(2)] = value;
+      position += 1;
+    } else {
+      throw new Error(`Unknown option ${flag}`);
+    }
+  }
+  return options;
+}
+const options = parseOptions(process.argv.slice(2));
 
 const pick = (list) => list[Math.floor(random() * list.length)];
 const between = (low, high) => Math.floor(random() * (high - low + 1)) + low;
@@ -239,6 +271,12 @@ const TOOL_RESULTS = {
   },
 };
 
+/** Extra response time for calls placed 9 to 12 days ago. */
+function slowWeekPenalty(createdAt) {
+  const daysAgo = (Date.now() - createdAt.getTime()) / 86_400_000;
+  return daysAgo >= 9 && daysAgo < 12 ? 700 : 0;
+}
+
 /**
  * The calls to write.
  *
@@ -290,16 +328,37 @@ function buildCalls() {
     "silence_timeout",
   ];
 
-  plan.forEach((status, index) => {
+  /*
+    A larger history repeats the plan's proportions, minus the statuses that only make
+    sense for a call placed in the last few minutes. A "ringing" call from three weeks
+    ago would be a stuck call, which is a different thing to look at.
+  */
+  const settled = plan.filter((status) => !["in_progress", "queued", "ringing"].includes(status));
+  const total = options.calls ?? plan.length;
+  const statuses = Array.from({ length: total }, (_, index) =>
+    index < plan.length ? plan[index] : pick(settled),
+  );
+
+  /** Fewer calls at the weekend, so a daily chart has a shape rather than a plateau. */
+  function pickDaysAgo() {
+    for (;;) {
+      const daysAgo = between(0, options.days - 1);
+      const weekday = new Date(now - daysAgo * DAY).getUTCDay();
+      if (weekday !== 0 && weekday !== 6) return daysAgo;
+      if (random() < 0.25) return daysAgo;
+    }
+  }
+
+  statuses.forEach((status, index) => {
     const callId = id(`call-${index}`);
     const agent = AGENTS[index % AGENTS.length];
 
-    // Spread across 30 days, with the first few in the last couple of hours so "today"
-    // has data and the live calls are recent.
+    // Spread across the history, with the first few in the last couple of hours so
+    // "today" has data and the live calls are recent.
     const createdAt =
       index < 4
         ? new Date(now - between(5, 150) * 60_000)
-        : new Date(now - between(0, 29) * DAY - between(0, 23) * 3_600_000);
+        : new Date(now - pickDaysAgo() * DAY - between(0, 23) * 3_600_000);
 
     const answered = status === "completed" || status === "disconnected";
     const durationSec = answered ? between(20, 900) : status === "in_progress" ? between(15, 240) : 0;
@@ -482,10 +541,13 @@ function buildTurns(call, transcriptIndex) {
 }
 
 async function main() {
-  const env = readFileSync(new URL("../.env", import.meta.url), "utf8");
-  const match = env.match(/DATABASE_URL=(.*)/);
-  if (match === null) throw new Error("DATABASE_URL is not set in .env");
-  const connectionString = match[1].trim().replace(/^["']|["']$/g, "");
+  let connectionString = process.env.DATABASE_URL;
+  if (connectionString === undefined || connectionString === "") {
+    const env = readFileSync(new URL("../.env", import.meta.url), "utf8");
+    const match = env.match(/DATABASE_URL=(.*)/);
+    if (match === null) throw new Error("DATABASE_URL is not set in .env");
+    connectionString = match[1].trim().replace(/^["']|["']$/g, "");
+  }
 
   const client = new pg.Client({ connectionString });
   await client.connect();
@@ -609,8 +671,9 @@ async function main() {
           turns.length,
           agentInterrupts,
           between(0, 2),
-          call.durationSec === 0 ? null : between(300, 1400),
-          call.durationSec === 0 ? null : between(1500, 3000),
+          // A bad week for response time, so a latency chart has something to show.
+          call.durationSec === 0 ? null : between(300, 1400) + slowWeekPenalty(call.createdAt),
+          call.durationSec === 0 ? null : between(1500, 3000) + slowWeekPenalty(call.createdAt) * 2,
           call.durationSec === 0 ? null : Number((0.6 + random() * 3.6).toFixed(2)),
           null,
           call.startedAt,
@@ -672,7 +735,7 @@ async function main() {
       that a workspace total is derived with SUM, because a stored total has two
       sources of truth.
     */
-    await client.query(
+    if (options.rollup) await client.query(
       `insert into daily_usage (id, workspace_id, day, agent_id, call_count, answered_count,
          total_duration_sec, created_at, updated_at)
        select

@@ -62,6 +62,18 @@ export { Sparkline, type SparklineProps } from "./Sparkline";
 // alongside the picture, because a picture of thirty numbers is nothing to a
 // screen reader.
 export { BarChart, type BarChartDatum, type BarChartProps } from "./BarChart";
+// Time-series charts on one shared geometry (same y gutter, one equal column per
+// day), so charts stacked on a page line up day for day. Bars and breakdown rows can
+// be links, through the caller's router link component.
+export {
+  StackedBarChart,
+  type StackedBarChartProps,
+  type StackedBarDatum,
+  type StackedBarSeries,
+} from "./StackedBarChart";
+export { LineChart, type LineChartProps, type LineDatum, type LineSeries } from "./LineChart";
+export { BreakdownList, type BreakdownListProps, type BreakdownRow } from "./BreakdownList";
+export type { ChartTone } from "./chart-support";
 // A track split into several states of one whole: a campaign's contacts are
 // done, dialling, failed, or waiting, and four separate bars make that harder to
 // read than one divided track.

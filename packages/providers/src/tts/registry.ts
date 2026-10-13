@@ -1,6 +1,7 @@
 import type { RunnableTtsProviderId } from "@voxai/core";
 import type { SynthesizerAdapter } from "../types";
 import { cartesiaSynthesizerAdapter } from "./cartesia";
+import { deepgramSynthesizerAdapter } from "./deepgram";
 import { elevenLabsSynthesizerAdapter } from "./elevenlabs";
 import { openAiSynthesizerAdapter } from "./openai";
 
@@ -10,7 +11,7 @@ import { openAiSynthesizerAdapter } from "./openai";
  * A partial map over the registry's TTS providers, for the same reason as the other
  * two: a provider without a working adapter is absent rather than stubbed.
  *
- * Only ElevenLabs and Cartesia can emit telephony audio directly. OpenAI is present
+ * ElevenLabs, Cartesia and Deepgram Aura emit telephony audio directly. OpenAI is present
  * but resamples from 24kHz, which costs a little quality and adds no meaningful
  * latency — see the note at the top of `openai.ts` for the latency cost that does
  * matter, which is its lack of a streaming input.
@@ -22,6 +23,7 @@ export const synthesizerAdapters = {
   elevenlabs: elevenLabsSynthesizerAdapter,
   cartesia: cartesiaSynthesizerAdapter,
   openai: openAiSynthesizerAdapter,
+  deepgram: deepgramSynthesizerAdapter,
 } satisfies Readonly<Record<RunnableTtsProviderId, SynthesizerAdapter>>;
 
 export type ImplementedTtsProviderId = keyof typeof synthesizerAdapters;

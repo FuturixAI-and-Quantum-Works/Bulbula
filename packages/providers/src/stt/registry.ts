@@ -1,7 +1,10 @@
 import type { RunnableSttProviderId } from "@voxai/core";
 import type { TranscriberAdapter } from "../types";
+import { assemblyTranscriberAdapter } from "./assembly";
 import { deepgramTranscriberAdapter } from "./deepgram";
+import { elevenLabsTranscriberAdapter } from "./elevenlabs";
 import { geminiTranscriberAdapter } from "./gemini";
+import { openAiTranscriberAdapter } from "./openai";
 
 /**
  * The transcriber adapters, by provider id.
@@ -19,6 +22,9 @@ import { geminiTranscriberAdapter } from "./gemini";
 export const transcriberAdapters = {
   deepgram: deepgramTranscriberAdapter,
   gemini: geminiTranscriberAdapter,
+  openai: openAiTranscriberAdapter,
+  elevenlabs: elevenLabsTranscriberAdapter,
+  assembly: assemblyTranscriberAdapter,
 } satisfies Readonly<Record<RunnableSttProviderId, TranscriberAdapter>>;
 
 export type ImplementedSttProviderId = keyof typeof transcriberAdapters;

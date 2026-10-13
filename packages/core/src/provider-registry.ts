@@ -163,18 +163,21 @@ export const sttProviders = [
     kind: "stt",
     id: "openai",
     name: "OpenAI",
-    runnable: false,
+    runnable: true,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
     docsUrl: "https://platform.openai.com/api-keys",
-    models: ["gpt-realtime-whisper", "whisper-1"],
+    // Models that work with the Realtime API's server VAD. `gpt-realtime-whisper`
+    // and `gpt-live-transcribe` need client-side turn detection, which the adapter
+    // does not do, so they are left out rather than offered and refused.
+    models: ["gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1"],
   },
   {
     kind: "stt",
     id: "elevenlabs",
     name: "ElevenLabs Scribe",
-    runnable: false,
+    runnable: true,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -185,12 +188,18 @@ export const sttProviders = [
     kind: "stt",
     id: "assembly",
     name: "AssemblyAI",
-    runnable: false,
+    runnable: true,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
     docsUrl: "https://www.assemblyai.com/app/api-keys",
-    models: ["universal"],
+    // The Universal-Streaming models first: they are the ones tuned for voice-agent
+    // latency and the ones that honour the end-of-turn threshold.
+    models: [
+      "universal-streaming-english",
+      "universal-streaming-multilingual",
+      "universal-3-6-pro",
+    ],
   },
   {
     kind: "stt",
@@ -492,11 +501,12 @@ export const ttsProviders = [
     kind: "tts",
     id: "deepgram",
     name: "Deepgram Aura",
-    runnable: false,
+    runnable: true,
     streaming: true,
     speedControl: false,
     voiceCloning: false,
     credentials: [apiKeyField],
+    docsUrl: "https://console.deepgram.com",
     models: ["aura-2", "aura"],
   },
   {

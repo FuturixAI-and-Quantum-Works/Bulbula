@@ -25,8 +25,8 @@ describe("runnableAgentConfigSchema", () => {
   it("rejects each non-runnable provider at its own field, naming the provider", () => {
     const parsed = runnableAgentConfigSchema.safeParse({
       ...runnableConfig,
-      transcriber: { ...runnableConfig.transcriber, provider: "assembly", model: "universal" },
-      synthesizer: { ...runnableConfig.synthesizer, provider: "deepgram", model: "aura-2" },
+      transcriber: { ...runnableConfig.transcriber, provider: "gladia", model: "solaria-1" },
+      synthesizer: { ...runnableConfig.synthesizer, provider: "rime", model: "arcana" },
       telephonyProvider: "exotel",
     });
 
@@ -36,11 +36,11 @@ describe("runnableAgentConfigSchema", () => {
       [
         [
           "transcriber.provider",
-          "VoxAI cannot run calls on AssemblyAI yet. Choose a different transcription provider.",
+          "VoxAI cannot run calls on Gladia yet. Choose a different transcription provider.",
         ],
         [
           "synthesizer.provider",
-          "VoxAI cannot run calls on Deepgram Aura yet. Choose a different voice provider.",
+          "VoxAI cannot run calls on Rime yet. Choose a different voice provider.",
         ],
         [
           "telephonyProvider",

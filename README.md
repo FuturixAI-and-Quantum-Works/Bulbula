@@ -15,8 +15,8 @@ Licensed under [Apache-2.0](./LICENSE).
   to the version it started on, and you can revert to any earlier version.
 - **Outbound campaigns.** Upload contacts as CSV, set concurrency and a retry policy, and
   restrict dialling to calling hours in each contact's time zone.
-- **Inbound calls** on any Twilio, Plivo, or Telnyx number whose voice webhook points at the
-  engine.
+- **Inbound calls** on any Twilio, Plivo, Telnyx, Exotel, or Vonage number whose voice webhook
+  points at the engine.
 - **Phone numbers.** Search for and buy numbers through your own Twilio, Plivo, or Telnyx
   account.
 - **Call history and analytics.** Transcripts, hangup reasons, interruptions, talk ratio, and
@@ -46,7 +46,7 @@ fails at setup.
 | Speech-to-text | Deepgram, Gemini, OpenAI, ElevenLabs Scribe, AssemblyAI                                                                                                   | Google Speech-to-Text, Azure Speech, Sarvam, Gladia, Soniox               |
 | Language model | OpenAI, Anthropic, Google Gemini, Azure OpenAI, Groq, OpenRouter, DeepSeek, Together AI, Fireworks AI, Cerebras, xAI, Mistral, OpenAI-compatible endpoint | None                                                                      |
 | Text-to-speech | ElevenLabs, Cartesia, Deepgram Aura, OpenAI                                                                                                               | Google Text-to-Speech, Azure Speech, Amazon Polly, Rime, Sarvam, Smallest |
-| Telephony      | Twilio, Plivo, Telnyx, Browser call                                                                                                                       | Exotel, SIP trunk                                                         |
+| Telephony      | Twilio, Plivo, Exotel, Vonage, Telnyx, Browser call                                                                                                       | SIP trunk                                                                 |
 
 <!-- providers:end -->
 

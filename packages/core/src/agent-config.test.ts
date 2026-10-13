@@ -27,7 +27,7 @@ describe("runnableAgentConfigSchema", () => {
       ...runnableConfig,
       transcriber: { ...runnableConfig.transcriber, provider: "gladia", model: "solaria-1" },
       synthesizer: { ...runnableConfig.synthesizer, provider: "rime", model: "arcana" },
-      telephonyProvider: "exotel",
+      telephonyProvider: "sip",
     });
 
     assert.equal(parsed.success, false);
@@ -44,7 +44,7 @@ describe("runnableAgentConfigSchema", () => {
         ],
         [
           "telephonyProvider",
-          "VoxAI cannot run calls on Exotel yet. Choose a different telephony provider.",
+          "VoxAI cannot run calls on SIP trunk yet. Choose a different telephony provider.",
         ],
       ],
     );

@@ -170,6 +170,16 @@ export type TelephonyAdapter = {
   readonly placeCall: (params: PlaceCallParams) => Promise<Result<PlacedCall>>;
 
   /**
+   * Rewrites a number as the carrier writes it into E.164, for carriers that do not send
+   * E.164 themselves. Vonage drops the leading `+`; Exotel uses Indian national format.
+   *
+   * The engine applies it to the dialled number in a raw webhook body before looking up
+   * which workspace owns it, because that lookup runs before the adapter has parsed
+   * anything and stored numbers are E.164. Absent means the carrier already sends E.164.
+   */
+  readonly toE164?: (carrierNumber: string) => string;
+
+  /**
    * Hangs up a call we are not holding a media session for — a queued call the user
    * cancelled, or one whose engine worker died.
    */

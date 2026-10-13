@@ -126,6 +126,8 @@ export {
  * adapter directly: an inbound webhook arrives before any call record exists, so there is
  * no stored provider id to look up yet.
  */
+export { exotelAdapter } from "./telephony/exotel";
+export { vonageAdapter } from "./telephony/vonage";
 export { plivoAdapter, plivoTransferXml } from "./telephony/plivo";
 export { telnyxAdapter } from "./telephony/telnyx";
 export { twilioAdapter } from "./telephony/twilio";

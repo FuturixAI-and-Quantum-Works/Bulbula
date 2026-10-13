@@ -208,7 +208,10 @@ async function handleRequest(params: {
   }
 
   const webhook = matchTelephonyWebhookPath(path);
-  if (request.method === "POST" && webhook !== null) {
+  // GET as well as POST: Exotel's Voicebot applet looks up its stream URL with a GET, and
+  // Vonage's answer webhook defaults to one. A GET's parameters are its query string, which
+  // the adapter verifies exactly as it would a form body.
+  if ((request.method === "POST" || request.method === "GET") && webhook !== null) {
     await handleWebhook({ env, calls, request, response, ...webhook });
     return;
   }
@@ -284,7 +287,7 @@ async function handleWebhook(params: {
     return;
   }
 
-  const rawBody = await readBody(request);
+  const rawBody = await webhookPayload(request);
   if (!rawBody.ok) {
     sendError(response, rawBody.error);
     return;
@@ -297,8 +300,9 @@ async function handleWebhook(params: {
   // verify against, and nothing from it is acted on until the signature checks out.
   const routing = routeFromRawBody({
     rawBody: rawBody.value,
-    contentType: request.headers["content-type"],
+    contentType: request.method === "GET" ? undefined : request.headers["content-type"],
     kind,
+    toE164: adapter.toE164 ?? ((dialled) => dialled),
   });
   if (routing === null) {
     sendError(
@@ -423,19 +427,27 @@ function routeFromRawBody(params: {
   readonly rawBody: string;
   readonly contentType: string | undefined;
   readonly kind: "incoming" | "status";
+  /** The adapter's rewrite of a carrier-formatted number, since stored numbers are E.164. */
+  readonly toE164: (carrierNumber: string) => string;
 }): WebhookRouting | null {
   const fields = unverifiedFields(params.rawBody, params.contentType);
 
   if (params.kind === "incoming") {
-    // Twilio and Plivo use `To`, Telnyx `to`.
-    const dialled = fields.get("To") ?? fields.get("to");
-    return dialled === undefined ? null : { kind: "number", dialled };
+    // Twilio, Plivo and Exotel use `To`, Telnyx and Vonage `to`. Exotel's applet request may
+    // spell it `CallTo`.
+    const dialled = fields.get("To") ?? fields.get("to") ?? fields.get("CallTo");
+    return dialled === undefined ? null : { kind: "number", dialled: params.toE164(dialled) };
   }
 
-  // Twilio, Plivo, Telnyx. Telnyx's is `call_control_id` because that is what `placeCall`
-  // stores; its `call_leg_id` would never match.
+  // Twilio and Exotel use `CallSid`, Plivo `CallUUID`, Vonage `uuid`. Telnyx's is
+  // `call_control_id` because that is what `placeCall` stores; its `call_leg_id` would never
+  // match. Vonage's machine-detection event names the call `call_uuid`.
   const providerCallId =
-    fields.get("CallSid") ?? fields.get("CallUUID") ?? fields.get("call_control_id");
+    fields.get("CallSid") ??
+    fields.get("CallUUID") ??
+    fields.get("call_control_id") ??
+    fields.get("uuid") ??
+    fields.get("call_uuid");
   return providerCallId === undefined ? null : { kind: "call", providerCallId };
 }
 
@@ -447,14 +459,30 @@ const telnyxEnvelopeSchema = z.object({
   data: z.object({ payload: z.record(z.string(), z.unknown()) }),
 });
 
+/** A flat JSON object, which is how Vonage and Exotel post. */
+const jsonObjectSchema = z.record(z.string(), z.unknown());
+
 const nonEmptyStringSchema = z.string().min(1);
+
+/**
+ * The webhook's parameters as text: the body for a POST, the query string for a GET.
+ *
+ * A GET carries its parameters in the URL and nothing in the body, so the query string is
+ * handed on in the body's place. Every route below reads it as a form, which is the encoding
+ * a query string already has.
+ */
+async function webhookPayload(request: IncomingMessage): Promise<Result<string>> {
+  if (request.method !== "GET") return readBody(request);
+  return ok(new URL(request.url ?? "/", "http://engine.internal").search.replace(/^\?/, ""));
+}
 
 /**
  * The top-level string fields of an unverified body, read according to its content type.
  *
- * Twilio and Plivo post form data. Telnyx posts JSON and nests the call under `data.payload`.
- * Reading every body as a form found nothing in a Telnyx webhook, so none of them reached a
- * workspace. Empty values are dropped, so a blank field is not mistaken for an identifier.
+ * Twilio and Plivo post form data. Telnyx posts JSON and nests the call under `data.payload`;
+ * Vonage and Exotel post flat JSON. Reading every body as a form found nothing in a Telnyx
+ * webhook, so none of them reached a workspace. Empty values are dropped, so a blank field is
+ * not mistaken for an identifier.
  */
 function unverifiedFields(
   rawBody: string,
@@ -471,8 +499,10 @@ function unverifiedFields(
       return new Map();
     }
     const envelope = telnyxEnvelopeSchema.safeParse(json);
-    if (!envelope.success) return new Map();
-    entries = Object.entries(envelope.data.data.payload);
+    const flat = jsonObjectSchema.safeParse(json);
+    if (envelope.success) entries = Object.entries(envelope.data.data.payload);
+    else if (flat.success) entries = Object.entries(flat.data);
+    else return new Map();
   } else {
     entries = new URLSearchParams(rawBody);
   }
@@ -842,14 +872,17 @@ async function handleUpgrade(params: {
   const { env, calls, sockets, request, socket, head } = params;
 
   const url = new URL(request.url ?? "/", "http://engine.internal");
-  const callId = matchMediaStreamPath(url.pathname);
+  const route = matchMediaStreamPath(url.pathname);
 
-  if (callId === null) {
+  if (route === null) {
     refuseUpgrade(socket, 404, "Not Found");
     return;
   }
+  const { callId } = route;
 
-  const token = url.searchParams.get("token");
+  // The token rides in the query string, or as a last path segment for carriers that treat a
+  // stream URL's query string as their own custom parameters, as Exotel does.
+  const token = route.pathToken ?? url.searchParams.get("token");
   if (token === null) {
     // No log of the URL: it would carry the token if one were present.
     log.warn("A media stream was refused: no token.", { callId });

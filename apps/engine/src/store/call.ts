@@ -519,6 +519,8 @@ export function mapProviderStatus(providerStatus: string): CallStatus | null {
       return "queued";
     case "initiated":
     case "ringing_initiated":
+    // Vonage's first event for a call it has created.
+    case "started":
       return "initiated";
     case "ringing":
     case "early_media":
@@ -532,6 +534,8 @@ export function mapProviderStatus(providerStatus: string): CallStatus | null {
       return "completed";
     case "no_answer":
     case "timeout":
+    // Vonage's spelling, for a call that rang out.
+    case "unanswered":
       return "no_answer";
     case "busy":
       return "busy";

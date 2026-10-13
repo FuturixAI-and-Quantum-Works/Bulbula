@@ -58,7 +58,22 @@ export function mediaStreamUrl(origin: string, callId: string, token: string): s
   return url.toString();
 }
 
-/** The call id a media socket path names, or null when the path is not a media socket. */
-export function matchMediaStreamPath(path: string): string | null {
-  return /^\/media\/([A-Za-z0-9-]+)$/.exec(path)?.[1] ?? null;
+export type MediaStreamRoute = {
+  readonly callId: string;
+  /**
+   * The token when it rides as a last path segment (`/media/<call id>/<token>`), for
+   * carriers such as Exotel that treat a stream URL's query string as their own custom
+   * parameters. Null when the path has no such segment and the token is in the query.
+   */
+  readonly pathToken: string | null;
+};
+
+const mediaPathPattern = /^\/media\/([A-Za-z0-9-]+)(?:\/([A-Za-z0-9._~-]+))?$/;
+
+/** The call a media socket path names, or null when the path is not a media socket. */
+export function matchMediaStreamPath(path: string): MediaStreamRoute | null {
+  const match = mediaPathPattern.exec(path);
+  const callId = match?.[1];
+  if (callId === undefined) return null;
+  return { callId, pathToken: match?.[2] ?? null };
 }

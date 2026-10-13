@@ -50,7 +50,16 @@ test("the media stream URL routes back to its call id", () => {
   const url = new URL(mediaStreamUrl("https://engine.example.com", callId, "123.sig"));
   assert.equal(url.protocol, "wss:");
   assert.equal(url.searchParams.get("token"), "123.sig");
-  assert.equal(matchMediaStreamPath(url.pathname), callId);
+  assert.deepEqual(matchMediaStreamPath(url.pathname), { callId, pathToken: null });
+});
+
+test("a media path can carry its token as a last segment, as Exotel's stream URL does", () => {
+  const callId = "11111111-1111-4111-8111-111111111111";
+  assert.deepEqual(matchMediaStreamPath(`/media/${callId}/123.sig`), {
+    callId,
+    pathToken: "123.sig",
+  });
+  assert.equal(matchMediaStreamPath(`/media/${callId}/a/b`), null);
 });
 
 test("a local http engine gets a ws media URL", () => {

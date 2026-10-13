@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, mock, test, type TestContext } from "node:test";
 import { appError, err, ok } from "@voxai/core";
@@ -53,7 +54,7 @@ let ourCallId = "";
 
 const telnyxKeys = generateKeyPairSync("ed25519");
 
-/** Every workspace's provider credentials, Twilio's and Telnyx's fields together. */
+/** Every workspace's provider credentials, every carrier's fields together. */
 const credentials = {
   authToken: "twilio-auth-token-not-a-secret",
   apiKey: "KEY_test",
@@ -63,6 +64,14 @@ const credentials = {
     .export({ format: "der", type: "spki" })
     .subarray(12)
     .toString("base64"),
+  // Exotel.
+  accountSid: "voxaitest1",
+  apiToken: "exotel-api-token-not-a-secret",
+  subdomain: "api.in.exotel.com",
+  webhookSecret: "exotel-webhook-secret-not-a-secret",
+  // Vonage. No private key: answering and verifying need only the signature secret.
+  applicationId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  signatureSecret: "vonage-signature-secret-not-a-secret",
 };
 
 const unexpected = (name: string) => () => {
@@ -89,7 +98,8 @@ mock.module("../store/call.js", {
       return ok({ callId, reused: true });
     },
     appendTurn: unexpected("appendTurn"),
-    loadCall: unexpected("loadCall"),
+    // Reached only by a media upgrade whose token verified; no call exists in these tests.
+    loadCall: async () => err(appError("not_found", "No such call.", { retryable: false })),
     createInboundCall: async () => ok({ callId }),
     attachProviderCallId: unexpected("attachProviderCallId"),
     applyProviderStatus: async (params: StatusParams) => {
@@ -120,6 +130,7 @@ mock.module("@voxai/db", {
 const { CallManager } = await import("../calls/manager.js");
 const { createEngineServer } = await import("./server.js");
 const { createEngineClient } = await import("../../../worker/src/clients/engine-client.js");
+const { issueMediaToken } = await import("../secrets.js");
 
 const env = {
   NODE_ENV: "test",
@@ -400,4 +411,220 @@ test("a Plivo inbound call still routes by its form-encoded To", async () => {
   await response.body?.cancel();
 
   assert.deepEqual(seen.findInboundAgent, ["12025550131"]);
+});
+
+// --------------------------------------------------------------------- Exotel
+
+const exotelStreamSchema = z.object({ url: z.string() });
+
+test("an Exotel applet lookup is answered with a stream URL carrying the token in its path", async () => {
+  ourNumber = "+918030752400";
+  // The Voicebot applet's GET, with the secret the user put in the applet URL. Exotel writes
+  // numbers in Indian national format.
+  const query = new URLSearchParams({
+    secret: credentials.webhookSecret,
+    CallSid: "b6cfaf1c2e3d4f5a6b7c8d9e0f1a2b3c",
+    CallFrom: "09876543210",
+    CallTo: "08030752400",
+    From: "09876543210",
+    To: "08030752400",
+    Direction: "incoming",
+  });
+
+  const response = await fetch(`${baseUrl}/webhook/exotel/incoming?${query.toString()}`);
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /application\/json/);
+  const stream = new URL(exotelStreamSchema.parse(await response.json()).url);
+  assert.equal(stream.origin, "wss://engine.voxai.test");
+  const [, media, id, token] = stream.pathname.split("/");
+  assert.equal(media, "media");
+  assert.equal(id, callId);
+  assert.ok(token !== undefined && token.length > 0, "the token is in the path");
+  assert.equal(stream.searchParams.get("token"), null, "and not in the query string");
+  assert.deepEqual(seen.findInboundAgent.slice(0, 1), ["+918030752400"], "routed in E.164");
+});
+
+test("an Exotel request without the webhook secret is refused", async () => {
+  ourNumber = "+918030752400";
+  const query = new URLSearchParams({
+    secret: "guess",
+    CallSid: "b6cfaf1c2e3d4f5a6b7c8d9e0f1a2b3c",
+    From: "09876543210",
+    To: "08030752400",
+  });
+
+  const response = await fetch(`${baseUrl}/webhook/exotel/incoming?${query.toString()}`);
+  await response.body?.cancel();
+
+  assert.equal(response.status, 403);
+});
+
+test("an Exotel JSON status callback routes by CallSid and records the outcome", async () => {
+  ourCallId = "b6cfaf1c2e3d4f5a6b7c8d9e0f1a2b3c";
+  const response = await fetch(
+    `${baseUrl}/webhook/exotel/status?secret=${credentials.webhookSecret}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        CallSid: ourCallId,
+        EventType: "terminal",
+        Status: "no-answer",
+        DateUpdated: "2026-10-13 10:04:05",
+        ConversationDuration: 0,
+        Direction: "outbound-api",
+        To: "+919876543210",
+      }),
+    },
+  );
+  await response.body?.cancel();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(seen.findInboundAgent, [], "the recipient's number is not looked up");
+  assert.deepEqual(seen.applyProviderStatus, [
+    {
+      providerCallId: ourCallId,
+      telephonyProvider: "exotel",
+      providerStatus: "no-answer",
+      durationSec: 0,
+    },
+  ]);
+});
+
+// --------------------------------------------------------------------- Vonage
+
+/** Signs a body the way Vonage signs its webhooks: HS256 over claims hashing the body. */
+function vonageAuthorization(body: string): string {
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const claims = Buffer.from(
+    JSON.stringify({
+      iat: Math.floor(Date.now() / 1000),
+      jti: "c5ba8f24-1a14-4c10-bfdf-3fbe8ce511b5",
+      iss: "Vonage",
+      payload_hash: createHash("sha256").update(body).digest("hex"),
+      api_key: "a1b2c3d4",
+      application_id: credentials.applicationId,
+    }),
+  ).toString("base64url");
+  const signature = createHmac("sha256", credentials.signatureSecret)
+    .update(`${header}.${claims}`)
+    .digest("base64url");
+  return `Bearer ${header}.${claims}.${signature}`;
+}
+
+function postVonage(path: string, body: string, signed = true): Promise<Response> {
+  const headers = signed
+    ? { "content-type": "application/json", authorization: vonageAuthorization(body) }
+    : { "content-type": "application/json" };
+  return fetch(`${baseUrl}${path}`, { method: "POST", headers, body });
+}
+
+const vonageNccoSchema = z.array(
+  z.object({
+    action: z.literal("connect"),
+    endpoint: z.array(
+      z.object({
+        type: z.literal("websocket"),
+        uri: z.string(),
+        "content-type": z.string(),
+        headers: z.record(z.string(), z.string()),
+      }),
+    ),
+  }),
+);
+
+test("a Vonage inbound call is answered with an NCCO connecting it to the engine", async () => {
+  ourNumber = "+447700900000";
+  const answer = JSON.stringify({
+    to: "447700900000",
+    from: "447700900001",
+    uuid: "aaaaaaaa-0000-4000-8000-000000000001",
+    conversation_uuid: "CON-aaaaaaaa",
+  });
+
+  const response = await postVonage("/webhook/vonage/incoming", answer);
+
+  assert.equal(response.status, 200);
+  const endpoint = vonageNccoSchema.parse(await response.json())[0]?.endpoint[0];
+  assert.ok(endpoint !== undefined);
+  assert.equal(endpoint["content-type"], "audio/l16;rate=16000");
+  assert.equal(endpoint.headers["uuid"], "aaaaaaaa-0000-4000-8000-000000000001");
+  const stream = new URL(endpoint.uri);
+  assert.equal(stream.pathname, `/media/${callId}`);
+  assert.ok(stream.searchParams.get("token"), "the stream URL carries the media token");
+  assert.deepEqual(seen.findInboundAgent.slice(0, 1), ["+447700900000"], "routed in E.164");
+});
+
+test("a Vonage event routes by uuid and records the status", async () => {
+  ourCallId = "63f61863-4a51-4f6b-86e1-46edebcf9356";
+  const event = JSON.stringify({
+    from: "447700900001",
+    to: "447700900000",
+    uuid: ourCallId,
+    conversation_uuid: "CON-f972836a",
+    status: "completed",
+    direction: "outbound",
+    duration: "42",
+    timestamp: "2026-10-13T10:00:42.000Z",
+  });
+
+  const response = await postVonage("/webhook/vonage/status", event);
+  await response.body?.cancel();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(seen.findCallWorkspace, [
+    { providerCallId: ourCallId, telephonyProvider: "vonage" },
+  ]);
+  assert.deepEqual(seen.applyProviderStatus, [
+    {
+      providerCallId: ourCallId,
+      telephonyProvider: "vonage",
+      providerStatus: "completed",
+      durationSec: 42,
+    },
+  ]);
+});
+
+test("an unsigned Vonage event is refused before it changes anything", async () => {
+  ourCallId = "63f61863-4a51-4f6b-86e1-46edebcf9356";
+  const event = JSON.stringify({ uuid: ourCallId, status: "completed" });
+
+  const response = await postVonage("/webhook/vonage/status", event, false);
+  await response.body?.cancel();
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(seen.applyProviderStatus, []);
+});
+
+// ---------------------------------------------------------------- media token
+
+/** The status an upgrade request is refused with. */
+function upgradeStatus(path: string): Promise<number | undefined> {
+  return new Promise((resolve, reject) => {
+    const upgrade = httpRequest(`${baseUrl}${path}`, {
+      headers: {
+        Connection: "Upgrade",
+        Upgrade: "websocket",
+        "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+      },
+    });
+    upgrade.on("response", (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    });
+    upgrade.on("error", reject);
+    upgrade.end();
+  });
+}
+
+test("a media token in the last path segment is verified like one in the query string", async () => {
+  const token = issueMediaToken({ masterKey: env.CREDENTIAL_ENCRYPTION_KEY, callId });
+
+  // Past the token check to the call lookup, which finds nothing in this test.
+  assert.equal(await upgradeStatus(`/media/${callId}/${token}`), 404);
+  assert.equal(await upgradeStatus(`/media/${callId}?token=${token}`), 404);
+  // A forged token stops at the check.
+  assert.equal(await upgradeStatus(`/media/${callId}/forged-token`), 403);
 });

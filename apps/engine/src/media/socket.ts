@@ -48,7 +48,8 @@ export type AdapterSocket = {
   readonly readyState: number;
   addEventListener: (type: string, listener: AdapterListener) => void;
   removeEventListener: (type: string, listener: AdapterListener) => void;
-  send: (data: string) => void;
+  /** Text for JSON protocols; bytes for Vonage, whose audio frames are binary. */
+  send: (data: string | Uint8Array) => void;
   close: (code?: number, reason?: string) => void;
 };
 
@@ -82,7 +83,8 @@ export type WsSocket = {
   readonly readyState: number;
   on: (type: string, listener: WsListener) => void;
   off: (type: string, listener: WsListener) => void;
-  send: (data: string) => void;
+  /** `ws` sends a string as a text frame and bytes as a binary frame. */
+  send: (data: string | Uint8Array) => void;
   close: (code?: number, reason?: string) => void;
 };
 

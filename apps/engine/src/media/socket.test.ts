@@ -25,10 +25,10 @@ type CloseCall = {
  */
 class FakeSocket extends EventEmitter implements WsSocket {
   readyState = 1;
-  readonly sent: string[] = [];
+  readonly sent: (string | Uint8Array)[] = [];
   closedWith: CloseCall | null = null;
 
-  send(data: string): void {
+  send(data: string | Uint8Array): void {
     this.sent.push(data);
   }
 
@@ -205,6 +205,13 @@ test("a send on a closed socket is dropped rather than thrown", () => {
   adapter.send("late audio");
 
   assert.deepEqual(socket.sent, []);
+});
+
+test("a binary send reaches the socket as bytes, for Vonage's audio frames", () => {
+  const { socket, adapter } = bridged();
+  const frame = new Uint8Array([1, 2, 3, 4]);
+  adapter.send(frame);
+  assert.deepEqual(socket.sent, [frame]);
 });
 
 test("a send on an open socket reaches the socket", () => {

@@ -1,20 +1,23 @@
 import type { RunnableTelephonyProviderId } from "@voxai/core";
+import { exotelAdapter } from "./exotel";
 import { plivoAdapter } from "./plivo";
 import { telnyxAdapter } from "./telnyx";
 import type { TelephonyAdapter } from "./types";
 import { twilioAdapter } from "./twilio";
+import { vonageAdapter } from "./vonage";
 import { webAdapter } from "./web";
 
 /**
  * The telephony adapters, by provider id.
  *
  * Deliberately a partial map over the registry's telephony providers rather than a
- * total one, matching the STT, LLM and TTS registries. `@voxai/core` lists `exotel`
- * and `sip` because they are real providers the UI may offer; nothing here implements
- * them, so they are absent rather than present with a stub.
+ * total one, matching the STT, LLM and TTS registries. `@voxai/core` lists `sip`
+ * because it is a real provider the UI may offer; nothing here implements it (it needs a
+ * media gateway, see `docs/design/generic-sip.md`), so it is absent rather than present
+ * with a stub.
  *
  * That distinction earns its keep. A stub returning `err("internal")` would satisfy the
- * type and then look implemented to every caller: the UI would offer Exotel, a user
+ * type and then look implemented to every caller: the UI would offer a SIP trunk, a user
  * would connect it, and the first call would fail with a message that reads like our
  * bug rather than a missing feature.
  *
@@ -25,6 +28,8 @@ export const telephonyAdapters = {
   twilio: twilioAdapter,
   plivo: plivoAdapter,
   telnyx: telnyxAdapter,
+  exotel: exotelAdapter,
+  vonage: vonageAdapter,
   web: webAdapter,
 } satisfies Readonly<Record<RunnableTelephonyProviderId, TelephonyAdapter>>;
 

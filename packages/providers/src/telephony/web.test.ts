@@ -130,7 +130,7 @@ test("web frame: malformed JSON yields an error event rather than throwing", () 
 // -------------------------------------------------------------------- registry
 
 test("registry: the implemented providers resolve to their adapters", () => {
-  for (const id of ["twilio", "plivo", "telnyx", "web"]) {
+  for (const id of ["twilio", "plivo", "telnyx", "exotel", "vonage", "web"]) {
     const adapter = telephonyFor(id);
     assert.ok(adapter !== undefined, `${id} should have an adapter`);
     assert.equal(adapter.providerId, id);
@@ -139,9 +139,8 @@ test("registry: the implemented providers resolve to their adapters", () => {
 
 test("registry: unimplemented providers resolve to undefined, not to a stub", () => {
   // A stub returning `err("internal")` would satisfy the type and then look implemented to
-  // every caller: the UI would offer Exotel, a user would connect it, and the first call
+  // every caller: the UI would offer a SIP trunk, a user would connect it, and the first call
   // would fail with a message that reads like our bug rather than a missing feature.
-  assert.equal(telephonyFor("exotel"), undefined);
   assert.equal(telephonyFor("sip"), undefined);
 });
 

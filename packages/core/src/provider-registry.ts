@@ -31,6 +31,11 @@ export type CredentialField = {
   readonly hint?: string;
   /** Whether the provider works without it. */
   readonly optional?: boolean;
+  /**
+   * Whether the value spans several lines, such as a PEM private key. A single-line
+   * input drops the line breaks, so these need a multi-line control.
+   */
+  readonly multiline?: boolean;
 };
 
 const apiKeyField = {
@@ -652,17 +657,71 @@ export const telephonyProviders = [
     kind: "telephony",
     id: "exotel",
     name: "Exotel",
-    runnable: false,
+    runnable: true,
+    // The Voicebot applet streams raw 16-bit little-endian PCM at 8kHz by default.
     audio: { encoding: "linear16", sampleRate: 8000 },
     numberProvisioning: false,
-    callTransfer: true,
-    dtmf: false,
+    // Exotel documents no API for redirecting a live call, so there is nothing to
+    // transfer with.
+    callTransfer: false,
+    dtmf: true,
     credentials: [
       { key: "accountSid", label: "Account SID", secret: false },
       { key: "apiKey", label: "API key", secret: true },
       { key: "apiToken", label: "API token", secret: true },
-      { key: "subdomain", label: "Subdomain", secret: false },
+      {
+        key: "subdomain",
+        label: "API subdomain",
+        secret: false,
+        hint: "api.in.exotel.com for the Mumbai cluster, api.exotel.com for Singapore. Shown under API Settings in the Exotel dashboard.",
+      },
+      {
+        // Exotel signs nothing it sends, so a shared secret in the callback URL is
+        // the only way to tell its requests from anyone else's. Required for that
+        // reason: without it no Exotel webhook can be trusted.
+        key: "webhookSecret",
+        label: "Webhook secret",
+        secret: true,
+        hint: "Any long random string. Add it to your Voicebot applet URL as ?secret=… so VoxAI can tell Exotel's requests from anyone else's.",
+      },
     ],
+    docsUrl: "https://my.exotel.com",
+  },
+  {
+    kind: "telephony",
+    id: "vonage",
+    name: "Vonage",
+    runnable: true,
+    // The websocket endpoint is asked for 16kHz linear PCM, the rate Vonage recommends.
+    audio: { encoding: "linear16", sampleRate: 16000 },
+    numberProvisioning: false,
+    callTransfer: true,
+    dtmf: true,
+    credentials: [
+      {
+        key: "applicationId",
+        label: "Application ID",
+        secret: false,
+        hint: "The Voice application in the Vonage dashboard, under Applications.",
+      },
+      {
+        // Vonage authenticates Voice API requests with a JWT the application signs
+        // itself, so the private key is the credential rather than an API secret.
+        key: "privateKey",
+        label: "Private key",
+        secret: true,
+        multiline: true,
+        hint: "The full contents of the private.key file downloaded when the application was created, including the BEGIN and END lines.",
+      },
+      {
+        // Webhooks are signed with this rather than with the private key.
+        key: "signatureSecret",
+        label: "Signature secret",
+        secret: true,
+        hint: "In the Vonage dashboard under API Settings, then Signature secret.",
+      },
+    ],
+    docsUrl: "https://dashboard.nexmo.com",
   },
   {
     kind: "telephony",

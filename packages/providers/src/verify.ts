@@ -11,6 +11,8 @@ import {
   openAiCompatibleProviders as compatible,
   type OpenAiCompatibleProvider,
 } from "./llm/openai-compatible";
+import { exotelAccountUrl, exotelApiHost } from "./telephony/exotel";
+import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
 
 /**
@@ -331,6 +333,12 @@ const telnyxProbe: Probe = async ({ credentials, signal }) => {
   });
 };
 
+/**
+ * Exotel: one page of the account's call log, through the same v1 API and host checks the
+ * adapter dials with, so a subdomain the adapter would refuse fails here too. The webhook
+ * secret is required as well, since no call can be verified without it, though only we
+ * can check it.
+ */
 const exotelProbe: Probe = async ({ credentials, signal }) => {
   const accountSid = requireCredential(credentials, "exotel", "accountSid");
   if (!accountSid.ok) return accountSid;
@@ -340,11 +348,37 @@ const exotelProbe: Probe = async ({ credentials, signal }) => {
   if (!apiToken.ok) return apiToken;
   const subdomain = requireCredential(credentials, "exotel", "subdomain");
   if (!subdomain.ok) return subdomain;
+  const webhookSecret = requireCredential(credentials, "exotel", "webhookSecret");
+  if (!webhookSecret.ok) return webhookSecret;
+  const host = exotelApiHost(subdomain.value);
+  if (!host.ok) return host;
 
   return authenticatedRequest({
-    url: `https://${subdomain.value}/v2_1/Accounts/${encodeURIComponent(accountSid.value)}/Calls?PageSize=1`,
+    url: exotelAccountUrl(
+      { host: host.value, accountSid: accountSid.value },
+      "Calls.json?PageSize=1",
+    ),
     headers: { Authorization: basicAuth(apiKey.value, apiToken.value) },
     providerId: "exotel",
+    signal,
+  });
+};
+
+/**
+ * Vonage: one page of the application's calls, authenticated with a JWT signed by the
+ * private key. That proves the key parses, belongs to the application, and is accepted.
+ * The signature secret is required too, though only an incoming webhook can test it.
+ */
+const vonageProbe: Probe = async ({ credentials, signal }) => {
+  const signatureSecret = requireCredential(credentials, "vonage", "signatureSecret");
+  if (!signatureSecret.ok) return signatureSecret;
+  const authorization = vonageAuthorization(credentials);
+  if (!authorization.ok) return authorization;
+
+  return authenticatedRequest({
+    url: "https://api.nexmo.com/v1/calls?page_size=1",
+    headers: { Authorization: authorization.value },
+    providerId: "vonage",
     signal,
   });
 };
@@ -393,6 +427,7 @@ const probes = {
     plivo: plivoProbe,
     telnyx: telnyxProbe,
     exotel: exotelProbe,
+    vonage: vonageProbe,
   },
   // `satisfies` rather than an annotation, so the literal keys stay visible to the
   // compiler while still being checked against the contract. An annotation here would

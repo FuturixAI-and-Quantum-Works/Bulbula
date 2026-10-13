@@ -49,10 +49,12 @@ export type ProviderCredentialFormProps = {
  * A Google service account is a few kilobytes of JSON, and typing it into a
  * single-line input means the user can see about forty characters of it at a time.
  * Keyed off the field's own shape rather than a provider name: any field carrying a
- * JSON document gets the bigger control.
+ * JSON document gets the bigger control, as does any field the registry marks
+ * `multiline`, such as Vonage's PEM private key, whose line breaks a single-line
+ * input would strip.
  */
 function isMultiline(field: CredentialField): boolean {
-  return field.key.toLowerCase().includes("json");
+  return field.multiline === true || field.key.toLowerCase().includes("json");
 }
 
 /**

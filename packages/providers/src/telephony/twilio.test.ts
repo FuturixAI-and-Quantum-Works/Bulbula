@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import { ignoredFrame, parseTwilioFrame, twilioAdapter, twilioFormSignature } from "./twilio";
+import { scriptFetch } from "../testing/fake-fetch";
 import { decodeBase64Audio, encodeBase64Audio } from "./wire";
 import type { MediaEvent } from "./types";
 
@@ -451,4 +452,201 @@ test("twiml: the stream instruction escapes the ampersands in a signed URL", asy
 test("registry: the adapter declares the audio profile the engine transcodes for", () => {
   assert.deepEqual(twilioAdapter.audio, { encoding: "mulaw", sampleRate: 8000 });
   assert.equal(twilioAdapter.providerId, "twilio");
+});
+
+const numbersUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/IncomingPhoneNumbers.json`;
+const secondPageUri = `/2010-04-01/Accounts/${accountSid}/IncomingPhoneNumbers.json?PageSize=1000&Page=1&PageToken=PA123`;
+const engineIncoming = "https://engine.voxai.example.com/webhook/twilio/incoming";
+const basicAuth = `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}`;
+
+type TwilioNumberJson = {
+  readonly sid: string;
+  readonly phone_number: string;
+  readonly friendly_name: string;
+  readonly voice_url: string;
+  readonly voice_application_sid: string | null;
+  readonly trunk_sid: string | null;
+  readonly capabilities: Readonly<Record<"voice" | "sms", boolean>> & {
+    readonly mms?: boolean;
+    readonly fax?: boolean;
+  };
+};
+
+function twilioNumber(overrides: Partial<TwilioNumberJson>): TwilioNumberJson {
+  return {
+    sid: "PN00000000000000000000000000000001",
+    phone_number: "+14155550100",
+    friendly_name: "(415) 555-0100",
+    voice_url: "",
+    voice_application_sid: null,
+    trunk_sid: null,
+    capabilities: { voice: true, sms: true, mms: false, fax: false },
+    ...overrides,
+  };
+}
+
+test("Twilio listNumbers: follows next_page_uri and reads each number's voice_url", async (t) => {
+  const sent = scriptFetch(t, (request) =>
+    request.url.includes("PageToken")
+      ? {
+          json: {
+            incoming_phone_numbers: [
+              twilioNumber({
+                sid: "PN3",
+                phone_number: "+14155550103",
+                voice_url: "https://other.example.com/voice",
+                voice_application_sid: "AP123",
+              }),
+              twilioNumber({
+                sid: "PN4",
+                phone_number: "+14155550104",
+                voice_url: engineIncoming,
+                trunk_sid: "TK123",
+              }),
+            ],
+            next_page_uri: null,
+          },
+        }
+      : {
+          json: {
+            incoming_phone_numbers: [
+              twilioNumber({ sid: "PN1", voice_url: engineIncoming }),
+              twilioNumber({
+                sid: "PN2",
+                phone_number: "+14155550102",
+                friendly_name: "",
+                capabilities: { voice: true, sms: false },
+              }),
+            ],
+            next_page_uri: secondPageUri,
+          },
+        },
+  );
+
+  const listed = await twilioAdapter.listNumbers?.({ credentials });
+
+  assert.deepEqual(
+    sent.map(({ method, url, authorization }) => ({ method, url, authorization })),
+    [
+      { method: "GET", url: `${numbersUrl}?PageSize=1000`, authorization: basicAuth },
+      { method: "GET", url: `https://api.twilio.com${secondPageUri}`, authorization: basicAuth },
+    ],
+  );
+  assert.deepEqual(listed, {
+    ok: true,
+    value: [
+      {
+        phoneNumber: "+14155550100",
+        providerNumberId: "PN1",
+        label: "(415) 555-0100",
+        capabilities: { voice: true, sms: true },
+        inboundUrl: engineIncoming,
+        onTrunk: false,
+      },
+      {
+        phoneNumber: "+14155550102",
+        providerNumberId: "PN2",
+        label: null,
+        capabilities: { voice: true, sms: false },
+        inboundUrl: null,
+        onTrunk: false,
+      },
+      {
+        // An application sid overrides voice_url, so the URL is not where calls go.
+        phoneNumber: "+14155550103",
+        providerNumberId: "PN3",
+        label: "(415) 555-0100",
+        capabilities: { voice: true, sms: true },
+        inboundUrl: null,
+        onTrunk: false,
+      },
+      {
+        // A trunk overrides voice_url too, and VoxAI does not take a number off a trunk.
+        phoneNumber: "+14155550104",
+        providerNumberId: "PN4",
+        label: "(415) 555-0100",
+        capabilities: { voice: true, sms: true },
+        inboundUrl: null,
+        onTrunk: true,
+      },
+    ],
+  });
+});
+
+test("Twilio listNumbers: a carrier error is an Err", async (t) => {
+  scriptFetch(t, () => ({ status: 500, json: { message: "boom" } }));
+  const listed = await twilioAdapter.listNumbers?.({ credentials });
+  assert.ok(listed !== undefined && !listed.ok);
+  assert.equal(listed.error.code, "provider_error");
+});
+
+const pn1Url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/IncomingPhoneNumbers/PN1.json`;
+
+test("Twilio setInboundUrl: reads the number, then posts VoiceUrl and clears its application", async (t) => {
+  const sent = scriptFetch(t, () => ({
+    json: twilioNumber({ sid: "PN1", voice_application_sid: "AP123" }),
+  }));
+  const result = await twilioAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "PN1",
+    url: engineIncoming,
+  });
+
+  assert.deepEqual(result, { ok: true, value: undefined });
+  assert.deepEqual(sent, [
+    { method: "GET", url: pn1Url, authorization: basicAuth, contentType: null, body: null },
+    {
+      method: "POST",
+      url: pn1Url,
+      authorization: basicAuth,
+      contentType: "application/x-www-form-urlencoded",
+      body: new URLSearchParams({
+        VoiceUrl: engineIncoming,
+        VoiceMethod: "POST",
+        VoiceApplicationSid: "",
+      }).toString(),
+    },
+  ]);
+});
+
+test("Twilio setInboundUrl: a number on a SIP trunk is refused and never updated", async (t) => {
+  const sent = scriptFetch(t, () => ({ json: twilioNumber({ sid: "PN1", trunk_sid: "TK123" }) }));
+  const result = await twilioAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "PN1",
+    url: engineIncoming,
+  });
+
+  assert.ok(result !== undefined && !result.ok);
+  assert.equal(result.error.code, "unsupported");
+  assert.match(result.error.message, /trunk/);
+  assert.deepEqual(
+    sent.map(({ method }) => method),
+    ["GET"],
+  );
+});
+
+test("Twilio setInboundUrl: null clears VoiceUrl", async (t) => {
+  const sent = scriptFetch(t, () => ({ json: { sid: "PN1" } }));
+  const result = await twilioAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "PN1",
+    url: null,
+  });
+
+  assert.deepEqual(result, { ok: true, value: undefined });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.method, "POST");
+  assert.equal(sent[0]?.body, "VoiceUrl=");
+});
+
+test("Twilio setInboundUrl: a carrier error is an Err", async (t) => {
+  scriptFetch(t, () => ({ status: 404, json: { message: "not found" } }));
+  const result = await twilioAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "PN404",
+    url: engineIncoming,
+  });
+  assert.ok(result !== undefined && !result.ok);
+  assert.match(result.error.message, /404/);
 });

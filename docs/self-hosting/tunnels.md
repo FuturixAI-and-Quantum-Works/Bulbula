@@ -89,11 +89,15 @@ Treat those logs as sensitive, and rotate the secret if they leak.
 **Outbound calls need no carrier configuration.** The engine sends the status and audio URLs
 with every call it places.
 
-**Inbound calls need the number's voice webhook to point at the engine.** Numbers bought in
-the VoxAI dashboard get this webhook when you buy them, so set it by hand only for numbers you
-bought in the carrier's console, or after the tunnel address changes. First connect the
-carrier's credentials in **Connections**, because the engine uses them to verify the
-carrier's signatures.
+**Inbound calls need the number's voice webhook to point at the engine.** VoxAI does not buy
+numbers. You import the numbers already on your carrier account on the **Numbers** page. For
+Twilio and Plivo, VoxAI sets the number's webhook to the engine when you import it. For
+Telnyx, it assigns the number to the Call Control application in your credentials, so that
+application's webhook must point at the engine (see below). Exotel and Vonage numbers are
+added by hand, and you set their webhook yourself. Every number needs its webhook set again
+after the tunnel address changes. First connect the carrier's
+credentials in **Connections**, because the engine uses them to verify the carrier's
+signatures.
 
 ### Twilio
 
@@ -117,10 +121,10 @@ carrier's signatures.
    Control application.
 2. Set the **Webhook URL** to `https://<your-engine>/webhook/telnyx/incoming`, with webhook API
    version 2.
-3. Assign your number to the application.
-4. In **Connections** in VoxAI, enter the application's ID as the **Connection ID**,
+3. In **Connections** in VoxAI, enter the application's ID as the **Connection ID**,
    and the public key from the Telnyx **API Keys** page as the **Webhook public key**. Inbound
    calls are rejected without the public key.
+4. Import the number on the VoxAI **Numbers** page, which assigns it to the application.
 
 ## Troubleshooting
 

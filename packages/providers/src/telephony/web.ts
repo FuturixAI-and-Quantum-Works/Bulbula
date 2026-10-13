@@ -334,11 +334,10 @@ function attachMediaSocket(params: {
 // ----------------------------------------------------------------- the adapter
 
 /**
- * No `searchNumbers`, `buyNumber` or `releaseNumber`.
+ * No `listNumbers` or `setInboundUrl`.
  *
  * They are optional on the interface, and leaving them off is how the engine and the UI
- * learn this provider has no numbers — better than three methods that exist to return
- * errors, which the UI would have to special-case anyway.
+ * learn this provider has no numbers, rather than two methods that exist to return errors.
  */
 export const webAdapter: TelephonyAdapter = {
   providerId,

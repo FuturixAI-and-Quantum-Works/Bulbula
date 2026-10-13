@@ -4,7 +4,7 @@ import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
 import type { AudioChunk, Credentials } from "../types";
 import type {
-  AvailableNumber,
+  CarrierNumber,
   MediaEvent,
   MediaSession,
   PlaceCallParams,
@@ -21,7 +21,9 @@ import {
   fetchParsed,
   formParamsRecord,
   groupedFormParams,
+  maxListedNumbers,
   providerRequest,
+  unsupportedOperation,
   readHeader,
   safeJsonParse,
   type Draft,
@@ -843,148 +845,139 @@ function attachMediaSocket(params: {
   };
 }
 
-// ---------------------------------------------------------------- provisioning
+// --------------------------------------------------------------------- numbers
 
-const availableNumbersSchema = z.object({
-  available_phone_numbers: z.array(
-    z.object({
-      phone_number: z.string().min(1),
-      iso_country: z.string().optional(),
-      region: z.string().optional(),
-      locality: z.string().nullish(),
-      capabilities: z
-        .object({ voice: z.boolean().optional(), SMS: z.boolean().optional() })
-        .optional(),
-    }),
-  ),
+/*
+  https://www.twilio.com/docs/phone-numbers/api/incomingphonenumber-resource
+
+  Twilio keeps the voice webhook on the number itself, so listing reads `voice_url` and
+  pointing writes `VoiceUrl`. A number with `voice_application_sid` or `trunk_sid` set
+  ignores `voice_url`, so such a number reports no inbound URL: its calls go elsewhere.
+
+  Pointing a number at the engine also clears `VoiceApplicationSid`, because the user asked
+  VoxAI to answer it and the application would otherwise keep winning. A number on an
+  Elastic SIP trunk is refused instead: the trunk is shared infrastructure the user set up
+  deliberately, and detaching it from VoxAI could break their other routing.
+*/
+
+const twilioOrigin = "https://api.twilio.com";
+
+const incomingNumberSchema = z.object({
+  sid: z.string().min(1),
+  phone_number: z.string().min(1),
+  friendly_name: z.string().nullish(),
+  voice_url: z.string().nullish(),
+  voice_application_sid: z.string().nullish(),
+  trunk_sid: z.string().nullish(),
+  capabilities: z.object({ voice: z.boolean().optional(), sms: z.boolean().optional() }).optional(),
 });
 
-/**
- * Searches Twilio's inventory for buyable numbers.
- *
- * Local numbers only. Toll-free and mobile inventories sit at sibling paths with
- * different pricing and regulatory requirements, so offering them means a `type`
- * parameter on this call rather than a broader search here.
- *
- * `monthlyCostMicros` is left absent on every result. Twilio does not price numbers on
- * this endpoint — that needs a separate call to the Pricing API — and a plausible
- * guessed figure in a field the UI renders as a monthly charge is worse than nothing.
- */
-async function searchNumbers(params: {
+const incomingNumbersPageSchema = z.object({
+  incoming_phone_numbers: z.array(incomingNumberSchema),
+  next_page_uri: z.string().nullish(),
+});
+
+function nonEmpty(value: string | null | undefined): string | null {
+  return value === undefined || value === null || value.trim() === "" ? null : value;
+}
+
+function numberPath(auth: TwilioAuth, providerNumberId: string): string {
+  return accountPath(auth, `IncomingPhoneNumbers/${encodeURIComponent(providerNumberId)}.json`);
+}
+
+async function listNumbers(params: {
   readonly credentials: Credentials;
-  readonly country: string;
-  readonly areaCode?: string;
   readonly signal?: AbortSignal;
-}): Promise<Result<readonly AvailableNumber[]>> {
+}): Promise<Result<readonly CarrierNumber[]>> {
   const auth = readAuth(params.credentials);
   if (!auth.ok) return auth;
 
-  const query = new URLSearchParams({ VoiceEnabled: "true" });
-  if (params.areaCode !== undefined) query.set("AreaCode", params.areaCode);
+  const numbers: CarrierNumber[] = [];
+  let url: string | null = accountPath(auth.value, "IncomingPhoneNumbers.json?PageSize=1000");
 
-  const found = await fetchParsed(
-    availableNumbersSchema,
-    providerRequest(
-      {
-        url: accountPath(
-          auth.value,
-          `AvailablePhoneNumbers/${encodeURIComponent(params.country)}/Local.json?${query.toString()}`,
-        ),
-        headers: readHeaders(auth.value),
-        providerId,
-      },
-      params.signal,
-    ),
-    "the number search",
-  );
-  if (!found.ok) return found;
+  while (url !== null && numbers.length < maxListedNumbers) {
+    // eslint-disable-next-line no-await-in-loop -- each page names the next
+    const page = await fetchParsed(
+      incomingNumbersPageSchema,
+      providerRequest({ url, headers: readHeaders(auth.value), providerId }, params.signal),
+      "the account's phone numbers",
+    );
+    if (!page.ok) return page;
 
-  return ok(
-    found.value.available_phone_numbers.map((entry) => {
-      const number: Draft<AvailableNumber> = {
+    for (const entry of page.value.incoming_phone_numbers) {
+      const onTrunk = nonEmpty(entry.trunk_sid) !== null;
+      const routedElsewhere = onTrunk || nonEmpty(entry.voice_application_sid) !== null;
+      numbers.push({
         phoneNumber: entry.phone_number,
-        country: entry.iso_country ?? params.country,
+        providerNumberId: entry.sid,
+        label: nonEmpty(entry.friendly_name),
         capabilities: {
           voice: entry.capabilities?.voice ?? true,
-          sms: entry.capabilities?.SMS ?? false,
+          sms: entry.capabilities?.sms ?? false,
         },
-      };
-      // `region` is the state or province; `locality` the town. Either is a useful label
-      // in the picker, and Twilio sometimes sends only one.
-      const label = entry.region ?? entry.locality;
-      if (label !== undefined && label !== null && label !== "") number.region = label;
-      return number;
-    }),
-  );
+        inboundUrl: routedElsewhere ? null : nonEmpty(entry.voice_url),
+        onTrunk,
+      });
+    }
+
+    const next = nonEmpty(page.value.next_page_uri);
+    url = next === null ? null : `${twilioOrigin}${next}`;
+  }
+
+  return ok(numbers.slice(0, maxListedNumbers));
 }
 
-const incomingNumberSchema = z.object({ sid: z.string().min(1) });
-
-/**
- * Buys a number and points its voice webhook at us.
- *
- * `VoiceUrl` goes directly on the number, which is a genuine difference from Plivo:
- * there is no intermediate Application resource to create first.
- */
-async function buyNumber(params: {
-  readonly credentials: Credentials;
-  readonly phoneNumber: string;
-  readonly voiceWebhookUrl: string;
-  readonly signal?: AbortSignal;
-}): Promise<Result<{ readonly providerNumberId: string }>> {
-  const auth = readAuth(params.credentials);
-  if (!auth.ok) return auth;
-
-  const bought = await fetchParsed(
-    incomingNumberSchema,
-    providerRequest(
-      {
-        url: accountPath(auth.value, "IncomingPhoneNumbers.json"),
-        method: "POST",
-        headers: writeHeaders(auth.value),
-        body: new URLSearchParams({
-          PhoneNumber: params.phoneNumber,
-          VoiceUrl: params.voiceWebhookUrl,
-          VoiceMethod: "POST",
-        }).toString(),
-        providerId,
-      },
-      params.signal,
-    ),
-    // Worth being blunt in the message: by the time this fails the number is already
-    // rented and billing, and it cannot be released without the SID we did not get.
-    "the purchased number, so it is now rented but not recorded — check the Twilio console before retrying, or it will be rented twice",
-  );
-  if (!bought.ok) return bought;
-
-  return ok({ providerNumberId: bought.value.sid });
-}
-
-async function releaseNumber(params: {
+async function setInboundUrl(params: {
   readonly credentials: Credentials;
   readonly providerNumberId: string;
+  readonly url: string | null;
   readonly signal?: AbortSignal;
 }): Promise<Result<void>> {
   const auth = readAuth(params.credentials);
   if (!auth.ok) return auth;
 
+  let body = new URLSearchParams({ VoiceUrl: "" });
+  if (params.url !== null) {
+    const current = await fetchParsed(
+      incomingNumberSchema,
+      providerRequest(
+        {
+          url: numberPath(auth.value, params.providerNumberId),
+          headers: readHeaders(auth.value),
+          providerId,
+        },
+        params.signal,
+      ),
+      "the phone number",
+    );
+    if (!current.ok) return current;
+    if (nonEmpty(current.value.trunk_sid) !== null) {
+      return err(
+        unsupportedOperation(
+          providerId,
+          "An Elastic SIP trunk owns this number's routing. Remove the number from the trunk in the Twilio console first.",
+        ),
+      );
+    }
+    body = new URLSearchParams({
+      VoiceUrl: params.url,
+      VoiceMethod: "POST",
+      VoiceApplicationSid: "",
+    });
+  }
+
   const response = await providerFetch(
     providerRequest(
       {
-        url: accountPath(
-          auth.value,
-          `IncomingPhoneNumbers/${encodeURIComponent(params.providerNumberId)}.json`,
-        ),
-        method: "DELETE",
-        headers: readHeaders(auth.value),
+        url: numberPath(auth.value, params.providerNumberId),
+        method: "POST",
+        headers: writeHeaders(auth.value),
+        body: body.toString(),
         providerId,
       },
       params.signal,
     ),
   );
-
-  // Already released is the state this asked for, not a failure.
-  if (!response.ok && response.error.details?.status === 404) return ok(undefined);
   return response.ok ? ok(undefined) : err(response.error);
 }
 
@@ -1004,7 +997,6 @@ export const twilioAdapter: TelephonyAdapter = {
       body: streamTwiml(params.streamUrl, params.customParameters),
     }),
   attachMediaSocket,
-  searchNumbers,
-  buyNumber,
-  releaseNumber,
+  listNumbers,
+  setInboundUrl,
 };

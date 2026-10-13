@@ -62,12 +62,10 @@ test("web: parseWebhook refuses rather than treating an unsigned request as trus
   assert.equal(result.error.code, "forbidden");
 });
 
-test("web: no number provisioning methods are declared at all", () => {
-  // Left off rather than present-and-failing, so the UI can tell there are no numbers here
-  // instead of having to special-case three errors.
-  assert.equal(webAdapter.searchNumbers, undefined);
-  assert.equal(webAdapter.buyNumber, undefined);
-  assert.equal(webAdapter.releaseNumber, undefined);
+test("web: no number methods are declared at all", () => {
+  // Left off rather than present-and-failing, so the UI can tell there are no numbers here.
+  assert.equal(webAdapter.listNumbers, undefined);
+  assert.equal(webAdapter.setInboundUrl, undefined);
 });
 
 test("web: the audio profile is 16kHz, above telephone quality", () => {

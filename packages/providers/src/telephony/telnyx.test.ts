@@ -3,6 +3,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { z } from "zod";
 import { ignoredFrame, parseTelnyxFrame, telnyxAdapter } from "./telnyx";
+import { scriptFetch } from "../testing/fake-fetch";
 import { encodeBase64Audio } from "./wire";
 import type { MediaEvent } from "./types";
 
@@ -529,4 +530,151 @@ test("inbound: a missing API key is reported without calling Telnyx", async (t) 
 test("registry: the adapter declares linear16 at 8kHz", () => {
   assert.deepEqual(telnyxAdapter.audio, { encoding: "linear16", sampleRate: 8000 });
   assert.equal(telnyxAdapter.providerId, "telnyx");
+});
+
+const telnyxBearer = "Bearer KEY_test_not_a_real_key";
+const telnyxEngineIncoming = "https://engine.voxai.example.com/webhook/telnyx/incoming";
+
+function phoneNumbersPage(pageNumber: number, data: readonly unknown[]) {
+  return {
+    data,
+    meta: { page_number: pageNumber, page_size: 250, total_pages: 2, total_results: data.length },
+  };
+}
+
+test("Telnyx listNumbers: pages to total_pages and reads each connection's webhook", async (t) => {
+  const sent = scriptFetch(t, (request) => {
+    if (request.url.includes("page%5Bnumber%5D=1")) {
+      return {
+        json: phoneNumbersPage(1, [
+          {
+            id: "111",
+            phone_number: "+14155550100",
+            connection_id: "1234567890",
+            messaging_profile_id: "mp-1",
+          },
+        ]),
+      };
+    }
+    if (request.url.includes("page%5Bnumber%5D=2")) {
+      return {
+        json: phoneNumbersPage(2, [
+          { id: "222", phone_number: "+14155550102", connection_id: "sip-999" },
+          { id: "333", phone_number: "+14155550103", connection_id: null },
+        ]),
+      };
+    }
+    if (request.url.endsWith("/call_control_applications/1234567890")) {
+      return { json: { data: { id: "1234567890", webhook_event_url: telnyxEngineIncoming } } };
+    }
+    return { status: 404, json: { errors: [{ title: "Resource not found" }] } };
+  });
+
+  const listed = await telnyxAdapter.listNumbers?.({ credentials });
+
+  assert.deepEqual(
+    sent.map(({ method, url, authorization }) => ({ method, url, authorization })),
+    [
+      {
+        method: "GET",
+        url: "https://api.telnyx.com/v2/phone_numbers?page%5Bnumber%5D=1&page%5Bsize%5D=250",
+        authorization: telnyxBearer,
+      },
+      {
+        method: "GET",
+        url: "https://api.telnyx.com/v2/phone_numbers?page%5Bnumber%5D=2&page%5Bsize%5D=250",
+        authorization: telnyxBearer,
+      },
+      {
+        method: "GET",
+        url: "https://api.telnyx.com/v2/call_control_applications/1234567890",
+        authorization: telnyxBearer,
+      },
+      {
+        method: "GET",
+        url: "https://api.telnyx.com/v2/call_control_applications/sip-999",
+        authorization: telnyxBearer,
+      },
+    ],
+  );
+  assert.deepEqual(listed, {
+    ok: true,
+    value: [
+      {
+        phoneNumber: "+14155550100",
+        providerNumberId: "111",
+        label: null,
+        capabilities: { voice: true, sms: true },
+        inboundUrl: telnyxEngineIncoming,
+        onTrunk: false,
+      },
+      {
+        // A 404 on the connection means it is not a Call Control application.
+        phoneNumber: "+14155550102",
+        providerNumberId: "222",
+        label: null,
+        capabilities: { voice: true, sms: false },
+        inboundUrl: null,
+        onTrunk: false,
+      },
+      {
+        phoneNumber: "+14155550103",
+        providerNumberId: "333",
+        label: null,
+        capabilities: { voice: true, sms: false },
+        inboundUrl: null,
+        onTrunk: false,
+      },
+    ],
+  });
+});
+
+test("Telnyx listNumbers: a carrier error is an Err", async (t) => {
+  scriptFetch(t, () => ({ status: 500, json: { errors: [] } }));
+  const listed = await telnyxAdapter.listNumbers?.({ credentials });
+  assert.ok(listed !== undefined && !listed.ok);
+  assert.equal(listed.error.code, "provider_error");
+});
+
+test("Telnyx setInboundUrl: assigns the number to the credential's connection", async (t) => {
+  const sent = scriptFetch(t, () => ({ json: { data: { id: "111" } } }));
+  const result = await telnyxAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "111",
+    url: telnyxEngineIncoming,
+  });
+
+  assert.deepEqual(result, { ok: true, value: undefined });
+  assert.deepEqual(sent, [
+    {
+      method: "PATCH",
+      url: "https://api.telnyx.com/v2/phone_numbers/111",
+      authorization: telnyxBearer,
+      contentType: "application/json",
+      body: JSON.stringify({ connection_id: "1234567890" }),
+    },
+  ]);
+});
+
+test("Telnyx setInboundUrl: clearing is unsupported and sends nothing", async (t) => {
+  const sent = scriptFetch(t, () => ({ json: {} }));
+  const result = await telnyxAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "111",
+    url: null,
+  });
+  assert.ok(result !== undefined && !result.ok);
+  assert.equal(result.error.code, "unsupported");
+  assert.deepEqual(sent, []);
+});
+
+test("Telnyx setInboundUrl: a refused update is an Err", async (t) => {
+  scriptFetch(t, () => ({ status: 422, json: { errors: [{ title: "Invalid connection" }] } }));
+  const result = await telnyxAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "111",
+    url: telnyxEngineIncoming,
+  });
+  assert.ok(result !== undefined && !result.ok);
+  assert.match(result.error.message, /422/);
 });

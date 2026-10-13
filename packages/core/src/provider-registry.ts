@@ -617,8 +617,6 @@ export type TelephonyProvider = ProviderBase & {
   readonly kind: "telephony";
   /** The wire format this provider's media stream uses. */
   readonly audio: AudioProfile;
-  /** Whether we can buy numbers through the provider's API. */
-  readonly numberProvisioning: boolean;
   /** Whether the provider can transfer a live call to another number. */
   readonly callTransfer: boolean;
   /** Whether the provider reports keypad presses on the media stream. */
@@ -637,7 +635,6 @@ export const telephonyProviders = [
     // The only provider in this set that streams μ-law. Everything else is
     // linear16, and the engine picks its transcode path from this field.
     audio: { encoding: "mulaw", sampleRate: 8000 },
-    numberProvisioning: true,
     callTransfer: true,
     dtmf: true,
     credentials: [
@@ -652,7 +649,6 @@ export const telephonyProviders = [
     name: "Plivo",
     runnable: true,
     audio: { encoding: "linear16", sampleRate: 8000 },
-    numberProvisioning: true,
     callTransfer: true,
     dtmf: true,
     credentials: [
@@ -668,7 +664,6 @@ export const telephonyProviders = [
     runnable: true,
     // The Voicebot applet streams raw 16-bit little-endian PCM at 8kHz by default.
     audio: { encoding: "linear16", sampleRate: 8000 },
-    numberProvisioning: false,
     // Exotel documents no API for redirecting a live call, so there is nothing to
     // transfer with.
     callTransfer: false,
@@ -704,7 +699,6 @@ export const telephonyProviders = [
     runnable: true,
     // The websocket endpoint is asked for 16kHz linear PCM, the rate Vonage recommends.
     audio: { encoding: "linear16", sampleRate: 16000 },
-    numberProvisioning: false,
     callTransfer: true,
     dtmf: true,
     credentials: [
@@ -739,7 +733,6 @@ export const telephonyProviders = [
     name: "Telnyx",
     runnable: true,
     audio: { encoding: "linear16", sampleRate: 8000 },
-    numberProvisioning: true,
     callTransfer: true,
     dtmf: true,
     credentials: [
@@ -769,7 +762,6 @@ export const telephonyProviders = [
     // Bring-your-own-carrier. μ-law because that is what almost every SIP trunk
     // negotiates on a PSTN leg.
     audio: { encoding: "mulaw", sampleRate: 8000 },
-    numberProvisioning: false,
     callTransfer: true,
     dtmf: true,
     credentials: [
@@ -787,7 +779,6 @@ export const telephonyProviders = [
     // No telephony leg at all: audio comes straight from the browser, so it runs
     // at 16kHz and skips the 8kHz downsample the PSTN forces on everything else.
     audio: { encoding: "linear16", sampleRate: 16000 },
-    numberProvisioning: false,
     callTransfer: false,
     dtmf: false,
     // Nothing to authenticate: the caller is an authenticated user of our own app.

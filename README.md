@@ -17,8 +17,8 @@ Licensed under [Apache-2.0](./LICENSE).
   restrict dialling to calling hours in each contact's time zone.
 - **Inbound calls** on any Twilio, Plivo, Telnyx, Exotel, or Vonage number whose voice webhook
   points at the engine.
-- **Phone numbers.** Search for and buy numbers through your own Twilio, Plivo, or Telnyx
-  account.
+- **Phone numbers.** Import the numbers you already have on your own Twilio, Plivo, or Telnyx
+  account, and VoxAI points them at the engine. Exotel and Vonage numbers are added by hand.
 - **Call history and analytics.** Transcripts, hangup reasons, interruptions, talk ratio, and
   per-stage latency (transcriber, model, voice) with p50 and p95.
 - **Workspaces.** Several per installation, each with members, roles, and invite links.

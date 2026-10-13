@@ -61,6 +61,11 @@ export const errorCodes = [
   "invalid_state",
   /** The telephony provider refused or failed the call. */
   "telephony_error",
+  /**
+   * The provider offers no API for this operation, so the caller has to do it by hand.
+   * Distinct from `provider_error`, because nothing failed and retrying cannot help.
+   */
+  "unsupported",
   /** Something we did not anticipate. Logged with a stack trace. */
   "internal",
 ] as const;
@@ -160,6 +165,7 @@ const defaultRetryable = {
   provider_timeout: true,
   invalid_state: false,
   telephony_error: true,
+  unsupported: false,
   internal: false,
 } satisfies Record<ErrorCode, boolean>;
 
@@ -176,6 +182,7 @@ export const httpStatusForError = {
   provider_timeout: 504,
   invalid_state: 409,
   telephony_error: 502,
+  unsupported: 501,
   internal: 500,
 } satisfies Record<ErrorCode, number>;
 

@@ -85,7 +85,7 @@ In `packages/core/src/provider-registry.ts`, add an object to the array for its 
   Use `apiKeyField` when the provider needs only an API key.
 - `docsUrl`, the page where a user creates a key.
 - The fields its kind requires, such as `models` and `streaming` for speech-to-text, or
-  `audio` and `numberProvisioning` for telephony.
+  `audio` and `callTransfer` for telephony.
 
 The id unions and Zod enums derive from these arrays, so no other file in `packages/core`
 changes.
@@ -95,12 +95,12 @@ changes.
 Create `packages/providers/src/stt/acme.ts` and export an object that implements the contract
 for its kind in `packages/providers/src/types.ts`:
 
-| Kind           | Contract                                                                                                                                                                                                        |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Speech-to-text | `TranscriberAdapter`: `open()` returns a session with `write`, `finish`, `events`, and `close`.                                                                                                                 |
-| Language model | `LlmAdapter`: `generate()` returns an async iterable of `text_delta`, `tool_call`, `done`, and `error` events.                                                                                                  |
-| Text-to-speech | `SynthesizerAdapter`: `open()` returns a session with `speak`, `flush`, `cancel`, `events`, and `close`, plus `listVoices()`.                                                                                   |
-| Telephony      | `TelephonyAdapter` in `telephony/types.ts`: `placeCall`, `endCall`, `transferCall`, `parseWebhook`, `streamInstruction`, `attachMediaSocket`, and optionally `searchNumbers`, `buyNumber`, and `releaseNumber`. |
+| Kind           | Contract                                                                                                                                                                                                                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speech-to-text | `TranscriberAdapter`: `open()` returns a session with `write`, `finish`, `events`, and `close`.                                                                                                                                                                                                            |
+| Language model | `LlmAdapter`: `generate()` returns an async iterable of `text_delta`, `tool_call`, `done`, and `error` events.                                                                                                                                                                                             |
+| Text-to-speech | `SynthesizerAdapter`: `open()` returns a session with `speak`, `flush`, `cancel`, `events`, and `close`, plus `listVoices()`.                                                                                                                                                                              |
+| Telephony      | `TelephonyAdapter` in `telephony/types.ts`: `placeCall`, `endCall`, `transferCall`, `parseWebhook`, `answerIncoming`, `attachMediaSocket`, and optionally `listNumbers` and `setInboundUrl`. VoxAI never buys or releases numbers; these two let the dashboard import a number and point it at the engine. |
 
 Read the comments at the top of `types.ts` first. Streams are async iterables, and a failure in
 the middle of a call is an `error` event, not a thrown exception.

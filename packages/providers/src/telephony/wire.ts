@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { appError, err, ok, type Result } from "@voxai/core";
+import { appError, err, ok, type AppError, type Result } from "@voxai/core";
 import type { z } from "zod";
 import { providerFetchJson, type ProviderRequest } from "../http";
 
@@ -229,6 +229,20 @@ export async function fetchParsed<Schema extends z.ZodType>(
       { details: { provider: request.providerId }, retryable: false, cause: parsed.error },
     ),
   );
+}
+
+// -------------------------------------------------------------------- numbers
+
+/**
+ * The most numbers `listNumbers` returns. Pagination stops here, so an account with tens of
+ * thousands of numbers cannot hold a dashboard request open for minutes; an install that
+ * routes more than this through one account is not one the import dialog is built for.
+ */
+export const maxListedNumbers = 1000;
+
+/** The error for an operation the carrier's API does not offer. */
+export function unsupportedOperation(providerId: string, message: string): AppError {
+  return appError("unsupported", message, { details: { provider: providerId } });
 }
 
 // ---------------------------------------------------------------------- audio

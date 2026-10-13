@@ -242,39 +242,47 @@ export type TelephonyAdapter = {
     readonly signal: AbortSignal;
   }) => MediaSession;
 
-  /** Numbers available to buy, on providers that support provisioning. */
-  readonly searchNumbers?: (params: {
+  /**
+   * Every number on the carrier account, on carriers with an API to list them.
+   *
+   * VoxAI never buys or releases numbers: the user imports numbers they already own. Absent
+   * means the carrier has no usable list API, so the user types the number in instead.
+   */
+  readonly listNumbers?: (params: {
     readonly credentials: Credentials;
-    /** ISO 3166-1 alpha-2. */
-    readonly country: string;
-    readonly areaCode?: string;
     readonly signal?: AbortSignal;
-  }) => Promise<Result<readonly AvailableNumber[]>>;
+  }) => Promise<Result<readonly CarrierNumber[]>>;
 
-  readonly buyNumber?: (params: {
-    readonly credentials: Credentials;
-    readonly phoneNumber: string;
-    /** Where inbound calls to this number should POST. */
-    readonly voiceWebhookUrl: string;
-    readonly signal?: AbortSignal;
-  }) => Promise<Result<{ readonly providerNumberId: string }>>;
-
-  readonly releaseNumber?: (params: {
+  /**
+   * Points a number's incoming calls at `url`, or clears VoxAI's routing when `url` is null.
+   *
+   * A carrier that cannot clear returns `unsupported`, which the caller reports as leaving
+   * the carrier unchanged rather than as a failure.
+   */
+  readonly setInboundUrl?: (params: {
     readonly credentials: Credentials;
     readonly providerNumberId: string;
+    readonly url: string | null;
     readonly signal?: AbortSignal;
   }) => Promise<Result<void>>;
 };
 
-export type AvailableNumber = {
+export type CarrierNumber = {
   /** E.164. */
   readonly phoneNumber: string;
-  readonly country: string;
-  readonly region?: string;
-  /** Monthly cost in micro-dollars, matching the money convention in `@voxai/core`. */
-  readonly monthlyCostMicros?: number;
+  /** The carrier's handle for the number, which `setInboundUrl` takes. */
+  readonly providerNumberId: string;
+  /** The carrier's friendly name for the number, when it has one. */
+  readonly label: string | null;
   readonly capabilities: {
     readonly voice: boolean;
     readonly sms: boolean;
   };
+  /** The URL the carrier sends this number's incoming calls to, or null when none. */
+  readonly inboundUrl: string | null;
+  /**
+   * Whether a SIP trunk owns the number's routing. VoxAI does not detach a number from a
+   * trunk, so `setInboundUrl` refuses it with `unsupported`.
+   */
+  readonly onTrunk: boolean;
 };

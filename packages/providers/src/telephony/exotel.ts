@@ -755,7 +755,10 @@ function attachMediaSocket(params: {
 
 // ----------------------------------------------------------------- the adapter
 
-/** No provisioning: numbers are rented in the Exotel dashboard and imported. */
+/**
+ * No `listNumbers` or `setInboundUrl`: Exotel's number update accepts only a flow URL and
+ * its list endpoint is undocumented, so numbers are added by hand.
+ */
 export const exotelAdapter: TelephonyAdapter = {
   providerId,
   audio: exotelAudio,

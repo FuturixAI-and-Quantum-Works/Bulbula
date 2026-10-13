@@ -814,7 +814,10 @@ function attachMediaSocket(params: {
 
 // ----------------------------------------------------------------- the adapter
 
-/** No provisioning: numbers are rented in the Vonage dashboard and imported. */
+/**
+ * No `listNumbers` or `setInboundUrl`: Vonage's Numbers API authenticates with the account
+ * API key and secret, and the stored credential holds only an application id and private key.
+ */
 export const vonageAdapter: TelephonyAdapter = {
   providerId,
   audio: vonageAudio,

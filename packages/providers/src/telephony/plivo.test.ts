@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import { ignoredFrame, parsePlivoFrame, plivoAdapter, plivoV3Signature } from "./plivo";
+import { scriptFetch } from "../testing/fake-fetch";
 import { encodeBase64Audio } from "./wire";
 import type { MediaEvent } from "./types";
 
@@ -483,4 +484,218 @@ test("dialling: an empty call id is refused rather than sent to Plivo", async ()
   const result = await plivoAdapter.endCall({ providerCallId: "", credentials });
   assert.ok(!result.ok);
   assert.equal(result.error.code, "invalid_input");
+});
+
+const plivoAccount = `https://api.plivo.com/v1/Account/${authId}`;
+const plivoAuth = `Basic ${Buffer.from(`${authId}:${authToken}`).toString("base64")}`;
+const plivoEngineIncoming = "https://engine.voxai.example.com/webhook/plivo/incoming";
+
+type PlivoNumberJson = {
+  readonly number: string;
+  readonly alias: string;
+  readonly application: string | null;
+  readonly voice_enabled: boolean;
+  readonly sms_enabled: boolean;
+};
+
+function plivoNumber(overrides: Partial<PlivoNumberJson>): PlivoNumberJson {
+  return {
+    number: "14155550100",
+    alias: "Front desk",
+    application: null,
+    voice_enabled: true,
+    sms_enabled: true,
+    ...overrides,
+  };
+}
+
+function plivoPage(objects: readonly unknown[], next: string | null) {
+  return { api_id: "a1", meta: { limit: 20, next, offset: 0, previous: null }, objects };
+}
+
+test("Plivo listNumbers: pages by offset and resolves each application's answer_url", async (t) => {
+  const sent = scriptFetch(t, (request) => {
+    if (request.url === `${plivoAccount}/Number/?limit=20&offset=0`) {
+      return {
+        json: plivoPage(
+          [plivoNumber({ application: `/v1/Account/${authId}/Application/111/` })],
+          `/v1/Account/${authId}/Number/?limit=20&offset=20`,
+        ),
+      };
+    }
+    if (request.url === `${plivoAccount}/Number/?limit=20&offset=20`) {
+      return {
+        json: plivoPage(
+          [plivoNumber({ number: "14155550102", alias: "", sms_enabled: false })],
+          null,
+        ),
+      };
+    }
+    return {
+      json: plivoPage(
+        [{ app_id: "111", app_name: "voxai-engine", answer_url: plivoEngineIncoming }],
+        null,
+      ),
+    };
+  });
+
+  const listed = await plivoAdapter.listNumbers?.({ credentials });
+
+  assert.deepEqual(
+    sent.map(({ method, url, authorization }) => ({ method, url, authorization })),
+    [
+      { method: "GET", url: `${plivoAccount}/Number/?limit=20&offset=0`, authorization: plivoAuth },
+      {
+        method: "GET",
+        url: `${plivoAccount}/Number/?limit=20&offset=20`,
+        authorization: plivoAuth,
+      },
+      {
+        method: "GET",
+        url: `${plivoAccount}/Application/?limit=20&offset=0`,
+        authorization: plivoAuth,
+      },
+    ],
+  );
+  assert.deepEqual(listed, {
+    ok: true,
+    value: [
+      {
+        phoneNumber: "+14155550100",
+        providerNumberId: "14155550100",
+        label: "Front desk",
+        capabilities: { voice: true, sms: true },
+        inboundUrl: plivoEngineIncoming,
+        onTrunk: false,
+      },
+      {
+        phoneNumber: "+14155550102",
+        providerNumberId: "14155550102",
+        label: null,
+        capabilities: { voice: true, sms: false },
+        inboundUrl: null,
+        onTrunk: false,
+      },
+    ],
+  });
+});
+
+test("Plivo listNumbers: a carrier error is an Err", async (t) => {
+  scriptFetch(t, () => ({ status: 500, json: { error: "boom" } }));
+  const listed = await plivoAdapter.listNumbers?.({ credentials });
+  assert.ok(listed !== undefined && !listed.ok);
+  assert.equal(listed.error.code, "provider_error");
+});
+
+test("Plivo setInboundUrl: reuses an application already answering at the URL", async (t) => {
+  const sent = scriptFetch(t, (request) =>
+    request.method === "GET"
+      ? {
+          json: plivoPage(
+            [
+              { app_id: 222, app_name: "other", answer_url: "https://other.example.com/a" },
+              { app_id: 333, app_name: "voxai-engine", answer_url: plivoEngineIncoming },
+            ],
+            null,
+          ),
+        }
+      : { status: 202, json: { message: "changed" } },
+  );
+
+  const result = await plivoAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "14155550100",
+    url: plivoEngineIncoming,
+  });
+
+  assert.deepEqual(result, { ok: true, value: undefined });
+  assert.deepEqual(sent, [
+    {
+      method: "GET",
+      url: `${plivoAccount}/Application/?limit=20&offset=0`,
+      authorization: plivoAuth,
+      contentType: "application/json",
+      body: null,
+    },
+    {
+      method: "POST",
+      url: `${plivoAccount}/Number/14155550100/`,
+      authorization: plivoAuth,
+      contentType: "application/json",
+      body: JSON.stringify({ app_id: "333" }),
+    },
+  ]);
+});
+
+test("Plivo setInboundUrl: creates an application with a free name and the status URL", async (t) => {
+  const sent = scriptFetch(t, (request) => {
+    if (request.method === "GET") {
+      return {
+        json: plivoPage(
+          [{ app_id: "444", app_name: "voxai-engine", answer_url: "https://old.example.com/x" }],
+          null,
+        ),
+      };
+    }
+    if (request.url.endsWith("/Application/")) {
+      return { status: 201, json: { message: "created", app_id: "555" } };
+    }
+    return { status: 202, json: { message: "changed" } };
+  });
+
+  const result = await plivoAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "+14155550100",
+    url: plivoEngineIncoming,
+  });
+
+  assert.deepEqual(result, { ok: true, value: undefined });
+  assert.deepEqual(
+    sent.slice(1).map(({ method, url, body }) => ({
+      method,
+      url,
+      body: body === null ? null : JSON.parse(body),
+    })),
+    [
+      {
+        method: "POST",
+        url: `${plivoAccount}/Application/`,
+        body: {
+          app_name: "voxai-engine-2",
+          answer_url: plivoEngineIncoming,
+          answer_method: "POST",
+          hangup_url: "https://engine.voxai.example.com/webhook/plivo/status",
+          hangup_method: "POST",
+        },
+      },
+      { method: "POST", url: `${plivoAccount}/Number/14155550100/`, body: { app_id: "555" } },
+    ],
+  );
+});
+
+test("Plivo setInboundUrl: clearing is unsupported and sends nothing", async (t) => {
+  const sent = scriptFetch(t, () => ({ json: {} }));
+  const result = await plivoAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "14155550100",
+    url: null,
+  });
+  assert.ok(result !== undefined && !result.ok);
+  assert.equal(result.error.code, "unsupported");
+  assert.deepEqual(sent, []);
+});
+
+test("Plivo setInboundUrl: a refused number update is an Err", async (t) => {
+  scriptFetch(t, (request) =>
+    request.method === "GET"
+      ? { json: plivoPage([{ app_id: "1", app_name: "a", answer_url: plivoEngineIncoming }], null) }
+      : { status: 404, json: { error: "not found" } },
+  );
+  const result = await plivoAdapter.setInboundUrl?.({
+    credentials,
+    providerNumberId: "14155550100",
+    url: plivoEngineIncoming,
+  });
+  assert.ok(result !== undefined && !result.ok);
+  assert.match(result.error.message, /404/);
 });

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
 import type { AudioChunk, Credentials } from "../types";
 import type {
-  AvailableNumber,
+  CarrierNumber,
   IncomingCallAnswer,
   MediaEvent,
   MediaSession,
@@ -17,9 +17,11 @@ import {
   decodeBase64Audio,
   encodeBase64Audio,
   fetchParsed,
+  maxListedNumbers,
   providerRequest,
   readHeader,
   safeJsonParse,
+  unsupportedOperation,
   type Draft,
 } from "./wire";
 
@@ -796,183 +798,155 @@ function attachMediaSocket(params: {
   };
 }
 
-// ---------------------------------------------------------------- provisioning
+// --------------------------------------------------------------------- numbers
 
-const availableNumbersSchema = z.object({
+/*
+  https://developers.telnyx.com/api-reference/phone-number-configurations/list-phone-numbers
+  https://developers.telnyx.com/api-reference/phone-number-configurations/update-a-phone-number
+  https://developers.telnyx.com/api-reference/call-control-applications/retrieve-a-call-control-application
+
+  Telnyx keeps inbound routing on a Call Control application, not on the number. A number's
+  inbound URL is its application's `webhook_event_url`, and pointing a number assigns it to
+  the credential's `connectionId`. The URL passed to `setInboundUrl` has nowhere to go: that
+  application's own webhook decides where calls land, which the routes check reveals.
+  Clearing is unsupported because what detaching a number from its connection does to its
+  calls is not documented.
+*/
+
+/** Telnyx's maximum `page[size]` on the phone number list. */
+const telnyxPageSize = 250;
+
+const phoneNumbersPageSchema = z.object({
   data: z.array(
     z.object({
+      id: z.string().min(1),
       phone_number: z.string().min(1),
-      region_information: z
-        .array(z.object({ region_type: z.string().optional(), region_name: z.string().optional() }))
-        .optional(),
-      cost_information: z
-        .object({
-          monthly_cost: z.string().optional(),
-          upfront_cost: z.string().optional(),
-          currency: z.string().optional(),
-        })
-        .optional(),
-      features: z.array(z.object({ name: z.string() })).optional(),
+      connection_id: z.string().nullish(),
+      messaging_profile_id: z.string().nullish(),
     }),
   ),
+  meta: z.object({ page_number: z.number(), total_pages: z.number() }).optional(),
 });
 
-/**
- * Converts a decimal-string price into micro-dollars.
- *
- * Returns null on a non-USD currency rather than converting: an exchange rate does not
- * belong in an adapter, and a USD figure that is silently a EUR figure is worse than a
- * missing one.
- */
-function costToMicros(cost?: string, currency?: string): number | null {
-  if (cost === undefined || cost === "") return null;
-  if (currency !== undefined && currency !== "USD") return null;
-  const dollars = Number(cost);
-  if (!Number.isFinite(dollars) || dollars < 0) return null;
-  return Math.round(dollars * 1_000_000);
+const callControlApplicationSchema = z.object({
+  data: z.object({ webhook_event_url: z.string().nullish() }),
+});
+
+/** The application's webhook URL, or null when the connection is not a Call Control app. */
+async function connectionWebhookUrl(
+  apiKey: string,
+  connectionId: string,
+  signal: AbortSignal | undefined,
+): Promise<Result<string | null>> {
+  const application = await fetchParsed(
+    callControlApplicationSchema,
+    providerRequest(
+      {
+        url: `${apiBase}/call_control_applications/${encodeURIComponent(connectionId)}`,
+        headers: jsonHeaders(apiKey),
+        providerId,
+      },
+      signal,
+    ),
+    "the Call Control application",
+  );
+  if (!application.ok) {
+    return application.error.details?.status === 404 ? ok(null) : application;
+  }
+  const url = application.value.data.webhook_event_url;
+  return ok(url === undefined || url === null || url === "" ? null : url);
 }
 
-async function searchNumbers(params: {
+async function listNumbers(params: {
   readonly credentials: Credentials;
-  readonly country: string;
-  readonly areaCode?: string;
   readonly signal?: AbortSignal;
-}): Promise<Result<readonly AvailableNumber[]>> {
+}): Promise<Result<readonly CarrierNumber[]>> {
   const apiKey = requireCredential(params.credentials, providerId, "apiKey");
   if (!apiKey.ok) return apiKey;
 
-  const query = new URLSearchParams({
-    "filter[country_code]": params.country,
-    "filter[phone_number_type]": "local",
-    "filter[features]": "voice",
-  });
-  // Telnyx calls an area code a national destination code. `filter[area_code]` is silently
-  // ignored rather than rejected, which makes the mistake look like an empty inventory.
-  if (params.areaCode !== undefined) {
-    query.set("filter[national_destination_code]", params.areaCode);
+  const entries: z.output<typeof phoneNumbersPageSchema>["data"] = [];
+  for (let pageNumber = 1; entries.length < maxListedNumbers; pageNumber += 1) {
+    const query = new URLSearchParams({
+      "page[number]": String(pageNumber),
+      "page[size]": String(telnyxPageSize),
+    });
+    // eslint-disable-next-line no-await-in-loop -- the page count is known only from a page
+    const page = await fetchParsed(
+      phoneNumbersPageSchema,
+      providerRequest(
+        {
+          url: `${apiBase}/phone_numbers?${query.toString()}`,
+          headers: jsonHeaders(apiKey.value),
+          providerId,
+        },
+        params.signal,
+      ),
+      "the account's phone numbers",
+    );
+    if (!page.ok) return page;
+    entries.push(...page.value.data);
+    const meta = page.value.meta;
+    if (meta === undefined || meta.page_number >= meta.total_pages) break;
   }
 
-  const found = await fetchParsed(
-    availableNumbersSchema,
-    providerRequest(
-      {
-        url: `${apiBase}/available_phone_numbers?${query.toString()}`,
-        headers: jsonHeaders(apiKey.value),
-        providerId,
-      },
-      params.signal,
-    ),
-    "the number search",
+  const connectionIds = [
+    ...new Set(entries.flatMap((entry) => (entry.connection_id ? [entry.connection_id] : []))),
+  ];
+  const webhookUrls = new Map<string, string | null>();
+  const resolved = await Promise.all(
+    connectionIds.map((id) => connectionWebhookUrl(apiKey.value, id, params.signal)),
   );
-  if (!found.ok) return found;
+  for (const [index, url] of resolved.entries()) {
+    if (!url.ok) return url;
+    const id = connectionIds[index];
+    if (id !== undefined) webhookUrls.set(id, url.value);
+  }
 
   return ok(
-    found.value.data.map((entry) => {
-      const number: Draft<AvailableNumber> = {
-        phoneNumber: entry.phone_number,
-        country: params.country,
-        capabilities: {
-          voice: entry.features?.some((feature) => feature.name === "voice") ?? true,
-          sms: entry.features?.some((feature) => feature.name === "sms") ?? false,
-        },
-      };
-
-      const region = entry.region_information?.find(
-        (info) => info.region_type === "location" || info.region_type === "rate_center",
-      )?.region_name;
-      if (region !== undefined && region !== "") number.region = region;
-
-      const micros = costToMicros(
-        entry.cost_information?.monthly_cost,
-        entry.cost_information?.currency,
-      );
-      if (micros !== null) number.monthlyCostMicros = micros;
-
-      return number;
-    }),
-  );
-}
-
-const numberOrderSchema = z.object({
-  data: z.object({
-    id: z.string().min(1),
-    phone_numbers: z
-      .array(z.object({ id: z.string().optional(), phone_number: z.string().optional() }))
-      .optional(),
-  }),
-});
-
-/**
- * Orders a number.
- *
- * `voiceWebhookUrl` cannot be honoured, and that is the notable thing here: Telnyx attaches
- * inbound routing to a Connection rather than to a number, so there is no per-number field
- * to put it in. The number is ordered against the `connectionId` from the credentials, and
- * inbound calls land wherever that Connection is pointed in the Telnyx portal.
- *
- * Accepting the URL and quietly discarding it would leave a bought number that never
- * reaches us, with nothing to show why. So a URL that does not match the Connection's own
- * cannot be detected here — but the parameter is at least not treated as though it worked:
- * the caller is told, through this comment and the engine's Telnyx setup docs, that the
- * Connection is what routes. Nothing else in this adapter reads it.
- */
-async function buyNumber(params: {
-  readonly credentials: Credentials;
-  readonly phoneNumber: string;
-  readonly voiceWebhookUrl: string;
-  readonly signal?: AbortSignal;
-}): Promise<Result<{ readonly providerNumberId: string }>> {
-  const auth = readAuth(params.credentials);
-  if (!auth.ok) return auth;
-
-  const ordered = await fetchParsed(
-    numberOrderSchema,
-    providerRequest(
-      {
-        url: `${apiBase}/number_orders`,
-        method: "POST",
-        headers: jsonHeaders(auth.value.apiKey),
-        body: JSON.stringify({
-          phone_numbers: [{ phone_number: params.phoneNumber }],
-          // Inbound calls route by Connection. The Connection's own webhook URL decides
-          // where they land, so `params.voiceWebhookUrl` has no field to go in.
-          connection_id: auth.value.connectionId,
-        }),
-        providerId,
+    entries.slice(0, maxListedNumbers).map((entry) => ({
+      phoneNumber: entry.phone_number,
+      providerNumberId: entry.id,
+      label: null,
+      capabilities: {
+        voice: true,
+        sms: entry.messaging_profile_id !== undefined && entry.messaging_profile_id !== null,
       },
-      params.signal,
-    ),
-    "the number order",
+      inboundUrl: entry.connection_id ? (webhookUrls.get(entry.connection_id) ?? null) : null,
+      onTrunk: false,
+    })),
   );
-  if (!ordered.ok) return ordered;
-
-  // The per-number id is what `releaseNumber` needs. Telnyx sometimes returns the order
-  // before the numbers have ids, in which case the order id is the only handle available.
-  const numberId = ordered.value.data.phone_numbers?.[0]?.id;
-  return ok({ providerNumberId: numberId ?? ordered.value.data.id });
 }
 
-async function releaseNumber(params: {
+async function setInboundUrl(params: {
   readonly credentials: Credentials;
   readonly providerNumberId: string;
+  readonly url: string | null;
   readonly signal?: AbortSignal;
 }): Promise<Result<void>> {
-  const apiKey = requireCredential(params.credentials, providerId, "apiKey");
-  if (!apiKey.ok) return apiKey;
+  if (params.url === null) {
+    return err(
+      unsupportedOperation(
+        providerId,
+        "Telnyx numbers stay on their Call Control application. Reassign it in the Telnyx portal.",
+      ),
+    );
+  }
+
+  const auth = readAuth(params.credentials);
+  if (!auth.ok) return auth;
 
   const response = await providerFetch(
     providerRequest(
       {
         url: `${apiBase}/phone_numbers/${encodeURIComponent(params.providerNumberId)}`,
-        method: "DELETE",
-        headers: jsonHeaders(apiKey.value),
+        method: "PATCH",
+        headers: jsonHeaders(auth.value.apiKey),
+        body: JSON.stringify({ connection_id: auth.value.connectionId }),
         providerId,
       },
       params.signal,
     ),
   );
-
-  if (!response.ok && response.error.details?.status === 404) return ok(undefined);
   return response.ok ? ok(undefined) : err(response.error);
 }
 
@@ -987,7 +961,6 @@ export const telnyxAdapter: TelephonyAdapter = {
   parseWebhook,
   answerIncoming,
   attachMediaSocket,
-  searchNumbers,
-  buyNumber,
-  releaseNumber,
+  listNumbers,
+  setInboundUrl,
 };

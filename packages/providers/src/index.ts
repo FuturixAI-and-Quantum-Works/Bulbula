@@ -58,7 +58,7 @@ export type {
 } from "./types";
 
 export type {
-  AvailableNumber,
+  CarrierNumber,
   MediaEvent,
   MediaSession,
   PlaceCallParams,

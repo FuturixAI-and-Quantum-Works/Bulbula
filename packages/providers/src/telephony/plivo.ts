@@ -4,7 +4,7 @@ import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
 import type { AudioChunk, Credentials } from "../types";
 import type {
-  AvailableNumber,
+  CarrierNumber,
   MediaEvent,
   MediaSession,
   PlaceCallParams,
@@ -20,9 +20,11 @@ import {
   fetchParsed,
   formParamsRecord,
   groupedFormParams,
+  maxListedNumbers,
   providerRequest,
   readHeader,
   safeJsonParse,
+  unsupportedOperation,
   type Draft,
 } from "./wire";
 
@@ -956,196 +958,272 @@ function attachMediaSocket(params: {
   };
 }
 
-// ---------------------------------------------------------------- provisioning
+// --------------------------------------------------------------------- numbers
 
-const availableNumbersSchema = z.object({
+/*
+  https://www.plivo.com/docs/numbers/api/account-phone-number
+  https://docs.plivo.com/docs/account/api/application
+
+  Plivo routes a number through an Application: the number carries an `app_id`, and the
+  application's `answer_url` is where its incoming calls go. So a number's inbound URL is
+  read through its application, and pointing a number reuses or creates one.
+
+  Clearing is unsupported. The docs describe assigning an `app_id` to a number and say
+  nothing about unassigning one, so VoxAI does not guess at it.
+*/
+
+/** Plivo's maximum page size on both list endpoints. */
+const plivoPageSize = 20;
+
+const pageMetaSchema = z.object({ next: z.string().nullish() });
+
+const numbersPageSchema = z.object({
+  meta: pageMetaSchema.optional(),
   objects: z.array(
     z.object({
       number: z.string().min(1),
-      country: z.string().optional(),
-      region: z.string().optional(),
-      city: z.string().nullish(),
-      // A decimal string in USD, not a number: parsing it as a float and rounding is the
-      // caller's job, and `monthly_rental_rate` is missing on some inventories.
-      monthly_rental_rate: z.string().optional(),
+      alias: z.string().nullish(),
+      /** A URI such as `/v1/Account/MA.../Application/12345/`, or null. */
+      application: z.string().nullish(),
       voice_enabled: z.boolean().optional(),
       sms_enabled: z.boolean().optional(),
     }),
   ),
 });
 
+const applicationsPageSchema = z.object({
+  meta: pageMetaSchema.optional(),
+  objects: z.array(
+    z.object({
+      app_id: z.union([z.string(), z.number()]).transform(String),
+      app_name: z.string(),
+      answer_url: z.string().nullish(),
+    }),
+  ),
+});
+
+type PlivoApplication = z.output<typeof applicationsPageSchema>["objects"][number];
+
+const createdApplicationSchema = z.object({
+  app_id: z.union([z.string(), z.number()]).transform(String),
+});
+
 /**
- * Converts Plivo's dollar-denominated rate string into micro-dollars.
+ * Walks a Plivo list endpoint by offset until `meta.next` is null.
  *
- * Returns `null` on anything unparseable rather than guessing. `Number` on a decimal
- * string then rounding is exact enough here: the values have five decimal places and the
- * result is an integer count of millionths, so nothing is lost that matters at a monthly
- * rental's precision.
+ * The offset is advanced here rather than following `meta.next`, so every URL this sends
+ * is one this file built.
  */
-function rateToMicros(rate?: string): number | null {
-  if (rate === undefined || rate === "") return null;
-  const dollars = Number(rate);
-  if (!Number.isFinite(dollars) || dollars < 0) return null;
-  return Math.round(dollars * 1_000_000);
+async function fetchAllPages<Item>(
+  fetchPage: (offset: number) => Promise<
+    Result<{
+      readonly meta?: { readonly next?: string | null | undefined } | undefined;
+      readonly objects: readonly Item[];
+    }>
+  >,
+): Promise<Result<Item[]>> {
+  const items: Item[] = [];
+  for (let offset = 0; items.length < maxListedNumbers; offset += plivoPageSize) {
+    // eslint-disable-next-line no-await-in-loop -- the next page exists only if this one says so
+    const page = await fetchPage(offset);
+    if (!page.ok) return page;
+    items.push(...page.value.objects);
+    const next = page.value.meta?.next;
+    if (next === undefined || next === null) break;
+  }
+  return ok(items.slice(0, maxListedNumbers));
 }
 
-async function searchNumbers(params: {
+function listApplications(
+  auth: PlivoAuth,
+  signal: AbortSignal | undefined,
+): Promise<Result<PlivoApplication[]>> {
+  return fetchAllPages((offset) =>
+    fetchParsed(
+      applicationsPageSchema,
+      providerRequest(
+        {
+          url: accountPath(auth, `Application/?limit=${plivoPageSize}&offset=${offset}`),
+          headers: jsonHeaders(auth),
+          providerId,
+        },
+        signal,
+      ),
+      "the account's applications",
+    ),
+  );
+}
+
+function applicationIdFromUri(uri: string | null | undefined): string | null {
+  if (uri === undefined || uri === null) return null;
+  return /\/Application\/([^/]+)\/?$/.exec(uri)?.[1] ?? null;
+}
+
+async function listNumbers(params: {
   readonly credentials: Credentials;
-  readonly country: string;
-  readonly areaCode?: string;
   readonly signal?: AbortSignal;
-}): Promise<Result<readonly AvailableNumber[]>> {
+}): Promise<Result<readonly CarrierNumber[]>> {
   const auth = readAuth(params.credentials);
   if (!auth.ok) return auth;
 
-  const query = new URLSearchParams({
-    country_iso: params.country,
-    type: "local",
-    services: "voice",
-  });
-  // Plivo matches a leading pattern rather than an area code field, and the pattern
-  // includes the country code — so a bare US area code has to be prefixed with 1 to mean
-  // what the caller intends.
-  if (params.areaCode !== undefined) query.set("pattern", params.areaCode);
-
-  const found = await fetchParsed(
-    availableNumbersSchema,
-    providerRequest(
-      {
-        url: accountPath(auth.value, `PhoneNumber/?${query.toString()}`),
-        headers: jsonHeaders(auth.value),
-        providerId,
-      },
-      params.signal,
+  const numbers = await fetchAllPages((offset) =>
+    fetchParsed(
+      numbersPageSchema,
+      providerRequest(
+        {
+          url: accountPath(auth.value, `Number/?limit=${plivoPageSize}&offset=${offset}`),
+          headers: jsonHeaders(auth.value),
+          providerId,
+        },
+        params.signal,
+      ),
+      "the account's phone numbers",
     ),
-    "the number search",
   );
-  if (!found.ok) return found;
+  if (!numbers.ok) return numbers;
+
+  const answerUrls = new Map<string, string | null>();
+  if (numbers.value.some((entry) => applicationIdFromUri(entry.application) !== null)) {
+    const applications = await listApplications(auth.value, params.signal);
+    if (!applications.ok) return applications;
+    for (const application of applications.value) {
+      answerUrls.set(application.app_id, application.answer_url ?? null);
+    }
+  }
 
   return ok(
-    found.value.objects.map((entry) => {
-      const number: Draft<AvailableNumber> = {
-        // Plivo returns numbers without the leading `+`, while everything else in the
-        // system is E.164. Normalised here so the picker and `placeCall` agree.
-        phoneNumber: entry.number.startsWith("+") ? entry.number : `+${entry.number}`,
-        country: entry.country ?? params.country,
-        capabilities: {
-          voice: entry.voice_enabled ?? true,
-          sms: entry.sms_enabled ?? false,
-        },
+    numbers.value.map((entry) => {
+      const bare = entry.number.replace(/^\+/, "");
+      const applicationId = applicationIdFromUri(entry.application);
+      const answerUrl = applicationId === null ? null : (answerUrls.get(applicationId) ?? null);
+      return {
+        phoneNumber: `+${bare}`,
+        // Plivo's number endpoints are keyed by the number itself, without its `+`.
+        providerNumberId: bare,
+        label:
+          entry.alias === undefined || entry.alias === null || entry.alias === ""
+            ? null
+            : entry.alias,
+        capabilities: { voice: entry.voice_enabled ?? true, sms: entry.sms_enabled ?? false },
+        inboundUrl: answerUrl === null || answerUrl === "" ? null : answerUrl,
+        onTrunk: false,
       };
-      const label = entry.region ?? entry.city;
-      if (label !== undefined && label !== null && label !== "") number.region = label;
-
-      const micros = rateToMicros(entry.monthly_rental_rate);
-      if (micros !== null) number.monthlyCostMicros = micros;
-
-      return number;
     }),
   );
 }
 
-const applicationSchema = z.object({ app_id: z.union([z.string(), z.number()]) });
-
 /**
- * Buys a number and routes its inbound calls to us.
+ * The engine's status URL beside its incoming URL.
  *
- * Two requests, not one, and this is a real structural difference from Twilio: Plivo will
- * not accept an answer URL on a number. Inbound routing lives on an Application, and the
- * number carries only an `app_id`. So an Application is created for this webhook URL
- * first, then the number is bought pointing at it.
- *
- * The ordering matters for failure: creating the Application first means a failure leaves
- * an unused Application behind, which costs nothing. Buying first would leave a rented,
- * billing number with no route to us.
+ * The status callback rides on the application as its `hangup_url`, and `setInboundUrl`
+ * only receives the incoming URL. Both come from `telephonyWebhookUrl`, which differs only
+ * in the last segment, so swapping it recovers the status URL. A URL without that segment
+ * is not one the engine built, and its application gets no hangup URL.
  */
-async function buyNumber(params: {
-  readonly credentials: Credentials;
-  readonly phoneNumber: string;
-  readonly voiceWebhookUrl: string;
-  readonly signal?: AbortSignal;
-}): Promise<Result<{ readonly providerNumberId: string }>> {
-  const auth = readAuth(params.credentials);
-  if (!auth.ok) return auth;
+function statusUrlBeside(incomingUrl: string): string | null {
+  const suffix = "/incoming";
+  return incomingUrl.endsWith(suffix) ? `${incomingUrl.slice(0, -suffix.length)}/status` : null;
+}
 
-  const application = await fetchParsed(
-    applicationSchema,
+/** `voxai-engine`, or the first `voxai-engine-N` the account does not already use. */
+function freeApplicationName(taken: ReadonlySet<string>): string {
+  const base = "voxai-engine";
+  if (!taken.has(base)) return base;
+  let suffix = 2;
+  while (taken.has(`${base}-${suffix}`)) suffix += 1;
+  return `${base}-${suffix}`;
+}
+
+async function applicationFor(
+  auth: PlivoAuth,
+  url: string,
+  signal: AbortSignal | undefined,
+): Promise<Result<string>> {
+  const applications = await listApplications(auth, signal);
+  if (!applications.ok) return applications;
+
+  const existing = applications.value.find((application) => application.answer_url === url);
+  if (existing !== undefined) return ok(existing.app_id);
+
+  const body: Draft<{
+    app_name: string;
+    answer_url: string;
+    answer_method: "POST";
+    hangup_url?: string;
+    hangup_method?: "POST";
+  }> = {
+    app_name: freeApplicationName(
+      new Set(applications.value.map((application) => application.app_name)),
+    ),
+    answer_url: url,
+    answer_method: "POST",
+  };
+  const statusUrl = statusUrlBeside(url);
+  if (statusUrl !== null) {
+    body.hangup_url = statusUrl;
+    body.hangup_method = "POST";
+  }
+
+  const created = await fetchParsed(
+    createdApplicationSchema,
     providerRequest(
       {
-        url: accountPath(auth.value, "Application/"),
+        url: accountPath(auth, "Application/"),
         method: "POST",
-        headers: jsonHeaders(auth.value),
-        body: JSON.stringify({
-          // Alphanumerics, hyphens and underscores only, and it has to be unique per
-          // account — hence the number in the name.
-          app_name: `voxai-${params.phoneNumber.replace(/[^0-9]/g, "")}`,
-          answer_url: params.voiceWebhookUrl,
-          answer_method: "POST",
-        }),
+        headers: jsonHeaders(auth),
+        body: JSON.stringify(body),
         providerId,
       },
-      params.signal,
+      signal,
     ),
     "the created application",
   );
-  if (!application.ok) return application;
-
-  // Plivo's `PhoneNumber` path takes the number without its leading `+`.
-  const bare = params.phoneNumber.replace(/^\+/, "");
-
-  const bought = await providerFetch(
-    providerRequest(
-      {
-        url: accountPath(auth.value, `PhoneNumber/${encodeURIComponent(bare)}/`),
-        method: "POST",
-        headers: jsonHeaders(auth.value),
-        body: JSON.stringify({ app_id: String(application.value.app_id) }),
-        providerId,
-      },
-      params.signal,
-    ),
-  );
-  if (!bought.ok) return err(bought.error);
-
-  // The number itself is the handle for release: Plivo's rented-number endpoints are
-  // keyed by number, not by a separate resource id.
-  return ok({ providerNumberId: bare });
+  return created.ok ? ok(created.value.app_id) : created;
 }
 
-async function releaseNumber(params: {
+async function setInboundUrl(params: {
   readonly credentials: Credentials;
   readonly providerNumberId: string;
+  readonly url: string | null;
   readonly signal?: AbortSignal;
 }): Promise<Result<void>> {
+  if (params.url === null) {
+    return err(
+      unsupportedOperation(
+        providerId,
+        "Plivo has no documented way to unlink a number from its application. Change it in the Plivo console.",
+      ),
+    );
+  }
+
   const auth = readAuth(params.credentials);
   if (!auth.ok) return auth;
 
   const bare = params.providerNumberId.replace(/^\+/, "");
   if (bare === "") {
     return err(
-      appError("invalid_input", "A Plivo number is required to release it.", {
+      appError("invalid_input", "A Plivo number is required to route it.", {
         details: { provider: providerId },
         retryable: false,
       }),
     );
   }
 
+  const applicationId = await applicationFor(auth.value, params.url, params.signal);
+  if (!applicationId.ok) return applicationId;
+
   const response = await providerFetch(
     providerRequest(
       {
-        // Note `Number/`, not `PhoneNumber/`. Plivo searches and buys under
-        // `PhoneNumber/` and manages what you already rent under `Number/`; using the
-        // wrong one answers 404, which would read as "already released".
         url: accountPath(auth.value, `Number/${encodeURIComponent(bare)}/`),
-        method: "DELETE",
+        method: "POST",
         headers: jsonHeaders(auth.value),
+        body: JSON.stringify({ app_id: applicationId.value }),
         providerId,
       },
       params.signal,
     ),
   );
-
-  if (!response.ok && response.error.details?.status === 404) return ok(undefined);
   return response.ok ? ok(undefined) : err(response.error);
 }
 
@@ -1165,7 +1243,6 @@ export const plivoAdapter: TelephonyAdapter = {
       body: streamXml(params.streamUrl, params.customParameters),
     }),
   attachMediaSocket,
-  searchNumbers,
-  buyNumber,
-  releaseNumber,
+  listNumbers,
+  setInboundUrl,
 };

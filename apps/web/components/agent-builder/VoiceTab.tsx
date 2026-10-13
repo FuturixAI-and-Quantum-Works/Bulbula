@@ -134,7 +134,10 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
         </Field>
       </Fieldset>
 
-      <Fieldset legend="Latency" hint="What decides how long the caller waits before hearing anything.">
+      <Fieldset
+        legend="Latency"
+        hint="What decides how long the caller waits before hearing anything."
+      >
         <Switch
           {...guided(VOICE_GUIDANCE.stream)}
           labelFirst

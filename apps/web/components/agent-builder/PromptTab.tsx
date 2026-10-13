@@ -32,7 +32,10 @@ export function PromptTab({
   suffixError,
 }: PromptTabProps) {
   return (
-    <Fieldset legend="Prompt" hint="Who the agent is and what it must never do, written for speech.">
+    <Fieldset
+      legend="Prompt"
+      hint="Who the agent is and what it must never do, written for speech."
+    >
       <Field {...guided(LLM_GUIDANCE.systemPrompt)} required error={systemPromptError}>
         {(control) => (
           <Textarea

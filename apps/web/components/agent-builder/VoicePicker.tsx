@@ -149,9 +149,7 @@ export function VoicePicker({ provider, voiceId, voiceName, onSelect, error }: V
         autoComplete="off"
         spellCheck={false}
         value={voiceId}
-        onChange={(event) =>
-          onSelect({ voiceId: event.target.value.trim(), voiceName: undefined })
-        }
+        onChange={(event) => onSelect({ voiceId: event.target.value.trim(), voiceName: undefined })}
       />
     </Stack>
   );
@@ -159,11 +157,7 @@ export function VoicePicker({ provider, voiceId, voiceName, onSelect, error }: V
   const voices = list.status === "ok" ? list.voices.filter((voice) => matches(voice, query)) : [];
 
   return (
-    <Field
-      {...guided(VOICE_GUIDANCE.voiceId)}
-      required
-      error={error}
-    >
+    <Field {...guided(VOICE_GUIDANCE.voiceId)} required error={error}>
       {(control) => (
         <Stack gap="md">
           <Row gap="sm" align="center" justify="between">
@@ -263,7 +257,11 @@ export function VoicePicker({ provider, voiceId, voiceName, onSelect, error }: V
                               <Text size="sm" weight="medium" truncate>
                                 {voice.name}
                               </Text>
-                              {isSelected ? <Badge size="sm" tone="neutral">Selected</Badge> : null}
+                              {isSelected ? (
+                                <Badge size="sm" tone="neutral">
+                                  Selected
+                                </Badge>
+                              ) : null}
                             </Row>
                             {detail === "" ? null : (
                               <Text size="xs" tone="muted" truncate>

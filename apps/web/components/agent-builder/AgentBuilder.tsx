@@ -826,7 +826,9 @@ export function AgentBuilder({
             <SaveBar
               changeCount={changes.length}
               isFirstVersion={liveVersion === null}
-              nextVersion={Math.max(liveVersion ?? 0, ...versions.map((entry) => entry.version)) + 1}
+              nextVersion={
+                Math.max(liveVersion ?? 0, ...versions.map((entry) => entry.version)) + 1
+              }
               changeNote={draft.changeNote}
               onChangeNote={(next) => setDraft((current) => ({ ...current, changeNote: next }))}
               onSave={() => void handleSave()}

@@ -144,5 +144,7 @@ export function changedPaths(initial: AgentDraft, current: AgentDraft): string[]
   const before = settingsOf(initial);
   const after = settingsOf(current);
   const paths = new Set([...before.keys(), ...after.keys()]);
-  return [...paths].filter((path) => (before.get(path) ?? "undefined") !== (after.get(path) ?? "undefined"));
+  return [...paths].filter(
+    (path) => (before.get(path) ?? "undefined") !== (after.get(path) ?? "undefined"),
+  );
 }

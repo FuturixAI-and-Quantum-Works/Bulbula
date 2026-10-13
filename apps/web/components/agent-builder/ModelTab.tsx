@@ -39,10 +39,7 @@ export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
         legend="Response shape"
         hint="How long the agent talks and how much it thinks first; both add latency."
       >
-        <Field
-          {...guided(LLM_GUIDANCE.maxTokens)}
-          error={errorFor("maxTokens")}
-        >
+        <Field {...guided(LLM_GUIDANCE.maxTokens)} error={errorFor("maxTokens")}>
           {(control) => (
             <Stack gap="xs">
               <Slider
@@ -70,10 +67,7 @@ export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
           )}
         </Field>
 
-        <Field
-          {...guided(LLM_GUIDANCE.reasoningEffort)}
-          error={errorFor("reasoningEffort")}
-        >
+        <Field {...guided(LLM_GUIDANCE.reasoningEffort)} error={errorFor("reasoningEffort")}>
           {(control) => (
             <Select
               {...control}
@@ -103,10 +97,7 @@ export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
         legend="Sampling"
         hint="How much the model varies its wording; lower is more repeatable."
       >
-        <Field
-          {...guided(LLM_GUIDANCE.temperature)}
-          error={errorFor("temperature")}
-        >
+        <Field {...guided(LLM_GUIDANCE.temperature)} error={errorFor("temperature")}>
           {(control) => (
             <Stack gap="xs">
               <Slider
@@ -127,10 +118,7 @@ export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
           )}
         </Field>
 
-        <Field
-          {...guided(LLM_GUIDANCE.topP)}
-          error={errorFor("topP")}
-        >
+        <Field {...guided(LLM_GUIDANCE.topP)} error={errorFor("topP")}>
           {(control) => (
             <Slider
               {...control}
@@ -143,10 +131,7 @@ export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
           )}
         </Field>
 
-        <Field
-          {...guided(LLM_GUIDANCE.presencePenalty)}
-          error={errorFor("presencePenalty")}
-        >
+        <Field {...guided(LLM_GUIDANCE.presencePenalty)} error={errorFor("presencePenalty")}>
           {(control) => (
             <Slider
               {...control}
@@ -159,10 +144,7 @@ export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
           )}
         </Field>
 
-        <Field
-          {...guided(LLM_GUIDANCE.frequencyPenalty)}
-          error={errorFor("frequencyPenalty")}
-        >
+        <Field {...guided(LLM_GUIDANCE.frequencyPenalty)} error={errorFor("frequencyPenalty")}>
           {(control) => (
             <Slider
               {...control}

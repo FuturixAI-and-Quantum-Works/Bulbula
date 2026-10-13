@@ -26,9 +26,7 @@ function adapterReturning(
   };
 }
 
-function dependencies(
-  overrides: Partial<VoiceCatalogDependencies> = {},
-): VoiceCatalogDependencies {
+function dependencies(overrides: Partial<VoiceCatalogDependencies> = {}): VoiceCatalogDependencies {
   return {
     loadCredentials: async () => ok({ apiKey: "secret" }),
     adapterFor: () => adapterReturning(ok(voices)),
@@ -41,10 +39,10 @@ describe("loadVoices", () => {
     const result = await loadVoices("elevenlabs", dependencies());
 
     assert.equal(result.status, "ok");
-    assert.deepEqual(
-      result.status === "ok" ? result.voices.map((voice) => voice.name) : [],
-      ["Aria", "Zara"],
-    );
+    assert.deepEqual(result.status === "ok" ? result.voices.map((voice) => voice.name) : [], [
+      "Aria",
+      "Zara",
+    ]);
   });
 
   it("is unsupported when the provider has no adapter", async () => {

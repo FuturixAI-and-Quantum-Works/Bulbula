@@ -49,7 +49,11 @@ export function ProviderConnectionNote({ kind, provider }: ProviderConnectionNot
   }
 
   if (connected.has(provider)) {
-    return <Status tone="success" size="sm">Connected</Status>;
+    return (
+      <Status tone="success" size="sm">
+        Connected
+      </Status>
+    );
   }
 
   return (

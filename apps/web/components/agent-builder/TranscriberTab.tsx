@@ -64,7 +64,9 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
         <Field
           {...guided(
             TRANSCRIBER_GUIDANCE.language,
-            detectsLanguage ? undefined : "This provider cannot detect language itself, so it needs one.",
+            detectsLanguage
+              ? undefined
+              : "This provider cannot detect language itself, so it needs one.",
           )}
           error={errorFor("language")}
         >
@@ -113,10 +115,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
         legend="Recognition"
         hint="Bias the transcriber toward the words this agent actually hears."
       >
-        <Field
-          {...guided(TRANSCRIBER_GUIDANCE.keywords)}
-          error={errorFor("keywords")}
-        >
+        <Field {...guided(TRANSCRIBER_GUIDANCE.keywords)} error={errorFor("keywords")}>
           {(control) => (
             <TagInput
               {...control}
@@ -148,10 +147,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
         legend="Turn taking"
         hint="When the agent decides the caller has finished; wrong values talk over people or lag."
       >
-        <Field
-          {...guided(TRANSCRIBER_GUIDANCE.endpointingMs)}
-          error={errorFor("endpointingMs")}
-        >
+        <Field {...guided(TRANSCRIBER_GUIDANCE.endpointingMs)} error={errorFor("endpointingMs")}>
           {(control) => (
             <Stack gap="xs">
               <Slider
@@ -184,10 +180,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
           )}
         </Field>
 
-        <Field
-          {...guided(TRANSCRIBER_GUIDANCE.vadThreshold)}
-          error={errorFor("vadThreshold")}
-        >
+        <Field {...guided(TRANSCRIBER_GUIDANCE.vadThreshold)} error={errorFor("vadThreshold")}>
           {(control) => (
             <Slider
               {...control}

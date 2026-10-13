@@ -28,10 +28,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         legend="Greeting"
         hint="The first thing the caller hears, and how the agent handles talk over it."
       >
-        <Field
-          {...guided(CONVERSATION_GUIDANCE.welcomeMessage)}
-          error={errorFor("welcomeMessage")}
-        >
+        <Field {...guided(CONVERSATION_GUIDANCE.welcomeMessage)} error={errorFor("welcomeMessage")}>
           {(control) => (
             <Textarea
               {...control}
@@ -154,10 +151,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         legend="Ending the call"
         hint="When the agent hangs up, and the limits that end a call."
       >
-        <Field
-          {...guided(CONVERSATION_GUIDANCE.maxDurationSec)}
-          error={errorFor("maxDurationSec")}
-        >
+        <Field {...guided(CONVERSATION_GUIDANCE.maxDurationSec)} error={errorFor("maxDurationSec")}>
           {(control) => (
             <Slider
               {...control}

@@ -91,10 +91,7 @@ export function SaveBar({
               </Button>
             }
           >
-            <Field
-              label="Change note"
-              hint="What changed, for the version history. Optional."
-            >
+            <Field label="Change note" hint="What changed, for the version history. Optional.">
               {(control) => (
                 <Input
                   {...control}

@@ -152,11 +152,7 @@ export function ProviderModelFields({
         )
       ) : (
         <>
-          <Field
-            {...guided({ label: modelLabel, hint: modelHint })}
-            required
-            error={modelError}
-          >
+          <Field {...guided({ label: modelLabel, hint: modelHint })} required error={modelError}>
             {(control) => (
               <Select
                 {...control}

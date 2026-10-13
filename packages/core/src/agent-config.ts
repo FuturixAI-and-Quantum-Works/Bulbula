@@ -117,8 +117,6 @@ export const verbositySchema = z.enum(["low", "medium", "high"]);
 export const llmConfigSchema = z.object({
   provider: llmProviderIdSchema,
   model: modelIdSchema,
-  /** Required for `custom` and for Azure, ignored elsewhere. */
-  baseUrl: z.string().url().optional(),
   /**
    * Ceiling on one reply.
    *

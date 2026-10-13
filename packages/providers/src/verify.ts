@@ -7,6 +7,10 @@ import {
   type Result,
 } from "@voxai/core";
 import { providerFetch, requireCredential, type ProviderRequest } from "./http";
+import {
+  openAiCompatibleProviders as compatible,
+  type OpenAiCompatibleProvider,
+} from "./llm/openai-compatible";
 import type { Credentials } from "./types";
 
 /**
@@ -135,25 +139,28 @@ function basicAuth(username: string, password: string): string {
 }
 
 /**
- * A bearer-token probe against an OpenAI-compatible catalogue endpoint.
+ * A probe for any provider that speaks Chat Completions.
  *
- * Shared because "bearer token, then a models endpoint" is the same check whether it
- * is OpenAI, Groq, DeepSeek, or a self-hosted vLLM, and separate copies would be
- * separate places to fix.
+ * Built from the same spec the adapter uses, so the probe cannot test a different URL
+ * or header from the one a call will use. For a keyless custom server the request goes
+ * out unauthenticated, which makes it a reachability check: it passes when the server
+ * answers its models list, and fails when the server is down or wants a key.
  */
-function bearerProbe(providerId: string, url: string): Probe {
+function chatCompletionsProbe(provider: OpenAiCompatibleProvider): Probe {
   return async ({ credentials, signal }) => {
-    const apiKey = requireCredential(credentials, providerId, "apiKey");
-    if (!apiKey.ok) return apiKey;
+    const endpoint = provider.endpoint(credentials);
+    if (!endpoint.ok) return endpoint;
 
     return authenticatedRequest({
-      url,
-      headers: { Authorization: `Bearer ${apiKey.value}` },
-      providerId,
+      url: `${endpoint.value.baseUrl}${provider.verifyPath}`,
+      headers: endpoint.value.headers,
+      providerId: provider.providerId,
       signal,
     });
   };
 }
+
+const openAiProbe = chatCompletionsProbe(compatible.openai);
 
 /**
  * Deepgram, for both transcription and Aura synthesis.
@@ -280,54 +287,6 @@ function azureSpeechProbe(providerId: string): Probe {
   };
 }
 
-/**
- * Azure OpenAI, which authenticates per resource rather than per account.
- *
- * The endpoint is a credential field here, so a wrong one is caught now rather than
- * on the first call.
- */
-const azureOpenAiProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "azure", "apiKey");
-  if (!apiKey.ok) return apiKey;
-  const endpoint = requireCredential(credentials, "azure", "endpoint");
-  if (!endpoint.ok) return endpoint;
-
-  const configuredVersion = credentials["apiVersion"];
-  const apiVersion =
-    configuredVersion === undefined || configuredVersion === "" ? "2024-10-21" : configuredVersion;
-
-  return authenticatedRequest({
-    // Trailing slashes are stripped so a pasted endpoint carrying one does not
-    // produce a double slash and a 404 that reads as a rejected key.
-    url: `${endpoint.value.replace(/\/+$/, "")}/openai/models?api-version=${encodeURIComponent(apiVersion)}`,
-    headers: { "api-key": apiKey.value },
-    providerId: "azure",
-    signal,
-  });
-};
-
-/**
- * An OpenAI-compatible endpoint the user supplied themselves.
- *
- * The API key is optional in the registry, because a local Ollama or vLLM usually
- * has none, so the header is sent only when there is one to send.
- */
-const customLlmProbe: Probe = async ({ credentials, signal }) => {
-  const baseUrl = requireCredential(credentials, "custom", "baseUrl");
-  if (!baseUrl.ok) return baseUrl;
-
-  const apiKey = credentials["apiKey"];
-  const headers =
-    apiKey === undefined || apiKey === "" ? {} : { Authorization: `Bearer ${apiKey}` };
-
-  return authenticatedRequest({
-    url: `${baseUrl.value.replace(/\/+$/, "")}/models`,
-    headers,
-    providerId: "custom",
-    signal,
-  });
-};
-
 const twilioProbe: Probe = async ({ credentials, signal }) => {
   const accountSid = requireCredential(credentials, "twilio", "accountSid");
   if (!accountSid.ok) return accountSid;
@@ -401,29 +360,32 @@ const exotelProbe: Probe = async ({ credentials, signal }) => {
 const probes = {
   stt: {
     deepgram: deepgramProbe,
-    openai: bearerProbe("openai", "https://api.openai.com/v1/models"),
+    openai: openAiProbe,
     elevenlabs: elevenLabsProbe,
     gemini: geminiProbe("gemini"),
     assembly: assemblyProbe,
-    azure: azureSpeechProbe("azure"),
+    "azure-speech": azureSpeechProbe("azure-speech"),
   },
   llm: {
-    openai: bearerProbe("openai", "https://api.openai.com/v1/models"),
     anthropic: anthropicProbe,
     google: geminiProbe("google"),
-    groq: bearerProbe("groq", "https://api.groq.com/openai/v1/models"),
-    // `/key` rather than `/models`, which OpenRouter serves without authentication —
-    // a probe against that would pass for any string at all.
-    openrouter: bearerProbe("openrouter", "https://openrouter.ai/api/v1/key"),
-    deepseek: bearerProbe("deepseek", "https://api.deepseek.com/models"),
-    azure: azureOpenAiProbe,
-    custom: customLlmProbe,
+    openai: openAiProbe,
+    groq: chatCompletionsProbe(compatible.groq),
+    openrouter: chatCompletionsProbe(compatible.openrouter),
+    deepseek: chatCompletionsProbe(compatible.deepseek),
+    together: chatCompletionsProbe(compatible.together),
+    fireworks: chatCompletionsProbe(compatible.fireworks),
+    cerebras: chatCompletionsProbe(compatible.cerebras),
+    xai: chatCompletionsProbe(compatible.xai),
+    mistral: chatCompletionsProbe(compatible.mistral),
+    "azure-openai": chatCompletionsProbe(compatible["azure-openai"]),
+    custom: chatCompletionsProbe(compatible.custom),
   },
   tts: {
     elevenlabs: elevenLabsProbe,
     cartesia: cartesiaProbe,
     deepgram: deepgramProbe,
-    openai: bearerProbe("openai", "https://api.openai.com/v1/models"),
+    openai: openAiProbe,
     azuretts: azureSpeechProbe("azuretts"),
   },
   telephony: {

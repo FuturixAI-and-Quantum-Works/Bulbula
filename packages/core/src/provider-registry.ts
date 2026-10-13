@@ -194,7 +194,8 @@ export const sttProviders = [
   },
   {
     kind: "stt",
-    id: "azure",
+    // Not plain `azure`, which would share a credential row with Azure OpenAI.
+    id: "azure-speech",
     name: "Azure Speech",
     runnable: false,
     streaming: true,
@@ -245,12 +246,18 @@ export type SttProviderId = (typeof sttProviders)[number]["id"];
 
 export type LlmProvider = ProviderBase & {
   readonly kind: "llm";
-  readonly models: readonly string[];
   /**
-   * Whether the provider accepts a custom base URL. True for anything
-   * OpenAI-compatible, which is what lets a user point at a self-hosted model.
+   * Suggestions, not a constraint. Empty for a provider whose model ids only the
+   * user knows, such as a self-hosted server or an Azure deployment, where the
+   * builder asks for the id as text instead.
    */
-  readonly customBaseUrl: boolean;
+  readonly models: readonly string[];
+  /** How the builder asks for a model id that has no suggestions. */
+  readonly modelPrompt?: {
+    readonly label: string;
+    readonly placeholder: string;
+    readonly hint: string;
+  };
   /** Whether the provider supports function calling, which agent tools require. */
   readonly tools: boolean;
 };
@@ -261,7 +268,6 @@ export const llmProviders = [
     id: "openai",
     name: "OpenAI",
     runnable: true,
-    customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
     docsUrl: "https://platform.openai.com/api-keys",
@@ -272,7 +278,6 @@ export const llmProviders = [
     id: "anthropic",
     name: "Anthropic",
     runnable: true,
-    customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
     docsUrl: "https://console.anthropic.com/settings/keys",
@@ -283,7 +288,6 @@ export const llmProviders = [
     id: "google",
     name: "Google Gemini",
     runnable: true,
-    customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
     docsUrl: "https://aistudio.google.com/apikey",
@@ -291,10 +295,11 @@ export const llmProviders = [
   },
   {
     kind: "llm",
-    id: "azure",
+    // Not plain `azure`: Azure Speech is a different resource with a different key,
+    // and credentials are stored one row per provider id.
+    id: "azure-openai",
     name: "Azure OpenAI",
-    runnable: false,
-    customBaseUrl: true,
+    runnable: true,
     tools: true,
     credentials: [
       apiKeyField,
@@ -302,37 +307,41 @@ export const llmProviders = [
         key: "endpoint",
         label: "Endpoint",
         secret: false,
-        hint: "https://your-resource.openai.azure.com",
+        hint: "Your resource's endpoint, such as https://your-resource.openai.azure.com.",
       },
-      {
-        key: "deployment",
-        label: "Deployment name",
-        secret: false,
-        hint: "Azure routes by deployment name rather than model name.",
-      },
-      { key: "apiVersion", label: "API version", secret: false, optional: true },
     ],
-    models: ["gpt-5.6-sol", "gpt-5.5", "gpt-4.1", "gpt-4.1-mini"],
+    docsUrl: "https://ai.azure.com",
+    // The deployment is chosen per agent rather than stored with the key, because one
+    // resource usually hosts several deployments and each agent may want a different one.
+    models: [],
+    modelPrompt: {
+      label: "Deployment name",
+      placeholder: "gpt-4-1-mini",
+      hint: "The name you gave the deployment in Azure, which is not always the model name.",
+    },
   },
   {
     kind: "llm",
     id: "groq",
     name: "Groq",
-    runnable: false,
-    customBaseUrl: false,
+    runnable: true,
     tools: true,
     credentials: [apiKeyField],
     docsUrl: "https://console.groq.com/keys",
     // Chosen for latency rather than capability: useful when time to first token
     // matters more than reasoning depth.
-    models: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "openai/gpt-oss-120b"],
+    models: [
+      "llama-3.3-70b-versatile",
+      "llama-3.1-8b-instant",
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+    ],
   },
   {
     kind: "llm",
     id: "openrouter",
     name: "OpenRouter",
-    runnable: false,
-    customBaseUrl: false,
+    runnable: true,
     tools: true,
     credentials: [apiKeyField],
     docsUrl: "https://openrouter.ai/keys",
@@ -342,29 +351,96 @@ export const llmProviders = [
     kind: "llm",
     id: "deepseek",
     name: "DeepSeek",
-    runnable: false,
-    customBaseUrl: false,
+    runnable: true,
     tools: true,
     credentials: [apiKeyField],
-    models: ["deepseek-chat", "deepseek-reasoner"],
+    docsUrl: "https://platform.deepseek.com/api_keys",
+    models: ["deepseek-flash", "deepseek-v4-pro"],
+  },
+  {
+    kind: "llm",
+    id: "together",
+    name: "Together AI",
+    runnable: true,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://api.together.ai/settings/api-keys",
+    models: ["Qwen/Qwen3.5-9B", "moonshotai/Kimi-K3", "zai-org/GLM-5.3"],
+  },
+  {
+    kind: "llm",
+    id: "fireworks",
+    name: "Fireworks AI",
+    runnable: true,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://fireworks.ai/account/api-keys",
+    models: [
+      "accounts/fireworks/models/gpt-oss-120b",
+      "accounts/fireworks/models/glm-5p3",
+      "accounts/fireworks/models/minimax-m3",
+    ],
+  },
+  {
+    kind: "llm",
+    id: "cerebras",
+    name: "Cerebras",
+    runnable: true,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://cloud.cerebras.ai",
+    models: ["gpt-oss-120b", "qwen-3.8-27b"],
+  },
+  {
+    kind: "llm",
+    id: "xai",
+    name: "xAI",
+    runnable: true,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://console.x.ai",
+    models: ["grok-4.7", "grok-4.6", "grok-4.20-0309-non-reasoning"],
+  },
+  {
+    kind: "llm",
+    id: "mistral",
+    name: "Mistral",
+    runnable: true,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://console.mistral.ai/api-keys",
+    models: [
+      "mistral-small-latest",
+      "mistral-medium-latest",
+      "mistral-large-latest",
+      "ministral-8b-latest",
+    ],
   },
   {
     kind: "llm",
     id: "custom",
     name: "OpenAI-compatible endpoint",
-    runnable: false,
-    customBaseUrl: true,
+    runnable: true,
     tools: true,
     credentials: [
-      { ...apiKeyField, optional: true },
       {
         key: "baseUrl",
         label: "Base URL",
         secret: false,
-        hint: "Anything speaking the OpenAI chat completions API, including a local Ollama or vLLM.",
+        hint: "Up to and including /v1. Ollama is http://localhost:11434/v1, LM Studio http://localhost:1234/v1, vLLM http://localhost:8000/v1.",
+      },
+      {
+        ...apiKeyField,
+        hint: "Only if your server asks for one. A local Ollama or LM Studio does not.",
+        optional: true,
       },
     ],
     models: [],
+    modelPrompt: {
+      label: "Model",
+      placeholder: "llama3.2",
+      hint: "The model id exactly as your server lists it at /models.",
+    },
   },
 ] as const satisfies readonly LlmProvider[];
 

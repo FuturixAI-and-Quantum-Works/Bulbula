@@ -462,11 +462,10 @@ export const geminiLlmAdapter: LlmAdapter = {
               tools: params.tools,
             });
 
-      const base = params.config.baseUrl ?? BASE_URL;
       // `alt=sse` is what makes this streamable. Without it Gemini returns one large
       // JSON array that cannot be read until complete, which loses the entire
       // latency benefit of streaming.
-      const url = `${base}/models/${encodeURIComponent(params.config.model)}:streamGenerateContent?alt=sse`;
+      const url = `${BASE_URL}/models/${encodeURIComponent(params.config.model)}:streamGenerateContent?alt=sse`;
 
       const stream = await openEventStream({
         url,

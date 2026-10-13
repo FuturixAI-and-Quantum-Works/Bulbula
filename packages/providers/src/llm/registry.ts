@@ -2,28 +2,32 @@ import type { RunnableLlmProviderId } from "@voxai/core";
 import type { LlmAdapter } from "../types";
 import { anthropicLlmAdapter } from "./anthropic";
 import { geminiLlmAdapter } from "./gemini";
-import { openAiLlmAdapter } from "./openai";
+import { chatCompletionsAdapter } from "./openai";
+import { openAiCompatibleProviders as compatible } from "./openai-compatible";
 
 /**
  * The language-model adapters, by provider id.
  *
- * A partial map over the registry's LLM providers, for the same reason as the STT
- * one: a provider without a working adapter is absent rather than stubbed, so a
- * caller learns it is unsupported instead of discovering it mid-call.
- *
- * The OpenAI-compatible providers — Groq, OpenRouter, DeepSeek, Azure, and `custom`
- * — are absent for now even though `streamChatCompletions` would serve them almost
- * unchanged. Each still needs its own base URL, auth header, and model-name
- * handling (Azure routes by deployment name, not model), and shipping them
- * untested would mean four providers that look implemented and are not.
+ * Anthropic and Gemini have their own wire formats. Everything else speaks OpenAI's
+ * Chat Completions and differs only by the spec in `./openai-compatible.ts`.
  *
  * Keyed by exactly the catalogue's runnable ids: an adapter for a provider marked
  * not runnable, or a runnable provider with no adapter, fails the typecheck.
  */
 export const llmAdapters = {
-  openai: openAiLlmAdapter,
   anthropic: anthropicLlmAdapter,
   google: geminiLlmAdapter,
+  openai: chatCompletionsAdapter(compatible.openai),
+  groq: chatCompletionsAdapter(compatible.groq),
+  openrouter: chatCompletionsAdapter(compatible.openrouter),
+  deepseek: chatCompletionsAdapter(compatible.deepseek),
+  together: chatCompletionsAdapter(compatible.together),
+  fireworks: chatCompletionsAdapter(compatible.fireworks),
+  cerebras: chatCompletionsAdapter(compatible.cerebras),
+  xai: chatCompletionsAdapter(compatible.xai),
+  mistral: chatCompletionsAdapter(compatible.mistral),
+  "azure-openai": chatCompletionsAdapter(compatible["azure-openai"]),
+  custom: chatCompletionsAdapter(compatible.custom),
 } satisfies Readonly<Record<RunnableLlmProviderId, LlmAdapter>>;
 
 export type ImplementedLlmProviderId = keyof typeof llmAdapters;

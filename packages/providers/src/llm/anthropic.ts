@@ -580,7 +580,7 @@ export const anthropicLlmAdapter: LlmAdapter = {
             });
 
       yield* streamMessages({
-        url: `${params.config.baseUrl ?? BASE_URL}/messages`,
+        url: `${BASE_URL}/messages`,
         headers: {
           "content-type": "application/json",
           "x-api-key": apiKey.value,

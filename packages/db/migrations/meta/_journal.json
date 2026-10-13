@@ -43,6 +43,13 @@
       "when": 1791905387602,
       "tag": "0005_remove_billing_and_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791914431194,
+      "tag": "0006_split_azure_provider_ids",
+      "breakpoints": true
     }
   ]
 }

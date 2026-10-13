@@ -198,6 +198,48 @@ test("drainToolCalls: a call with no id still gets one the engine can correlate"
   assert.equal(drainToolCalls(accumulator)[0]?.id, "call_transfer");
 });
 
+test("accumulateToolCalls: whole calls that both claim index 0 stay two calls", () => {
+  // Mistral sends each call whole and its schema defaults `index` to 0.
+  const accumulator = createToolCallAccumulator();
+  accumulateToolCalls(accumulator, [
+    { index: 0, id: "aaaaaaaaa", function: { name: "lookup", arguments: '{"sku":"A"}' } },
+  ]);
+  accumulateToolCalls(accumulator, [
+    { index: 0, id: "bbbbbbbbb", function: { name: "lookup", arguments: '{"sku":"B"}' } },
+  ]);
+  assert.deepEqual(
+    drainToolCalls(accumulator).map((call) => [call.id, call.argumentsJson]),
+    [
+      ["aaaaaaaaa", '{"sku":"A"}'],
+      ["bbbbbbbbb", '{"sku":"B"}'],
+    ],
+  );
+});
+
+test("accumulateToolCalls: fragments with no index continue the latest call", () => {
+  const accumulator = createToolCallAccumulator();
+  accumulateToolCalls(accumulator, [{ id: "call_1", function: { name: "lookup", arguments: "" } }]);
+  accumulateToolCalls(accumulator, [{ function: { arguments: '{"sku":' } }]);
+  accumulateToolCalls(accumulator, [{ function: { arguments: '"A"}' } }]);
+  accumulateToolCalls(accumulator, [{ id: "call_2", function: { name: "end_call" } }]);
+  assert.deepEqual(
+    drainToolCalls(accumulator).map((call) => [call.name, call.argumentsJson]),
+    [
+      ["lookup", '{"sku":"A"}'],
+      ["end_call", "{}"],
+    ],
+  );
+});
+
+test("parseChunk: typed content chunks yield only their text", () => {
+  // Mistral's reasoning models stream content as typed chunks. Deliberation must not
+  // be read aloud.
+  const delta = expectDelta(
+    '{"choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[]},{"type":"text","text":"Hi"}]},"finish_reason":null}]}',
+  );
+  assert.equal(delta.text, "Hi");
+});
+
 // ------------------------------------------------------------ finish reasons
 
 test("mapFinishReason: maps every reason OpenAI sends", () => {
@@ -243,18 +285,49 @@ const requestSchema = z.object({
   max_completion_tokens: z.number().optional(),
   temperature: z.number().optional(),
   top_p: z.number().optional(),
+  presence_penalty: z.number().optional(),
+  frequency_penalty: z.number().optional(),
   reasoning_effort: z.string().optional(),
   verbosity: z.string().optional(),
 });
 
 /** Parses a built body back, so assertions read against the wire shape. */
-function bodyOf(config: LlmConfig): z.infer<typeof requestSchema> {
-  const body = buildRequestBody({ config, messages: [{ role: "user", content: "hi" }] });
+function bodyOf(config: LlmConfig, requestsStreamUsage = true): z.infer<typeof requestSchema> {
+  const body = buildRequestBody({
+    config,
+    messages: [{ role: "user", content: "hi" }],
+    requestsStreamUsage,
+  });
   return requestSchema.parse(JSON.parse(body));
 }
 
-test("buildRequestBody: always asks for usage, or calls cost nothing", () => {
+test("buildRequestBody: asks for usage when the provider takes stream_options", () => {
   assert.deepEqual(bodyOf(baseConfig).stream_options, { include_usage: true });
+});
+
+test("buildRequestBody: leaves stream_options out for a provider that does not take it", () => {
+  // Mistral's API reference documents no stream_options field.
+  assert.equal(
+    "stream_options" in
+      JSON.parse(
+        buildRequestBody({
+          config: baseConfig,
+          messages: [{ role: "user", content: "hi" }],
+          requestsStreamUsage: false,
+        }),
+      ),
+    false,
+  );
+});
+
+test("buildRequestBody: penalties are sent only when set", () => {
+  const unset = bodyOf(baseConfig);
+  assert.equal(unset.presence_penalty, undefined);
+  assert.equal(unset.frequency_penalty, undefined);
+
+  const set = bodyOf({ ...baseConfig, presencePenalty: 0.5, frequencyPenalty: -0.5 });
+  assert.equal(set.presence_penalty, 0.5);
+  assert.equal(set.frequency_penalty, -0.5);
 });
 
 test("buildRequestBody: a standard model gets max_tokens and the sampling knobs", () => {

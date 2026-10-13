@@ -105,10 +105,6 @@ export const LLM_GUIDANCE = {
     label: "Model",
     hint: "On a phone call, time to first token matters more than reasoning depth for most agents.",
   },
-  baseUrl: {
-    label: "Base URL",
-    hint: "Anything speaking the OpenAI chat completions API, including a local Ollama or vLLM.",
-  },
   maxTokens: {
     label: "Reply length ceiling",
     hint: "Low by chat standards on purpose. Spoken replies should be one or two sentences, and a high ceiling mostly buys longer monologues that callers interrupt anyway. It also bounds worst-case latency, since the agent cannot finish speaking until generation ends.",

@@ -1,5 +1,4 @@
-import { appError, type LlmConfig } from "@voxai/core";
-import { requireCredential } from "../http";
+import { appError, type LlmConfig, type Result } from "@voxai/core";
 import { openEventStream, schemaError, sseLines, SSE_DONE } from "../sse";
 import type {
   Credentials,
@@ -21,18 +20,18 @@ import { z } from "zod";
  * history when a turn is interrupted mid-sentence. Chat Completions is stateless,
  * so what we send is exactly what the model sees.
  *
- * This adapter is also the OpenAI-compatible baseline: Groq, OpenRouter,
- * DeepSeek, Azure, and any self-hosted vLLM speak the same wire format, so they
- * reuse `streamChatCompletions` rather than duplicating the SSE loop.
+ * Every OpenAI-compatible provider runs through this file: Groq, OpenRouter,
+ * DeepSeek, Mistral, Azure OpenAI, a local Ollama, and the rest differ only in
+ * base URL, auth header, and a few request fields. `chatCompletionsAdapter` takes
+ * those differences as a spec, and `./openai-compatible.ts` holds one spec per
+ * provider.
  */
-
-const PROVIDER_ID = "openai";
-const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 
 // -------------------------------------------------------------- wire schemas
 
 const toolCallDeltaSchema = z.object({
-  index: z.number().int(),
+  /** Optional because Mistral's schema defaults it to 0 and may leave it out. */
+  index: z.number().int().optional(),
   id: z.string().optional(),
   function: z
     .object({
@@ -64,7 +63,14 @@ const chunkSchema = z.object({
       z.object({
         delta: z
           .object({
-            content: z.string().nullish(),
+            // Mistral's reasoning models send content as typed chunks rather than a
+            // string. Only the `text` chunks are speech; the rest is deliberation.
+            content: z
+              .union([
+                z.string(),
+                z.array(z.object({ type: z.string(), text: z.string().optional() })),
+              ])
+              .nullish(),
             tool_calls: z.array(toolCallDeltaSchema).optional(),
           })
           .optional(),
@@ -121,7 +127,7 @@ type ChatCompletionRequest = {
   model: string;
   messages: readonly OpenAiMessage[];
   stream: true;
-  stream_options: { include_usage: boolean };
+  stream_options?: { include_usage: boolean };
   max_tokens?: number;
   max_completion_tokens?: number;
   temperature?: number;
@@ -155,13 +161,36 @@ export function createToolCallAccumulator(): ToolCallAccumulator {
   return new Map();
 }
 
+/**
+ * Which draft a fragment belongs to.
+ *
+ * The stated index when there is one, else the most recent draft. Either way, a
+ * fragment carrying an id other than the one already at that slot is a new call:
+ * Mistral and xAI send each call whole, and Mistral's index defaults to 0, so two
+ * calls in one turn can both claim slot 0. Merging them would concatenate two
+ * argument objects into JSON nobody can parse.
+ */
+function slotFor(accumulator: ToolCallAccumulator, delta: ToolCallDelta): number {
+  const slots = [...accumulator.keys()];
+  const nextSlot = slots.length === 0 ? 0 : Math.max(...slots) + 1;
+  const claimed = delta.index ?? (slots.length === 0 ? 0 : nextSlot - 1);
+  const occupant = accumulator.get(claimed);
+  const startsAnotherCall =
+    delta.id !== undefined &&
+    occupant !== undefined &&
+    occupant.id !== "" &&
+    occupant.id !== delta.id;
+  return startsAnotherCall ? nextSlot : claimed;
+}
+
 /** Folds one chunk's tool-call deltas into the accumulator. */
 export function accumulateToolCalls(
   accumulator: ToolCallAccumulator,
   deltas: readonly ToolCallDelta[],
 ): void {
   for (const delta of deltas) {
-    const existing = accumulator.get(delta.index);
+    const slot = slotFor(accumulator, delta);
+    const existing = accumulator.get(slot);
     const draft: ToolCallDraft = existing ?? { id: "", name: "", argumentsJson: "" };
 
     // Each field is only overwritten when present. A fragment carrying just an
@@ -172,7 +201,7 @@ export function accumulateToolCalls(
       draft.argumentsJson += delta.function.arguments;
     }
 
-    accumulator.set(delta.index, draft);
+    accumulator.set(slot, draft);
   }
 }
 
@@ -302,7 +331,9 @@ export function parseChunk(payload: string): ParsedChunk {
   // assigned conditionally rather than read straight through.
   const choice = parsed.data.choices?.[0];
   const content = choice?.delta?.content;
-  if (content !== null && content !== undefined) {
+  if (Array.isArray(content)) {
+    delta.text = content.map((part) => (part.type === "text" ? (part.text ?? "") : "")).join("");
+  } else if (content !== null && content !== undefined) {
     delta.text = content;
   }
   if (choice?.delta?.tool_calls !== undefined) {
@@ -364,21 +395,23 @@ export function buildRequestBody(params: {
   readonly config: LlmConfig;
   readonly messages: readonly LlmMessage[];
   readonly tools?: readonly LlmToolDefinition[];
-  /** Azure routes by deployment name, so it overrides the model in the body. */
-  readonly modelOverride?: string;
+  /** Whether to send `stream_options`. See `ChatCompletionsSpec.requestsStreamUsage`. */
+  readonly requestsStreamUsage: boolean;
 }): string {
   const { config, messages, tools } = params;
-  const model = params.modelOverride ?? config.model;
+  const model = config.model;
   const reasoning = isReasoningModel(model);
 
   const body: ChatCompletionRequest = {
     model,
     messages: toOpenAiMessages(messages),
     stream: true,
-    // Without this the stream carries no usage at all, and every call costs
-    // nothing according to our own accounting.
-    stream_options: { include_usage: true },
   };
+
+  if (params.requestsStreamUsage) {
+    // Without this OpenAI's stream carries no usage at all.
+    body.stream_options = { include_usage: true };
+  }
 
   if (reasoning) {
     body.max_completion_tokens = config.maxTokens;
@@ -394,8 +427,10 @@ export function buildRequestBody(params: {
     body.max_tokens = config.maxTokens;
     body.temperature = config.temperature;
     body.top_p = config.topP;
-    body.presence_penalty = config.presencePenalty;
-    body.frequency_penalty = config.frequencyPenalty;
+    // Sent only when set. Zero is OpenAI's default, so omitting it changes nothing
+    // there, and Groq documents both as unsupported by every model it hosts.
+    if (config.presencePenalty !== 0) body.presence_penalty = config.presencePenalty;
+    if (config.frequencyPenalty !== 0) body.frequency_penalty = config.frequencyPenalty;
   }
 
   if (tools !== undefined && tools.length > 0) {
@@ -469,7 +504,11 @@ export async function* streamChatCompletions(params: {
     }
 
     if (parsed.usage !== undefined) usage = parsed.usage;
-    if (parsed.finishReason !== undefined) finishReason = parsed.finishReason;
+    // A null never clears a reason already seen: a trailing usage chunk that still
+    // carries a choice reports `finish_reason: null`, and the turn did end on tools.
+    if (parsed.finishReason !== undefined && parsed.finishReason !== null) {
+      finishReason = parsed.finishReason;
+    }
 
     if (parsed.text !== undefined && parsed.text !== "") {
       yield { type: "text_delta", text: parsed.text };
@@ -495,43 +534,67 @@ export async function* streamChatCompletions(params: {
   yield usage === undefined ? done : { ...done, usage };
 }
 
-export const openAiLlmAdapter: LlmAdapter = {
-  providerId: PROVIDER_ID,
-
-  generate(params: {
-    readonly config: LlmConfig;
-    readonly credentials: Credentials;
-    readonly messages: readonly LlmMessage[];
-    readonly tools?: readonly LlmToolDefinition[];
-    readonly signal: AbortSignal;
-  }): AsyncIterable<LlmEvent> {
-    // An async generator so a missing credential is an `error` event rather than a
-    // rejected promise: `generate` returns a stream, not a `Result`, and the engine
-    // handles a bad key the same way as any other stream failure.
-    return (async function* stream(): AsyncIterable<LlmEvent> {
-      const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-      if (!apiKey.ok) {
-        yield { type: "error", error: apiKey.error };
-        return;
-      }
-
-      const baseUrl = params.config.baseUrl ?? DEFAULT_BASE_URL;
-      const body =
-        params.tools === undefined
-          ? buildRequestBody({ config: params.config, messages: params.messages })
-          : buildRequestBody({
-              config: params.config,
-              messages: params.messages,
-              tools: params.tools,
-            });
-
-      yield* streamChatCompletions({
-        providerId: PROVIDER_ID,
-        url: `${baseUrl.replace(/\/$/, "")}/chat/completions`,
-        headers: { authorization: `Bearer ${apiKey.value}` },
-        body,
-        signal: params.signal,
-      });
-    })();
-  },
+/**
+ * Where a Chat Completions server lives and how to authenticate to it, resolved
+ * from a stored credential.
+ */
+export type ChatCompletionsEndpoint = {
+  /** Up to and including the version segment, with no trailing slash. */
+  readonly baseUrl: string;
+  readonly headers: Readonly<Record<string, string>>;
 };
+
+/** One provider that speaks Chat Completions. */
+export type ChatCompletionsSpec = {
+  readonly providerId: string;
+  readonly endpoint: (credentials: Credentials) => Result<ChatCompletionsEndpoint>;
+  /**
+   * Whether to send `stream_options: { include_usage: true }`. OpenAI reports no
+   * usage without it, while Mistral's API reference documents no such field;
+   * Mistral reports usage on its last chunk regardless.
+   */
+  readonly requestsStreamUsage: boolean;
+};
+
+/** An adapter for any provider that speaks Chat Completions. */
+export function chatCompletionsAdapter(spec: ChatCompletionsSpec): LlmAdapter {
+  return {
+    providerId: spec.providerId,
+
+    generate(params: {
+      readonly config: LlmConfig;
+      readonly credentials: Credentials;
+      readonly messages: readonly LlmMessage[];
+      readonly tools?: readonly LlmToolDefinition[];
+      readonly signal: AbortSignal;
+    }): AsyncIterable<LlmEvent> {
+      // An async generator so a missing credential is an `error` event rather than a
+      // rejected promise: `generate` returns a stream, not a `Result`, and the engine
+      // handles a bad key the same way as any other stream failure.
+      return (async function* stream(): AsyncIterable<LlmEvent> {
+        const endpoint = spec.endpoint(params.credentials);
+        if (!endpoint.ok) {
+          yield { type: "error", error: endpoint.error };
+          return;
+        }
+
+        const request = {
+          config: params.config,
+          messages: params.messages,
+          requestsStreamUsage: spec.requestsStreamUsage,
+        };
+        const body = buildRequestBody(
+          params.tools === undefined ? request : { ...request, tools: params.tools },
+        );
+
+        yield* streamChatCompletions({
+          providerId: spec.providerId,
+          url: `${endpoint.value.baseUrl}/chat/completions`,
+          headers: endpoint.value.headers,
+          body,
+          signal: params.signal,
+        });
+      })();
+    },
+  };
+}

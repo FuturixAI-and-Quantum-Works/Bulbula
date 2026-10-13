@@ -1,7 +1,7 @@
 "use client";
 
-import { findProvider, reasoningEfforts, type LlmConfig } from "@voxai/core";
-import { Field, Fieldset, HelpText, Input, Select, Slider, Stack, Textarea } from "@voxai/ui";
+import { reasoningEfforts, type LlmConfig } from "@voxai/core";
+import { Field, Fieldset, HelpText, Select, Slider, Stack, Textarea } from "@voxai/ui";
 import { LLM_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
 import { ProviderModelFields } from "./ProviderModelFields";
@@ -34,17 +34,6 @@ export function ModelTab({
   onSystemPromptChange,
   systemPromptError,
 }: ModelTabProps) {
-  const provider = findProvider("llm", value.provider);
-
-  /**
-   * Whether this provider takes a custom base URL, which is what makes the field
-   * relevant. Azure routes by deployment and `custom` is any OpenAI-compatible
-   * endpoint; for everything else the field is ignored, so showing it would invite
-   * someone to fill in a value that silently does nothing.
-   */
-  const takesBaseUrl =
-    provider !== undefined && "customBaseUrl" in provider && provider.customBaseUrl;
-
   return (
     <Stack gap="xxl">
       <Fieldset
@@ -110,30 +99,6 @@ export function ModelTab({
           providerError={errorFor("provider")}
           modelError={errorFor("model")}
         />
-
-        {takesBaseUrl ? (
-          <Field
-            label={LLM_GUIDANCE.baseUrl.label}
-            hint={LLM_GUIDANCE.baseUrl.hint}
-            error={errorFor("baseUrl")}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                type="url"
-                placeholder="https://your-resource.openai.azure.com"
-                value={value.baseUrl ?? ""}
-                onChange={(event) => {
-                  const next = event.target.value.trim();
-                  // The schema validates this as a URL, and an empty string is not
-                  // one, so clearing the field has to remove it rather than store a
-                  // blank that blocks every save.
-                  onChange({ baseUrl: next === "" ? undefined : next });
-                }}
-              />
-            )}
-          </Field>
-        ) : null}
       </Fieldset>
 
       <Fieldset

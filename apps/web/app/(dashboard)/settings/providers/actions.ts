@@ -169,7 +169,8 @@ function collectFields(
     `google` it is not: Speech-to-Text needs `serviceAccountJson` and `projectId`,
     Gemini needs an `apiKey`, and a plain replace would mean connecting Gemini
     silently broke transcription. Merging keeps the row a superset, so each kind finds
-    the fields it requires. `azure` has the same shape.
+    the fields it requires. Ids whose kinds need different secrets get separate
+    ids instead, as `azure-speech` and `azure-openai` do.
   */
   const fields: Record<string, string> = {};
   // Copied in rather than spread into the initialiser. An accumulator declared empty

@@ -11,7 +11,7 @@ import { saveCredential, type ProviderTarget } from "../app/(dashboard)/settings
  * ## Why nothing here names a provider
  *
  * Every field comes from `CredentialField[]` in `@voxai/core`. This component does
- * not know that Twilio needs an account SID or that Azure needs a deployment name,
+ * not know that Twilio needs an account SID or that Azure needs an endpoint,
  * and adding a provider must not require editing it. A hand-written form per provider
  * is how a field ends up collectable in the UI and rejected by the server, since the
  * two would be separate descriptions of the same thing.

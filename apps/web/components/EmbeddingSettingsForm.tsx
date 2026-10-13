@@ -32,7 +32,10 @@ export type EmbeddingSettingsFormProps = {
   model: string;
   dimensions: number;
   credentialProvider: string | null;
-  /** Connected providers whose stored credential has an API key. */
+  /**
+   * Connected providers whose stored credential has an API key, plus the configured
+   * one if it has since been disconnected.
+   */
   credentialOptions: readonly EmbeddingCredentialOption[];
 };
 
@@ -45,17 +48,6 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
   /** Set when the server needs confirmation before deleting this many passages. */
   const [pendingDeletion, setPendingDeletion] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
-
-  // A saved provider that has since been disconnected stays selectable, so the form
-  // shows what is configured rather than quietly switching to another key.
-  const options =
-    props.credentialProvider !== null &&
-    !props.credentialOptions.some((option) => option.id === props.credentialProvider)
-      ? [
-          ...props.credentialOptions,
-          { id: props.credentialProvider, name: `${props.credentialProvider} (not connected)` },
-        ]
-      : props.credentialOptions;
 
   function save(confirmReembed: boolean): void {
     setError(null);
@@ -152,7 +144,7 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
               onChange={(event) => edited(setCredential)(event.target.value)}
             >
               <option value={NO_KEY}>No key</option>
-              {options.map((option) => (
+              {props.credentialOptions.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.name}
                 </option>

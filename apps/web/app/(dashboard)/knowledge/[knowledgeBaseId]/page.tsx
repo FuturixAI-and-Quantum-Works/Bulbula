@@ -143,6 +143,17 @@ export default async function KnowledgeBaseDetailPage({
       }
     }
     for (const [id, name] of named) credentialOptions.push({ id, name });
+
+    // A saved provider that has since been disconnected stays selectable, so the form
+    // shows what is configured rather than quietly switching to another key.
+    const configured = base.embeddingCredentialProvider;
+    if (configured !== null && !named.has(configured)) {
+      const catalogName = allProviders.find((provider) => provider.id === configured)?.name;
+      credentialOptions.push({
+        id: configured,
+        name: `${catalogName ?? configured} (not connected)`,
+      });
+    }
   }
 
   const totalChunks = sources.reduce((sum, source) => sum + source.chunkCount, 0);

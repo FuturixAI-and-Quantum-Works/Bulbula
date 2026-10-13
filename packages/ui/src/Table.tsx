@@ -43,15 +43,41 @@ export type TableProps = {
   captionVisible?: boolean;
   /** `TableHead` and `TableBody`. */
   children: React.ReactNode;
+  /**
+   * Row height. `comfortable` is the default; `compact` is for a long, dense list
+   * such as a call log, where more rows per screen matters more than air.
+   *
+   * Carried as a data attribute that the cells read through `group-data-*`
+   * variants, rather than through React context. That keeps the table family
+   * usable from server components, which a context provider would not be.
+   */
+  density?: "comfortable" | "compact";
+  /**
+   * Pins the header row while the body scrolls. The table then scrolls inside its
+   * own box, capped at the panel-scroll height, because a sticky header only
+   * sticks within its nearest scrolling ancestor and that ancestor is already
+   * this container (see Overflow above).
+   */
+  stickyHeader?: boolean;
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
 
-export function Table({ caption, captionVisible = false, children, className }: TableProps) {
+export function Table({
+  caption,
+  captionVisible = false,
+  density = "comfortable",
+  stickyHeader = false,
+  children,
+  className,
+}: TableProps) {
   return (
     <div
       // Scrolls the table rather than the document. See the note above.
-      className="w-full min-w-0 overflow-x-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      className={cn(
+        "w-full min-w-0 overflow-x-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        stickyHeader && "max-h-panel-scroll overflow-y-auto",
+      )}
       // Reachable by keyboard, and announced as a scrollable region rather than as a
       // stray focusable div.
       tabIndex={0}
@@ -59,7 +85,10 @@ export function Table({ caption, captionVisible = false, children, className }: 
       aria-label={caption}
     >
       <table
+        data-density={density}
+        data-sticky-header={stickyHeader || undefined}
         className={cn(
+          "group/table",
           // `auto` rather than `fixed`: these tables hold a phone number beside a
           // status badge beside a timestamp, and the natural widths are more useful
           // than equal ones.
@@ -93,7 +122,10 @@ export type TableHeadProps = {
 
 /** The header row group. Holds one `TableRow` of `TableHeaderCell`s. */
 export function TableHead({ children, className }: TableHeadProps) {
-  return <thead className={cn("border-b border-b-border-default", className)}>{children}</thead>;
+  // The rule under the header lives on the header cells, not here: with collapsed
+  // borders a border on `<thead>` does not travel with a sticky header and the
+  // rule is left behind as the body scrolls under it.
+  return <thead className={className}>{children}</thead>;
 }
 
 export type TableBodyProps = {
@@ -168,6 +200,9 @@ export function TableHeaderCell({
       scope={scope}
       className={cn(
         "py-2 px-3 first:ps-4 last:pe-4",
+        "border-b border-b-border-default bg-surface",
+        // Opaque, so rows scrolling underneath do not show through the pinned header.
+        "group-data-[sticky-header]/table:sticky group-data-[sticky-header]/table:top-0 group-data-[sticky-header]/table:z-10",
         "text-xs font-semibold text-muted-foreground",
         // Column headers do not wrap: a two-line header makes the whole header row
         // taller and the table's rhythm inconsistent between pages.
@@ -214,7 +249,8 @@ export function TableCell({
   return (
     <td
       className={cn(
-        "py-3 px-3 first:ps-4 last:pe-4",
+        "px-3 first:ps-4 last:pe-4",
+        "py-3 group-data-[density=compact]/table:py-1.5",
         "text-sm text-foreground align-middle",
         alignClass[align],
         nowrap && "whitespace-nowrap",

@@ -73,7 +73,7 @@ export default async function AnalyticsPage() {
           title="Analytics"
           description="How calls are going over time: answer rates, duration, and how each agent compares."
         />
-        <Card padding="none" elevation="flat">
+        <Card padding="none">
           <EmptyState
             icon={<Icon icon={Analytics01Icon} size="display" />}
             title="Nothing to chart yet"
@@ -121,7 +121,7 @@ export default async function AnalyticsPage() {
       />
 
       <Row gap="md" align="stretch" className="grid grid-cols-2 lg:grid-cols-4">
-        <Card elevation="flat">
+        <Card>
           <StatTile
             label="Calls"
             value={formatCount(summary.callCount)}
@@ -132,7 +132,7 @@ export default async function AnalyticsPage() {
             }
           />
         </Card>
-        <Card elevation="flat">
+        <Card>
           <StatTile
             label="Answer rate"
             value={summary.answerRate === null ? "—" : formatPercent(summary.answerRate)}
@@ -141,7 +141,7 @@ export default async function AnalyticsPage() {
             detail={`${formatCount(summary.answeredCount)} of ${formatCount(summary.callCount)} connected`}
           />
         </Card>
-        <Card elevation="flat">
+        <Card>
           <StatTile
             label="Average duration"
             value={
@@ -150,7 +150,7 @@ export default async function AnalyticsPage() {
             detail="Across answered calls only"
           />
         </Card>
-        <Card elevation="flat">
+        <Card>
           <StatTile
             label="Talk time"
             value={formatDuration(summary.totalDurationSec)}
@@ -159,7 +159,7 @@ export default async function AnalyticsPage() {
         </Card>
       </Row>
 
-      <Card elevation="flat">
+      <Card>
         <Stack gap="lg">
           <Stack gap="xs">
             <Heading level={2} size="sm">
@@ -183,7 +183,7 @@ export default async function AnalyticsPage() {
       </Card>
 
       <Row gap="lg" align="stretch" className="grid grid-cols-1 lg:grid-cols-2">
-        <Card elevation="flat">
+        <Card>
           <Stack gap="lg">
             <Stack gap="xs">
               <Heading level={2} size="sm">
@@ -205,7 +205,7 @@ export default async function AnalyticsPage() {
           </Stack>
         </Card>
 
-        <Card elevation="flat">
+        <Card>
           <Stack gap="lg">
             <Stack gap="xs">
               <Heading level={2} size="sm">
@@ -254,7 +254,7 @@ export default async function AnalyticsPage() {
         </Card>
       </Row>
 
-      <Card padding="none" elevation="flat">
+      <Card padding="none">
         <Stack gap="none">
           <Stack gap="xs" className="px-4 pt-4">
             <Heading level={2} size="sm">

@@ -354,14 +354,14 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
 
       {/* The headline figures. */}
       <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-3">
-        <Card elevation="flat">
+        <Card>
           <StatTile
             label="Duration"
             value={call.durationSec === 0 ? "—" : formatDuration(call.durationSec)}
             detail={call.durationSec === 0 ? "Never connected" : spokenDuration(call.durationSec)}
           />
         </Card>
-        <Card elevation="flat">
+        <Card>
           <StatTile
             label="Turns"
             value={String(call.turnCount)}
@@ -374,7 +374,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
             }
           />
         </Card>
-        <Card elevation="flat">
+        <Card>
           <StatTile
             label="Median response"
             value={call.medianResponseMs === null ? "—" : formatLatency(call.medianResponseMs)}
@@ -387,7 +387,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         </Card>
       </Row>
 
-      <Card elevation="flat">
+      <Card>
         <Stack gap="md">
           <Heading level={2} size="sm">
             Recording
@@ -430,7 +430,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       </Card>
 
       {/* The transcript. The tallest panel, and the reason for the page. */}
-      <Card padding="none" elevation="flat">
+      <Card padding="none">
         <Stack gap="none">
           <Row gap="md" justify="between" align="center" wrap className="px-4 pt-4">
             <Heading level={2} size="sm">
@@ -476,7 +476,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       {call.summary === null && call.extractedData === null ? null : (
         <Row gap="lg" align="stretch" className="grid grid-cols-1 lg:grid-cols-2">
           {call.summary === null ? null : (
-            <Card elevation="flat">
+            <Card>
               <Stack gap="md">
                 <Heading level={2} size="sm">
                   Summary
@@ -492,7 +492,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
           )}
 
           {call.extractedData === null ? null : (
-            <Card elevation="flat">
+            <Card>
               <Stack gap="md">
                 <Heading level={2} size="sm">
                   Extracted fields
@@ -515,7 +515,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       )}
 
       {/* The mechanical facts, last. Needed occasionally, scanned rarely. */}
-      <Card elevation="flat">
+      <Card>
         <Stack gap="md">
           <Heading level={2} size="sm">
             Call details

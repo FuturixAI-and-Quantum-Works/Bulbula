@@ -316,7 +316,7 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
               concentrating it on one number. A retry of the same contact always comes from the
               number that called them first.
             </Text>
-            <Card padding="sm" elevation="sunken">
+            <Card padding="sm" variant="sunken">
               <Stack gap="none">
                 {numbers.map((number) => (
                   <Checkbox

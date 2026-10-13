@@ -21,12 +21,11 @@ const iconButton = cva(
     "border border-transparent",
     "cursor-pointer select-none",
     "[-webkit-tap-highlight-color:transparent]",
-    "transition-[background-color,border-color,color,transform] duration-instant ease-out",
+    "transition-[background-color,border-color,color] duration-instant ease-out",
     // The hit-area pseudo-element below is positioned against this.
     "relative",
     "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
-    "active:scale-[0.96] active:duration-fast",
-    "disabled:cursor-not-allowed disabled:active:scale-100",
+    "disabled:cursor-not-allowed",
     /*
       Extends the touch target to the 44px minimum without changing the visual
       box. A dense toolbar needs 32px buttons visually, but a finger still needs
@@ -111,8 +110,6 @@ export type IconButtonProps = Omit<
     icon: React.ReactNode;
     /** An action is in flight. Blocks presses and announces busy state. */
     loading?: boolean;
-    /** Disables the press-scale animation. */
-    static?: boolean;
     /** Defaults to `button`, since the HTML default of `submit` is rarely intended. */
     type?: "button" | "submit" | "reset";
     className?: string;
@@ -125,7 +122,6 @@ export function IconButton({
   size,
   round,
   loading = false,
-  static: isStatic = false,
   type = "button",
   disabled = false,
   className,
@@ -140,7 +136,6 @@ export function IconButton({
       aria-busy={loading || undefined}
       className={cn(
         iconButton({ variant, size, round }),
-        isStatic && "active:scale-100",
         loading && "cursor-progress pointer-events-none",
         className,
       )}

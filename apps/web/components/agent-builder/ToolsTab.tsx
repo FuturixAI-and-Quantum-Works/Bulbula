@@ -78,7 +78,7 @@ export function ToolsTab({
         hint="Functions the agent can call mid-conversation to look something up or do something. The model decides when, from each tool's description."
       >
         {tools.length === 0 ? (
-          <Card padding="none" elevation="flat">
+          <Card padding="none">
             <EmptyState
               compact
               icon={<Icon icon={PlugSocketIcon} size="lg" />}
@@ -142,7 +142,7 @@ export function ToolsTab({
         hint="Documents the agent can retrieve from while the caller waits, so it answers from your material rather than from memory."
       >
         {knowledgeBases.length === 0 ? (
-          <Card padding="none" elevation="flat">
+          <Card padding="none">
             <EmptyState
               compact
               icon={<Icon icon={BookOpen01Icon} size="lg" />}

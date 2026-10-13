@@ -144,7 +144,6 @@ export function BuyNumberDialog({ provisioners }: BuyNumberDialogProps) {
         onOpenChange={setIsOpen}
         title="Buy a number"
         description="Search a connected carrier's inventory. Buying starts a monthly charge on their account."
-        wide
       >
         <Stack gap="lg">
           {provisioners.length === 0 ? (
@@ -231,7 +230,7 @@ export function BuyNumberDialog({ provisioners }: BuyNumberDialogProps) {
                     : `Nothing available in area code ${areaCode.trim()}. Try without an area code, or a different one.`}
                 </Callout>
               ) : (
-                <Card padding="none" elevation="sunken">
+                <Card padding="none" variant="sunken">
                   <Table caption="Numbers available to buy" captionVisible>
                     <TableHead>
                       <TableRow>

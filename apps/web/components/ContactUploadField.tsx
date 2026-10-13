@@ -193,7 +193,7 @@ export function ContactUploadField({ onContactsChange }: ContactUploadFieldProps
           )}
 
           {problems.length === 0 ? null : (
-            <Card padding="none" elevation="sunken">
+            <Card padding="none" variant="sunken">
               <Table caption="Rows that will not be called, with the reason" captionVisible>
                 <TableHead>
                   <TableRow>

@@ -112,7 +112,7 @@ export default async function ProviderSettingsPage() {
         the support question, and it explains why the fields below are empty on a
         provider that is plainly connected.
       */}
-      <Card elevation="flat" tone="accent">
+      <Card tone="accent">
         <Stack gap="sm">
           <Text size="sm">
             Keys are encrypted with a master key held outside the database, so a database backup on

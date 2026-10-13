@@ -14,7 +14,7 @@ export default function HomePage() {
       {/* `max-w-(--container-note)`, not `max-w-prose`: Tailwind's own `prose`
           measure is a hardcoded 65ch that ignores the theme. The note measure is
           the right one for a short card of text. */}
-      <Card as="section" padding="lg" elevation="medium" className="max-w-(--container-note)">
+      <Card as="section" padding="lg" className="max-w-(--container-note)">
         <Stack gap="md" align="start">
           <Badge tone="accent" size="sm" pill>
             Setting up

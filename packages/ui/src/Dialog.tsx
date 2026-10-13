@@ -62,8 +62,6 @@ export type DialogProps = {
   children: React.ReactNode;
   /** Actions, right-aligned at the bottom. */
   footer?: React.ReactNode;
-  /** A wider dialog, for content that genuinely needs the room such as a table. */
-  wide?: boolean;
   /**
    * Hides the close button. Only for a dialog the user must resolve by choosing
    * one of its actions, and even then Escape still closes it unless
@@ -86,7 +84,6 @@ export function Dialog({
   description,
   children,
   footer,
-  wide = false,
   hideCloseButton = false,
   dismissible = true,
   className,
@@ -114,14 +111,19 @@ export function Dialog({
             "fixed z-500 left-1/2 -translate-x-1/2",
             "flex flex-col gap-4",
             "bg-surface-raised shadow-xl p-6",
-            "w-full max-h-[calc(100dvh---spacing(8))] overflow-y-auto",
+            "max-h-[calc(100dvh---spacing(8))] overflow-y-auto",
             "outline-none",
-            // Centered on a monitor, and never wider than a readable measure.
-            "top-1/2 -translate-y-1/2 max-w-form rounded-xl",
+            // Sizes to its content. A confirmation is form-width, and a dialog
+            // holding a wide table grows to fit it, up to the page column. No
+            // `wide` flag: callers used to guess, and a one-callout dialog came out
+            // 1280px wide. The floor is the form measure and the ceiling is the page
+            // column or the viewport less a margin, whichever is smaller.
+            "w-fit min-w-(--container-form) max-w-(--container-dialog)",
+            "top-1/2 -translate-y-1/2 rounded-xl",
             // Below `sm` it docks to the bottom as a sheet, where a thumb can
             // reach it, and squares off its bottom corners against the viewport
             // edge.
-            "max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:max-w-full max-sm:rounded-b-none",
+            "max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:w-full max-sm:min-w-0 max-sm:max-w-full max-sm:rounded-b-none",
             // Scales up from slightly small as it fades in. A dialog that only
             // fades reads as a flat image appearing; the scale gives it a
             // direction. The exit settles to 0.98 rather than reversing to 0.96,
@@ -130,13 +132,13 @@ export function Dialog({
             "ease-out fill-mode-forwards",
             "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-96 data-[state=open]:duration-normal",
             "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-98 data-[state=closed]:duration-exit-slow",
-            wide && "max-w-page",
             className,
           )}
           {...(dismissible ? {} : blockDismissal)}
         >
           <div className="flex items-start justify-between gap-4">
-            <div className="flex flex-col gap-1 min-w-0">
+            {/* Capped at the reading measure so a sentence does not stretch the dialog. */}
+            <div className="flex flex-col gap-1 min-w-0 max-w-(--container-prose)">
               <RadixDialog.Title asChild>
                 <Heading level={2} size="md">
                   {title}

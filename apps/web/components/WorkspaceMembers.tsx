@@ -174,7 +174,7 @@ export function WorkspaceMembers({
           Members
         </Heading>
 
-        <Card padding="none" elevation="flat">
+        <Card padding="none">
           <Table caption="People with access to this workspace">
             <TableHead>
               <TableRow>
@@ -273,7 +273,7 @@ export function WorkspaceMembers({
             </Text>
           </Stack>
 
-          <Card padding="none" elevation="flat">
+          <Card padding="none">
             <Table caption="Pending invitations">
               <TableHead>
                 <TableRow>
@@ -343,7 +343,7 @@ export function WorkspaceMembers({
             </Text>
           </Stack>
 
-          <Card elevation="flat">
+          <Card>
             <Form onSubmit={() => void handleInvite()}>
               <Stack gap="lg">
                 {/*

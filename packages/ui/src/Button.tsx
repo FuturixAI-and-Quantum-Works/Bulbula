@@ -24,16 +24,13 @@ const button = cva(
     "[-webkit-tap-highlight-color:transparent]",
     // Named properties rather than `all`: transitioning everything animates
     // layout on any incidental change and costs a paint every frame.
-    "transition-[background-color,border-color,color,transform,box-shadow]",
+    "transition-[background-color,border-color,color,box-shadow]",
     "duration-instant ease-out",
     "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-    // Exactly 0.96. Below 0.95 a press reads as the control collapsing rather
-    // than being pushed.
-    "active:scale-[0.96] active:duration-fast",
-    "disabled:cursor-not-allowed disabled:active:scale-100",
-    // `position` and `overflow` are for the loading spinner, which is absolutely
-    // positioned over the label so the label keeps reserving its own width.
-    "relative overflow-hidden",
+    // No press scale. A control that shrinks under the pointer is a gimmick on a
+    // full-width form submit, and the colour step on `active:` already confirms the
+    // press without moving the layout.
+    "disabled:cursor-not-allowed",
   ],
   {
     variants: {
@@ -119,8 +116,6 @@ export type ButtonProps = Omit<React.ComponentPropsWithRef<"button">, "className
     /** A glyph before the label. Decorative; the label carries the meaning. */
     startIcon?: React.ReactNode;
     endIcon?: React.ReactNode;
-    /** Disables the press animation, where motion would be distracting. */
-    static?: boolean;
     /**
      * Defaults to `button`. Explicit because the HTML default is `submit`, which
      * silently submits the nearest form and is almost never wanted.
@@ -142,7 +137,6 @@ export function Button({
   loading = false,
   startIcon,
   endIcon,
-  static: isStatic = false,
   type = "button",
   disabled = false,
   loadingIndicator,
@@ -160,38 +154,31 @@ export function Button({
       aria-busy={loading || undefined}
       className={cn(
         button({ variant, size, fullWidth }),
-        isStatic && "active:scale-100",
         loading && "cursor-progress pointer-events-none",
         className,
       )}
     >
-      {startIcon === undefined ? null : (
-        <span aria-hidden="true" className={cn("inline-flex shrink-0", loading && "invisible")}>
+      {/*
+        While loading, the indicator takes the start icon's slot and the label stays
+        visible. The user pressed "Save agent"; a button that goes blank, or turns
+        into a bare spinner, stops saying what is being saved. The indicator is
+        decorative because the button already carries `aria-busy`.
+      */}
+      {loading ? (
+        <span aria-hidden="true" className="inline-flex shrink-0">
+          {loadingIndicator ?? <Spinner size="sm" decorative />}
+        </span>
+      ) : startIcon === undefined ? null : (
+        <span aria-hidden="true" className="inline-flex shrink-0">
           {startIcon}
         </span>
       )}
-      {/*
-        The label stays in the DOM while loading so it keeps reserving its exact
-        width, and only its ink is hidden. Swapping it out for a spinner makes the
-        button jump to a different size mid-click.
-      */}
-      <span className={cn(loading && "invisible")}>{children}</span>
-      {endIcon === undefined ? null : (
-        <span aria-hidden="true" className={cn("inline-flex shrink-0", loading && "invisible")}>
+      <span>{children}</span>
+      {endIcon === undefined || loading ? null : (
+        <span aria-hidden="true" className="inline-flex shrink-0">
           {endIcon}
         </span>
       )}
-      {loading ? (
-        <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
-          {/*
-            A spinner by default rather than only when a caller supplies one.
-            Without it, `loading` hid the label and rendered nothing in its place,
-            so the button went blank at the moment it most needed to show it was
-            working. Decorative, because the button already carries `aria-busy`.
-          */}
-          {loadingIndicator ?? <Spinner size={size === "lg" ? "md" : "sm"} decorative />}
-        </span>
-      ) : null}
     </button>
   );
 }

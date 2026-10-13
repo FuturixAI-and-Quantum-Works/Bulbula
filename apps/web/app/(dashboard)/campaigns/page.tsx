@@ -98,7 +98,7 @@ export default async function CampaignsPage() {
       />
 
       {campaigns.length === 0 ? (
-        <Card padding="none" elevation="flat">
+        <Card padding="none">
           <EmptyState
             icon={<Icon icon={Megaphone01Icon} size="display" />}
             title="No campaigns yet"
@@ -130,7 +130,7 @@ export default async function CampaignsPage() {
             const progress = progressByCampaign.get(campaign.id);
 
             return (
-              <Card key={campaign.id} elevation="flat">
+              <Card key={campaign.id}>
                 <Stack gap="lg">
                   <Row gap="md" align="start" justify="between">
                     <Stack gap="xs" className="min-w-0">

@@ -197,11 +197,7 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
                   // A card rather than another bubble: a tool call is a machine event
                   // that happened *during* a turn, not a fifth speaker in the
                   // conversation.
-                  <Card
-                    key={`${turn.id}-${tool.toolName}-${index}`}
-                    padding="sm"
-                    elevation="sunken"
-                  >
+                  <Card key={`${turn.id}-${tool.toolName}-${index}`} padding="sm" variant="sunken">
                     <Stack gap="xs">
                       <Row gap="sm" align="center" justify="between" wrap>
                         <Text as="span" size="xs" weight="medium" mono>

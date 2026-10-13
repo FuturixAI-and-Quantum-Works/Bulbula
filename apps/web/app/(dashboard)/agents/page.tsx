@@ -56,7 +56,7 @@ export default async function AgentsPage() {
         actions={<AgentListActions />}
       />
 
-      <Card padding="none" elevation="flat">
+      <Card padding="none">
         {agents.length === 0 ? (
           <EmptyState
             icon={<Icon icon={Robot01Icon} size="display" />}

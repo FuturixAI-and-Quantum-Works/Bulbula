@@ -15,7 +15,7 @@ export type ComingSoonProviderCardProps = {
  */
 export function ComingSoonProviderCard({ name }: ComingSoonProviderCardProps) {
   return (
-    <Card as="article" elevation="flat" className="min-w-0">
+    <Card as="article" className="min-w-0">
       <Row gap="sm" align="center" className="min-w-0">
         <Heading level={3} size="sm" className="min-w-0">
           {name}

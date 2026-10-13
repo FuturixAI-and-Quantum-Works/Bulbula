@@ -89,7 +89,7 @@ export default async function KnowledgePage() {
       />
 
       {bases.length === 0 ? (
-        <Card padding="none" elevation="flat">
+        <Card padding="none">
           <EmptyState
             icon={<Icon icon={BookOpen01Icon} size="display" />}
             title="No knowledge bases yet"
@@ -108,7 +108,7 @@ export default async function KnowledgePage() {
             const presentation = presentIngestStatus(base.status);
 
             return (
-              <Card key={base.id} elevation="flat">
+              <Card key={base.id}>
                 <Stack gap="md">
                   <Row gap="md" align="start" justify="between">
                     <Stack gap="xs" className="min-w-0">

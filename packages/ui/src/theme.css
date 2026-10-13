@@ -943,6 +943,9 @@
   --container-prose: 68ch; /* Long-form text, ~70 characters. */
   --container-form: 30rem; /* Centered form or dialog body. */
   --container-page: 80rem; /* Page content column. */
+  /* The ceiling for a dialog that sizes to its content: the page column, or the
+   * viewport less a one-rem margin each side where that is narrower. */
+  --container-dialog: min(80rem, calc(100vw - 2rem));
   /* A transcript bubble. Narrower than prose on purpose: a chat bubble spanning a
    * desktop column is hard to track line to line, and the ragged right edge is
    * part of how a reader tells two speakers apart. */

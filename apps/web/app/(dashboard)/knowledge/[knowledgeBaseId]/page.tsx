@@ -253,7 +253,7 @@ export default async function KnowledgeBaseDetailPage({
         </Callout>
       )}
 
-      <Card elevation="flat">
+      <Card>
         <Row gap="lg" align="stretch" className="grid grid-cols-2 lg:grid-cols-4">
           <StatTile
             label="Sources"
@@ -280,7 +280,7 @@ export default async function KnowledgeBaseDetailPage({
         </Row>
       </Card>
 
-      <Card padding="none" elevation="flat">
+      <Card padding="none">
         <Stack gap="none">
           <Row gap="sm" align="center" justify="between" className="p-4 pb-2">
             <Heading level={2} size="sm">
@@ -405,7 +405,7 @@ export default async function KnowledgeBaseDetailPage({
       </Card>
 
       {mayAdminister ? (
-        <Card elevation="flat">
+        <Card>
           <Stack gap="md">
             <Heading level={2} size="sm">
               Add a source
@@ -415,7 +415,7 @@ export default async function KnowledgeBaseDetailPage({
         </Card>
       ) : null}
 
-      <Card elevation="flat">
+      <Card>
         <Stack gap="md">
           <Heading level={2} size="sm">
             Indexing settings
@@ -436,7 +436,7 @@ export default async function KnowledgeBaseDetailPage({
       </Card>
 
       {mayAdminister ? (
-        <Card elevation="flat">
+        <Card>
           <Stack gap="md">
             <Heading level={2} size="sm">
               Embedding model

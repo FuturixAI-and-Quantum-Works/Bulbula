@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { cn } from "./cn";
+import { Input } from "./Input";
+import { Text } from "./Text";
 
 /**
  * A native `<input type="range">` restyled to match the rest of the form.
@@ -160,10 +162,16 @@ export type SliderProps = Omit<
    */
   formatValue?: (value: number) => string;
   /**
-   * Shows the numeric readout beside the track. Defaults to true, because a
-   * slider with no number is unusable for tuning a value that matters.
+   * Shows the paired numeric input beside the track. Defaults to true, because a
+   * slider alone cannot hit an exact value such as 220 characters or 15 seconds,
+   * and a number with no way to type it is unusable for tuning.
+   *
+   * The input edits the raw value. Where `formatValue` or `unit` turns it into
+   * something else ("1.5s"), that reads inside the box after the number.
    */
   showValue?: boolean;
+  /** The numeric input's accessible name. Defaults to the slider's own `aria-label`, then "Value". */
+  inputLabel?: string;
   /**
    * Failed validation. Sets `aria-invalid` and turns the thumb and fill red.
    *
@@ -189,6 +197,7 @@ export function Slider({
   unit,
   formatValue,
   showValue = true,
+  inputLabel,
   invalid = false,
   disabled = false,
   className,
@@ -199,9 +208,28 @@ export function Slider({
   // it, so the component behaves correctly controlled or uncontrolled.
   const [internalValue, setInternalValue] = useState(() => defaultValue ?? min);
   const currentValue = value ?? internalValue;
+  // What is in the number box while the user is typing. `null` means "show the
+  // real value". A separate string because "" and "1." are not numbers yet, and
+  // forcing them to one on every keystroke makes the field impossible to edit.
+  const [draft, setDraft] = useState<string | null>(null);
 
-  const readout =
-    formatValue === undefined ? `${currentValue}${unit ?? ""}` : formatValue(currentValue);
+  const commit = (next: number) => {
+    setInternalValue(next);
+    onChange?.(next);
+  };
+
+  /** Clamps into range and snaps to the step, so the box can never hold an unreachable value. */
+  const settle = (raw: number): number => {
+    const clamped = Math.min(Math.max(raw, min), max);
+    const snapped = Math.round((clamped - min) / step) * step + min;
+    // Float noise: 0.1 + 0.2 style results would otherwise leak into the value.
+    const decimals = (String(step).split(".")[1] ?? "").length;
+    return Math.min(Number(snapped.toFixed(decimals)), max);
+  };
+
+  const hint = formatValue === undefined ? unit : formatValue(currentValue);
+  // Repeating the number beside itself adds nothing.
+  const adornment = hint === undefined || hint === String(currentValue) ? undefined : hint;
 
   const progressStyle: ProgressStyle = {
     "--voxai-slider-progress": progressPercent(currentValue, min, max),
@@ -218,32 +246,57 @@ export function Slider({
         value={currentValue}
         disabled={disabled}
         onChange={(event) => {
-          const next = event.target.valueAsNumber;
-          setInternalValue(next);
-          onChange?.(next);
+          setDraft(null);
+          commit(event.target.valueAsNumber);
         }}
         aria-invalid={invalid || undefined}
         style={progressStyle}
         className={cn(range, invalid && rangeInvalid, className)}
       />
       {showValue ? (
-        // Hidden from assistive technology because the range input already
-        // announces its own value, and a second copy would be read twice on
-        // every arrow press.
-        <span
-          aria-hidden="true"
-          className={cn(
-            // Never squeezed by the track, and never wrapped mid-number. Tabular
-            // figures so the row does not shift as the number's digits change
-            // width during a drag, and a minimum width so the track's right edge
-            // stays still as the value grows from one digit to three.
-            "shrink-0 whitespace-nowrap tabular-nums font-sans text-sm leading-none",
-            "min-w-8 text-end",
-            disabled ? "text-disabled-foreground" : "text-foreground",
-          )}
-        >
-          {readout}
-        </span>
+        <Input
+          type="number"
+          size="sm"
+          inputMode="decimal"
+          min={min}
+          max={max}
+          step={step}
+          disabled={disabled}
+          invalid={invalid}
+          aria-label={inputLabel ?? rest["aria-label"] ?? "Value"}
+          value={draft ?? String(currentValue)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            // Live-update the track while the typed text is a complete in-range
+            // number; anything else waits for blur to be settled.
+            const typed = event.target.valueAsNumber;
+            if (Number.isFinite(typed) && typed >= min && typed <= max) commit(typed);
+          }}
+          onBlur={() => {
+            if (draft === null) return;
+            const typed = Number(draft);
+            if (draft.trim() !== "" && Number.isFinite(typed)) commit(settle(typed));
+            setDraft(null);
+          }}
+          onKeyDown={(event) => {
+            // Enter inside a form would submit it with the half-typed value.
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          endAdornment={
+            adornment === undefined ? undefined : (
+              <Text as="span" size="xs" tone="muted" className="whitespace-nowrap">
+                {adornment}
+              </Text>
+            )
+          }
+          // Fixed width so every slider in a stack ends at the same edge, and wide
+          // enough for a four-digit value and a short unit.
+          wrapperClassName="w-36 shrink-0"
+          className="tabular-nums text-end"
+        />
       ) : null}
     </div>
   );

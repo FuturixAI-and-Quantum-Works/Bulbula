@@ -71,7 +71,7 @@ export function DeleteWorkspaceDialog({ workspaceName }: DeleteWorkspaceDialogPr
         ordinary settings above rather than leaving a delete button in the same visual
         rhythm as "Save changes".
       */}
-      <Card elevation="flat" tone="danger">
+      <Card tone="danger">
         <Stack gap="md">
           <Stack gap="xs">
             <Text size="sm" weight="semibold">

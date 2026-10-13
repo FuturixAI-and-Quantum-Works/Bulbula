@@ -18,7 +18,7 @@ export { PageBody, type PageBodyProps } from "./PageBody";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
 
 // Surfaces
-export { Card, type CardProps, type CardPadding, type CardElevation, type CardTone } from "./Card";
+export { Card, type CardProps, type CardPadding, type CardVariant, type CardTone } from "./Card";
 export { Divider, type DividerProps } from "./Divider";
 
 // Data display
@@ -47,6 +47,15 @@ export {
   type DescriptionListProps,
 } from "./DescriptionList";
 export { StatTile, type StatTileProps } from "./StatTile";
+// The pieces a `StatTile` is built from, exported because a figure sometimes
+// needs a change chip or a trend line outside a tile.
+export {
+  DeltaChip,
+  type DeltaChipProps,
+  type DeltaDirection,
+  type DeltaSentiment,
+} from "./DeltaChip";
+export { Sparkline, type SparklineProps } from "./Sparkline";
 // Charts, built from divs and theme tokens rather than a charting library: every
 // library ships its own colors and pixel dimensions, which is the token bypass
 // AGENTS.md §3 forbids. Both render an accessible table of the same figures
@@ -74,6 +83,8 @@ export {
 // through this barrel would defeat tree-shaking.
 export { Icon, type IconProps, type IconSize, type IconSvgElement } from "./Icon";
 export { Badge, type BadgeProps, type BadgeTone, type BadgeSize } from "./Badge";
+// The one status mark: a dot and a word. `Badge` is for counts and tags.
+export { Status, type StatusProps, type StatusTone, type StatusSize } from "./Status";
 export { Spinner, type SpinnerProps, type SpinnerSize, type SpinnerTone } from "./Spinner";
 export { Skeleton, SkeletonText, type SkeletonProps, type SkeletonTextProps } from "./Skeleton";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";

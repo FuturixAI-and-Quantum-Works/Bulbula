@@ -32,7 +32,7 @@ export default function DashboardError({
 
   return (
     <PageBody>
-      <Card padding="none" elevation="flat">
+      <Card padding="none">
         <EmptyState
           icon={<Icon icon={AlertCircleIcon} size="display" />}
           title="This page couldn't load"

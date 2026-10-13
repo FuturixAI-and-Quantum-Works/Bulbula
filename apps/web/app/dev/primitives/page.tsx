@@ -1,13 +1,18 @@
 "use client";
 
 import { ArrowRight01Icon, Delete02Icon, PlayIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { useState } from "react";
 import {
   Badge,
+  BarChart,
   Box,
   Button,
   Card,
   Checkbox,
+  DeltaChip,
+  Dialog,
   Divider,
+  EmptyState,
   Field,
   Fieldset,
   Form,
@@ -23,7 +28,15 @@ import {
   Slider,
   Spinner,
   Stack,
+  StatTile,
+  Status,
   Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
   Text,
   Textarea,
 } from "@voxai/ui";
@@ -46,7 +59,34 @@ const FORM_WIDTH = "max-w-(--container-form)";
 /** A wrapping row of small examples. Tighter than `Row`'s default for swatches. */
 const SWATCH_ROW = "flex flex-wrap items-center gap-3";
 
+const CHART_DATA = Array.from({ length: 30 }, (_, index) => {
+  // A deterministic wave, so the page renders the same on every load.
+  const total = 8 + Math.round(10 * Math.abs(Math.sin(index / 3))) + (index % 5);
+  return {
+    label: `${index + 1} Sep`,
+    value: total,
+    subValue: Math.round(total * (0.5 + 0.4 * Math.abs(Math.cos(index / 4)))),
+  };
+});
+
+const TABLE_ROWS: readonly (readonly [string, number])[] = [
+  ["Order Support", 12],
+  ["Lead Qualifier", 11],
+  ["Appointment Reminder", 11],
+  ["Payment Collection", 10],
+  ["Renewals", 8],
+  ["Triage", 7],
+  ["Surveys", 5],
+  ["Onboarding", 4],
+  ["Escalations", 3],
+  ["Reactivation", 2],
+  ["Billing Help", 2],
+  ["Overflow", 1],
+];
+
 export default function PrimitivesPage() {
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   return (
     <Box as="main" className="mx-auto max-w-(--container-page) px-4 py-12">
       <Stack gap="xxxl">
@@ -78,7 +118,10 @@ export default function PrimitivesPage() {
             <Button size="lg">Large</Button>
           </Box>
           <Box className={SWATCH_ROW}>
-            <Button loading>Loading</Button>
+            <Button loading>Saving agent</Button>
+            <Button loading variant="primary">
+              Saving agent
+            </Button>
             <Button disabled>Disabled</Button>
             <Button variant="primary" startIcon={<Icon icon={Search01Icon} />}>
               With icon
@@ -138,7 +181,7 @@ export default function PrimitivesPage() {
         <Divider />
 
         <Stack gap="lg">
-          <Heading level={2}>Status</Heading>
+          <Heading level={2}>Badges and spinners</Heading>
           <Box className={SWATCH_ROW}>
             <Badge tone="neutral">Draft</Badge>
             <Badge tone="accent">In progress</Badge>
@@ -163,6 +206,184 @@ export default function PrimitivesPage() {
             <Spinner size="md" tone="accent" label="Loading agents" />
             <Spinner size="lg" tone="muted" label="Loading agents" />
           </Box>
+        </Stack>
+
+        <Stack gap="lg">
+          <Heading level={2}>Status</Heading>
+          <Box className={SWATCH_ROW}>
+            <Status tone="neutral">Draft</Status>
+            <Status tone="success">Completed</Status>
+            <Status tone="warning">No answer</Status>
+            <Status tone="danger">Failed</Status>
+            <Status tone="info">Queued</Status>
+            <Status tone="live">Live</Status>
+            <Status tone="success" size="sm">
+              Small
+            </Status>
+          </Box>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
+          <Heading level={2}>Stat tiles and charts</Heading>
+          <Row gap="md" align="stretch" wrap>
+            <Card className="min-w-64 flex-1">
+              <StatTile
+                label="Calls"
+                value="1,284"
+                delta={
+                  <DeltaChip direction="up" sentiment="good">
+                    +12%
+                  </DeltaChip>
+                }
+                trend={[4, 6, 5, 9, 8, 12, 11, 15, 14, 18]}
+                detail="Last 30 days"
+              />
+            </Card>
+            <Card className="min-w-64 flex-1">
+              <StatTile
+                label="Failed calls"
+                value="37"
+                delta={
+                  <DeltaChip direction="up" sentiment="bad">
+                    +8%
+                  </DeltaChip>
+                }
+                trend={[2, 2, 3, 2, 4, 3, 5, 4, 6, 5]}
+                detail="Last 30 days"
+              />
+            </Card>
+            <Card className="min-w-64 flex-1">
+              <StatTile
+                label="Answer rate"
+                value="66%"
+                delta={<DeltaChip direction="flat">0 pts</DeltaChip>}
+                detail="29 of 44 connected"
+              />
+            </Card>
+          </Row>
+          <Card>
+            <BarChart
+              label="Calls per day"
+              valueLabel="Total"
+              subValueLabel="Answered"
+              data={CHART_DATA}
+              labelEvery={3}
+            />
+          </Card>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
+          <Heading level={2}>Tables</Heading>
+          <Row gap="md" align="start" wrap>
+            <Card padding="none" className="min-w-80 flex-1">
+              <Table caption="Comfortable table">
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Agent</TableHeaderCell>
+                    <TableHeaderCell align="end">Calls</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {TABLE_ROWS.slice(0, 5).map(([name, calls]) => (
+                    <TableRow key={name} interactive>
+                      <TableCell>{name}</TableCell>
+                      <TableCell align="end" tabular>
+                        {calls}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Card>
+            <Card padding="none" className="min-w-80 flex-1">
+              <Table caption="Compact table with a sticky header" density="compact" stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Agent</TableHeaderCell>
+                    <TableHeaderCell align="end">Calls</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {TABLE_ROWS.map(([name, calls]) => (
+                    <TableRow key={name} interactive>
+                      <TableCell>{name}</TableCell>
+                      <TableCell align="end" tabular>
+                        {calls}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Card>
+          </Row>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
+          <Heading level={2}>Empty states</Heading>
+          <Row gap="md" align="stretch" wrap>
+            <Card className="min-w-64 flex-1">
+              <EmptyState
+                compact
+                title="No calls yet"
+                description="Calls appear here once an agent answers one."
+                icon={<Icon icon={Search01Icon} size="md" />}
+              />
+            </Card>
+            <Card className="min-w-64 flex-1">
+              <EmptyState
+                compact
+                variant="processing"
+                title="Transcribing the recording"
+                description="This usually takes under a minute."
+              />
+            </Card>
+            <Card className="min-w-64 flex-1">
+              <EmptyState
+                compact
+                variant="error"
+                title="Could not load calls"
+                description="The request timed out. Try again."
+                icon={<Icon icon={Delete02Icon} size="md" />}
+                action={<Button size="sm">Retry</Button>}
+              />
+            </Card>
+          </Row>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
+          <Heading level={2}>Dialog</Heading>
+          <Row gap="sm">
+            <Button onClick={() => setIsDialogOpen(true)}>Open dialog</Button>
+            <Button onClick={() => setIsLoading((current) => !current)} loading={isLoading}>
+              Toggle loading
+            </Button>
+          </Row>
+          <Dialog
+            open={isDialogOpen}
+            onOpenChange={setIsDialogOpen}
+            title="Delete this agent?"
+            description="Its calls and transcripts stay. Campaigns using it will stop."
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setIsDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button variant="danger" onClick={() => setIsDialogOpen(false)}>
+                  Delete agent
+                </Button>
+              </>
+            }
+          >
+            <Text size="sm">Sizes to its content, with the form measure as the floor.</Text>
+          </Dialog>
         </Stack>
 
         <Divider />
@@ -209,16 +430,10 @@ export default function PrimitivesPage() {
         <Stack gap="lg">
           <Heading level={2}>Surfaces</Heading>
           <Row gap="md" align="stretch" wrap>
-            <Card elevation="flat">
-              <Text size="sm">Flat</Text>
+            <Card>
+              <Text size="sm">Hairline</Text>
             </Card>
-            <Card elevation="low">
-              <Text size="sm">Low</Text>
-            </Card>
-            <Card elevation="medium">
-              <Text size="sm">Medium</Text>
-            </Card>
-            <Card elevation="sunken">
+            <Card variant="sunken">
               <Text size="sm">Sunken</Text>
             </Card>
             <Card tone="accent">

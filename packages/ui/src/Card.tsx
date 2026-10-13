@@ -6,8 +6,8 @@ import { cn } from "./cn";
  *
  * Hairline-first: a card is a surface plus a 1px border, and depth is carried by
  * the surface step (a card is lighter than the canvas in light and in dark), not
- * by a shadow stacked on the border. Two depth cues for one plane read as noise,
- * so only `medium` adds a soft shadow, for a card that has to lift off the page.
+ * by a shadow stacked on the border. There is no shadow variant; something that
+ * must float above the page is a menu or a dialog, not a card.
  *
  * Padding and radius are chosen so nested corners stay concentric: a `md`
  * padded card at `rounded-lg` (18px) holds a control at `rounded-md` (10px),
@@ -22,23 +22,20 @@ const card = cva("bg-surface rounded-lg min-w-0 border border-border-default", {
       md: "p-4",
       lg: "p-6",
     },
-    elevation: {
-      /** Resting card. The default, and right for a list of many. */
-      flat: "shadow-none",
-      /** Kept for existing callers: identical to `flat`, since a hairline is the resting state. */
-      low: "shadow-none",
-      medium: "shadow-md",
-      /** Recessed, for a well inside another card. */
-      sunken: "bg-background-sunken shadow-none border border-border-subtle",
+    // Two surfaces, and only two: a hairline card and a sunken well. A third
+    // "raised" step is how a page ends up with five competing depths.
+    variant: {
+      /** The one card: a surface and a hairline. */
+      default: "",
+      /** Recessed, for a well inside another card or a quiet group on the canvas. */
+      sunken: "bg-background-sunken border-border-subtle",
     },
-    // Each tone implies a border, so it drops the shadow: a tinted surface with
-    // an elevation shadow reads as two competing depth cues.
     tone: {
       default: "",
-      accent: "bg-accent-subtle border border-accent-border shadow-none",
-      success: "bg-success-subtle border border-success-border shadow-none",
-      warning: "bg-warning-subtle border border-warning-border shadow-none",
-      danger: "bg-danger-subtle border border-danger-border shadow-none",
+      accent: "bg-accent-subtle border-accent-border",
+      success: "bg-success-subtle border-success-border",
+      warning: "bg-warning-subtle border-warning-border",
+      danger: "bg-danger-subtle border-danger-border",
     },
     /**
      * Hover feedback for a card that is itself a link or button. Only the border
@@ -57,7 +54,7 @@ const card = cva("bg-surface rounded-lg min-w-0 border border-border-default", {
   },
   defaultVariants: {
     padding: "md",
-    elevation: "low",
+    variant: "default",
     tone: "default",
     interactive: false,
     selected: false,
@@ -65,7 +62,7 @@ const card = cva("bg-surface rounded-lg min-w-0 border border-border-default", {
 });
 
 export type CardPadding = NonNullable<VariantProps<typeof card>["padding"]>;
-export type CardElevation = NonNullable<VariantProps<typeof card>["elevation"]>;
+export type CardVariant = NonNullable<VariantProps<typeof card>["variant"]>;
 export type CardTone = NonNullable<VariantProps<typeof card>["tone"]>;
 
 /**
@@ -82,7 +79,7 @@ export type CardProps = Omit<React.HTMLAttributes<HTMLElement>, "className" | "c
 export function Card({
   as: Element = "div",
   padding,
-  elevation,
+  variant,
   tone,
   interactive,
   selected,
@@ -93,7 +90,7 @@ export function Card({
   return (
     <Element
       {...rest}
-      className={cn(card({ padding, elevation, tone, interactive, selected }), className)}
+      className={cn(card({ padding, variant, tone, interactive, selected }), className)}
     >
       {children}
     </Element>

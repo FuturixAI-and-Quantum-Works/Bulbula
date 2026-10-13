@@ -131,7 +131,7 @@ export default async function WorkspaceSettingsPage() {
           Details
         </Heading>
 
-        <Card elevation="flat">
+        <Card>
           {canManage ? (
             <WorkspaceDetailsForm
               name={workspace.name}

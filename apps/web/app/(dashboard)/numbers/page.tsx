@@ -145,7 +145,7 @@ export default async function NumbersPage() {
       />
 
       {numbers.length === 0 ? (
-        <Card padding="none" elevation="flat">
+        <Card padding="none">
           <EmptyState
             icon={<Icon icon={TelephoneIcon} size="display" />}
             title="No numbers yet"
@@ -175,7 +175,7 @@ export default async function NumbersPage() {
             </Callout>
           )}
 
-          <Card padding="none" elevation="flat">
+          <Card padding="none">
             <Table caption="Phone numbers in this workspace">
               <TableHead>
                 <TableRow>
@@ -281,7 +281,7 @@ export default async function NumbersPage() {
             workspace actually holds one, so it is an explanation rather than noise.
           */}
           {manualProviderNames.length === 0 ? null : (
-            <Card elevation="flat">
+            <Card>
               <Stack gap="sm">
                 <Heading level={2} size="sm">
                   {manualProviderNames.join(" and ")}{" "}

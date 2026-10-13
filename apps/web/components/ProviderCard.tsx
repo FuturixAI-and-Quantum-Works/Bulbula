@@ -175,7 +175,7 @@ export function ProviderCard({
   return (
     // `article` rather than `li`: the card is a self-contained unit inside a labelled
     // section, and the grid that holds it is not a list. See the note at its call site.
-    <Card as="article" elevation="flat" className="min-w-0">
+    <Card as="article" className="min-w-0">
       <Stack gap="md">
         <Row gap="md" justify="between" align="start">
           <Stack gap="xs" className="min-w-0">

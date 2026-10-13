@@ -1,5 +1,6 @@
 import { cn } from "./cn";
 import { Heading } from "./Heading";
+import { Spinner } from "./Spinner";
 import { Text } from "./Text";
 
 /**
@@ -24,7 +25,21 @@ export type EmptyStateProps = Omit<
    * centered wall of text does not get read.
    */
   description?: string;
-  /** A muted glyph above the title. Decorative, so it carries no meaning alone. */
+  /**
+   * Which kind of nothing this is. They look and announce differently, so a user
+   * can tell a deliberately empty page from one that is still working or broken.
+   *
+   * - `empty`: nothing here yet, and that is normal. A muted glyph.
+   * - `processing`: something is on its way, such as a recording being transcribed.
+   *   A spinner replaces the glyph and the region is a polite live region.
+   * - `error`: it should be here and could not be loaded. A danger-toned glyph, and
+   *   the region is an alert.
+   */
+  variant?: "empty" | "processing" | "error";
+  /**
+   * A glyph above the title. Decorative, so it carries no meaning alone. Ignored
+   * by `processing`, which shows a spinner.
+   */
   icon?: React.ReactNode;
   /** The way forward. A primary button, sometimes with a secondary beside it. */
   action?: React.ReactNode;
@@ -37,14 +52,20 @@ export type EmptyStateProps = Omit<
 export function EmptyState({
   title,
   description,
+  variant = "empty",
   icon,
   action,
   compact = false,
   className,
   ...rest
 }: EmptyStateProps) {
+  const isProcessing = variant === "processing";
+  const glyph = isProcessing ? <Spinner size="md" decorative /> : icon;
   return (
     <div
+      // A live region only where the state can change under the user. A plain
+      // empty list is static and announcing it would be noise.
+      role={variant === "error" ? "alert" : isProcessing ? "status" : undefined}
       {...rest}
       className={cn(
         "flex flex-col items-center text-center gap-3 px-4",
@@ -53,12 +74,19 @@ export function EmptyState({
         className,
       )}
     >
-      {icon === undefined ? null : (
+      {glyph === undefined ? null : (
         <div
-          className="flex items-center justify-center size-control-lg rounded-full bg-background-sunken text-subtle-foreground mb-1"
+          className={cn(
+            "flex items-center justify-center size-control-lg rounded-full mb-1",
+            variant === "error"
+              ? "bg-danger-subtle text-danger-foreground"
+              : isProcessing
+                ? "bg-accent-subtle text-muted-foreground"
+                : "bg-background-sunken text-subtle-foreground",
+          )}
           aria-hidden="true"
         >
-          {icon}
+          {glyph}
         </div>
       )}
       <Heading level={2} size="sm">

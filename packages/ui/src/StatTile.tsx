@@ -1,4 +1,5 @@
 import { cn } from "./cn";
+import { Sparkline } from "./Sparkline";
 import { Stack } from "./Stack";
 import { Text } from "./Text";
 
@@ -38,11 +39,30 @@ export type StatTileProps = {
    * figure going up is good or bad depending on which figure it is.
    */
   adornment?: React.ReactNode;
+  /**
+   * The change against the previous period, as a chip beside the figure. Pass a
+   * `DeltaChip`; the tile does not compute it, because only the caller knows
+   * whether a rise is good and how a near-zero baseline should read.
+   */
+  delta?: React.ReactNode;
+  /**
+   * The series behind the figure, oldest first, drawn as a sparkline at the
+   * tile's right edge. Shape only; the figure carries the number.
+   */
+  trend?: readonly number[];
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
 
-export function StatTile({ label, value, detail, adornment, className }: StatTileProps) {
+export function StatTile({
+  label,
+  value,
+  detail,
+  adornment,
+  delta,
+  trend,
+  className,
+}: StatTileProps) {
   return (
     // A description list, so the label and the figure are associated rather than
     // merely adjacent: a screen reader announces "Calls placed, 142" instead of two
@@ -52,15 +72,25 @@ export function StatTile({ label, value, detail, adornment, className }: StatTil
         <Text as="dt" size="sm" tone="muted">
           {label}
         </Text>
-        {/*
-          `items-baseline` so an adornment beside a large number sits on the number's
-          baseline rather than centred against its full height, which reads as
-          misaligned next to type this size.
-        */}
-        <Text as="dd" size="lg" weight="semibold" tabular className="flex items-baseline gap-2">
-          {value}
-          {adornment}
-        </Text>
+        <div className="flex items-end justify-between gap-3 min-w-0">
+          {/*
+            `items-baseline` so the chip beside a large number sits on the number's
+            baseline rather than centred against its full height, which reads as
+            misaligned next to type this size.
+          */}
+          <Text
+            as="dd"
+            size="figure"
+            weight="semibold"
+            tabular
+            className="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0"
+          >
+            {value}
+            {delta}
+            {adornment}
+          </Text>
+          {trend === undefined ? null : <Sparkline data={trend} className="shrink-0" />}
+        </div>
         {detail === undefined ? null : (
           <Text size="xs" tone="subtle">
             {detail}

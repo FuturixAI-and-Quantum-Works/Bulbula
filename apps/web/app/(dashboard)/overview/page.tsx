@@ -71,7 +71,7 @@ export default async function OverviewPage() {
         Live calls, first and full width. The only panel here whose content changes
         second to second, and the reason someone leaves this tab open all day.
       */}
-      <Card padding="none" elevation="flat">
+      <Card padding="none">
         <Stack gap="none">
           <Row gap="sm" justify="between" className="p-4 pb-0">
             <Heading level={2} size="sm">
@@ -102,7 +102,7 @@ export default async function OverviewPage() {
         */}
         <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
           {SUMMARY_METRICS.map((metric) => (
-            <Card key={metric.label} elevation="flat" className="min-w-0">
+            <Card key={metric.label} className="min-w-0">
               <Stack gap="sm">
                 <Text size="sm" tone="muted">
                   {metric.label}
@@ -124,7 +124,7 @@ export default async function OverviewPage() {
       </Stack>
 
       <Row gap="lg" align="stretch" className="grid grid-cols-1 lg:grid-cols-2">
-        <Card elevation="flat" className="min-w-0">
+        <Card className="min-w-0">
           <Stack gap="md">
             <Heading level={2} size="sm">
               Recent calls
@@ -138,7 +138,7 @@ export default async function OverviewPage() {
           </Stack>
         </Card>
 
-        <Card elevation="flat" className="min-w-0">
+        <Card className="min-w-0">
           <Stack gap="md">
             <Heading level={2} size="sm">
               Agents

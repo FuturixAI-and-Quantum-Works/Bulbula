@@ -36,7 +36,7 @@ export function AuthCard({ title, description, children, footer }: AuthCardProps
             </Text>
           </Stack>
 
-          <Card padding="lg" elevation="medium">
+          <Card padding="lg">
             <Stack gap="lg">
               <Stack gap="xs">
                 {/*

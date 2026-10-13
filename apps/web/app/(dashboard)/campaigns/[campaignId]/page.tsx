@@ -296,7 +296,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
         <CallingWindowNotice guardrails={guardrails} agentName={campaign.agentName} />
       )}
 
-      <Card elevation="flat">
+      <Card>
         <Stack gap="lg">
           <Row gap="sm" align="center" justify="between">
             <Heading level={2} size="sm">
@@ -351,7 +351,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
         </Stack>
       </Card>
 
-      <Card elevation="flat">
+      <Card>
         <Stack gap="md">
           <Heading level={2} size="sm">
             Settings
@@ -360,7 +360,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
         </Stack>
       </Card>
 
-      <Card padding="none" elevation="flat">
+      <Card padding="none">
         <Stack gap="none">
           <Row gap="sm" align="center" justify="between" className="p-4 pb-2">
             <Heading level={2} size="sm">

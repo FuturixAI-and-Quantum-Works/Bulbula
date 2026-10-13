@@ -29,6 +29,8 @@ const text = cva(
         sm: "text-sm",
         md: "text-base",
         lg: "text-lg",
+        /** A headline figure: 32px, tight leading and tracking. For a number, not prose. */
+        figure: "text-3xl tracking-tight",
       },
       weight: {
         regular: "font-normal",

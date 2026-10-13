@@ -124,7 +124,7 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
 
       <CallFilterBar agents={agents} hasFilters={filtered} />
 
-      <Card padding="none" elevation="flat">
+      <Card padding="none">
         {page.rows.length === 0 ? (
           <EmptyState
             icon={<Icon icon={Call02Icon} size="display" />}

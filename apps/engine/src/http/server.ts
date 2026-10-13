@@ -16,6 +16,7 @@ import {
   mediaStreamUrl,
   telephonyFor,
   telephonyWebhookUrl,
+  type TelephonyWebhook,
 } from "@voxai/providers";
 import { getCredential } from "@voxai/db";
 import { WebSocketServer } from "ws";
@@ -347,6 +348,33 @@ async function handleWebhook(params: {
   }
 
   const event = parsed.value;
+  const workspaceId = credentials.value.workspaceId;
+
+  // The workspace was chosen from fields read before verification, by a parser that is not
+  // the adapter's. The two can disagree about which field counts (`To` or `to` or `CallTo`,
+  // `CallSid` or `uuid`) and about the content type, and a request signed with one tenant's
+  // secret must not be able to act on another tenant. So the verified event has to name the
+  // same number or call the routing did, and everything after this is scoped to the
+  // workspace whose secret verified it.
+  if (!eventMatchesRouting(event, routing)) {
+    logError(
+      "A webhook was rejected.",
+      appError(
+        "forbidden",
+        "The verified webhook names a different number or call than it was routed by.",
+        { details: { provider }, retryable: false },
+      ),
+      { provider },
+    );
+    sendError(
+      response,
+      appError("forbidden", "This webhook could not be verified.", {
+        details: { provider },
+        retryable: false,
+      }),
+    );
+    return;
+  }
 
   if (event.type === "incoming_call") {
     if (kind !== "incoming") {
@@ -364,6 +392,7 @@ async function handleWebhook(params: {
       response,
       provider,
       event,
+      workspaceId,
       credentials: credentials.value.credentials,
     });
     return;
@@ -374,6 +403,7 @@ async function handleWebhook(params: {
     // explicit `undefined` in a Drizzle `set` writes SQL NULL — which would erase a duration
     // an earlier webhook already recorded.
     const update: StatusUpdate = {
+      workspaceId,
       providerCallId: event.providerCallId,
       telephonyProvider: provider,
       providerStatus: event.providerStatus,
@@ -410,6 +440,21 @@ async function handleWebhook(params: {
 type WebhookRouting =
   | { readonly kind: "number"; readonly dialled: string }
   | { readonly kind: "call"; readonly providerCallId: string };
+
+/**
+ * Whether the verified event names the number or call the unverified routing chose.
+ *
+ * An incoming call must be for exactly the dialled number that picked the workspace. A
+ * status routed by call id must be about that call. A status that arrived on the incoming
+ * endpoint was routed by number and has no call id to compare; it is still confined to the
+ * verifying workspace, because `applyProviderStatus` is scoped to it.
+ */
+function eventMatchesRouting(event: TelephonyWebhook, routing: WebhookRouting): boolean {
+  if (event.type === "incoming_call") {
+    return routing.kind === "number" && routing.dialled === event.to;
+  }
+  return routing.kind === "number" || routing.providerCallId === event.providerCallId;
+}
 
 /**
  * Finds the workspace-identifying field in an unverified body.
@@ -582,6 +627,8 @@ async function answerIncomingCall(params: {
   readonly response: ServerResponse;
   readonly provider: string;
   readonly event: { readonly providerCallId: string; readonly from: string; readonly to: string };
+  /** The workspace whose credentials verified the webhook. */
+  readonly workspaceId: string;
   readonly credentials: Readonly<Record<string, string>>;
 }): Promise<void> {
   const { env, calls, response, provider, event, credentials } = params;
@@ -599,6 +646,19 @@ async function answerIncomingCall(params: {
   if (!routed.ok) {
     logError("An inbound call could not be routed.", routed.error, { provider });
     sendError(response, routed.error);
+    return;
+  }
+
+  // The number must live in the workspace whose secret verified the webhook. A mismatch means
+  // one tenant's signature is being used to start a call on another tenant's agent.
+  if (routed.value.workspaceId !== params.workspaceId) {
+    sendError(
+      response,
+      appError("forbidden", "This webhook could not be verified.", {
+        details: { provider },
+        retryable: false,
+      }),
+    );
     return;
   }
 

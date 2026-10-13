@@ -188,6 +188,18 @@ test("Exotel webhook: without a stored secret nothing verifies", () => {
   assert.equal(result.error.code, "credential_missing");
 });
 
+test("Exotel webhook: a stored secret shorter than 32 characters verifies nothing", () => {
+  const short = "short-secret";
+  const result = exotelAdapter.parseWebhook({
+    rawBody: terminalCallback,
+    headers: { "content-type": "application/json" },
+    credentials: { ...credentials, webhookSecret: short },
+    url: `https://engine.voxai.test/webhook/exotel/status?secret=${short}`,
+  });
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "invalid_input");
+});
+
 test("Exotel applet lookup: a query string is an incoming call in E.164", () => {
   const query =
     "CallSid=sid-in&CallFrom=09876543210&CallTo=08030752400&From=09876543210&To=08030752400&Direction=incoming";

@@ -6,7 +6,12 @@ import { after, before, beforeEach, mock, test, type TestContext } from "node:te
 import { appError, err, ok } from "@voxai/core";
 import { z } from "zod";
 import type { resolveCurrentVersion } from "../store/agent.js";
-import type { applyProviderStatus, createOutboundCall, findCallWorkspace } from "../store/call.js";
+import type {
+  applyProviderStatus,
+  createInboundCall,
+  createOutboundCall,
+  findCallWorkspace,
+} from "../store/call.js";
 
 /**
  * The engine's HTTP handlers, driven over a real socket with the database stubbed out.
@@ -29,6 +34,7 @@ type OutboundCallParams = Parameters<typeof createOutboundCall>[0];
 type CallLookupParams = Parameters<typeof findCallWorkspace>[0];
 type VersionParams = Parameters<typeof resolveCurrentVersion>[0];
 type StatusParams = Parameters<typeof applyProviderStatus>[0];
+type InboundCallParams = Parameters<typeof createInboundCall>[0];
 
 /** What each stubbed store function was asked, in order. */
 type SeenCalls = {
@@ -37,6 +43,7 @@ type SeenCalls = {
   readonly resolveCurrentVersion: VersionParams[];
   readonly createOutboundCall: OutboundCallParams[];
   readonly applyProviderStatus: StatusParams[];
+  readonly createInboundCall: InboundCallParams[];
 };
 
 const seen: SeenCalls = {
@@ -45,12 +52,22 @@ const seen: SeenCalls = {
   resolveCurrentVersion: [],
   createOutboundCall: [],
   applyProviderStatus: [],
+  createInboundCall: [],
 };
 
 /** Which dialled number resolves to the test workspace. Anything else is not ours. */
 let ourNumber = "";
 /** Which carrier call id resolves to the test workspace. Anything else is not ours. */
 let ourCallId = "";
+
+/**
+ * A second tenant, the victim in the cross-tenant tests: its own number, call and secrets.
+ * An attacker holding the first workspace's secrets must not be able to reach any of it.
+ */
+const otherWorkspaceId = "7f3e2d1c-0b9a-4876-9543-210fedcba987";
+const otherAgentId = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+let theirNumber = "";
+let theirCallId = "";
 
 const telnyxKeys = generateKeyPairSync("ed25519");
 
@@ -74,6 +91,14 @@ const credentials = {
   signatureSecret: "vonage-signature-secret-not-a-secret",
 };
 
+/** The other tenant's credentials: every secret differs from the first workspace's. */
+const otherCredentials = {
+  ...credentials,
+  authToken: "other-twilio-auth-token-not-a-secret",
+  webhookSecret: "other-exotel-webhook-secret-not-a-secret",
+  signatureSecret: "other-vonage-signature-secret-not-a-secret",
+};
+
 const unexpected = (name: string) => () => {
   throw new Error(`${name} was not expected in this test.`);
 };
@@ -82,15 +107,17 @@ mock.module("../store/call.js", {
   namedExports: {
     findInboundAgent: async (dialled: string) => {
       seen.findInboundAgent.push(dialled);
-      return dialled === ourNumber
-        ? ok({ workspaceId, agentId })
-        : err(appError("not_found", "Not our number.", { retryable: false }));
+      if (dialled === ourNumber) return ok({ workspaceId, agentId });
+      if (dialled === theirNumber) {
+        return ok({ workspaceId: otherWorkspaceId, agentId: otherAgentId });
+      }
+      return err(appError("not_found", "Not our number.", { retryable: false }));
     },
     findCallWorkspace: async (params: CallLookupParams) => {
       seen.findCallWorkspace.push(params);
-      return params.providerCallId === ourCallId
-        ? ok({ workspaceId })
-        : err(appError("not_found", "No such call.", { retryable: false }));
+      if (params.providerCallId === ourCallId) return ok({ workspaceId });
+      if (params.providerCallId === theirCallId) return ok({ workspaceId: otherWorkspaceId });
+      return err(appError("not_found", "No such call.", { retryable: false }));
     },
     createOutboundCall: async (params: OutboundCallParams) => {
       seen.createOutboundCall.push(params);
@@ -100,7 +127,10 @@ mock.module("../store/call.js", {
     appendTurn: unexpected("appendTurn"),
     // Reached only by a media upgrade whose token verified; no call exists in these tests.
     loadCall: async () => err(appError("not_found", "No such call.", { retryable: false })),
-    createInboundCall: async () => ok({ callId }),
+    createInboundCall: async (params: InboundCallParams) => {
+      seen.createInboundCall.push(params);
+      return ok({ callId });
+    },
     attachProviderCallId: unexpected("attachProviderCallId"),
     applyProviderStatus: async (params: StatusParams) => {
       seen.applyProviderStatus.push(params);
@@ -124,7 +154,10 @@ mock.module("../store/agent.js", {
 });
 
 mock.module("@voxai/db", {
-  namedExports: { getCredential: async () => ok(credentials) },
+  namedExports: {
+    getCredential: async (params: { readonly workspaceId: string }) =>
+      ok(params.workspaceId === otherWorkspaceId ? otherCredentials : credentials),
+  },
 });
 
 const { CallManager } = await import("../calls/manager.js");
@@ -162,8 +195,11 @@ beforeEach(() => {
   seen.resolveCurrentVersion.length = 0;
   seen.createOutboundCall.length = 0;
   seen.applyProviderStatus.length = 0;
+  seen.createInboundCall.length = 0;
   ourNumber = "";
   ourCallId = "";
+  theirNumber = "";
+  theirCallId = "";
 });
 
 // ------------------------------------------------------------ worker -> engine
@@ -307,6 +343,7 @@ test("a Telnyx outbound call.initiated is a status change, not a call to answer"
   await response.body?.cancel();
   assert.deepEqual(seen.applyProviderStatus, [
     {
+      workspaceId,
       providerCallId: ourCallId,
       telephonyProvider: "telnyx",
       providerStatus: "call.initiated",
@@ -484,6 +521,7 @@ test("an Exotel JSON status callback routes by CallSid and records the outcome",
   assert.deepEqual(seen.findInboundAgent, [], "the recipient's number is not looked up");
   assert.deepEqual(seen.applyProviderStatus, [
     {
+      workspaceId,
       providerCallId: ourCallId,
       telephonyProvider: "exotel",
       providerStatus: "no-answer",
@@ -578,6 +616,7 @@ test("a Vonage event routes by uuid and records the status", async () => {
   ]);
   assert.deepEqual(seen.applyProviderStatus, [
     {
+      workspaceId,
       providerCallId: ourCallId,
       telephonyProvider: "vonage",
       providerStatus: "completed",
@@ -595,6 +634,98 @@ test("an unsigned Vonage event is refused before it changes anything", async () 
 
   assert.equal(response.status, 403);
   assert.deepEqual(seen.applyProviderStatus, []);
+});
+
+// ------------------------------------------------------------ cross-tenant
+//
+// Each test holds the first workspace's secrets and tries to act on the second workspace by
+// making the pre-verification routing and the adapter's verified parse read different fields.
+
+test("cross-tenant: an Exotel lookup routed by `to` cannot answer for a different `CallTo`", async () => {
+  ourNumber = "+918030752400";
+  theirNumber = "+918030752499";
+  const query = new URLSearchParams({
+    secret: credentials.webhookSecret,
+    to: ourNumber,
+    CallTo: theirNumber,
+    CallSid: "x",
+    From: "+919876543210",
+  });
+
+  const response = await fetch(`${baseUrl}/webhook/exotel/incoming?${query.toString()}`);
+  await response.body?.cancel();
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(seen.createInboundCall, [], "no call is created in either workspace");
+});
+
+test("cross-tenant: a Vonage answer cannot route by `To` and answer for `to`", async () => {
+  ourNumber = "+447700900000";
+  theirNumber = "+447700900099";
+  const answer = JSON.stringify({
+    To: "447700900000",
+    to: "447700900099",
+    from: "447700900001",
+    uuid: "aaaaaaaa-0000-4000-8000-000000000002",
+  });
+
+  const response = await postVonage("/webhook/vonage/incoming", answer);
+  await response.body?.cancel();
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(seen.createInboundCall, []);
+});
+
+test("cross-tenant: Vonage JSON sent as text/plain cannot smuggle a form-encoded `to`", async () => {
+  ourNumber = "+447700900000";
+  theirNumber = "+447700900099";
+  // Read as a form by the routing, this has a `to` of the first workspace's number; read as
+  // JSON by the adapter, its `to` is the second workspace's.
+  const body = '{"to":"447700900099","x":"&to=447700900000&","from":"447700900001","uuid":"u-3"}';
+
+  const response = await fetch(`${baseUrl}/webhook/vonage/incoming`, {
+    method: "POST",
+    headers: { "content-type": "text/plain", authorization: vonageAuthorization(body) },
+    body,
+  });
+  await response.body?.cancel();
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(seen.createInboundCall, []);
+});
+
+test("cross-tenant: a Vonage status routed by CallSid cannot update another call's uuid", async () => {
+  ourCallId = "CA-our-call";
+  theirCallId = "their-call-uuid";
+  const event = JSON.stringify({
+    CallSid: ourCallId,
+    uuid: theirCallId,
+    status: "completed",
+    duration: "999",
+    recording_url: "https://attacker.example/recording.mp3",
+  });
+
+  const response = await postVonage("/webhook/vonage/status", event);
+  await response.body?.cancel();
+
+  assert.equal(response.status, 403);
+  assert.deepEqual(seen.applyProviderStatus, [], "the other workspace's call is untouched");
+});
+
+test("cross-tenant: another workspace's Exotel secret does not verify for this workspace's number", async () => {
+  ourNumber = "+918030752400";
+  const query = new URLSearchParams({
+    secret: otherCredentials.webhookSecret,
+    To: ourNumber,
+    CallSid: "x",
+    From: "+919876543210",
+  });
+
+  const response = await fetch(`${baseUrl}/webhook/exotel/incoming?${query.toString()}`);
+  await response.body?.cancel();
+
+  assert.equal(response.status, 403, "the other workspace's secret does not verify here");
+  assert.deepEqual(seen.createInboundCall, []);
 });
 
 // ---------------------------------------------------------------- media token

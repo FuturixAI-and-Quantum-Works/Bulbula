@@ -299,7 +299,17 @@ try {
   check("an incomplete latency record is stored as null", cutOff?.latencyTotalMs === null);
 
   // --- status transitions -------------------------------------------------
+  // A webhook verified by another workspace must not touch this call.
+  const otherTenant = await store.applyProviderStatus({
+    workspaceId: otherWorkspace,
+    providerCallId,
+    telephonyProvider: "twilio",
+    providerStatus: "completed",
+  });
+  check("a webhook verified by another workspace does not match", !otherTenant.ok);
+
   const answered = await store.applyProviderStatus({
+    workspaceId: workspace.id,
     providerCallId,
     telephonyProvider: "twilio",
     providerStatus: "no-answer",
@@ -309,6 +319,7 @@ try {
   // The one that matters: carriers send `completed` after `no-answer` on the same call, and
   // letting it win would turn every unanswered call into a successful one.
   const later = await store.applyProviderStatus({
+    workspaceId: workspace.id,
     providerCallId,
     telephonyProvider: "twilio",
     providerStatus: "completed",
@@ -328,6 +339,7 @@ try {
 
   // A webhook naming another provider must not match this call, even with the same id string.
   const wrongProvider = await store.applyProviderStatus({
+    workspaceId: workspace.id,
     providerCallId,
     telephonyProvider: "plivo",
     providerStatus: "completed",

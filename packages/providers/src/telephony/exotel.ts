@@ -1,4 +1,12 @@
-import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
+import {
+  appError,
+  audioProfileFor,
+  err,
+  exotelWebhookSecretMinLength,
+  ok,
+  type AudioProfile,
+  type Result,
+} from "@voxai/core";
 import { z } from "zod";
 import { requireCredential, socketMessages } from "../http";
 import type { AudioChunk, Credentials } from "../types";
@@ -133,7 +141,18 @@ export function exotelAccountUrl(auth: Pick<ExotelAuth, "host" | "accountSid">, 
 
 function readWebhookSecret(credentials: Credentials): Result<string> {
   const secret = requireCredential(credentials, providerId, "webhookSecret");
-  if (secret.ok) return secret;
+  // Checked here as well as at save time, so a short secret stored before the rule
+  // existed fails closed rather than authenticating guessable requests.
+  if (secret.ok && secret.value.length >= exotelWebhookSecretMinLength) return secret;
+  if (secret.ok) {
+    return err(
+      appError(
+        "invalid_input",
+        `The Exotel webhook secret must be at least ${exotelWebhookSecretMinLength} characters. Set a longer one in Settings → Providers → Exotel and in the Voicebot applet URL.`,
+        { details: { provider: providerId, field: "webhookSecret" }, retryable: false },
+      ),
+    );
+  }
   return err(
     appError(
       "credential_missing",

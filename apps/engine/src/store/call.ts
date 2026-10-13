@@ -407,6 +407,11 @@ export async function attachProviderCallId(params: {
  * turn every unanswered call into a successful one in the dashboard.
  */
 export async function applyProviderStatus(params: {
+  /**
+   * The workspace whose credentials verified the webhook. The call must belong to it: a
+   * webhook signed by one tenant must never update another tenant's call.
+   */
+  readonly workspaceId: string;
   readonly providerCallId: string;
   readonly telephonyProvider: string;
   readonly providerStatus: string;
@@ -429,6 +434,8 @@ export async function applyProviderStatus(params: {
         // Scoped by provider as well as id: two carriers can mint the same id string, and
         // matching on the id alone would let one carrier's webhook update another's call.
         eq(schema.call.telephonyProvider, params.telephonyProvider),
+        // And by workspace, for the same reason across tenants.
+        eq(schema.call.workspaceId, params.workspaceId),
       ),
     )
     .limit(1);

@@ -152,7 +152,7 @@ function collectFields(
   existing: Readonly<Record<string, string>>,
 ):
   | { readonly ok: true; readonly fields: Record<string, string> }
-  | { readonly ok: false; readonly field: string; readonly label: string } {
+  | { readonly ok: false; readonly field: string; readonly message: string } {
   /*
     Seeded with whatever is already stored, rather than starting empty.
 
@@ -186,6 +186,15 @@ function collectFields(
     const value = (submitted[field.key] ?? "").trim();
 
     if (value !== "") {
+      // A secret the user invents is the whole of its authentication, so a short one is
+      // refused here rather than accepted and guessed later.
+      if (field.minLength !== undefined && value.length < field.minLength) {
+        return {
+          ok: false,
+          field: field.key,
+          message: `${field.label} must be at least ${field.minLength} characters.`,
+        };
+      }
       fields[field.key] = value;
       continue;
     }
@@ -195,7 +204,7 @@ function collectFields(
     if (fields[field.key] !== undefined && fields[field.key] !== "") continue;
     if (field.optional === true) continue;
 
-    return { ok: false, field: field.key, label: field.label };
+    return { ok: false, field: field.key, message: `${field.label} is required.` };
   }
 
   return { ok: true, fields };
@@ -309,7 +318,7 @@ export async function saveCredential(
     return {
       status: "error",
       // The field's label, never its value.
-      message: `${collected.label} is required.`,
+      message: collected.message,
       field: collected.field,
     };
   }

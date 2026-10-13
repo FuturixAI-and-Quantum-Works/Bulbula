@@ -36,6 +36,11 @@ export type CredentialField = {
    * input drops the line breaks, so these need a multi-line control.
    */
   readonly multiline?: boolean;
+  /**
+   * The shortest value accepted, for a secret the user invents rather than copies from
+   * a provider. Enforced when the credential is saved and again by the adapter.
+   */
+  readonly minLength?: number;
 };
 
 const apiKeyField = {
@@ -620,6 +625,9 @@ export type TelephonyProvider = ProviderBase & {
   readonly dtmf: boolean;
 };
 
+/** The shortest Exotel webhook secret accepted. Shared with the adapter, which checks it too. */
+export const exotelWebhookSecretMinLength = 32;
+
 export const telephonyProviders = [
   {
     kind: "telephony",
@@ -678,11 +686,13 @@ export const telephonyProviders = [
       {
         // Exotel signs nothing it sends, so a shared secret in the callback URL is
         // the only way to tell its requests from anyone else's. Required for that
-        // reason: without it no Exotel webhook can be trusted.
+        // reason: without it no Exotel webhook can be trusted. At least 32 characters,
+        // because it is the whole of the authentication and the user picks it.
         key: "webhookSecret",
         label: "Webhook secret",
         secret: true,
-        hint: "Any long random string. Add it to your Voicebot applet URL as ?secret=… so VoxAI can tell Exotel's requests from anyone else's.",
+        minLength: exotelWebhookSecretMinLength,
+        hint: "A random string of at least 32 characters. Add it to your Voicebot applet URL as ?secret=…. It travels in the URL, so it can appear in access logs; rotate it if those are shared.",
       },
     ],
     docsUrl: "https://my.exotel.com",

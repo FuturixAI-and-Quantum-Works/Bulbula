@@ -12,7 +12,9 @@ import {
 } from "./pcm";
 
 function sine(length: number, cycles: number): Float32Array {
-  return Float32Array.from({ length }, (_, index) => Math.sin((2 * Math.PI * cycles * index) / length));
+  return Float32Array.from({ length }, (_, index) =>
+    Math.sin((2 * Math.PI * cycles * index) / length),
+  );
 }
 
 describe("Downsampler", () => {
@@ -54,10 +56,13 @@ describe("Framer", () => {
     const framer = new Framer(4);
     assert.deepEqual(framer.push(Int16Array.from([1, 2, 3])), []);
     const frames = framer.push(Int16Array.from([4, 5, 6, 7, 8, 9]));
-    assert.deepEqual(frames.map((frame) => Array.from(frame)), [
-      [1, 2, 3, 4],
-      [5, 6, 7, 8],
-    ]);
+    assert.deepEqual(
+      frames.map((frame) => Array.from(frame)),
+      [
+        [1, 2, 3, 4],
+        [5, 6, 7, 8],
+      ],
+    );
     assert.deepEqual(
       framer.push(Int16Array.from([10, 11, 12])).map((frame) => Array.from(frame)),
       [[9, 10, 11, 12]],
@@ -67,9 +72,10 @@ describe("Framer", () => {
 
 describe("float and int16 conversion", () => {
   it("clamps out-of-range samples instead of wrapping", () => {
-    assert.deepEqual(Array.from(floatToInt16(Float32Array.from([2, -2, 1, -1, 0]))), [
-      32767, -32768, 32767, -32768, 0,
-    ]);
+    assert.deepEqual(
+      Array.from(floatToInt16(Float32Array.from([2, -2, 1, -1, 0]))),
+      [32767, -32768, 32767, -32768, 0],
+    );
   });
 
   it("round-trips through little-endian bytes", () => {

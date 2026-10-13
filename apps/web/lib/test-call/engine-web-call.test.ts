@@ -42,10 +42,7 @@ describe("createEngineWebCall", () => {
       return new Response("{}", { status: 500 });
     });
     assert.equal(seen?.url, "http://engine:3001/calls/web");
-    assert.equal(
-      new Headers(seen?.init?.headers).get("authorization"),
-      `Bearer ${"t".repeat(16)}`,
-    );
+    assert.equal(new Headers(seen?.init?.headers).get("authorization"), `Bearer ${"t".repeat(16)}`);
     assert.deepEqual(JSON.parse(String(seen?.init?.body)), request);
   });
 

@@ -68,6 +68,16 @@ type ProviderBase = {
   readonly credentials: readonly CredentialField[];
   /** Link to the page where a user gets their key. */
   readonly docsUrl?: string;
+  /**
+   * Whether `@voxai/providers` has an adapter for it, so a call can actually run.
+   *
+   * The catalogue lists providers before their adapters exist, and offering one of
+   * those lets a user connect it, see it verified, and then fail every call. Each
+   * adapter map in `@voxai/providers` is typed as a record over exactly the runnable
+   * ids, so flipping this flag without adding the adapter, or the reverse, fails
+   * the typecheck.
+   */
+  readonly runnable: boolean;
 };
 
 // ------------------------------------------------------------------- speech
@@ -89,6 +99,7 @@ export const sttProviders = [
     kind: "stt",
     id: "deepgram",
     name: "Deepgram",
+    runnable: true,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -120,6 +131,7 @@ export const sttProviders = [
     kind: "stt",
     id: "google",
     name: "Google Speech-to-Text",
+    runnable: false,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [
@@ -138,6 +150,7 @@ export const sttProviders = [
     kind: "stt",
     id: "gemini",
     name: "Gemini",
+    runnable: true,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -150,6 +163,7 @@ export const sttProviders = [
     kind: "stt",
     id: "openai",
     name: "OpenAI",
+    runnable: false,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -160,6 +174,7 @@ export const sttProviders = [
     kind: "stt",
     id: "elevenlabs",
     name: "ElevenLabs Scribe",
+    runnable: false,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -170,6 +185,7 @@ export const sttProviders = [
     kind: "stt",
     id: "assembly",
     name: "AssemblyAI",
+    runnable: false,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -180,6 +196,7 @@ export const sttProviders = [
     kind: "stt",
     id: "azure",
     name: "Azure Speech",
+    runnable: false,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [
@@ -192,6 +209,7 @@ export const sttProviders = [
     kind: "stt",
     id: "sarvam",
     name: "Sarvam",
+    runnable: false,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -203,6 +221,7 @@ export const sttProviders = [
     kind: "stt",
     id: "gladia",
     name: "Gladia",
+    runnable: false,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -212,6 +231,7 @@ export const sttProviders = [
     kind: "stt",
     id: "soniox",
     name: "Soniox",
+    runnable: false,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
@@ -240,6 +260,7 @@ export const llmProviders = [
     kind: "llm",
     id: "openai",
     name: "OpenAI",
+    runnable: true,
     customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
@@ -250,6 +271,7 @@ export const llmProviders = [
     kind: "llm",
     id: "anthropic",
     name: "Anthropic",
+    runnable: true,
     customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
@@ -260,6 +282,7 @@ export const llmProviders = [
     kind: "llm",
     id: "google",
     name: "Google Gemini",
+    runnable: true,
     customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
@@ -270,6 +293,7 @@ export const llmProviders = [
     kind: "llm",
     id: "azure",
     name: "Azure OpenAI",
+    runnable: false,
     customBaseUrl: true,
     tools: true,
     credentials: [
@@ -294,6 +318,7 @@ export const llmProviders = [
     kind: "llm",
     id: "groq",
     name: "Groq",
+    runnable: false,
     customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
@@ -306,6 +331,7 @@ export const llmProviders = [
     kind: "llm",
     id: "openrouter",
     name: "OpenRouter",
+    runnable: false,
     customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
@@ -316,6 +342,7 @@ export const llmProviders = [
     kind: "llm",
     id: "deepseek",
     name: "DeepSeek",
+    runnable: false,
     customBaseUrl: false,
     tools: true,
     credentials: [apiKeyField],
@@ -325,6 +352,7 @@ export const llmProviders = [
     kind: "llm",
     id: "custom",
     name: "OpenAI-compatible endpoint",
+    runnable: false,
     customBaseUrl: true,
     tools: true,
     credentials: [
@@ -364,6 +392,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "elevenlabs",
     name: "ElevenLabs",
+    runnable: true,
     streaming: true,
     speedControl: true,
     voiceCloning: true,
@@ -375,6 +404,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "cartesia",
     name: "Cartesia",
+    runnable: true,
     streaming: true,
     speedControl: true,
     voiceCloning: true,
@@ -386,6 +416,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "deepgram",
     name: "Deepgram Aura",
+    runnable: false,
     streaming: true,
     speedControl: false,
     voiceCloning: false,
@@ -396,6 +427,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "openai",
     name: "OpenAI",
+    runnable: true,
     streaming: true,
     speedControl: true,
     voiceCloning: false,
@@ -406,6 +438,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "google",
     name: "Google Text-to-Speech",
+    runnable: false,
     streaming: true,
     speedControl: true,
     voiceCloning: false,
@@ -423,6 +456,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "azuretts",
     name: "Azure Speech",
+    runnable: false,
     streaming: true,
     speedControl: true,
     voiceCloning: false,
@@ -433,6 +467,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "polly",
     name: "Amazon Polly",
+    runnable: false,
     streaming: true,
     speedControl: true,
     voiceCloning: false,
@@ -447,6 +482,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "rime",
     name: "Rime",
+    runnable: false,
     streaming: true,
     speedControl: true,
     voiceCloning: false,
@@ -457,6 +493,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "sarvam",
     name: "Sarvam",
+    runnable: false,
     streaming: true,
     speedControl: true,
     voiceCloning: false,
@@ -467,6 +504,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "smallest",
     name: "Smallest",
+    runnable: false,
     streaming: true,
     speedControl: true,
     voiceCloning: true,
@@ -496,6 +534,7 @@ export const telephonyProviders = [
     kind: "telephony",
     id: "twilio",
     name: "Twilio",
+    runnable: true,
     // The only provider in this set that streams μ-law. Everything else is
     // linear16, and the engine picks its transcode path from this field.
     audio: { encoding: "mulaw", sampleRate: 8000 },
@@ -512,6 +551,7 @@ export const telephonyProviders = [
     kind: "telephony",
     id: "plivo",
     name: "Plivo",
+    runnable: true,
     audio: { encoding: "linear16", sampleRate: 8000 },
     numberProvisioning: true,
     callTransfer: true,
@@ -526,6 +566,7 @@ export const telephonyProviders = [
     kind: "telephony",
     id: "exotel",
     name: "Exotel",
+    runnable: false,
     audio: { encoding: "linear16", sampleRate: 8000 },
     numberProvisioning: false,
     callTransfer: true,
@@ -541,6 +582,7 @@ export const telephonyProviders = [
     kind: "telephony",
     id: "telnyx",
     name: "Telnyx",
+    runnable: true,
     audio: { encoding: "linear16", sampleRate: 8000 },
     numberProvisioning: true,
     callTransfer: true,
@@ -570,6 +612,7 @@ export const telephonyProviders = [
     kind: "telephony",
     id: "sip",
     name: "SIP trunk",
+    runnable: false,
     // Bring-your-own-carrier. μ-law because that is what almost every SIP trunk
     // negotiates on a PSTN leg.
     audio: { encoding: "mulaw", sampleRate: 8000 },
@@ -587,6 +630,7 @@ export const telephonyProviders = [
     kind: "telephony",
     id: "web",
     name: "Browser call",
+    runnable: true,
     // No telephony leg at all: audio comes straight from the browser, so it runs
     // at 16kHz and skips the 8kHz downsample the PSTN forces on everything else.
     audio: { encoding: "linear16", sampleRate: 16000 },
@@ -630,6 +674,18 @@ export const allProviders: readonly Provider[] = [
 export function findProvider(kind: ProviderKind, id: string): Provider | undefined {
   return providers[kind].find((provider) => provider.id === id);
 }
+
+/** Whether a call can run on this provider today. False for an id the catalogue lacks. */
+export function isRunnable(kind: ProviderKind, id: string): boolean {
+  return findProvider(kind, id)?.runnable === true;
+}
+
+type RunnableIdOf<T extends readonly Provider[]> = Extract<T[number], { runnable: true }>["id"];
+
+export type RunnableSttProviderId = RunnableIdOf<typeof sttProviders>;
+export type RunnableLlmProviderId = RunnableIdOf<typeof llmProviders>;
+export type RunnableTtsProviderId = RunnableIdOf<typeof ttsProviders>;
+export type RunnableTelephonyProviderId = RunnableIdOf<typeof telephonyProviders>;
 
 /**
  * The audio profile for a telephony provider.

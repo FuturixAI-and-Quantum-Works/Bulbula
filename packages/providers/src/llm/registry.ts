@@ -1,3 +1,4 @@
+import type { RunnableLlmProviderId } from "@voxai/core";
 import type { LlmAdapter } from "../types";
 import { anthropicLlmAdapter } from "./anthropic";
 import { geminiLlmAdapter } from "./gemini";
@@ -15,12 +16,15 @@ import { openAiLlmAdapter } from "./openai";
  * unchanged. Each still needs its own base URL, auth header, and model-name
  * handling (Azure routes by deployment name, not model), and shipping them
  * untested would mean four providers that look implemented and are not.
+ *
+ * Keyed by exactly the catalogue's runnable ids: an adapter for a provider marked
+ * not runnable, or a runnable provider with no adapter, fails the typecheck.
  */
 export const llmAdapters = {
   openai: openAiLlmAdapter,
   anthropic: anthropicLlmAdapter,
   google: geminiLlmAdapter,
-} satisfies Readonly<Record<string, LlmAdapter>>;
+} satisfies Readonly<Record<RunnableLlmProviderId, LlmAdapter>>;
 
 export type ImplementedLlmProviderId = keyof typeof llmAdapters;
 

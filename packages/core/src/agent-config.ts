@@ -1,11 +1,14 @@
 import { z } from "zod";
 import {
   audioEncodingSchema,
+  findProvider,
+  isRunnable,
   llmProviderIdSchema,
   modelIdSchema,
   sttProviderIdSchema,
   telephonyProviderIdSchema,
   ttsProviderIdSchema,
+  type ProviderKind,
 } from "./provider-registry";
 
 /**
@@ -363,6 +366,55 @@ export const agentConfigSchema = z.object({
 });
 
 export type AgentConfig = z.infer<typeof agentConfigSchema>;
+
+type ProviderSlot = {
+  readonly path: readonly string[];
+  readonly kind: ProviderKind;
+  readonly noun: string;
+  readonly idIn: (config: AgentConfig) => string;
+};
+
+const providerSlots: readonly ProviderSlot[] = [
+  {
+    path: ["transcriber", "provider"],
+    kind: "stt",
+    noun: "transcription",
+    idIn: (config) => config.transcriber.provider,
+  },
+  { path: ["llm", "provider"], kind: "llm", noun: "model", idIn: (config) => config.llm.provider },
+  {
+    path: ["synthesizer", "provider"],
+    kind: "tts",
+    noun: "voice",
+    idIn: (config) => config.synthesizer.provider,
+  },
+  {
+    path: ["telephonyProvider"],
+    kind: "telephony",
+    noun: "telephony",
+    idIn: (config) => config.telephonyProvider,
+  },
+];
+
+/**
+ * An agent config whose every provider can run a call today.
+ *
+ * Applied when a config is written, not when one is read. `agentConfigSchema` still
+ * accepts every catalogue id, so a version saved before a provider lost its runnable
+ * status keeps loading, and the engine reports it as unsupported at call time.
+ */
+export const runnableAgentConfigSchema = agentConfigSchema.superRefine((config, ctx) => {
+  for (const slot of providerSlots) {
+    const id = slot.idIn(config);
+    if (!isRunnable(slot.kind, id)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [...slot.path],
+        message: `VoxAI cannot run calls on ${findProvider(slot.kind, id)?.name ?? id} yet. Choose a different ${slot.noun} provider.`,
+      });
+    }
+  }
+});
 
 /**
  * A config that works on a real call without any user input.

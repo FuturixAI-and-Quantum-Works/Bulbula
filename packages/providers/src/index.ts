@@ -103,11 +103,9 @@ export { llmAdapters, llmFor, type ImplementedLlmProviderId } from "./llm/regist
 export { synthesizerAdapters, synthesizerFor, type ImplementedTtsProviderId } from "./tts/registry";
 
 export {
-  hasTelephonyAdapter,
   implementedTelephonyAdapters,
   telephonyAdapters,
   telephonyFor,
-  unimplementedTelephonyProviders,
   type ImplementedTelephonyProviderId,
 } from "./telephony/registry";
 

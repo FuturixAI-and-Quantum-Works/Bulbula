@@ -1,3 +1,4 @@
+import type { RunnableSttProviderId } from "@voxai/core";
 import type { TranscriberAdapter } from "../types";
 import { deepgramTranscriberAdapter } from "./deepgram";
 import { geminiTranscriberAdapter } from "./gemini";
@@ -11,11 +12,14 @@ import { geminiTranscriberAdapter } from "./gemini";
  * absent here rather than present with a stub, so `transcriberFor` returns
  * undefined and the caller can say "not supported yet" instead of failing a live
  * call with an internal error.
+ *
+ * Keyed by exactly the catalogue's runnable ids, so the `runnable` flag and this map
+ * cannot disagree without failing the typecheck.
  */
 export const transcriberAdapters = {
   deepgram: deepgramTranscriberAdapter,
   gemini: geminiTranscriberAdapter,
-} satisfies Readonly<Record<string, TranscriberAdapter>>;
+} satisfies Readonly<Record<RunnableSttProviderId, TranscriberAdapter>>;
 
 export type ImplementedSttProviderId = keyof typeof transcriberAdapters;
 

@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { audioProfileFor } from "@voxai/core";
-import {
-  hasTelephonyAdapter,
-  implementedTelephonyAdapters,
-  telephonyFor,
-  unimplementedTelephonyProviders,
-} from "./registry";
+import { implementedTelephonyAdapters, telephonyFor } from "./registry";
 import { encodeBase64Audio } from "./wire";
 import { parseWebFrame, webAdapter } from "./web";
 
@@ -148,24 +143,12 @@ test("registry: unimplemented providers resolve to undefined, not to a stub", ()
   // would fail with a message that reads like our bug rather than a missing feature.
   assert.equal(telephonyFor("exotel"), undefined);
   assert.equal(telephonyFor("sip"), undefined);
-  assert.equal(hasTelephonyAdapter("exotel"), false);
 });
 
 test("registry: an unknown id resolves to undefined rather than throwing", () => {
   // Ids arrive from stored agent configs, which may name a provider that no longer exists.
   // That has to surface as a validation error, not crash a worker mid-call.
   assert.equal(telephonyFor("not-a-provider"), undefined);
-});
-
-test("registry: the unimplemented list is derived and stays in step", () => {
-  assert.deepEqual(unimplementedTelephonyProviders.toSorted(), ["exotel", "sip"]);
-  // Every implemented adapter must be absent from that list. Compared as strings because
-  // `providerId` is the adapter's own declared id rather than a narrowed registry id — and
-  // an adapter whose id is not in the catalogue at all is itself worth catching.
-  const unimplemented: readonly string[] = unimplementedTelephonyProviders;
-  for (const adapter of implementedTelephonyAdapters) {
-    assert.equal(unimplemented.includes(adapter.providerId), false);
-  }
 });
 
 test("registry: every adapter's audio profile matches its registry entry", () => {

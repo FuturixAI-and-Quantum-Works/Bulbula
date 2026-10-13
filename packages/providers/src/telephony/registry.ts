@@ -1,4 +1,4 @@
-import { telephonyProviders, type TelephonyProviderId } from "@voxai/core";
+import type { RunnableTelephonyProviderId } from "@voxai/core";
 import { plivoAdapter } from "./plivo";
 import { telnyxAdapter } from "./telnyx";
 import type { TelephonyAdapter } from "./types";
@@ -17,13 +17,16 @@ import { webAdapter } from "./web";
  * type and then look implemented to every caller: the UI would offer Exotel, a user
  * would connect it, and the first call would fail with a message that reads like our
  * bug rather than a missing feature.
+ *
+ * Keyed by exactly the catalogue's runnable ids, so the `runnable` flag and this map
+ * cannot disagree without failing the typecheck.
  */
 export const telephonyAdapters = {
   twilio: twilioAdapter,
   plivo: plivoAdapter,
   telnyx: telnyxAdapter,
   web: webAdapter,
-} satisfies Readonly<Record<string, TelephonyAdapter>>;
+} satisfies Readonly<Record<RunnableTelephonyProviderId, TelephonyAdapter>>;
 
 export type ImplementedTelephonyProviderId = keyof typeof telephonyAdapters;
 
@@ -42,22 +45,5 @@ export function telephonyFor(providerId: string): TelephonyAdapter | undefined {
   return telephonyAdapters[providerId as ImplementedTelephonyProviderId];
 }
 
-/** Whether a provider can actually place a call today. Drives the provider picker. */
-export function hasTelephonyAdapter(providerId: string): boolean {
-  return telephonyFor(providerId) !== undefined;
-}
-
 export const implementedTelephonyAdapters: readonly TelephonyAdapter[] =
   Object.values(telephonyAdapters);
-
-/**
- * Providers in the catalogue with no adapter yet.
- *
- * Derived rather than hand-listed, so it cannot drift: adding `exotel.ts` and wiring it
- * into the map above removes it from here with no second edit. Exposed so the settings
- * page can mark those rows unavailable instead of hiding providers a user may be looking
- * for.
- */
-export const unimplementedTelephonyProviders: readonly TelephonyProviderId[] = telephonyProviders
-  .map((provider) => provider.id)
-  .filter((id) => !hasTelephonyAdapter(id));

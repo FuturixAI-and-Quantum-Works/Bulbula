@@ -1,3 +1,4 @@
+import type { RunnableTtsProviderId } from "@voxai/core";
 import type { SynthesizerAdapter } from "../types";
 import { cartesiaSynthesizerAdapter } from "./cartesia";
 import { elevenLabsSynthesizerAdapter } from "./elevenlabs";
@@ -13,12 +14,15 @@ import { openAiSynthesizerAdapter } from "./openai";
  * but resamples from 24kHz, which costs a little quality and adds no meaningful
  * latency — see the note at the top of `openai.ts` for the latency cost that does
  * matter, which is its lack of a streaming input.
+ *
+ * Keyed by exactly the catalogue's runnable ids, so the `runnable` flag and this map
+ * cannot disagree without failing the typecheck.
  */
 export const synthesizerAdapters = {
   elevenlabs: elevenLabsSynthesizerAdapter,
   cartesia: cartesiaSynthesizerAdapter,
   openai: openAiSynthesizerAdapter,
-} satisfies Readonly<Record<string, SynthesizerAdapter>>;
+} satisfies Readonly<Record<RunnableTtsProviderId, SynthesizerAdapter>>;
 
 export type ImplementedTtsProviderId = keyof typeof synthesizerAdapters;
 

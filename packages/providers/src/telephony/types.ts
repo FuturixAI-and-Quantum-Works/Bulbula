@@ -8,8 +8,8 @@ import type { AudioChunk, Credentials } from "../types";
  * whole file: **the provider calls us, not the other way round.** We ask Twilio to
  * dial a number, Twilio dials it, and then Twilio opens a WebSocket to our engine
  * carrying the audio. So an adapter here has three jobs rather than one — issue
- * the outbound request, answer the provider's webhook with instructions, and
- * translate the media socket's frames.
+ * the outbound request, answer incoming calls, and translate the media socket's
+ * frames.
  *
  * That inversion is also why the webhook signature check lives in the adapter.
  * Every provider signs its webhooks differently, and an unverified webhook
@@ -153,6 +153,16 @@ export type TelephonyWebhook =
       readonly durationSec?: number;
     };
 
+/**
+ * What the engine sends back on the incoming-call webhook.
+ *
+ * `respond`: the body is the answer, as TwiML or Plivo XML. `acknowledge`: the call
+ * was already answered out of band, so the webhook only needs a 200.
+ */
+export type IncomingCallAnswer =
+  | { readonly kind: "respond"; readonly contentType: string; readonly body: string }
+  | { readonly kind: "acknowledge" };
+
 export type TelephonyAdapter = {
   readonly providerId: string;
   readonly audio: AudioProfile;
@@ -200,16 +210,21 @@ export type TelephonyAdapter = {
   }) => Result<TelephonyWebhook>;
 
   /**
-   * The response body that tells the provider to open a media stream to us.
+   * Answers an incoming call and points its media stream at us.
    *
-   * Provider-specific markup: TwiML for Twilio, Plivo's own XML for Plivo. The
-   * engine returns this verbatim from its webhook handler.
+   * Providers do this in one of two ways, and `IncomingCallAnswer` names which one
+   * happened so the engine never branches on the provider. Twilio and Plivo read
+   * markup out of the webhook response. Telnyx ignores the response and needs REST
+   * commands against the call, which this issues before resolving.
    */
-  readonly streamInstruction: (params: {
+  readonly answerIncoming: (params: {
+    readonly providerCallId: string;
     readonly streamUrl: string;
     /** Attached to the stream and echoed back in the `start` frame. */
     readonly customParameters?: Readonly<Record<string, string>>;
-  }) => { readonly contentType: string; readonly body: string };
+    readonly credentials: Credentials;
+    readonly signal?: AbortSignal;
+  }) => Promise<Result<IncomingCallAnswer>>;
 
   /** Attaches a provider media socket to a session. */
   readonly attachMediaSocket: (params: {

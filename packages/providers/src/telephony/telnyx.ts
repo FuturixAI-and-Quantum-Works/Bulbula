@@ -5,6 +5,7 @@ import { providerFetch, requireCredential, socketMessages } from "../http";
 import type { AudioChunk, Credentials } from "../types";
 import type {
   AvailableNumber,
+  IncomingCallAnswer,
   MediaEvent,
   MediaSession,
   PlaceCallParams,
@@ -30,8 +31,11 @@ import {
  *
  * **Webhooks are signed with Ed25519, not HMAC.** Verification needs the account's public
  * key, which is not an API credential and cannot be derived from one — it is copied from
- * the Telnyx portal. The registry entry for Telnyx does not list it, so `parseWebhook`
- * fails closed with a message naming the field. See `parseWebhook`.
+ * the Telnyx portal. Without it `parseWebhook` fails closed with a message naming the
+ * field. See `parseWebhook`.
+ *
+ * **An inbound call is answered by command, not by the webhook response.** See
+ * `answerIncoming`.
  *
  * **Bidirectional streaming defaults to mp3, which cannot carry realtime audio.** In that
  * mode Telnyx accepts one payload per second, so an agent's speech arrives in
@@ -72,13 +76,7 @@ const bidirectionalCodec = "L16";
 
 // ------------------------------------------------------------------ credentials
 
-/**
- * The Ed25519 public key field.
- *
- * Not in the Telnyx registry entry, which lists only `apiKey` and `connectionId`. Named
- * here so `parseWebhook`'s error can tell the user exactly which field to add, and so the
- * name is in one place when the registry gains it.
- */
+/** The Ed25519 public key's field in the Telnyx registry entry. */
 const publicKeyField = "publicKey";
 
 type TelnyxAuth = {
@@ -118,6 +116,21 @@ const dialResponseSchema = z.object({
   }),
 });
 
+/** The media stream fields, shared by the dial and by `streaming_start` on an inbound call. */
+function streamParams(streamUrl: string) {
+  return {
+    stream_url: streamUrl,
+    // Only the caller's audio. `both_tracks` would stream the agent's own speech back to
+    // us, which the transcriber would then hear as the caller talking.
+    stream_track: "inbound_track",
+    // The load-bearing one: the default is `mp3`, capped at one payload per second, which
+    // cannot carry conversational audio.
+    stream_bidirectional_mode: "rtp",
+    stream_bidirectional_codec: bidirectionalCodec,
+    stream_bidirectional_sampling_rate: telnyxAudio.sampleRate,
+  };
+}
+
 async function placeCall(params: PlaceCallParams): Promise<Result<PlacedCall>> {
   const auth = readAuth(params.credentials);
   if (!auth.ok) return auth;
@@ -142,15 +155,7 @@ async function placeCall(params: PlaceCallParams): Promise<Result<PlacedCall>> {
     connection_id: auth.value.connectionId,
     webhook_url: params.statusCallbackUrl,
     webhook_url_method: "POST",
-    stream_url: params.streamUrl,
-    // Only the caller's audio. `both_tracks` would stream the agent's own speech back to
-    // us, which the transcriber would then hear as the caller talking.
-    stream_track: "inbound_track",
-    // The load-bearing one: the default is `mp3`, capped at one payload per second, which
-    // cannot carry conversational audio.
-    stream_bidirectional_mode: "rtp",
-    stream_bidirectional_codec: bidirectionalCodec,
-    stream_bidirectional_sampling_rate: telnyxAudio.sampleRate,
+    ...streamParams(params.streamUrl),
     time_limit_secs: params.maxDurationSec,
   };
   if (params.ringTimeoutSec !== undefined) body.timeout_secs = params.ringTimeoutSec;
@@ -242,6 +247,51 @@ async function transferCall(params: {
   return command(auth.value.apiKey, params.providerCallId, "transfer", body, params.signal);
 }
 
+/**
+ * Answers an inbound call, then starts its media stream.
+ *
+ * Telnyx reads nothing from a webhook's response, so an inbound call stays parked until it is
+ * answered by command. Streaming is its own command rather than stream fields on `answer`,
+ * because `stream_bidirectional_sampling_rate` is documented on `streaming_start` only:
+ * https://developers.telnyx.com/api-reference/call-commands/answer-call
+ * https://developers.telnyx.com/api-reference/call-commands/streaming-start
+ *
+ * Each command carries a fixed `command_id`. Telnyx ignores a repeated `command_id` on the same
+ * call, so a retried webhook does not answer or stream twice.
+ *
+ * `customParameters` is not forwarded: the stream URL already carries the call id, and
+ * `parseTelnyxFrame` reads nothing else from the `start` frame.
+ */
+async function answerIncoming(params: {
+  readonly providerCallId: string;
+  readonly streamUrl: string;
+  readonly credentials: Credentials;
+  readonly signal?: AbortSignal;
+}): Promise<Result<IncomingCallAnswer>> {
+  const apiKey = requireCredential(params.credentials, providerId, "apiKey");
+  if (!apiKey.ok) return apiKey;
+
+  const answered = await command(
+    apiKey.value,
+    params.providerCallId,
+    "answer",
+    { command_id: "voxai-answer" },
+    params.signal,
+  );
+  if (!answered.ok) return answered;
+
+  const streaming = await command(
+    apiKey.value,
+    params.providerCallId,
+    "streaming_start",
+    { ...streamParams(params.streamUrl), command_id: "voxai-stream" },
+    params.signal,
+  );
+  if (!streaming.ok) return streaming;
+
+  return ok({ kind: "acknowledge" });
+}
+
 // -------------------------------------------------------------------- webhooks
 
 /**
@@ -277,7 +327,7 @@ function parseWebhook(params: {
     return err(
       appError(
         "credential_missing",
-        "Telnyx webhooks are signed with an Ed25519 key that is separate from the API key. Copy the public key from the Telnyx portal into the Telnyx provider settings.",
+        "Telnyx webhooks cannot be verified without the webhook public key, which is separate from the API key. Copy it from Keys & Credentials → Public Key in the Telnyx portal into Settings → Providers → Telnyx → Webhook public key.",
         { details: { provider: providerId, field: publicKeyField }, retryable: false },
       ),
     );
@@ -385,6 +435,7 @@ const webhookSchema = z.object({
       call_leg_id: z.string().optional(),
       from: z.string().optional(),
       to: z.string().optional(),
+      direction: z.string().optional(),
       // On a hangup event; Telnyx reports duration on recordings rather than calls.
       hangup_cause: z.string().optional(),
       recording_urls: z
@@ -436,10 +487,11 @@ function normaliseWebhook(event: TelnyxEvent): Result<TelephonyWebhook> {
     return ok(webhook);
   }
 
-  // An inbound call is the one event that needs both numbers, and the only one where they
-  // are guaranteed present.
+  // Telnyx also sends `call.initiated` for calls we dial, with `direction: "outgoing"`. Only
+  // the incoming one is a call to answer; the outgoing one is a status change.
   if (
     event.event_type === "call.initiated" &&
+    event.payload.direction === "incoming" &&
     event.payload.from !== undefined &&
     event.payload.to !== undefined
   ) {
@@ -933,24 +985,7 @@ export const telnyxAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
-  /**
-   * Telnyx has no XML dialect: streaming is configured on the dial or by a command, not by
-   * a document returned from a webhook. An inbound call is answered with an `answer`
-   * command carrying the same stream parameters `placeCall` sets.
-   *
-   * So this returns the JSON body of that command rather than markup, which is what the
-   * engine's webhook handler forwards.
-   */
-  streamInstruction: (params) => ({
-    contentType: "application/json",
-    body: JSON.stringify({
-      stream_url: params.streamUrl,
-      stream_track: "inbound_track",
-      stream_bidirectional_mode: "rtp",
-      stream_bidirectional_codec: bidirectionalCodec,
-      stream_bidirectional_sampling_rate: telnyxAudio.sampleRate,
-    }),
-  }),
+  answerIncoming,
   attachMediaSocket,
   searchNumbers,
   buyNumber,

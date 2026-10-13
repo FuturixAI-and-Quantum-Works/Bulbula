@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { z } from "zod";
 import { ignoredFrame, parseTelnyxFrame, telnyxAdapter } from "./telnyx";
 import { encodeBase64Audio } from "./wire";
 import type { MediaEvent } from "./types";
@@ -251,6 +252,54 @@ test("Telnyx webhook: a recording event carries its URL and duration in seconds"
   assert.equal(result.value.durationSec, 43);
 });
 
+function parseInitiated(direction: "incoming" | "outgoing") {
+  const body = JSON.stringify({
+    data: {
+      event_type: "call.initiated",
+      payload: {
+        call_control_id: "v3:initiated",
+        from: "+14155551234",
+        to: "+14155555678",
+        direction,
+        state: direction === "incoming" ? "parked" : "bridging",
+      },
+    },
+  });
+  const timestamp = nowSeconds();
+  return telnyxAdapter.parseWebhook({
+    rawBody: body,
+    headers: {
+      "telnyx-signature-ed25519": telnyxSignature(timestamp, body),
+      "telnyx-timestamp": timestamp,
+    },
+    credentials,
+    url: webhookUrl,
+  });
+}
+
+test("Telnyx webhook: an incoming call.initiated is a call to answer", () => {
+  const result = parseInitiated("incoming");
+  assert.ok(result.ok);
+  assert.deepEqual(result.value, {
+    type: "incoming_call",
+    providerCallId: "v3:initiated",
+    from: "+14155551234",
+    to: "+14155555678",
+  });
+});
+
+test("Telnyx webhook: an outgoing call.initiated is a status change, not a call to answer", () => {
+  // Telnyx sends `call.initiated` for calls we dial too. Read as incoming, it reached the
+  // status endpoint as an "incoming call" and was refused with a 400.
+  const result = parseInitiated("outgoing");
+  assert.ok(result.ok);
+  assert.deepEqual(result.value, {
+    type: "status",
+    providerCallId: "v3:initiated",
+    providerStatus: "call.initiated",
+  });
+});
+
 // ---------------------------------------------------------------- media frames
 
 function expectEvent(text: string): MediaEvent {
@@ -380,17 +429,101 @@ test("frame: an unknown encoding yields an error rather than a guess", () => {
   assert.ok(event.type === "error");
 });
 
-test("streaming: the instruction asks for rtp rather than the mp3 default", () => {
-  // The default mode accepts one payload per second, which cannot carry conversational
-  // audio and raises no error — it just sounds broken.
-  const { body } = telnyxAdapter.streamInstruction({ streamUrl: "wss://voxai.example.com/media" });
-  const parsed = JSON.parse(body);
-  assert.equal(parsed.stream_bidirectional_mode, "rtp");
-  assert.equal(parsed.stream_bidirectional_codec, "L16");
-  assert.equal(parsed.stream_bidirectional_sampling_rate, 8000);
-  // Only the caller's audio: `both_tracks` would feed the agent's own speech back to the
-  // transcriber as though the caller had said it.
-  assert.equal(parsed.stream_track, "inbound_track");
+type SentRequest = {
+  readonly url: string;
+  readonly method: string | undefined;
+  readonly authorization: string | null;
+  readonly body: unknown;
+};
+
+/** Replaces `fetch` for one test, recording each request and answering with `status`. */
+function captureTelnyxRequests(t: TestContext, status: (url: string) => number): SentRequest[] {
+  const sent: SentRequest[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    sent.push({
+      url,
+      method: init?.method,
+      authorization: new Headers(init?.headers).get("authorization"),
+      body: JSON.parse(z.string().parse(init?.body)),
+    });
+    return new Response(JSON.stringify({ data: { result: "ok" } }), {
+      status: status(url),
+      headers: { "content-type": "application/json" },
+    });
+  });
+  return sent;
+}
+
+const inboundCallControlId = "v3:inbound-call-control-id";
+const mediaUrl = "wss://engine.voxai.example.com/media/9e8d7c6b?token=abc";
+
+test("inbound: an incoming call is answered, then streamed in rtp, by command", async (t) => {
+  const sent = captureTelnyxRequests(t, () => 200);
+
+  const answer = await telnyxAdapter.answerIncoming({
+    providerCallId: inboundCallControlId,
+    streamUrl: mediaUrl,
+    customParameters: { callId: "9e8d7c6b" },
+    credentials,
+  });
+
+  assert.deepEqual(answer, { ok: true, value: { kind: "acknowledge" } });
+  assert.deepEqual(sent, [
+    {
+      url: "https://api.telnyx.com/v2/calls/v3%3Ainbound-call-control-id/actions/answer",
+      method: "POST",
+      authorization: "Bearer KEY_test_not_a_real_key",
+      body: { command_id: "voxai-answer" },
+    },
+    {
+      url: "https://api.telnyx.com/v2/calls/v3%3Ainbound-call-control-id/actions/streaming_start",
+      method: "POST",
+      authorization: "Bearer KEY_test_not_a_real_key",
+      body: {
+        stream_url: mediaUrl,
+        // Only the caller's audio: `both_tracks` would feed the agent's own speech back to
+        // the transcriber as though the caller had said it.
+        stream_track: "inbound_track",
+        // The mp3 default accepts one payload per second, which cannot carry conversational
+        // audio and raises no error.
+        stream_bidirectional_mode: "rtp",
+        stream_bidirectional_codec: "L16",
+        stream_bidirectional_sampling_rate: 8000,
+        command_id: "voxai-stream",
+      },
+    },
+  ]);
+});
+
+test("inbound: a refused answer stops before streaming and reports the error", async (t) => {
+  const sent = captureTelnyxRequests(t, () => 422);
+
+  const answer = await telnyxAdapter.answerIncoming({
+    providerCallId: inboundCallControlId,
+    streamUrl: mediaUrl,
+    credentials,
+  });
+
+  assert.equal(answer.ok, false);
+  assert.deepEqual(
+    sent.map((request) => request.url.split("/").at(-1)),
+    ["answer"],
+    "no stream is started on a call that was not answered",
+  );
+});
+
+test("inbound: a missing API key is reported without calling Telnyx", async (t) => {
+  const sent = captureTelnyxRequests(t, () => 200);
+
+  const answer = await telnyxAdapter.answerIncoming({
+    providerCallId: inboundCallControlId,
+    streamUrl: mediaUrl,
+    credentials: { connectionId: "1234567890", publicKey: publicKeyBase64 },
+  });
+
+  assert.ok(!answer.ok && answer.error.code === "credential_missing");
+  assert.deepEqual(sent, []);
 });
 
 test("registry: the adapter declares linear16 at 8kHz", () => {

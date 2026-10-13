@@ -431,11 +431,25 @@ test("frame: a media frame missing its payload yields an error, not undefined au
 
 // -------------------------------------------------------------------------- xml
 
-test("xml: the stream instruction declares linear16 and holds the call open", () => {
-  const { body, contentType } = plivoAdapter.streamInstruction({
-    streamUrl: "wss://voxai.example.com/media?callId=7&token=abc",
-    customParameters: { agentId: "agent7" },
+async function answerMarkup(
+  streamUrl: string,
+  customParameters: Readonly<Record<string, string>>,
+): Promise<{ readonly body: string; readonly contentType: string }> {
+  const answer = await plivoAdapter.answerIncoming({
+    providerCallId: "e4a1b2c3-d4e5-4f60-8a9b-0c1d2e3f4a5b",
+    streamUrl,
+    customParameters,
+    credentials: {},
   });
+  assert.ok(answer.ok && answer.value.kind === "respond", "Plivo answers in the response body");
+  return answer.value;
+}
+
+test("xml: the stream instruction declares linear16 and holds the call open", async () => {
+  const { body, contentType } = await answerMarkup(
+    "wss://voxai.example.com/media?callId=7&token=abc",
+    { agentId: "agent7" },
+  );
 
   assert.match(contentType, /xml/);
   // The URL is element text in Plivo's dialect, not an attribute as in TwiML.
@@ -449,14 +463,11 @@ test("xml: the stream instruction declares linear16 and holds the call open", ()
   assert.ok(body.includes('extraHeaders="agentId=agent7"'));
 });
 
-test("xml: custom parameters Plivo cannot express are dropped, not sent malformed", () => {
+test("xml: custom parameters Plivo cannot express are dropped, not sent malformed", async () => {
   // `extraHeaders` allows only alphanumerics. Sending a value with a dash makes Plivo reject
   // the call, which is worse than losing a convenience parameter — the signed token on the
   // stream URL is what actually identifies the call.
-  const { body } = plivoAdapter.streamInstruction({
-    streamUrl: "wss://voxai.example.com/media",
-    customParameters: { "agent-id": "agent_7" },
-  });
+  const { body } = await answerMarkup("wss://voxai.example.com/media", { "agent-id": "agent_7" });
   assert.equal(body.includes("extraHeaders"), false);
 });
 

@@ -593,20 +593,18 @@ export const telephonyProviders = [
       {
         // Telnyx signs its webhooks with Ed25519 rather than an HMAC of the API
         // key, so verification needs this public key and cannot derive it from
-        // anything else here. Without the field the credential form never asks for
-        // it, and every inbound webhook fails closed with `credential_missing` —
-        // which is the safe direction, but it means inbound calls silently never
-        // work. Not secret: it is a public key, and marking it so would hide it
-        // from the user after saving, making a mistyped value impossible to spot.
+        // anything else here. Required, because every Telnyx webhook is verified,
+        // outbound status updates included: without it inbound calls are never
+        // answered and outbound calls get no status updates. Not secret: it is a
+        // public key, and marking it so would hide it from the user after saving,
+        // making a mistyped value impossible to spot.
         key: "publicKey",
         label: "Webhook public key",
         secret: false,
-        hint: "From the Telnyx portal under the API keys page. Required for inbound calls.",
-        // Optional so a workspace placing outbound calls only is not blocked on a
-        // value it never uses.
-        optional: true,
+        hint: "In the Telnyx portal under Keys & Credentials, then Public Key.",
       },
     ],
+    docsUrl: "https://portal.telnyx.com",
   },
   {
     kind: "telephony",

@@ -997,10 +997,12 @@ export const twilioAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
-  streamInstruction: (params) => ({
-    contentType: "text/xml; charset=utf-8",
-    body: streamTwiml(params.streamUrl, params.customParameters),
-  }),
+  answerIncoming: async (params) =>
+    ok({
+      kind: "respond",
+      contentType: "text/xml; charset=utf-8",
+      body: streamTwiml(params.streamUrl, params.customParameters),
+    }),
   attachMediaSocket,
   searchNumbers,
   buyNumber,

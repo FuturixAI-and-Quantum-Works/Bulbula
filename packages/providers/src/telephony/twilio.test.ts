@@ -426,11 +426,15 @@ test("audio: encoding a subarray sends only its own bytes", () => {
 
 // -------------------------------------------------------------------- twiml
 
-test("twiml: the stream instruction escapes the ampersands in a signed URL", () => {
-  const { body, contentType } = twilioAdapter.streamInstruction({
+test("twiml: the stream instruction escapes the ampersands in a signed URL", async () => {
+  const answer = await twilioAdapter.answerIncoming({
+    providerCallId: "CA0123456789abcdef0123456789abcdef",
     streamUrl: "wss://voxai.example.com/media?callId=7&token=abc",
     customParameters: { agentId: "agent-7" },
+    credentials: {},
   });
+  assert.ok(answer.ok && answer.value.kind === "respond", "Twilio answers in the response body");
+  const { body, contentType } = answer.value;
 
   assert.match(contentType, /xml/);
   // A raw `&` makes Twilio reject the document with a generic parse failure, and every

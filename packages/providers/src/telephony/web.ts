@@ -1,4 +1,4 @@
-import { appError, audioProfileFor, err, type AudioProfile, type Result } from "@voxai/core";
+import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
 import { z } from "zod";
 import { socketMessages } from "../http";
 import type { AudioChunk } from "../types";
@@ -348,10 +348,10 @@ export const webAdapter: TelephonyAdapter = {
   transferCall,
   parseWebhook,
   /**
-   * The client is told where to connect out of band, when the call is created, so there is
-   * no markup to return. The body is empty rather than an error because the engine calls
-   * this on the webhook path this provider never takes.
+   * The client is told where to connect when the call is created, so there is nothing to
+   * answer. Not an error, because the engine calls this on a webhook path this provider
+   * never takes.
    */
-  streamInstruction: () => ({ contentType: "application/json", body: "{}" }),
+  answerIncoming: async () => ok({ kind: "acknowledge" }),
   attachMediaSocket,
 };

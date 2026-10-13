@@ -45,7 +45,7 @@ import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
  * - `GET /health` — Render's health check. Reports draining state, because a draining
  *   instance should be taken out of rotation rather than sent new calls.
  * - `POST /webhook/:provider/incoming` — a carrier telling us someone dialled one of our
- *   numbers. Answers with markup that opens a media stream back to us.
+ *   numbers. Answers the call and opens a media stream back to us.
  * - `POST /webhook/:provider/status` — carrier status changes.
  * - `WS /media/:callId` — the carrier's audio stream. **Authenticated**, see below.
  * - `POST /calls` — internal, called by the worker to place an outbound call. Requires the
@@ -354,7 +354,14 @@ async function handleWebhook(params: {
       );
       return;
     }
-    await answerIncomingCall({ env, calls, response, provider, event });
+    await answerIncomingCall({
+      env,
+      calls,
+      response,
+      provider,
+      event,
+      credentials: credentials.value.credentials,
+    });
     return;
   }
 
@@ -533,10 +540,11 @@ async function workspaceForRouting(
 }
 
 /**
- * Answers an inbound call with markup that opens a media stream back to us.
+ * Answers an inbound call and points its media stream back at us.
  *
- * Everything before the response has to be fast: the caller is holding a ringing phone. Two
- * indexed reads and an insert, then the markup.
+ * Everything before the answer has to be fast: the caller is holding a ringing phone. Two
+ * indexed reads and an insert, then the adapter's answer, which is markup in the response for
+ * some carriers and REST commands for others.
  */
 async function answerIncomingCall(params: {
   readonly env: Env;
@@ -544,8 +552,9 @@ async function answerIncomingCall(params: {
   readonly response: ServerResponse;
   readonly provider: string;
   readonly event: { readonly providerCallId: string; readonly from: string; readonly to: string };
+  readonly credentials: Readonly<Record<string, string>>;
 }): Promise<void> {
-  const { env, calls, response, provider, event } = params;
+  const { env, calls, response, provider, event, credentials } = params;
 
   const admitted = calls.admits();
   if (!admitted.ok) {
@@ -605,13 +614,6 @@ async function answerIncomingCall(params: {
   });
   const streamUrl = mediaStreamUrl(env.PUBLIC_ENGINE_URL, created.value.callId, token);
 
-  const instruction = adapter.streamInstruction({
-    streamUrl,
-    // Echoed back in the `start` frame. The call id is here so the media handler can
-    // cross-check the socket's path against what the carrier believes it connected for.
-    customParameters: { callId: created.value.callId },
-  });
-
   log.info("Answering an inbound call.", {
     provider,
     callId: created.value.callId,
@@ -619,8 +621,32 @@ async function answerIncomingCall(params: {
     streamUrl: redactUrl(streamUrl),
   });
 
-  response.writeHead(200, { "content-type": instruction.contentType });
-  response.end(instruction.body);
+  const answer = await adapter.answerIncoming({
+    providerCallId: event.providerCallId,
+    streamUrl,
+    // Echoed back in the `start` frame. The call id is here so the media handler can
+    // cross-check the socket's path against what the carrier believes it connected for.
+    customParameters: { callId: created.value.callId },
+    credentials,
+  });
+  if (!answer.ok) {
+    logError("An inbound call could not be answered.", answer.error, {
+      provider,
+      callId: created.value.callId,
+    });
+    sendError(response, answer.error);
+    return;
+  }
+
+  switch (answer.value.kind) {
+    case "respond":
+      response.writeHead(200, { "content-type": answer.value.contentType });
+      response.end(answer.value.body);
+      return;
+    case "acknowledge":
+      sendJson(response, 200, { ok: true });
+      return;
+  }
 }
 
 /**

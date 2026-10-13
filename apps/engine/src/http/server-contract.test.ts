@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { after, before, beforeEach, mock, test } from "node:test";
+import { after, before, beforeEach, mock, test, type TestContext } from "node:test";
 import { appError, err, ok } from "@voxai/core";
+import { z } from "zod";
 import type { resolveCurrentVersion } from "../store/agent.js";
-import type { createOutboundCall, findCallWorkspace } from "../store/call.js";
+import type { applyProviderStatus, createOutboundCall, findCallWorkspace } from "../store/call.js";
 
 /**
  * The engine's HTTP handlers, driven over a real socket with the database stubbed out.
@@ -26,6 +27,7 @@ const callId = "9e8d7c6b-5a49-4382-a716-f5e4d3c2b1a0";
 type OutboundCallParams = Parameters<typeof createOutboundCall>[0];
 type CallLookupParams = Parameters<typeof findCallWorkspace>[0];
 type VersionParams = Parameters<typeof resolveCurrentVersion>[0];
+type StatusParams = Parameters<typeof applyProviderStatus>[0];
 
 /** What each stubbed store function was asked, in order. */
 type SeenCalls = {
@@ -33,6 +35,7 @@ type SeenCalls = {
   readonly findCallWorkspace: CallLookupParams[];
   readonly resolveCurrentVersion: VersionParams[];
   readonly createOutboundCall: OutboundCallParams[];
+  readonly applyProviderStatus: StatusParams[];
 };
 
 const seen: SeenCalls = {
@@ -40,15 +43,19 @@ const seen: SeenCalls = {
   findCallWorkspace: [],
   resolveCurrentVersion: [],
   createOutboundCall: [],
+  applyProviderStatus: [],
 };
 
 /** Which dialled number resolves to the test workspace. Anything else is not ours. */
 let ourNumber = "";
+/** Which carrier call id resolves to the test workspace. Anything else is not ours. */
+let ourCallId = "";
 
 const telnyxKeys = generateKeyPairSync("ed25519");
 
-/** Every workspace's provider credentials. Only the Telnyx test gets far enough to use them. */
+/** Every workspace's provider credentials, Twilio's and Telnyx's fields together. */
 const credentials = {
+  authToken: "twilio-auth-token-not-a-secret",
   apiKey: "KEY_test",
   connectionId: "1234567890",
   // The raw 32-byte public key, base64, the format the Telnyx portal shows.
@@ -72,7 +79,9 @@ mock.module("../store/call.js", {
     },
     findCallWorkspace: async (params: CallLookupParams) => {
       seen.findCallWorkspace.push(params);
-      return err(appError("not_found", "No such call.", { retryable: false }));
+      return params.providerCallId === ourCallId
+        ? ok({ workspaceId })
+        : err(appError("not_found", "No such call.", { retryable: false }));
     },
     createOutboundCall: async (params: OutboundCallParams) => {
       seen.createOutboundCall.push(params);
@@ -81,11 +90,12 @@ mock.module("../store/call.js", {
     },
     appendTurn: unexpected("appendTurn"),
     loadCall: unexpected("loadCall"),
-    // Refused, so an inbound call stops before the answer markup, which needs a real row.
-    createInboundCall: async () =>
-      err(appError("invalid_state", "Not in this test.", { retryable: false })),
+    createInboundCall: async () => ok({ callId }),
     attachProviderCallId: unexpected("attachProviderCallId"),
-    applyProviderStatus: unexpected("applyProviderStatus"),
+    applyProviderStatus: async (params: StatusParams) => {
+      seen.applyProviderStatus.push(params);
+      return err(appError("not_found", "Not in this test.", { retryable: false }));
+    },
     mapProviderStatus: unexpected("mapProviderStatus"),
     finaliseCall: unexpected("finaliseCall"),
     failCall: unexpected("failCall"),
@@ -140,7 +150,9 @@ beforeEach(() => {
   seen.findCallWorkspace.length = 0;
   seen.resolveCurrentVersion.length = 0;
   seen.createOutboundCall.length = 0;
+  seen.applyProviderStatus.length = 0;
   ourNumber = "";
+  ourCallId = "";
 });
 
 // ------------------------------------------------------------ worker -> engine
@@ -222,16 +234,108 @@ const telnyxInboundCall = {
   meta: { attempt: 1, delivered_to: "http://example.com/webhooks" },
 };
 
-test("a Telnyx inbound call routes by its dialled number and verifies", async () => {
+/**
+ * Records every request to Telnyx's API and answers 200, passing everything else (the test's
+ * own requests to the engine) through to the real `fetch`.
+ */
+function captureTelnyxCommands(t: TestContext): { url: string; body: unknown }[] {
+  const realFetch = globalThis.fetch;
+  const commands: { url: string; body: unknown }[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.startsWith("https://api.telnyx.com/")) return realFetch(input, init);
+    commands.push({ url, body: JSON.parse(z.string().parse(init?.body)) });
+    return Response.json({ data: { result: "ok" } });
+  });
+  return commands;
+}
+
+test("a Telnyx inbound call is answered and streamed to the engine by command", async (t) => {
   ourNumber = "+12025550131";
+  const commands = captureTelnyxCommands(t);
 
   const response = await postTelnyx("/webhook/telnyx/incoming", JSON.stringify(telnyxInboundCall));
-  await response.body?.cancel();
 
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
   assert.deepEqual(seen.findInboundAgent.slice(0, 1), ["+12025550131"]);
-  // Reaching the agent lookup means the signature verified and the event parsed as an
-  // inbound call: that lookup happens only after `parseWebhook` succeeds.
-  assert.deepEqual(seen.resolveCurrentVersion, [{ workspaceId, agentId }]);
+
+  const base = "https://api.telnyx.com/v2/calls/d14dbcee-880b-11eb-8204-02420a0f7568/actions";
+  assert.deepEqual(
+    commands.map((command) => command.url),
+    [`${base}/answer`, `${base}/streaming_start`],
+    "the call is answered, then streamed",
+  );
+
+  const streamUrl = new URL(
+    z.object({ stream_url: z.string() }).parse(commands[1]?.body).stream_url,
+  );
+  assert.equal(streamUrl.origin, "wss://engine.voxai.test");
+  assert.equal(streamUrl.pathname, `/media/${callId}`);
+  assert.ok(streamUrl.searchParams.get("token"), "the stream URL carries the media token");
+});
+
+test("a Telnyx outbound call.initiated is a status change, not a call to answer", async (t) => {
+  ourCallId = "v3:outbound-call-control-id";
+  const commands = captureTelnyxCommands(t);
+  const initiated = {
+    data: {
+      ...telnyxInboundCall.data,
+      payload: {
+        ...telnyxInboundCall.data.payload,
+        call_control_id: ourCallId,
+        direction: "outgoing",
+        state: "bridging",
+      },
+    },
+  };
+
+  const response = await postTelnyx("/webhook/telnyx/status", JSON.stringify(initiated));
+
+  assert.equal(response.status, 200);
+  await response.body?.cancel();
+  assert.deepEqual(seen.applyProviderStatus, [
+    {
+      providerCallId: ourCallId,
+      telephonyProvider: "telnyx",
+      providerStatus: "call.initiated",
+    },
+  ]);
+  assert.deepEqual(commands, [], "nothing is answered");
+});
+
+test("a Twilio inbound call is answered with TwiML in the response body", async () => {
+  ourNumber = "+12025550131";
+  const fields = {
+    CallSid: "CA0123456789abcdef0123456789abcdef",
+    From: "+14155550123",
+    To: "+12025550131",
+    Direction: "inbound",
+  };
+  // Twilio's scheme: HMAC-SHA1 over the public URL followed by each field name and value,
+  // sorted by name.
+  const signed = Object.entries(fields)
+    .toSorted(([a], [b]) => (a < b ? -1 : 1))
+    .reduce(
+      (text, [name, value]) => text + name + value,
+      "https://engine.voxai.test/webhook/twilio/incoming",
+    );
+
+  const response = await fetch(`${baseUrl}/webhook/twilio/incoming`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      "x-twilio-signature": createHmac("sha1", credentials.authToken)
+        .update(signed)
+        .digest("base64"),
+    },
+    body: new URLSearchParams(fields).toString(),
+  });
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /xml/);
+  const twiml = await response.text();
+  assert.ok(twiml.includes(`/media/${callId}?token=`), "the TwiML streams to this call");
 });
 
 test("a Telnyx status event routes by its call control id", async () => {

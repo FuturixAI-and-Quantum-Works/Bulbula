@@ -216,7 +216,7 @@ async function placeCall(params: PlaceCallParams): Promise<Result<PlacedCall>> {
 
   // `answer_url` has to serve the stream XML: unlike Twilio, Plivo has no way to carry
   // inline XML on the dial request, so the webhook is unavoidably on the critical path
-  // of every outbound call. Our own engine serves it from `streamInstruction`.
+  // of every outbound call. Our own engine serves it from `answerIncoming`.
   const body: Draft<{
     to: string;
     from: string;
@@ -1158,10 +1158,12 @@ export const plivoAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
-  streamInstruction: (params) => ({
-    contentType: "text/xml; charset=utf-8",
-    body: streamXml(params.streamUrl, params.customParameters),
-  }),
+  answerIncoming: async (params) =>
+    ok({
+      kind: "respond",
+      contentType: "text/xml; charset=utf-8",
+      body: streamXml(params.streamUrl, params.customParameters),
+    }),
   attachMediaSocket,
   searchNumbers,
   buyNumber,

@@ -327,7 +327,7 @@ function parseWebhook(params: {
     return err(
       appError(
         "credential_missing",
-        "Telnyx webhooks cannot be verified without the webhook public key, which is separate from the API key. Copy it from Keys & Credentials → Public Key in the Telnyx portal into Settings → Providers → Telnyx → Webhook public key.",
+        "Telnyx webhooks cannot be verified without the webhook public key, which is separate from the API key. Copy it from Keys & Credentials → Public Key in the Telnyx portal into Connections → Telnyx → Webhook public key.",
         { details: { provider: providerId, field: publicKeyField }, retryable: false },
       ),
     );

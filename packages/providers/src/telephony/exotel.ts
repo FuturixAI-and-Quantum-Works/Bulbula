@@ -148,7 +148,7 @@ function readWebhookSecret(credentials: Credentials): Result<string> {
     return err(
       appError(
         "invalid_input",
-        `The Exotel webhook secret must be at least ${exotelWebhookSecretMinLength} characters. Set a longer one in Settings → Providers → Exotel and in the Voicebot applet URL.`,
+        `The Exotel webhook secret must be at least ${exotelWebhookSecretMinLength} characters. Set a longer one in Connections → Exotel and in the Voicebot applet URL.`,
         { details: { provider: providerId, field: "webhookSecret" }, retryable: false },
       ),
     );
@@ -156,7 +156,7 @@ function readWebhookSecret(credentials: Credentials): Result<string> {
   return err(
     appError(
       "credential_missing",
-      "Exotel does not sign its webhooks, so VoxAI needs a webhook secret to tell its requests from anyone else's. Add one in Settings → Providers → Exotel.",
+      "Exotel does not sign its webhooks, so VoxAI needs a webhook secret to tell its requests from anyone else's. Add one in Connections → Exotel.",
       { details: { provider: providerId, field: "webhookSecret" }, retryable: false },
     ),
   );

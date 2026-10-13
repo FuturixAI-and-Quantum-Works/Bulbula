@@ -516,7 +516,7 @@ function parseWebhook(params: {
     return err(
       appError(
         "credential_missing",
-        "Vonage webhooks cannot be verified without the signature secret. Copy it from API Settings in the Vonage dashboard into Settings → Providers → Vonage.",
+        "Vonage webhooks cannot be verified without the signature secret. Copy it from API Settings in the Vonage dashboard into Connections → Vonage.",
         { details: { provider: providerId, field: "signatureSecret" }, retryable: false },
       ),
     );

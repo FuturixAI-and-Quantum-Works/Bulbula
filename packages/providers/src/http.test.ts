@@ -1,6 +1,32 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { socketMessages, type SocketFrame } from "./http";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { providerFetch, socketMessages, type SocketFrame } from "./http";
+
+describe("providerFetch rejection copy", () => {
+  it("points a rejected credential at Connections, where providers live", async () => {
+    const server = createServer((_request, response) => {
+      response.statusCode = 401;
+      response.end("nope");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      // SAFETY: the server listens on a TCP port, so `address()` is an AddressInfo, not a pipe string.
+      const { port } = server.address() as AddressInfo;
+      const result = await providerFetch({ url: `http://127.0.0.1:${port}/`, providerId: "acme" });
+      assert.equal(result.ok, false);
+      if (!result.ok) {
+        assert.equal(
+          result.error.message,
+          "acme rejected the credentials. Reconnect the provider in Connections.",
+        );
+      }
+    } finally {
+      server.close();
+    }
+  });
+});
 
 /**
  * Tests for the socket-to-iterable bridge.

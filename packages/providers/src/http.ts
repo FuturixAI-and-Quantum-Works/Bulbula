@@ -124,7 +124,7 @@ export async function providerFetch(request: ProviderRequest): Promise<Result<st
       appError(
         codeForStatus(response.status),
         response.status === 401 || response.status === 403
-          ? `${request.providerId} rejected the credentials. Reconnect the provider in Settings.`
+          ? `${request.providerId} rejected the credentials. Reconnect the provider in Connections.`
           : `${request.providerId} returned ${response.status}: ${summarise(text)}`,
         {
           details: { provider: request.providerId, status: response.status },
@@ -168,7 +168,7 @@ export async function providerFetchJson<T>(request: ProviderRequest): Promise<Re
 export function missingCredential(providerId: string, field: string): AppError {
   return appError(
     "credential_missing",
-    `${providerId} needs its ${field} before it can be used. Add it in Settings → Providers.`,
+    `${providerId} needs its ${field} before it can be used. Add it in Connections.`,
     {
       // The field's *name*, never its value.
       details: { provider: providerId, field },

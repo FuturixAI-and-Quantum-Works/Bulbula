@@ -158,7 +158,7 @@ export function streamStatusError(providerId: string, status: number, body: stri
   if (status === 401 || status === 403) {
     return appError(
       "credential_missing",
-      `${providerId} rejected the credentials. Reconnect the provider in Settings.`,
+      `${providerId} rejected the credentials. Reconnect the provider in Connections.`,
       { details: { provider: providerId, status }, retryable: false },
     );
   }

@@ -1,9 +1,11 @@
 "use client";
 
 import { useId } from "react";
+import { Button } from "./Button";
 import { cn } from "./cn";
 import { HelpText } from "./HelpText";
 import { Label } from "./Label";
+import { Popover } from "./Popover";
 
 /**
  * Wires a label, a control, a hint, and an error message into one accessible
@@ -71,6 +73,12 @@ export type FieldProps = Omit<React.ComponentPropsWithRef<"div">, "children" | "
    * field can never be red with no explanation of why.
    */
   error?: React.ReactNode;
+  /**
+   * The longer reasoning behind the setting, opened from a "Why?" control beside the
+   * hint. Keep `hint` to a single line and put the tuning rationale here, so the
+   * form scans quickly and the explanation is still one click away.
+   */
+  why?: React.ReactNode;
   /** Marks the control required, on both the label and the control itself. */
   required?: boolean;
   /** Renders the control, given the ids and ARIA it must carry. */
@@ -82,6 +90,7 @@ export function Field({
   label,
   hint,
   error,
+  why,
   required = false,
   className,
   children,
@@ -95,6 +104,7 @@ export function Field({
 
   const hasHint = hint !== undefined;
   const hasError = error !== undefined;
+  const hasWhy = why !== undefined;
 
   // Error first: when a field is wrong, the reason it is wrong matters more than
   // the general guidance, and a screen reader reads these in order.
@@ -115,7 +125,28 @@ export function Field({
         required: required ? true : undefined,
       })}
 
-      {hasHint ? <HelpText id={hintId}>{hint}</HelpText> : null}
+      {hasHint || hasWhy ? (
+        // The hint stays one line and the reasoning lives behind "Why?". A paragraph
+        // under every control makes a form read as documentation with inputs
+        // attached; the people who want the tuning rationale can open it.
+        <div className="flex flex-wrap items-center gap-x-1">
+          {hasHint ? <HelpText id={hintId}>{hint}</HelpText> : null}
+          {hasWhy ? (
+            <Popover
+              label="Why this setting matters"
+              side="bottom"
+              align="start"
+              trigger={
+                <Button variant="ghost" size="xs" aria-label="Why this setting matters">
+                  Why?
+                </Button>
+              }
+            >
+              {why}
+            </Popover>
+          ) : null}
+        </div>
+      ) : null}
 
       {hasError ? (
         // `role="alert"` so the message is announced the moment it appears,

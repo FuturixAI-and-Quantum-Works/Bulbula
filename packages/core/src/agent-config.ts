@@ -153,7 +153,13 @@ export const synthesizerConfigSchema = z.object({
   provider: ttsProviderIdSchema,
   model: modelIdSchema,
   /** The provider's own voice identifier. */
-  voiceId: z.string().min(1).max(200),
+  voiceId: z
+    .string()
+    // Worded for the person reading it beside the voice picker. The default config
+    // ships an empty id, and so do older stored versions, so this is the message a
+    // user meets on their first save.
+    .min(1, "Choose a voice. The agent cannot take a call without one.")
+    .max(200, "Use 200 characters or fewer."),
   /** Human-readable name, stored so the UI can show it without a provider call. */
   voiceName: z.string().max(200).optional(),
   /**

@@ -1,51 +1,27 @@
 "use client";
 
 import { findProvider, type SynthesizerConfig } from "@voxai/core";
-import { Field, Fieldset, HelpText, Input, Slider, Stack, Switch } from "@voxai/ui";
-import { formatFraction, VOICE_GUIDANCE } from "../../lib/agent-guidance";
+import { Field, Fieldset, HelpText, Slider, Stack, Switch } from "@voxai/ui";
+import { formatFraction, guided, VOICE_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
 import { ProviderModelFields } from "./ProviderModelFields";
+import { VoicePicker } from "./VoicePicker";
 
 /**
  * The voice: which one, how fast, and how much latency to trade for prosody.
  *
- * The voice id is a free text field rather than a picker, and that is a real
- * limitation worth naming rather than hiding. Listing a provider's voices needs a
- * live API call with that workspace's credential, and there is no voice-catalogue
- * endpoint in this codebase yet — so a dropdown here would either be a hardcoded
- * list that goes stale (exactly what the provider registry's comment warns against)
- * or an empty select. A text field with the provider's console linked from the hint
- * is the honest version until that endpoint exists.
+ * The voice is chosen from the provider's own list, with a sample to hear first. The id
+ * field is the fallback for a provider that is not connected or a voice the list does
+ * not hold; see `VoicePicker`.
  *
  * It is also the one field that stops a new agent from being saved:
  * `defaultAgentConfig` ships `voiceId: ""` and the schema requires at least one
- * character, so a fresh draft fails validation here and nowhere else. The empty
- * state says so directly rather than letting the user find out by pressing Save.
+ * character, so a fresh draft, and every agent seeded without a voice, fails
+ * validation here and nowhere else. The empty state says so directly rather than
+ * letting the user find out by pressing Save.
  */
 
 export type VoiceTabProps = SectionProps<SynthesizerConfig>;
-
-/**
- * Where each provider's voice ids are found, so the hint can say where to look.
- *
- * A `Map` keyed by provider id rather than an object literal, so the lookup returns
- * `string | undefined` on its own. Indexing an object would need either a type
- * assertion on the key — which has no sound invariant to state, since a stored
- * config can name a provider this map has never heard of — or a widening annotation.
- * `Map.get` expresses the same partiality with neither.
- */
-const VOICE_SOURCE = new Map([
-  ["elevenlabs", "elevenlabs.io/app/voice-library — copy the voice ID from a voice's page."],
-  ["cartesia", "play.cartesia.ai/voices — each voice has a UUID."],
-  ["openai", "One of alloy, ash, ballad, coral, echo, sage, shimmer, or verse."],
-  ["deepgram", "For example aura-2-thalia-en."],
-  ["google", "For example en-US-Chirp3-HD-Aoede."],
-  ["azuretts", "For example en-US-AvaNeural."],
-  ["polly", "For example Joanna or Matthew."],
-  ["rime", "For example cove or luna."],
-  ["sarvam", "For example anushka or karun."],
-  ["smallest", "For example emily or james."],
-]);
 
 export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
   const provider = findProvider("tts", value.provider);
@@ -53,14 +29,7 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
   const supportsSpeed =
     provider !== undefined && "speedControl" in provider && provider.speedControl;
 
-  /**
-   * Where to find a voice id for the selected provider, when we know.
-   *
-   * Undefined for a provider the map has not been taught about yet, which is a real
-   * case rather than a defensive one: the registry can gain a provider before this
-   * hint does, and the field still has to work.
-   */
-  const voiceSource = VOICE_SOURCE.get(value.provider);
+  const voiceError = errorFor("voiceId");
 
   return (
     <Stack gap="xxl">
@@ -79,62 +48,22 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
         />
       </Fieldset>
 
-      <Fieldset
-        legend="Voice"
-        hint="The agent cannot take a call without one, so this is the field to fill in first on a new agent."
-      >
-        <Field
-          label={VOICE_GUIDANCE.voiceId.label}
-          hint={
-            voiceSource === undefined
-              ? VOICE_GUIDANCE.voiceId.hint
-              : `${VOICE_GUIDANCE.voiceId.hint} ${voiceSource}`
-          }
-          required
-          error={errorFor("voiceId")}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              placeholder="21m00Tcm4TlvDq8ikWAM"
-              maxLength={200}
-              value={value.voiceId}
-              onChange={(event) => onChange({ voiceId: event.target.value.trim() })}
-            />
-          )}
-        </Field>
-
-        <Field
-          label={VOICE_GUIDANCE.voiceName.label}
-          hint={VOICE_GUIDANCE.voiceName.hint}
-          error={errorFor("voiceName")}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              placeholder="Rachel"
-              maxLength={200}
-              value={value.voiceName ?? ""}
-              onChange={(event) => {
-                const next = event.target.value;
-                onChange({ voiceName: next === "" ? undefined : next });
-              }}
-            />
-          )}
-        </Field>
+      <Fieldset legend="Voice" hint="Pick a voice and press play to hear it first.">
+        <VoicePicker
+          provider={value.provider}
+          voiceId={value.voiceId}
+          voiceName={value.voiceName}
+          error={voiceError}
+          onSelect={(next) => onChange(next)}
+        />
       </Fieldset>
 
-      <Fieldset
-        legend="Delivery"
-        hint="How the voice sounds, on providers that expose these. A provider that does not simply ignores them."
-      >
+      <Fieldset legend="Delivery" hint="How the voice sounds, on providers that expose these.">
         <Field
-          label={VOICE_GUIDANCE.speed.label}
-          hint={
-            supportsSpeed
-              ? VOICE_GUIDANCE.speed.hint
-              : `${VOICE_GUIDANCE.speed.hint} This provider has no speaking-rate control, so it ignores this.`
-          }
+          {...guided(
+            VOICE_GUIDANCE.speed,
+            supportsSpeed ? undefined : "This provider has no speaking-rate control.",
+          )}
           error={errorFor("speed")}
         >
           {(control) => (
@@ -146,16 +75,12 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
               value={value.speed}
               disabled={!supportsSpeed}
               onChange={(next) => onChange({ speed: next })}
-              formatValue={(next) => `${next.toFixed(2)}×`}
+              unit="×"
             />
           )}
         </Field>
 
-        <Field
-          label={VOICE_GUIDANCE.stability.label}
-          hint={VOICE_GUIDANCE.stability.hint}
-          error={errorFor("stability")}
-        >
+        <Field {...guided(VOICE_GUIDANCE.stability)} error={errorFor("stability")}>
           {(control) => (
             <Stack gap="xs">
               <Switch
@@ -182,11 +107,7 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
           )}
         </Field>
 
-        <Field
-          label={VOICE_GUIDANCE.similarityBoost.label}
-          hint={VOICE_GUIDANCE.similarityBoost.hint}
-          error={errorFor("similarityBoost")}
-        >
+        <Field {...guided(VOICE_GUIDANCE.similarityBoost)} error={errorFor("similarityBoost")}>
           {(control) => (
             <Stack gap="xs">
               <Switch
@@ -213,13 +134,9 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
         </Field>
       </Fieldset>
 
-      <Fieldset
-        legend="Latency"
-        hint="The two settings that decide how long the caller waits before hearing anything."
-      >
+      <Fieldset legend="Latency" hint="What decides how long the caller waits before hearing anything.">
         <Switch
-          label={VOICE_GUIDANCE.stream.label}
-          hint={VOICE_GUIDANCE.stream.hint}
+          {...guided(VOICE_GUIDANCE.stream)}
           labelFirst
           checked={value.stream}
           onChange={(event) => onChange({ stream: event.target.checked })}
@@ -237,11 +154,7 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
           </HelpText>
         )}
 
-        <Field
-          label={VOICE_GUIDANCE.bufferSize.label}
-          hint={VOICE_GUIDANCE.bufferSize.hint}
-          error={errorFor("bufferSize")}
-        >
+        <Field {...guided(VOICE_GUIDANCE.bufferSize)} error={errorFor("bufferSize")}>
           {(control) => (
             <Stack gap="xs">
               <Slider
@@ -251,7 +164,7 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
                 step={10}
                 value={value.bufferSize}
                 onChange={(next) => onChange({ bufferSize: next })}
-                formatValue={(next) => `${next} chars`}
+                unit="chars"
               />
               {value.bufferSize < 80 ? (
                 <HelpText tone="error">
@@ -264,8 +177,7 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
         </Field>
 
         <Switch
-          label={VOICE_GUIDANCE.caching.label}
-          hint={VOICE_GUIDANCE.caching.hint}
+          {...guided(VOICE_GUIDANCE.caching)}
           labelFirst
           checked={value.caching}
           onChange={(event) => onChange({ caching: event.target.checked })}

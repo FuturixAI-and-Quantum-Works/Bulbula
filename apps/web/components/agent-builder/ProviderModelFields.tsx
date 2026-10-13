@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { findProvider, providers, type Provider, type ProviderKind } from "@voxai/core";
 import { Field, Input, Select } from "@voxai/ui";
+import { guided } from "../../lib/agent-guidance";
+import { ProviderConnectionNote } from "./ProviderConnectionNote";
 
 /**
  * The provider picker and its model picker, driven by the registry.
@@ -92,7 +94,7 @@ export function ProviderModelFields({
   const isTypingOwnId = choseOwnId || (model !== "" && !models.includes(model));
 
   const modelIdInput = (label: string, hint: string, placeholder: string) => (
-    <Field label={label} hint={hint} required error={modelError}>
+    <Field {...guided({ label, hint })} required error={modelError}>
       {(control) => (
         <Input
           {...control}
@@ -108,7 +110,11 @@ export function ProviderModelFields({
 
   return (
     <>
-      <Field label={providerLabel} hint={providerHint} required error={providerError}>
+      <Field
+        {...guided({ label: providerLabel, hint: providerHint })}
+        required
+        error={providerError}
+      >
         {(control) => (
           <Select
             {...control}
@@ -134,6 +140,8 @@ export function ProviderModelFields({
         )}
       </Field>
 
+      <ProviderConnectionNote kind={kind} provider={provider} />
+
       {models.length === 0 ? (
         // Nothing to suggest, as with a self-hosted server or an Azure deployment, so
         // the id is typed.
@@ -144,7 +152,11 @@ export function ProviderModelFields({
         )
       ) : (
         <>
-          <Field label={modelLabel} hint={modelHint} required error={modelError}>
+          <Field
+            {...guided({ label: modelLabel, hint: modelHint })}
+            required
+            error={modelError}
+          >
             {(control) => (
               <Select
                 {...control}

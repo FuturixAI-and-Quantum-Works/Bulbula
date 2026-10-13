@@ -21,9 +21,46 @@
 export type FieldGuidance = {
   /** The visible control label. */
   label: string;
-  /** Shown under the control, via `Field`'s `hint`. */
+  /**
+   * The explanation. Its first sentence is the one line shown under the control; the
+   * rest is the reasoning, opened from "Why?". Written as one passage so the schema's
+   * tuning notes stay readable in one place.
+   */
   hint: string;
 };
+
+/** What a `Field` is given for one piece of guidance. */
+export type GuidedFieldProps = {
+  label: string;
+  hint: string;
+  why?: string;
+};
+
+/**
+ * Splits a passage at the end of its first sentence.
+ *
+ * The break needs a capital letter or an opening quote after the full stop, so a
+ * number like "1.0" or "0.2" inside a sentence does not end it early.
+ */
+const FIRST_SENTENCE_END = /^(.+?[.!?])\s+(?=[A-Z“"])/s;
+
+/**
+ * Turns a guidance entry into the props `Field` takes: a one-line hint and, when
+ * there is more to say, the rest behind a "Why?" popover.
+ *
+ * Spread onto the field, `<Field {...guided(G.endpointingMs)} error={...}>`, so the
+ * label, hint and reasoning stay together and a copy edit remains one edit here.
+ * `note` is for the sentence that depends on state, such as "This provider has no
+ * speaking-rate control", and is appended to the one-line hint so it stays visible
+ * rather than hiding behind the popover.
+ */
+export function guided(entry: FieldGuidance, note?: string): GuidedFieldProps {
+  const match = FIRST_SENTENCE_END.exec(entry.hint);
+  const summary = match?.[1] ?? entry.hint;
+  const rest = match === null ? "" : entry.hint.slice(match[0].length).trim();
+  const hint = note === undefined ? summary : `${summary} ${note}`;
+  return rest === "" ? { label: entry.label, hint } : { label: entry.label, hint, why: rest };
+}
 
 /** Formats milliseconds the way a person reading a call trace thinks about them. */
 export function formatMs(value: number): string {
@@ -229,7 +266,7 @@ export const CONVERSATION_GUIDANCE = {
   },
   maxDurationSec: {
     label: "Maximum call duration",
-    hint: "Both a cost control and a safety net: a stuck agent in a loop with a voicemail system will otherwise talk until the carrier gives up, and every second is billed.",
+    hint: "The longest a call may run before it is ended. A safety net: a stuck agent in a loop with a voicemail system would otherwise talk until the carrier gives up.",
   },
   allowModelHangup: {
     label: "Let the agent end the call",

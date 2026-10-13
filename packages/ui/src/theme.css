@@ -883,6 +883,7 @@
    * `gap-`, and `size-`. A `--size-*` variable emits no utility at all: Tailwind
    * has no such namespace, so `h-control-md` would silently do nothing. Verified
    * by compiling both. */
+  --spacing-control-xs: 1.5rem; /* 24px. An inline text action beside a hint. */
   --spacing-control-sm: 2rem; /* 32px. Table row actions, dense toolbars. */
   --spacing-control-md: 2.5rem; /* 40px. Default. */
   --spacing-control-lg: 3rem; /* 48px. Primary page action, search. */
@@ -953,6 +954,14 @@
    * where `panel-scroll` would stop it at fourteen rows with a screen of empty space
    * under it. `dvh` so a mobile browser's collapsing toolbar does not clip it. */
   --spacing-table-viewport: max(20rem, calc(100dvh - 22rem));
+
+  /* The agent builder's split view: a section rail on the left and the test-call
+   * panel on the right, with the configuration taking whatever is left between. */
+  --spacing-rail: 12.5rem;
+  --spacing-side-panel: 25rem;
+  /* A popover's width: wide enough for a paragraph of explanation, narrow enough to
+   * stay beside the control it explains. */
+  --spacing-popover: 20rem;
 
   /* Reading measures. */
   --container-prose: 68ch; /* Long-form text, ~70 characters. */

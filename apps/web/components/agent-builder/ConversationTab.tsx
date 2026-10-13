@@ -2,7 +2,7 @@
 
 import type { ConversationConfig } from "@voxai/core";
 import { Field, Fieldset, HelpText, Slider, Stack, Switch, Textarea } from "@voxai/ui";
-import { CONVERSATION_GUIDANCE, formatMs, formatSec } from "../../lib/agent-guidance";
+import { CONVERSATION_GUIDANCE, formatSec, guided } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
 
 /**
@@ -26,11 +26,10 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
     <Stack gap="xxl">
       <Fieldset
         legend="Greeting"
-        hint="The first thing the caller hears, and how the agent handles them talking over it."
+        hint="The first thing the caller hears, and how the agent handles talk over it."
       >
         <Field
-          label={CONVERSATION_GUIDANCE.welcomeMessage.label}
-          hint={CONVERSATION_GUIDANCE.welcomeMessage.hint}
+          {...guided(CONVERSATION_GUIDANCE.welcomeMessage)}
           error={errorFor("welcomeMessage")}
         >
           {(control) => (
@@ -58,8 +57,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         ) : null}
 
         <Field
-          label={CONVERSATION_GUIDANCE.welcomeMessageDelayMs.label}
-          hint={CONVERSATION_GUIDANCE.welcomeMessageDelayMs.hint}
+          {...guided(CONVERSATION_GUIDANCE.welcomeMessageDelayMs)}
           error={errorFor("welcomeMessageDelayMs")}
         >
           {(control) => (
@@ -70,14 +68,13 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
               step={100}
               value={value.welcomeMessageDelayMs}
               onChange={(next) => onChange({ welcomeMessageDelayMs: next })}
-              formatValue={formatMs}
+              unit="ms"
             />
           )}
         </Field>
 
         <Switch
-          label={CONVERSATION_GUIDANCE.discardPreWelcomeUtterance.label}
-          hint={CONVERSATION_GUIDANCE.discardPreWelcomeUtterance.hint}
+          {...guided(CONVERSATION_GUIDANCE.discardPreWelcomeUtterance)}
           labelFirst
           checked={value.discardPreWelcomeUtterance}
           onChange={(event) => onChange({ discardPreWelcomeUtterance: event.target.checked })}
@@ -86,11 +83,10 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
 
       <Fieldset
         legend="Interruptions"
-        hint="What counts as the caller cutting in, and what the agent does about it. Tuned alongside endpointing on the Transcriber tab — these two decide whether the agent feels like a conversation partner or a recording."
+        hint="What counts as the caller cutting in. Tune with endpointing on the Transcriber tab."
       >
         <Field
-          label={CONVERSATION_GUIDANCE.interruptionWordCount.label}
-          hint={CONVERSATION_GUIDANCE.interruptionWordCount.hint}
+          {...guided(CONVERSATION_GUIDANCE.interruptionWordCount)}
           error={errorFor("interruptionWordCount")}
         >
           {(control) => (
@@ -102,7 +98,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
                 step={1}
                 value={value.interruptionWordCount}
                 onChange={(next) => onChange({ interruptionWordCount: next })}
-                formatValue={(next) => (next === 1 ? "1 word" : `${next} words`)}
+                unit="words"
               />
               {value.interruptionWordCount === 1 ? (
                 <HelpText tone="error">
@@ -120,8 +116,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         </Field>
 
         <Field
-          label={CONVERSATION_GUIDANCE.interruptionBackoffMs.label}
-          hint={CONVERSATION_GUIDANCE.interruptionBackoffMs.hint}
+          {...guided(CONVERSATION_GUIDANCE.interruptionBackoffMs)}
           error={errorFor("interruptionBackoffMs")}
         >
           {(control) => (
@@ -132,14 +127,13 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
               step={50}
               value={value.interruptionBackoffMs}
               onChange={(next) => onChange({ interruptionBackoffMs: next })}
-              formatValue={formatMs}
+              unit="ms"
             />
           )}
         </Field>
 
         <Field
-          label={CONVERSATION_GUIDANCE.incrementalDelayMs.label}
-          hint={CONVERSATION_GUIDANCE.incrementalDelayMs.hint}
+          {...guided(CONVERSATION_GUIDANCE.incrementalDelayMs)}
           error={errorFor("incrementalDelayMs")}
         >
           {(control) => (
@@ -150,7 +144,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
               step={50}
               value={value.incrementalDelayMs}
               onChange={(next) => onChange({ incrementalDelayMs: next })}
-              formatValue={formatMs}
+              unit="ms"
             />
           )}
         </Field>
@@ -158,11 +152,10 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
 
       <Fieldset
         legend="Ending the call"
-        hint="Every one of these is also a cost control: an agent that will not hang up is billed for the whole time it does not."
+        hint="When the agent hangs up, and the limits that end a call."
       >
         <Field
-          label={CONVERSATION_GUIDANCE.maxDurationSec.label}
-          hint={CONVERSATION_GUIDANCE.maxDurationSec.hint}
+          {...guided(CONVERSATION_GUIDANCE.maxDurationSec)}
           error={errorFor("maxDurationSec")}
         >
           {(control) => (
@@ -173,14 +166,13 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
               step={30}
               value={value.maxDurationSec}
               onChange={(next) => onChange({ maxDurationSec: next })}
-              formatValue={formatSec}
+              unit="s"
             />
           )}
         </Field>
 
         <Field
-          label={CONVERSATION_GUIDANCE.hangupAfterSilenceSec.label}
-          hint={CONVERSATION_GUIDANCE.hangupAfterSilenceSec.hint}
+          {...guided(CONVERSATION_GUIDANCE.hangupAfterSilenceSec)}
           error={errorFor("hangupAfterSilenceSec")}
         >
           {(control) => (
@@ -191,22 +183,20 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
               step={1}
               value={value.hangupAfterSilenceSec}
               onChange={(next) => onChange({ hangupAfterSilenceSec: next })}
-              formatValue={formatSec}
+              unit="s"
             />
           )}
         </Field>
 
         <Switch
-          label={CONVERSATION_GUIDANCE.allowModelHangup.label}
-          hint={CONVERSATION_GUIDANCE.allowModelHangup.hint}
+          {...guided(CONVERSATION_GUIDANCE.allowModelHangup)}
           labelFirst
           checked={value.allowModelHangup}
           onChange={(event) => onChange({ allowModelHangup: event.target.checked })}
         />
 
         <Switch
-          label={CONVERSATION_GUIDANCE.checkIfUserOnline.label}
-          hint={CONVERSATION_GUIDANCE.checkIfUserOnline.hint}
+          {...guided(CONVERSATION_GUIDANCE.checkIfUserOnline)}
           labelFirst
           checked={value.checkIfUserOnline}
           onChange={(event) => onChange({ checkIfUserOnline: event.target.checked })}
@@ -214,8 +204,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
 
         {value.checkIfUserOnline ? (
           <Field
-            label={CONVERSATION_GUIDANCE.userOnlineAfterSec.label}
-            hint={CONVERSATION_GUIDANCE.userOnlineAfterSec.hint}
+            {...guided(CONVERSATION_GUIDANCE.userOnlineAfterSec)}
             error={errorFor("userOnlineAfterSec")}
           >
             {(control) => (
@@ -227,7 +216,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
                   step={1}
                   value={value.userOnlineAfterSec}
                   onChange={(next) => onChange({ userOnlineAfterSec: next })}
-                  formatValue={formatSec}
+                  unit="s"
                 />
                 {/*
                   The two silence timers interact, and getting them backwards is the
@@ -248,11 +237,10 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
 
       <Fieldset
         legend="Sounding human"
-        hint="Off by default, each for a stated reason. Worth turning on deliberately rather than all at once."
+        hint="Off by default. Turn these on deliberately, not all at once."
       >
         <Switch
-          label={CONVERSATION_GUIDANCE.backchanneling.label}
-          hint={CONVERSATION_GUIDANCE.backchanneling.hint}
+          {...guided(CONVERSATION_GUIDANCE.backchanneling)}
           labelFirst
           checked={value.backchanneling}
           onChange={(event) => onChange({ backchanneling: event.target.checked })}
@@ -261,8 +249,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         {value.backchanneling ? (
           <>
             <Field
-              label={CONVERSATION_GUIDANCE.backchannelingStartDelaySec.label}
-              hint={CONVERSATION_GUIDANCE.backchannelingStartDelaySec.hint}
+              {...guided(CONVERSATION_GUIDANCE.backchannelingStartDelaySec)}
               error={errorFor("backchannelingStartDelaySec")}
             >
               {(control) => (
@@ -273,14 +260,13 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
                   step={1}
                   value={value.backchannelingStartDelaySec}
                   onChange={(next) => onChange({ backchannelingStartDelaySec: next })}
-                  formatValue={formatSec}
+                  unit="s"
                 />
               )}
             </Field>
 
             <Field
-              label={CONVERSATION_GUIDANCE.backchannelingGapSec.label}
-              hint={CONVERSATION_GUIDANCE.backchannelingGapSec.hint}
+              {...guided(CONVERSATION_GUIDANCE.backchannelingGapSec)}
               error={errorFor("backchannelingGapSec")}
             >
               {(control) => (
@@ -291,7 +277,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
                   step={1}
                   value={value.backchannelingGapSec}
                   onChange={(next) => onChange({ backchannelingGapSec: next })}
-                  formatValue={formatSec}
+                  unit="s"
                 />
               )}
             </Field>
@@ -299,16 +285,14 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         ) : null}
 
         <Switch
-          label={CONVERSATION_GUIDANCE.useFillers.label}
-          hint={CONVERSATION_GUIDANCE.useFillers.hint}
+          {...guided(CONVERSATION_GUIDANCE.useFillers)}
           labelFirst
           checked={value.useFillers}
           onChange={(event) => onChange({ useFillers: event.target.checked })}
         />
 
         <Field
-          label={CONVERSATION_GUIDANCE.noiseCancellationPercent.label}
-          hint={CONVERSATION_GUIDANCE.noiseCancellationPercent.hint}
+          {...guided(CONVERSATION_GUIDANCE.noiseCancellationPercent)}
           error={errorFor("noiseCancellationPercent")}
         >
           {(control) => (
@@ -331,7 +315,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
                   step={5}
                   value={value.noiseCancellationPercent}
                   onChange={(next) => onChange({ noiseCancellationPercent: next })}
-                  formatValue={(next) => `${next}%`}
+                  unit="%"
                 />
               )}
             </Stack>
@@ -341,11 +325,10 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
 
       <Fieldset
         legend="Voicemail and keypad"
-        hint="Mostly for outbound campaigns, where reaching an answering machine is the common case rather than the exception."
+        hint="Mostly for outbound campaigns, where answering machines are common."
       >
         <Switch
-          label={CONVERSATION_GUIDANCE.voicemailDetection.label}
-          hint={CONVERSATION_GUIDANCE.voicemailDetection.hint}
+          {...guided(CONVERSATION_GUIDANCE.voicemailDetection)}
           labelFirst
           checked={value.voicemailDetection}
           onChange={(event) => onChange({ voicemailDetection: event.target.checked })}
@@ -354,8 +337,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         {value.voicemailDetection ? (
           <>
             <Field
-              label={CONVERSATION_GUIDANCE.voicemailDetectionWindowSec.label}
-              hint={CONVERSATION_GUIDANCE.voicemailDetectionWindowSec.hint}
+              {...guided(CONVERSATION_GUIDANCE.voicemailDetectionWindowSec)}
               error={errorFor("voicemailDetectionWindowSec")}
             >
               {(control) => (
@@ -366,14 +348,13 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
                   step={1}
                   value={value.voicemailDetectionWindowSec}
                   onChange={(next) => onChange({ voicemailDetectionWindowSec: next })}
-                  formatValue={formatSec}
+                  unit="s"
                 />
               )}
             </Field>
 
             <Field
-              label={CONVERSATION_GUIDANCE.voicemailCheckIntervalSec.label}
-              hint={CONVERSATION_GUIDANCE.voicemailCheckIntervalSec.hint}
+              {...guided(CONVERSATION_GUIDANCE.voicemailCheckIntervalSec)}
               error={errorFor("voicemailCheckIntervalSec")}
             >
               {(control) => (
@@ -384,14 +365,13 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
                   step={1}
                   value={value.voicemailCheckIntervalSec}
                   onChange={(next) => onChange({ voicemailCheckIntervalSec: next })}
-                  formatValue={formatSec}
+                  unit="s"
                 />
               )}
             </Field>
 
             <Field
-              label={CONVERSATION_GUIDANCE.voicemailMinWords.label}
-              hint={CONVERSATION_GUIDANCE.voicemailMinWords.hint}
+              {...guided(CONVERSATION_GUIDANCE.voicemailMinWords)}
               error={errorFor("voicemailMinWords")}
             >
               {(control) => (
@@ -402,7 +382,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
                   step={1}
                   value={value.voicemailMinWords}
                   onChange={(next) => onChange({ voicemailMinWords: next })}
-                  formatValue={(next) => `${next} words`}
+                  unit="words"
                 />
               )}
             </Field>
@@ -410,16 +390,14 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         ) : null}
 
         <Switch
-          label={CONVERSATION_GUIDANCE.dtmfEnabled.label}
-          hint={CONVERSATION_GUIDANCE.dtmfEnabled.hint}
+          {...guided(CONVERSATION_GUIDANCE.dtmfEnabled)}
           labelFirst
           checked={value.dtmfEnabled}
           onChange={(event) => onChange({ dtmfEnabled: event.target.checked })}
         />
 
         <Switch
-          label={CONVERSATION_GUIDANCE.autoReschedule.label}
-          hint={CONVERSATION_GUIDANCE.autoReschedule.hint}
+          {...guided(CONVERSATION_GUIDANCE.autoReschedule)}
           labelFirst
           checked={value.autoReschedule}
           onChange={(event) => onChange({ autoReschedule: event.target.checked })}

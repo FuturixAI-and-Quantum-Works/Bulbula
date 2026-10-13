@@ -19,8 +19,9 @@ import {
   TagInput,
   Text,
 } from "@voxai/ui";
-import { TELEPHONY_GUIDANCE } from "../../lib/agent-guidance";
+import { guided, TELEPHONY_GUIDANCE } from "../../lib/agent-guidance";
 import type { PhoneNumberOption } from "../../lib/agent-queries";
+import { ProviderConnectionNote } from "./ProviderConnectionNote";
 
 /**
  * The carrier, the languages, the number, and the calling window.
@@ -98,8 +99,7 @@ export function TelephonyTab({
     <Stack gap="xxl">
       <Fieldset legend="Carrier" hint="Who carries the call, and what that fixes about the audio.">
         <Field
-          label={TELEPHONY_GUIDANCE.provider.label}
-          hint={TELEPHONY_GUIDANCE.provider.hint}
+          {...guided(TELEPHONY_GUIDANCE.provider)}
           required
           error={errorFor("telephonyProvider")}
         >
@@ -123,6 +123,8 @@ export function TelephonyTab({
             </Select>
           )}
         </Field>
+
+        <ProviderConnectionNote kind="telephony" provider={telephonyProvider} />
 
         {/*
           Derived, not chosen. Shown because the engine branches on these values
@@ -158,11 +160,12 @@ export function TelephonyTab({
 
       <Fieldset
         legend="Inbound number"
-        hint="The number that reaches this agent when someone dials it. Saved immediately rather than with the rest of the form, because it is a binding between two records rather than part of the versioned config."
+        hint="The number that reaches this agent. Saved immediately, not with the rest of the form."
       >
         <Field
           label="Number"
-          hint="A number can only ring one agent, so choosing one here releases it from whichever agent held it."
+          hint="A number can only ring one agent."
+          why="Choosing one here releases it from whichever agent held it."
           error={errorFor("inboundPhoneNumberId")}
         >
           {(control) => (
@@ -197,11 +200,10 @@ export function TelephonyTab({
 
       <Fieldset
         legend="Languages"
-        hint="What the agent speaks. Separate from the transcriber's language, which may be unset so it can detect what it hears."
+        hint="What the agent speaks. Separate from the transcriber's language."
       >
         <Field
-          label={TELEPHONY_GUIDANCE.primaryLanguage.label}
-          hint={TELEPHONY_GUIDANCE.primaryLanguage.hint}
+          {...guided(TELEPHONY_GUIDANCE.primaryLanguage)}
           required
           error={errorFor("primaryLanguage")}
         >
@@ -216,8 +218,7 @@ export function TelephonyTab({
         </Field>
 
         <Field
-          label={TELEPHONY_GUIDANCE.additionalLanguages.label}
-          hint={TELEPHONY_GUIDANCE.additionalLanguages.hint}
+          {...guided(TELEPHONY_GUIDANCE.additionalLanguages)}
           error={errorFor("additionalLanguages")}
         >
           {(control) => (
@@ -236,11 +237,10 @@ export function TelephonyTab({
 
       <Fieldset
         legend="Calling window"
-        hint="When this agent may place outbound calls, in the recipient's own local time. Not a preference: calling outside a permitted window is illegal in most jurisdictions."
+        hint="When outbound calls may be placed, in the recipient's local time. Often a legal limit."
       >
         <Switch
-          label={TELEPHONY_GUIDANCE.guardrailsEnabled.label}
-          hint={TELEPHONY_GUIDANCE.guardrailsEnabled.hint}
+          {...guided(TELEPHONY_GUIDANCE.guardrailsEnabled)}
           labelFirst
           checked={guardrails?.enabled ?? false}
           onChange={(event) =>
@@ -258,8 +258,7 @@ export function TelephonyTab({
           <>
             <Row gap="lg" align="start" stackOnMobile>
               <Field
-                label={TELEPHONY_GUIDANCE.callStartHour.label}
-                hint={TELEPHONY_GUIDANCE.callStartHour.hint}
+                {...guided(TELEPHONY_GUIDANCE.callStartHour)}
                 error={errorFor("guardrails.callStartHour")}
                 className="flex-1"
               >
@@ -284,8 +283,7 @@ export function TelephonyTab({
               </Field>
 
               <Field
-                label={TELEPHONY_GUIDANCE.callEndHour.label}
-                hint={TELEPHONY_GUIDANCE.callEndHour.hint}
+                {...guided(TELEPHONY_GUIDANCE.callEndHour)}
                 error={errorFor("guardrails.callEndHour")}
                 className="flex-1"
               >
@@ -324,8 +322,7 @@ export function TelephonyTab({
             ) : null}
 
             <Field
-              label={TELEPHONY_GUIDANCE.fallbackTimezone.label}
-              hint={TELEPHONY_GUIDANCE.fallbackTimezone.hint}
+              {...guided(TELEPHONY_GUIDANCE.fallbackTimezone)}
               error={errorFor("guardrails.fallbackTimezone")}
             >
               {(control) => (

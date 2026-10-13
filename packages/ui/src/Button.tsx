@@ -70,8 +70,27 @@ const button = cva(
           "hover:bg-danger-solid-hover",
           "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
         ],
+        // For a control sitting on `--surface-inverse` (the save bar). The surface
+        // flips polarity, so ink-on-ink `primary` would vanish: this is paper on ink.
+        // The focus ring flips too, since the default ring is ink and disappears.
+        inverse: [
+          "bg-foreground-inverse text-surface-inverse",
+          "hover:opacity-90 active:opacity-80",
+          "focus-visible:outline-foreground-inverse",
+          "disabled:opacity-50",
+        ],
+        inverseGhost: [
+          "bg-transparent text-foreground-inverse",
+          "hover:bg-foreground-inverse/15 active:bg-foreground-inverse/25",
+          "focus-visible:outline-foreground-inverse",
+          "disabled:opacity-50",
+        ],
       },
       size: {
+        // A text-weight action beside a hint, such as "Why?". Below the 44px target by
+        // design: it is an inline affordance, and the control it explains is the
+        // primary hit area.
+        xs: "h-control-xs px-1 text-xs rounded-xs",
         // Heights come from the shared control scale, so a button, an input, and
         // a select in one row agree to the pixel.
         sm: "h-control-sm px-3 text-sm rounded-sm",

@@ -2,8 +2,10 @@
 
 import { useId } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Button } from "./Button";
 import { cn } from "./cn";
 import { HelpText } from "./HelpText";
+import { Popover } from "./Popover";
 import { VisuallyHidden } from "./VisuallyHidden";
 
 /**
@@ -107,6 +109,11 @@ export type SwitchProps = Omit<
    */
   hint?: React.ReactNode;
   /**
+   * The longer reasoning, opened from a "Why?" control beside the hint. Same contract
+   * as `Field`'s `why`: keep `hint` to one line and put the rationale here.
+   */
+  why?: React.ReactNode;
+  /**
    * Failed validation. Declared for the same reason `Slider` declares it: so the
    * prop is consumed here rather than reaching the `<input>` as an unknown
    * attribute. Rare on a boolean, but a switch that requires a paid plan is one.
@@ -137,6 +144,7 @@ export function Switch({
   size,
   labelFirst = false,
   hint,
+  why,
   invalid = false,
   disabled = false,
   className,
@@ -145,6 +153,7 @@ export function Switch({
 }: SwitchProps) {
   const hintId = useId();
   const hasHint = hint !== undefined;
+  const hasWhy = why !== undefined;
 
   const control = (
     <input
@@ -206,9 +215,23 @@ export function Switch({
     // announced after the name and only once.
     <div className="flex flex-col gap-1 min-w-0">
       {row}
-      <HelpText id={hintId} tone={invalid ? "error" : "muted"}>
-        {hint}
-      </HelpText>
+      <div className="flex flex-wrap items-center gap-x-1">
+        <HelpText id={hintId} tone={invalid ? "error" : "muted"}>
+          {hint}
+        </HelpText>
+        {hasWhy ? (
+          <Popover
+            label="Why this setting matters"
+            trigger={
+              <Button variant="ghost" size="xs" aria-label="Why this setting matters">
+                Why?
+              </Button>
+            }
+          >
+            {why}
+          </Popover>
+        ) : null}
+      </div>
     </div>
   );
 }

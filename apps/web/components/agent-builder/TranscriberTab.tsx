@@ -2,7 +2,7 @@
 
 import { findProvider, type TranscriberConfig } from "@voxai/core";
 import { Field, Fieldset, HelpText, Input, Slider, Stack, Switch, TagInput } from "@voxai/ui";
-import { formatFraction, formatMs, TRANSCRIBER_GUIDANCE } from "../../lib/agent-guidance";
+import { formatFraction, guided, TRANSCRIBER_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
 import { ProviderModelFields } from "./ProviderModelFields";
 
@@ -59,15 +59,13 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
 
       <Fieldset
         legend="Language"
-        hint="Region matters as much as language: the acoustic model for en-IN is not the one for en-US."
+        hint="Region matters as much as language: en-IN and en-US sound different."
       >
         <Field
-          label={TRANSCRIBER_GUIDANCE.language.label}
-          hint={
-            detectsLanguage
-              ? TRANSCRIBER_GUIDANCE.language.hint
-              : `${TRANSCRIBER_GUIDANCE.language.hint} This provider cannot detect language itself, so it needs one.`
-          }
+          {...guided(
+            TRANSCRIBER_GUIDANCE.language,
+            detectsLanguage ? undefined : "This provider cannot detect language itself, so it needs one.",
+          )}
           error={errorFor("language")}
         >
           {(control) => (
@@ -87,12 +85,12 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
         </Field>
 
         <Field
-          label={TRANSCRIBER_GUIDANCE.languageHints.label}
-          hint={
+          {...guided(
+            TRANSCRIBER_GUIDANCE.languageHints,
             detectsLanguage
-              ? TRANSCRIBER_GUIDANCE.languageHints.hint
-              : "This provider cannot switch language mid-stream, so these have no effect on it."
-          }
+              ? undefined
+              : "This provider cannot switch language mid-stream, so these have no effect on it.",
+          )}
           error={errorFor("languageHints")}
         >
           {(control) => (
@@ -116,8 +114,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
         hint="Bias the transcriber toward the words this agent actually hears."
       >
         <Field
-          label={TRANSCRIBER_GUIDANCE.keywords.label}
-          hint={TRANSCRIBER_GUIDANCE.keywords.hint}
+          {...guided(TRANSCRIBER_GUIDANCE.keywords)}
           error={errorFor("keywords")}
         >
           {(control) => (
@@ -140,8 +137,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
           through `aria-describedby` instead.
         */}
         <Switch
-          label={TRANSCRIBER_GUIDANCE.noiseReduction.label}
-          hint={TRANSCRIBER_GUIDANCE.noiseReduction.hint}
+          {...guided(TRANSCRIBER_GUIDANCE.noiseReduction)}
           labelFirst
           checked={value.noiseReduction}
           onChange={(event) => onChange({ noiseReduction: event.target.checked })}
@@ -150,11 +146,10 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
 
       <Fieldset
         legend="Turn taking"
-        hint="When the agent decides the caller has finished speaking. The most consequential settings here: get them wrong and the agent either talks over people or feels slow."
+        hint="When the agent decides the caller has finished; wrong values talk over people or lag."
       >
         <Field
-          label={TRANSCRIBER_GUIDANCE.endpointingMs.label}
-          hint={TRANSCRIBER_GUIDANCE.endpointingMs.hint}
+          {...guided(TRANSCRIBER_GUIDANCE.endpointingMs)}
           error={errorFor("endpointingMs")}
         >
           {(control) => (
@@ -166,7 +161,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
                 step={10}
                 value={value.endpointingMs}
                 onChange={(next) => onChange({ endpointingMs: next })}
-                formatValue={formatMs}
+                unit="ms"
               />
               {/*
                 A warning rather than an error, because both ends of this range are
@@ -190,8 +185,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
         </Field>
 
         <Field
-          label={TRANSCRIBER_GUIDANCE.vadThreshold.label}
-          hint={TRANSCRIBER_GUIDANCE.vadThreshold.hint}
+          {...guided(TRANSCRIBER_GUIDANCE.vadThreshold)}
           error={errorFor("vadThreshold")}
         >
           {(control) => (
@@ -208,8 +202,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
         </Field>
 
         <Field
-          label={TRANSCRIBER_GUIDANCE.vadPrefixPaddingMs.label}
-          hint={TRANSCRIBER_GUIDANCE.vadPrefixPaddingMs.hint}
+          {...guided(TRANSCRIBER_GUIDANCE.vadPrefixPaddingMs)}
           error={errorFor("vadPrefixPaddingMs")}
         >
           {(control) => (
@@ -220,7 +213,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
               step={10}
               value={value.vadPrefixPaddingMs}
               onChange={(next) => onChange({ vadPrefixPaddingMs: next })}
-              formatValue={formatMs}
+              unit="ms"
             />
           )}
         </Field>
@@ -228,11 +221,12 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
 
       <Fieldset
         legend="Provider end-of-turn detection"
-        hint="Some providers score whether a sentence sounds finished, which is better than any fixed silence timer. Leave these unset unless the model above supports it."
+        hint="Let the provider judge whether a sentence sounds finished, if its model supports it."
       >
         <Switch
           label="Use the provider's end-of-turn model"
-          hint="Turning this on replaces the fixed silence timer above with the provider's own judgement of whether a sentence sounds finished."
+          hint="Replaces the fixed silence timer with the provider's own judgement."
+          why="Some providers score whether a sentence sounds finished, which is better than any fixed silence timer. Leave this off unless the model above supports it."
           labelFirst
           checked={value.endOfTurnThreshold !== undefined}
           onChange={(event) =>
@@ -250,8 +244,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
 
         {value.endOfTurnThreshold === undefined ? null : (
           <Field
-            label={TRANSCRIBER_GUIDANCE.endOfTurnThreshold.label}
-            hint={TRANSCRIBER_GUIDANCE.endOfTurnThreshold.hint}
+            {...guided(TRANSCRIBER_GUIDANCE.endOfTurnThreshold)}
             error={errorFor("endOfTurnThreshold")}
           >
             {(control) => (
@@ -270,8 +263,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
 
         {value.endOfTurnThreshold === undefined ? null : (
           <Field
-            label={TRANSCRIBER_GUIDANCE.endOfTurnTimeoutMs.label}
-            hint={TRANSCRIBER_GUIDANCE.endOfTurnTimeoutMs.hint}
+            {...guided(TRANSCRIBER_GUIDANCE.endOfTurnTimeoutMs)}
             error={errorFor("endOfTurnTimeoutMs")}
           >
             {(control) => (
@@ -282,7 +274,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
                 step={50}
                 value={value.endOfTurnTimeoutMs ?? 1500}
                 onChange={(next) => onChange({ endOfTurnTimeoutMs: next })}
-                formatValue={formatMs}
+                unit="ms"
               />
             )}
           </Field>

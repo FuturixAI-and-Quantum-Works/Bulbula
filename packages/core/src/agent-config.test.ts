@@ -8,6 +8,16 @@ const runnableConfig = {
 };
 
 describe("runnableAgentConfigSchema", () => {
+  it("tells the user to choose a voice when the voice id is empty", () => {
+    const parsed = runnableAgentConfigSchema.safeParse(defaultAgentConfig);
+
+    assert.equal(parsed.success, false);
+    assert.deepEqual(
+      parsed.error?.issues.map((issue) => [issue.path.join("."), issue.message]),
+      [["synthesizer.voiceId", "Choose a voice. The agent cannot take a call without one."]],
+    );
+  });
+
   it("accepts a config whose providers all have adapters", () => {
     assert.equal(runnableAgentConfigSchema.safeParse(runnableConfig).success, true);
   });

@@ -12,9 +12,12 @@ import {
 import { useRouter } from "next/navigation";
 import {
   Alert01Icon,
+  AiBrain01Icon,
   BookOpen01Icon,
   Chat01Icon,
+  Clock01Icon,
   Mic01Icon,
+  Settings02Icon,
   SparklesIcon,
   TelephoneIcon,
   VoiceIcon,
@@ -32,19 +35,18 @@ import {
   Button,
   Card,
   Dialog,
+  EmptyState,
   Field,
   Fieldset,
-  HelpText,
   Icon,
   Input,
   Row,
+  SectionRail,
   Stack,
-  TabPanel,
-  Tabs,
   Text,
   Textarea,
   toast,
-  type TabDefinition,
+  type SectionRailItem,
 } from "@voxai/ui";
 import {
   revertAgentToVersion,
@@ -60,18 +62,24 @@ import type {
   ToolOption,
 } from "../../lib/agent-queries";
 import { ConversationTab } from "./ConversationTab";
-import { errorLookup, isDirty, type AgentDraft } from "./draft";
+import { changedPaths, errorLookup, isDirty, type AgentDraft } from "./draft";
 import { ModelTab } from "./ModelTab";
+import { ProviderConnectionsProvider } from "./ProviderConnectionNote";
+import { PromptTab } from "./PromptTab";
+import { SaveBar } from "./SaveBar";
+import { TalkToAgentPanel } from "./TalkToAgentPanel";
+import { comingSoonTestCall } from "./test-call";
 import { TelephonyTab } from "./TelephonyTab";
 import { ToolsTab } from "./ToolsTab";
 import { TranscriberTab } from "./TranscriberTab";
 import { VoiceTab } from "./VoiceTab";
 
 /**
- * The agent builder.
+ * The agent builder: a split view with the configuration on the left, organised by a
+ * section rail, and a test-call panel on the right.
  *
- * Owns the whole draft in one state object and hands each tab its own slice. That is
- * what makes the two hard requirements on this screen tractable: "has anything
+ * Owns the whole draft in one state object and hands each section its own slice. That
+ * is what makes the two hard requirements on this screen tractable: "has anything
  * changed" is one comparison against the snapshot the page loaded, and the save
  * payload is the thing being edited rather than something reassembled from twenty
  * variables at submit time — where one forgotten field is a silent data loss.
@@ -90,15 +98,17 @@ import { VoiceTab } from "./VoiceTab";
  *
  * ## Errors reach their field
  *
- * The server returns field errors keyed by dotted path, and each tab is handed a
- * lookup bound to its own prefix. A tab asks for `endpointingMs` and gets whatever
- * the server reported at `config.transcriber.endpointingMs`. Errors on a tab the user
- * cannot see are also counted onto that tab's label, because a save that fails
- * silently on another tab is indistinguishable from one that did nothing.
+ * The server returns field errors keyed by dotted path, and each section is handed a
+ * lookup bound to its own prefix. A section asks for `endpointingMs` and gets whatever
+ * the server reported at `config.transcriber.endpointingMs`. Errors in a section the
+ * user is not looking at are marked on the rail, because a save that fails silently
+ * elsewhere is indistinguishable from one that did nothing. An error clears as soon as
+ * its own field is edited, so a fixed field stops being red before the next save.
  */
 
 export type AgentBuilderProps = {
   agentId: string;
+  agentName: string;
   /** The draft to open with: the live version's config, or the defaults. */
   initialDraft: AgentDraft;
   /** Null while the agent has never been saved. */
@@ -108,45 +118,68 @@ export type AgentBuilderProps = {
   knowledgeBases: readonly KnowledgeBaseOption[];
   numbers: readonly PhoneNumberOption[];
   initialInboundPhoneNumberId: string | null;
+  /** Registry ids of the providers this workspace has a credential for. */
+  connectedProviders: readonly string[];
 };
 
-/**
- * One tab definition, with its error count attached only when there is one.
- *
- * A function rather than a conditional spread at each call site. `TabDefinition`
- * declares `count?: number`, and under `exactOptionalPropertyTypes` passing an
- * explicit `undefined` is not the same as omitting the key — while the
- * conditional-empty-object-spread workaround is banned outright by
- * `anti-slop/no-conditional-empty-object-spread`. Building the object in two
- * statements satisfies both rules and states the intent once instead of six times.
- */
-function tabDefinition(
-  value: string,
-  label: string,
-  icon: React.ReactNode,
-  errorCount: number | undefined,
-): TabDefinition {
-  const tab: TabDefinition = { value, label, icon };
-  if (errorCount !== undefined) {
-    tab.count = errorCount;
-  }
-  return tab;
+const SECTION_IDS = [
+  "general",
+  "prompt",
+  "model",
+  "voice",
+  "transcriber",
+  "conversation",
+  "tools",
+  "telephony",
+  "versions",
+] as const;
+
+type SectionId = (typeof SECTION_IDS)[number];
+
+/** Narrows a rail value back to a section, so no cast is needed on the way in. */
+function toSectionId(value: string): SectionId | undefined {
+  return SECTION_IDS.find((id) => id === value);
 }
 
-/** Which tab a dotted error path belongs to, so a count can be put on its label. */
-const TAB_FOR_PREFIX = [
-  { prefix: "config.transcriber", tab: "transcriber" },
-  { prefix: "config.llm", tab: "model" },
-  { prefix: "systemPrompt", tab: "model" },
-  { prefix: "config.synthesizer", tab: "voice" },
-  { prefix: "config.conversation", tab: "conversation" },
-  { prefix: "config.toolIds", tab: "tools" },
-  { prefix: "config.knowledgeBaseIds", tab: "tools" },
-  { prefix: "config.telephonyProvider", tab: "telephony" },
-  { prefix: "config.guardrails", tab: "telephony" },
-  { prefix: "config.primaryLanguage", tab: "telephony" },
-  { prefix: "config.additionalLanguages", tab: "telephony" },
-] as const;
+/**
+ * Which section a dotted path belongs to. The first match wins, so the more specific
+ * prefix is listed before the one it sits inside: the prompt suffix is stored under
+ * `config.llm` and belongs on the Prompt section, not the Model one.
+ */
+const SECTION_FOR_PREFIX = [
+  { prefix: "name", section: "general" },
+  { prefix: "description", section: "general" },
+  { prefix: "systemPrompt", section: "prompt" },
+  { prefix: "config.llm.systemPromptSuffix", section: "prompt" },
+  { prefix: "config.llm", section: "model" },
+  { prefix: "config.synthesizer", section: "voice" },
+  { prefix: "config.transcriber", section: "transcriber" },
+  { prefix: "config.conversation", section: "conversation" },
+  { prefix: "config.toolIds", section: "tools" },
+  { prefix: "config.knowledgeBaseIds", section: "tools" },
+  { prefix: "config.telephonyProvider", section: "telephony" },
+  { prefix: "config.guardrails", section: "telephony" },
+  { prefix: "config.primaryLanguage", section: "telephony" },
+  { prefix: "config.additionalLanguages", section: "telephony" },
+] as const satisfies readonly { prefix: string; section: SectionId }[];
+
+function sectionForPath(path: string): SectionId | undefined {
+  return SECTION_FOR_PREFIX.find(
+    (entry) => path === entry.prefix || path.startsWith(`${entry.prefix}.`),
+  )?.section;
+}
+
+/** Counts paths per section. */
+function countBySection(paths: Iterable<string>): Map<SectionId, number> {
+  const counts = new Map<SectionId, number>();
+  for (const path of paths) {
+    const section = sectionForPath(path);
+    if (section !== undefined) {
+      counts.set(section, (counts.get(section) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
 
 /**
  * A store that never changes, for `useSyncExternalStore` to tell server from client.
@@ -158,8 +191,18 @@ function subscribeToNothing(): () => void {
   return () => {};
 }
 
+const NO_ERRORS: FieldErrors = {};
+
+/** A failed save, with the draft it failed for, so edits can clear their own errors. */
+type SaveFailure = {
+  readonly draft: AgentDraft;
+  readonly message: string;
+  readonly fieldErrors: FieldErrors;
+};
+
 export function AgentBuilder({
   agentId,
+  agentName,
   initialDraft,
   liveVersion,
   versions,
@@ -167,6 +210,7 @@ export function AgentBuilder({
   knowledgeBases,
   numbers,
   initialInboundPhoneNumberId,
+  connectedProviders,
 }: AgentBuilderProps) {
   const router = useRouter();
 
@@ -180,10 +224,9 @@ export function AgentBuilder({
   const [savedDraft, setSavedDraft] = useState(initialDraft);
   const [draft, setDraft] = useState(initialDraft);
 
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState("model");
+  const [activeSection, setActiveSection] = useState<SectionId>("general");
 
   /** The number binding, saved on change rather than with the form. See below. */
   const [inboundNumberId, setInboundNumberId] = useState(initialInboundPhoneNumberId);
@@ -208,7 +251,12 @@ export function AgentBuilder({
     () => false,
   );
 
+  const connected = useMemo(() => new Set(connectedProviders), [connectedProviders]);
+
+  /** Whether anything at all differs, including a typed change note. */
   const dirty = isDirty(savedDraft, draft);
+  /** The settings that differ, which is what the bar counts. */
+  const changes = useMemo(() => changedPaths(savedDraft, draft), [savedDraft, draft]);
 
   /*
     Adopt the server's draft when the live version moves under a clean draft.
@@ -327,24 +375,66 @@ export function AgentBuilder({
     return () => document.removeEventListener("click", handleClick, true);
   }, [agentId]);
 
-  // ----------------------------------------------------------------- save
+  // ---------------------------------------------------------------- errors
 
-  /** Error counts per tab, so a failure on a hidden tab is still visible. */
-  const errorCountByTab = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const path of Object.keys(fieldErrors)) {
-      const match = TAB_FOR_PREFIX.find((entry) => path.startsWith(entry.prefix));
-      if (match !== undefined) {
-        counts.set(match.tab, (counts.get(match.tab) ?? 0) + 1);
-      }
+  /**
+   * The errors still standing: those from the last refused save whose field has not
+   * been edited since. A fixed field stops being red the moment it is touched, rather
+   * than staying red until a second save proves what the user already knows.
+   */
+  const standing = useMemo(() => {
+    if (failure === null) {
+      return { fieldErrors: NO_ERRORS, message: null };
     }
-    return counts;
-  }, [fieldErrors]);
+    const edited = new Set(changedPaths(failure.draft, draft));
+    const fieldErrors: FieldErrors = Object.fromEntries(
+      Object.entries(failure.fieldErrors).filter(([path]) => !edited.has(path)),
+    );
+    const count = Object.keys(fieldErrors).length;
+
+    // A refusal with no field errors is the server's own message, such as a lost
+    // connection. It stands until the next edit.
+    if (Object.keys(failure.fieldErrors).length === 0) {
+      return { fieldErrors, message: edited.size === 0 ? failure.message : null };
+    }
+    if (count === 0) {
+      return { fieldErrors, message: null };
+    }
+    // One error is stated outright, since "one field needs attention" makes the user go
+    // and find which; several are counted.
+    const [onlyMessage] = Object.values(fieldErrors);
+    return {
+      fieldErrors,
+      message:
+        count === 1 && onlyMessage !== undefined
+          ? onlyMessage
+          : `${count} fields need attention before this can be saved.`,
+    };
+  }, [failure, draft]);
+
+  const fieldErrors = standing.fieldErrors;
+  const errorFor = (path: string): string | undefined => fieldErrors[path];
+
+  const errorCountBySection = useMemo(
+    () => countBySection(Object.keys(fieldErrors)),
+    [fieldErrors],
+  );
+  const changeCountBySection = useMemo(() => countBySection(changes), [changes]);
+
+  /**
+   * Problems the saved config already has, whether or not a save has been tried.
+   *
+   * Only the voice for now: every seeded agent and every new one starts without one,
+   * and "Save" refusing is a poor way to learn it. Shown on the rail and in the test
+   * panel so the gap is visible on arrival.
+   */
+  const isMissingVoice = draft.config.synthesizer.voiceId === "";
+
+  // ----------------------------------------------------------------- save
 
   async function handleSave(): Promise<void> {
     setIsSaving(true);
-    setFormError(null);
-    setFieldErrors({});
+    setFailure(null);
 
     let result: SaveAgentResult;
     try {
@@ -360,29 +450,25 @@ export function AgentBuilder({
     }
 
     if (result.status === "invalid") {
-      setFieldErrors(result.fieldErrors);
-      setFormError(result.message);
+      setFailure({ draft, message: result.message, fieldErrors: result.fieldErrors });
 
       /*
-        Move to the tab holding the first error.
+        Move to the section holding the first error.
 
-        A user who presses Save and sees a message about a field on a tab they are
-        not looking at has to hunt for it. The counts on the tab labels say where the
-        rest are.
+        A user who presses Save and sees a message about a field in a section they are
+        not looking at has to hunt for it. The marks on the rail say where the rest
+        are.
       */
       const firstPath = Object.keys(result.fieldErrors)[0];
-      const target =
-        firstPath === undefined
-          ? undefined
-          : TAB_FOR_PREFIX.find((entry) => firstPath.startsWith(entry.prefix));
+      const target = firstPath === undefined ? undefined : sectionForPath(firstPath);
       if (target !== undefined) {
-        setActiveTab(target.tab);
+        setActiveSection(target);
       }
       return;
     }
 
     if (result.status === "error") {
-      setFormError(result.message);
+      setFailure({ draft, message: result.message, fieldErrors: {} });
       return;
     }
 
@@ -395,6 +481,12 @@ export function AgentBuilder({
       description: "New calls will use this configuration.",
     });
     router.refresh();
+  }
+
+  function handleDiscard(): void {
+    setDraft(savedDraft);
+    setFailure(null);
+    toast.success("Changes discarded");
   }
 
   /**
@@ -441,278 +533,309 @@ export function AgentBuilder({
     });
   }
 
-  const errorFor = (path: string): string | undefined => fieldErrors[path];
+  // ------------------------------------------------------------------ rail
+
+  /**
+   * The rail's items, each marked with the most urgent thing it holds: a refused field,
+   * then a gap in the saved config, then an unsaved edit. One mark per section, so the
+   * rail stays quiet enough to scan.
+   */
+  const railItems: SectionRailItem[] = [
+    railItem("general", "General", <Icon icon={Settings02Icon} size="sm" />),
+    railItem("prompt", "Prompt", <Icon icon={SparklesIcon} size="sm" />),
+    railItem("model", "Model", <Icon icon={AiBrain01Icon} size="sm" />),
+    railItem("voice", "Voice", <Icon icon={VoiceIcon} size="sm" />),
+    railItem("transcriber", "Transcriber", <Icon icon={Mic01Icon} size="sm" />),
+    railItem("conversation", "Conversation", <Icon icon={Chat01Icon} size="sm" />),
+    railItem("tools", "Tools & knowledge", <Icon icon={BookOpen01Icon} size="sm" />),
+    railItem("telephony", "Telephony", <Icon icon={TelephoneIcon} size="sm" />),
+    railItem("versions", "Versions", <Icon icon={Clock01Icon} size="sm" />),
+  ];
+
+  function railItem(value: SectionId, label: string, icon: React.ReactNode): SectionRailItem {
+    const errors = errorCountBySection.get(value) ?? 0;
+    const edits = changeCountBySection.get(value) ?? 0;
+    const item: SectionRailItem = { value, label, icon };
+    if (errors > 0) {
+      item.mark = {
+        tone: "error",
+        label: errors === 1 ? "1 problem to fix" : `${errors} problems to fix`,
+      };
+    } else if (value === "voice" && isMissingVoice) {
+      item.mark = { tone: "warning", label: "No voice chosen" };
+    } else if (edits > 0) {
+      item.mark = {
+        tone: "changed",
+        label: edits === 1 ? "1 unsaved change" : `${edits} unsaved changes`,
+      };
+    }
+    return item;
+  }
+
+  const sectionLabel = railItems.find((item) => item.value === activeSection)?.label ?? "";
+
+  const showsSaveBar = changes.length > 0 || liveVersion === null || failure !== null;
 
   return (
-    <Fieldset legend="Agent configuration" legendHidden disabled={isRestoring}>
-      <Stack gap="xl">
-        <Card>
-          <Stack gap="lg">
-            <Row gap="lg" justify="between" align="start">
-              <Stack gap="xs" className="min-w-0">
-                <Row gap="sm" align="center">
-                  {liveVersion === null ? (
-                    <Badge tone="neutral">Draft — never saved</Badge>
-                  ) : (
-                    <Badge tone="success">Version {liveVersion} is live</Badge>
-                  )}
-                  {dirty ? <Badge tone="warning">Unsaved changes</Badge> : null}
-                </Row>
-                <Text size="xs" tone="muted">
-                  {liveVersion === null
-                    ? "This agent cannot take a call until it is saved. Saving creates version 1."
-                    : "Saving creates a new version. Calls already in progress keep the version they started with."}
-                </Text>
-              </Stack>
-
-              <Row gap="sm" align="center" className="shrink-0">
-                <Button
-                  variant="primary"
-                  loading={isSaving}
-                  disabled={!dirty}
-                  onClick={() => void handleSave()}
-                >
-                  {liveVersion === null ? "Save version 1" : "Save new version"}
-                </Button>
-              </Row>
-            </Row>
-
-            <Row gap="lg" align="start" stackOnMobile>
-              <Field
-                label="Name"
-                hint="Unique within the workspace."
-                required
-                error={errorFor("name")}
-                className="flex-1"
-              >
-                {(control) => (
-                  <Input
-                    {...control}
-                    maxLength={100}
-                    value={draft.name}
-                    onChange={(event) =>
-                      setDraft((current) => ({ ...current, name: event.target.value }))
-                    }
-                  />
-                )}
-              </Field>
-
-              <Field
-                label="Change note"
-                hint="What changed, for the version history. Optional."
-                error={errorFor("changeNote")}
-                className="flex-1"
-              >
-                {(control) => (
-                  <Input
-                    {...control}
-                    maxLength={200}
-                    placeholder="Shortened the greeting"
-                    value={draft.changeNote}
-                    onChange={(event) =>
-                      setDraft((current) => ({ ...current, changeNote: event.target.value }))
-                    }
-                  />
-                )}
-              </Field>
-            </Row>
-
-            <Field
-              label="Description"
-              hint="Shown in the agent list. Never spoken to a caller."
-              error={errorFor("description")}
-            >
-              {(control) => (
-                <Textarea
-                  {...control}
-                  rows={2}
-                  maxLength={500}
-                  value={draft.description}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, description: event.target.value }))
-                  }
-                />
-              )}
-            </Field>
-
-            {formError === null ? null : (
-              <HelpText tone="error" role="alert">
-                {formError}
-              </HelpText>
+    <ProviderConnectionsProvider value={connected}>
+      <Fieldset legend="Agent configuration" legendHidden disabled={isRestoring}>
+        <Stack gap="lg">
+          <Row gap="sm" align="center">
+            {liveVersion === null ? (
+              <Badge tone="neutral">Draft — never saved</Badge>
+            ) : (
+              <Badge tone="success">Version {liveVersion} is live</Badge>
             )}
-          </Stack>
-        </Card>
+            {changes.length > 0 ? <Badge tone="warning">Unsaved changes</Badge> : null}
+            <Text size="xs" tone="muted">
+              {liveVersion === null
+                ? "This agent cannot take a call until it is saved."
+                : "Saving creates a new version. Calls in progress keep the one they started with."}
+            </Text>
+          </Row>
 
-        <Tabs
-          label="Agent configuration"
-          value={activeTab}
-          onValueChange={setActiveTab}
-          tabs={[
-            tabDefinition(
-              "model",
-              "Model & prompt",
-              <Icon icon={SparklesIcon} size="sm" />,
-              errorCountByTab.get("model"),
-            ),
-            tabDefinition(
-              "voice",
-              "Voice",
-              <Icon icon={VoiceIcon} size="sm" />,
-              errorCountByTab.get("voice"),
-            ),
-            tabDefinition(
-              "transcriber",
-              "Transcriber",
-              <Icon icon={Mic01Icon} size="sm" />,
-              errorCountByTab.get("transcriber"),
-            ),
-            tabDefinition(
-              "conversation",
-              "Conversation",
-              <Icon icon={Chat01Icon} size="sm" />,
-              errorCountByTab.get("conversation"),
-            ),
-            tabDefinition(
-              "tools",
-              "Tools & knowledge",
-              <Icon icon={BookOpen01Icon} size="sm" />,
-              errorCountByTab.get("tools"),
-            ),
-            tabDefinition(
-              "telephony",
-              "Telephony",
-              <Icon icon={TelephoneIcon} size="sm" />,
-              errorCountByTab.get("telephony"),
-            ),
-          ]}
-        >
-          <TabPanel value="model">
-            <ModelTab
-              value={draft.config.llm}
-              onChange={(patch: Partial<LlmConfig>) => patchConfig("llm", patch)}
-              errorFor={errorLookup(fieldErrors, "config.llm")}
-              systemPrompt={draft.systemPrompt}
-              onSystemPromptChange={(next) =>
-                setDraft((current) => ({ ...current, systemPrompt: next }))
-              }
-              systemPromptError={errorFor("systemPrompt")}
+          <Row
+            gap="lg"
+            align="start"
+            wrap={false}
+            className="grid grid-cols-1 lg:grid-cols-[var(--spacing-rail)_minmax(0,1fr)] xl:grid-cols-[var(--spacing-rail)_minmax(0,1fr)_var(--spacing-side-panel)]"
+          >
+            <SectionRail
+              label="Agent sections"
+              items={railItems}
+              value={activeSection}
+              onValueChange={(next) => {
+                const section = toSectionId(next);
+                if (section !== undefined) {
+                  setActiveSection(section);
+                }
+              }}
+              className="lg:sticky lg:top-6"
             />
-          </TabPanel>
 
-          <TabPanel value="voice">
-            <VoiceTab
-              value={draft.config.synthesizer}
-              onChange={(patch: Partial<SynthesizerConfig>) => patchConfig("synthesizer", patch)}
-              errorFor={errorLookup(fieldErrors, "config.synthesizer")}
-            />
-          </TabPanel>
-
-          <TabPanel value="transcriber">
-            <TranscriberTab
-              value={draft.config.transcriber}
-              onChange={(patch: Partial<TranscriberConfig>) => patchConfig("transcriber", patch)}
-              errorFor={errorLookup(fieldErrors, "config.transcriber")}
-            />
-          </TabPanel>
-
-          <TabPanel value="conversation">
-            <ConversationTab
-              value={draft.config.conversation}
-              onChange={(patch: Partial<ConversationConfig>) => patchConfig("conversation", patch)}
-              errorFor={errorLookup(fieldErrors, "config.conversation")}
-            />
-          </TabPanel>
-
-          <TabPanel value="tools">
-            <ToolsTab
-              tools={tools}
-              knowledgeBases={knowledgeBases}
-              selectedToolIds={draft.config.toolIds}
-              selectedKnowledgeBaseIds={draft.config.knowledgeBaseIds}
-              onToolsChange={(next) => setConfigField("toolIds", [...next])}
-              onKnowledgeBasesChange={(next) => setConfigField("knowledgeBaseIds", [...next])}
-              toolsError={errorFor("config.toolIds")}
-              knowledgeBasesError={errorFor("config.knowledgeBaseIds")}
-            />
-          </TabPanel>
-
-          <TabPanel value="telephony">
-            <TelephonyTab
-              agentId={agentId}
-              telephonyProvider={draft.config.telephonyProvider}
-              onTelephonyProviderChange={(next) => setConfigField("telephonyProvider", next)}
-              primaryLanguage={draft.config.primaryLanguage}
-              onPrimaryLanguageChange={(next) => setConfigField("primaryLanguage", next)}
-              additionalLanguages={draft.config.additionalLanguages}
-              onAdditionalLanguagesChange={(next) =>
-                setConfigField("additionalLanguages", [...next])
-              }
-              guardrails={draft.config.guardrails}
-              onGuardrailsChange={(next: CallGuardrails | undefined) =>
-                setConfigField("guardrails", next)
-              }
-              numbers={numbers}
-              inboundPhoneNumberId={inboundNumberId}
-              onInboundNumberChange={handleInboundNumberChange}
-              errorFor={errorLookup(fieldErrors, "config")}
-            />
-          </TabPanel>
-        </Tabs>
-
-        {versions.length === 0 ? null : (
-          <Card>
-            <Stack gap="md">
-              <Text size="sm" weight="medium">
-                Version history
-              </Text>
-              <Stack gap="sm">
-                {versions.map((version) => (
-                  <Row key={version.version} gap="sm" justify="between" align="center">
-                    <Row gap="sm" align="center" className="min-w-0">
-                      {version.version === liveVersion ? (
-                        <Badge size="sm" tone="success">
-                          v{version.version} live
-                        </Badge>
-                      ) : (
-                        <Badge size="sm" tone="neutral">
-                          v{version.version}
-                        </Badge>
+            <Card as="section" aria-label={sectionLabel} padding="lg">
+              {activeSection === "general" ? (
+                <Stack gap="xxl">
+                  <Fieldset
+                    legend="General"
+                    hint="What this agent is called, and what the list says about it."
+                  >
+                    <Field
+                      label="Name"
+                      hint="Unique within the workspace."
+                      required
+                      error={errorFor("name")}
+                    >
+                      {(control) => (
+                        <Input
+                          {...control}
+                          maxLength={100}
+                          value={draft.name}
+                          onChange={(event) =>
+                            setDraft((current) => ({ ...current, name: event.target.value }))
+                          }
+                        />
                       )}
-                      <Text size="xs" tone="muted" truncate>
-                        {version.changeNote ?? "No note"}
-                      </Text>
-                    </Row>
-                    <Row gap="sm" align="center" className="shrink-0">
-                      <Text size="xs" tone="subtle">
-                        {isClient
-                          ? version.createdAt.toLocaleString(undefined, {
-                              dateStyle: "medium",
-                              timeStyle: "short",
-                            })
-                          : null}
-                      </Text>
-                      {version.version === liveVersion ? null : (
-                        /*
-                        Disabled while the draft is dirty, because a restore replaces
-                        the draft and would discard those edits without asking.
-                      */
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={dirty}
-                          loading={isRestoring && restoringVersion === version.version}
-                          onClick={() => handleRestore(version.version)}
-                        >
-                          Restore
-                        </Button>
+                    </Field>
+
+                    <Field
+                      label="Description"
+                      hint="Shown in the agent list. Never spoken to a caller."
+                      error={errorFor("description")}
+                    >
+                      {(control) => (
+                        <Textarea
+                          {...control}
+                          rows={3}
+                          maxLength={500}
+                          value={draft.description}
+                          onChange={(event) =>
+                            setDraft((current) => ({
+                              ...current,
+                              description: event.target.value,
+                            }))
+                          }
+                        />
                       )}
-                    </Row>
-                  </Row>
-                ))}
-              </Stack>
+                    </Field>
+                  </Fieldset>
+                </Stack>
+              ) : null}
+
+              {activeSection === "prompt" ? (
+                <PromptTab
+                  systemPrompt={draft.systemPrompt}
+                  onSystemPromptChange={(next) =>
+                    setDraft((current) => ({ ...current, systemPrompt: next }))
+                  }
+                  systemPromptError={errorFor("systemPrompt")}
+                  suffix={draft.config.llm.systemPromptSuffix}
+                  onSuffixChange={(next) => patchConfig("llm", { systemPromptSuffix: next })}
+                  suffixError={errorFor("config.llm.systemPromptSuffix")}
+                />
+              ) : null}
+
+              {activeSection === "model" ? (
+                <ModelTab
+                  value={draft.config.llm}
+                  onChange={(patch: Partial<LlmConfig>) => patchConfig("llm", patch)}
+                  errorFor={errorLookup(fieldErrors, "config.llm")}
+                />
+              ) : null}
+
+              {activeSection === "voice" ? (
+                <VoiceTab
+                  value={draft.config.synthesizer}
+                  onChange={(patch: Partial<SynthesizerConfig>) =>
+                    patchConfig("synthesizer", patch)
+                  }
+                  errorFor={errorLookup(fieldErrors, "config.synthesizer")}
+                />
+              ) : null}
+
+              {activeSection === "transcriber" ? (
+                <TranscriberTab
+                  value={draft.config.transcriber}
+                  onChange={(patch: Partial<TranscriberConfig>) =>
+                    patchConfig("transcriber", patch)
+                  }
+                  errorFor={errorLookup(fieldErrors, "config.transcriber")}
+                />
+              ) : null}
+
+              {activeSection === "conversation" ? (
+                <ConversationTab
+                  value={draft.config.conversation}
+                  onChange={(patch: Partial<ConversationConfig>) =>
+                    patchConfig("conversation", patch)
+                  }
+                  errorFor={errorLookup(fieldErrors, "config.conversation")}
+                />
+              ) : null}
+
+              {activeSection === "tools" ? (
+                <ToolsTab
+                  tools={tools}
+                  knowledgeBases={knowledgeBases}
+                  selectedToolIds={draft.config.toolIds}
+                  selectedKnowledgeBaseIds={draft.config.knowledgeBaseIds}
+                  onToolsChange={(next) => setConfigField("toolIds", [...next])}
+                  onKnowledgeBasesChange={(next) => setConfigField("knowledgeBaseIds", [...next])}
+                  toolsError={errorFor("config.toolIds")}
+                  knowledgeBasesError={errorFor("config.knowledgeBaseIds")}
+                />
+              ) : null}
+
+              {activeSection === "telephony" ? (
+                <TelephonyTab
+                  agentId={agentId}
+                  telephonyProvider={draft.config.telephonyProvider}
+                  onTelephonyProviderChange={(next) => setConfigField("telephonyProvider", next)}
+                  primaryLanguage={draft.config.primaryLanguage}
+                  onPrimaryLanguageChange={(next) => setConfigField("primaryLanguage", next)}
+                  additionalLanguages={draft.config.additionalLanguages}
+                  onAdditionalLanguagesChange={(next) =>
+                    setConfigField("additionalLanguages", [...next])
+                  }
+                  guardrails={draft.config.guardrails}
+                  onGuardrailsChange={(next: CallGuardrails | undefined) =>
+                    setConfigField("guardrails", next)
+                  }
+                  numbers={numbers}
+                  inboundPhoneNumberId={inboundNumberId}
+                  onInboundNumberChange={handleInboundNumberChange}
+                  errorFor={errorLookup(fieldErrors, "config")}
+                />
+              ) : null}
+
+              {activeSection === "versions" ? (
+                <Fieldset
+                  legend="Versions"
+                  hint="Every save is kept. Restoring one adds a copy as the newest."
+                >
+                  {versions.length === 0 ? (
+                    <EmptyState
+                      compact
+                      title="No versions yet"
+                      description="Saving the agent creates version 1."
+                    />
+                  ) : (
+                    <Stack gap="sm">
+                      {versions.map((version) => (
+                        <Row key={version.version} gap="sm" justify="between" align="center">
+                          <Row gap="sm" align="center" className="min-w-0">
+                            {version.version === liveVersion ? (
+                              <Badge size="sm" tone="success">
+                                v{version.version} live
+                              </Badge>
+                            ) : (
+                              <Badge size="sm" tone="neutral">
+                                v{version.version}
+                              </Badge>
+                            )}
+                            <Text size="sm" tone="muted" truncate>
+                              {version.changeNote ?? "No note"}
+                            </Text>
+                          </Row>
+                          <Row gap="sm" align="center" className="shrink-0">
+                            <Text size="xs" tone="subtle">
+                              {isClient
+                                ? version.createdAt.toLocaleString(undefined, {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  })
+                                : null}
+                            </Text>
+                            {version.version === liveVersion ? null : (
+                              /*
+                                Disabled while the draft is dirty, because a restore
+                                replaces the draft and would discard those edits
+                                without asking.
+                              */
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={dirty}
+                                loading={isRestoring && restoringVersion === version.version}
+                                onClick={() => handleRestore(version.version)}
+                              >
+                                Restore
+                              </Button>
+                            )}
+                          </Row>
+                        </Row>
+                      ))}
+                    </Stack>
+                  )}
+                </Fieldset>
+              ) : null}
+            </Card>
+
+            <Stack gap="md" className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-6">
+              <TalkToAgentPanel
+                agentName={agentName}
+                session={comingSoonTestCall}
+                liveVersion={liveVersion}
+                hasUnsavedChanges={changes.length > 0}
+                isMissingVoice={savedDraft.config.synthesizer.voiceId === ""}
+              />
             </Stack>
-          </Card>
-        )}
+          </Row>
+
+          {showsSaveBar ? (
+            <SaveBar
+              changeCount={changes.length}
+              isFirstVersion={liveVersion === null}
+              nextVersion={Math.max(liveVersion ?? 0, ...versions.map((entry) => entry.version)) + 1}
+              changeNote={draft.changeNote}
+              onChangeNote={(next) => setDraft((current) => ({ ...current, changeNote: next }))}
+              onSave={() => void handleSave()}
+              onDiscard={handleDiscard}
+              isSaving={isSaving}
+              errorMessage={standing.message}
+            />
+          ) : null}
+        </Stack>
 
         <Dialog
           open={blockedHref !== null}
@@ -760,7 +883,7 @@ export function AgentBuilder({
             </Text>
           </Row>
         </Dialog>
-      </Stack>
-    </Fieldset>
+      </Fieldset>
+    </ProviderConnectionsProvider>
   );
 }

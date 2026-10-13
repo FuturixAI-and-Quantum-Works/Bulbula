@@ -1,4 +1,5 @@
-import { defaultAgentConfig, type AgentConfig } from "@voxai/core";
+import { z } from "zod";
+import { defaultAgentConfig, jsonValueSchema, type AgentConfig, type JsonValue } from "@voxai/core";
 import type { FieldErrors } from "../../app/(dashboard)/agents/actions";
 import type { AgentDetail } from "../../lib/agent-queries";
 
@@ -85,4 +86,63 @@ export function errorLookup(errors: FieldErrors, prefix: string) {
  */
 export function isDirty(initial: AgentDraft, current: AgentDraft): boolean {
   return JSON.stringify(initial) !== JSON.stringify(current);
+}
+
+/**
+ * Every setting as a dotted path and a serialised value.
+ *
+ * Arrays and primitives are leaves, so a tag list that gained two tags is one change
+ * rather than two, which is how the person who edited it counts. The change note is
+ * left out: it describes the save, it is not a setting being saved.
+ */
+function settingsOf(draft: AgentDraft): Map<string, string> {
+  const settings = new Map<string, string>();
+
+  const walk = (record: JsonObject, prefix: string): void => {
+    for (const [key, child] of Object.entries(record)) {
+      const path = prefix === "" ? key : `${prefix}.${key}`;
+      // A nested object is walked; anything else, including an array, is a leaf.
+      const nested = plainObjectSchema.safeParse(child);
+      if (nested.success) {
+        walk(nested.data, path);
+      } else {
+        settings.set(path, JSON.stringify(child));
+      }
+    }
+  };
+
+  // Round-tripped through JSON so an optional field that is absent and one that is an
+  // explicit `undefined` look the same: neither has a JSON form. The result is parsed
+  // rather than trusted, since `JSON.parse` returns an untyped value.
+  const serialised = plainObjectSchema.parse(
+    JSON.parse(
+      JSON.stringify({
+        name: draft.name,
+        description: draft.description,
+        systemPrompt: draft.systemPrompt,
+        config: draft.config,
+      }),
+    ),
+  );
+  walk(serialised, "");
+  return settings;
+}
+
+type JsonObject = { readonly [key: string]: JsonValue };
+
+/** A JSON object, as opposed to an array or a primitive. */
+const plainObjectSchema = z.record(z.string(), jsonValueSchema);
+
+/**
+ * The dotted paths of the settings that differ between two drafts.
+ *
+ * What the save bar counts as "unsaved changes", and what each rail section uses to
+ * show it holds one. A path present on one side only counts as changed, so switching
+ * an optional setting on or off registers.
+ */
+export function changedPaths(initial: AgentDraft, current: AgentDraft): string[] {
+  const before = settingsOf(initial);
+  const after = settingsOf(current);
+  const paths = new Set([...before.keys(), ...after.keys()]);
+  return [...paths].filter((path) => (before.get(path) ?? "undefined") !== (after.get(path) ?? "undefined"));
 }

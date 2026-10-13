@@ -131,10 +131,24 @@ export {
   type CommandPaletteProps,
 } from "./CommandPalette";
 export { Tooltip, TooltipProvider, type TooltipProps } from "./Tooltip";
+// A floating panel that can hold explanation or a field, where `Tooltip` is hover-only
+// and `Menu` is a list of actions.
+export { Popover, type PopoverProps } from "./Popover";
+// Pending-edit actions pinned to the bottom of the content column, on the inverted
+// surface so it reads as a different layer asking for a decision.
+export { ActionBar, type ActionBarProps } from "./ActionBar";
 export { Toaster, toast, type ToastOptions } from "./Toast";
 
 // Navigation
 export { NavItem, type NavItemProps } from "./NavItem";
+// The sections of one page as a scannable rail with per-section marks, where `Tabs`
+// are peers and `NavItem` is a route.
+export {
+  SectionRail,
+  type SectionRailItem,
+  type SectionRailMarkTone,
+  type SectionRailProps,
+} from "./SectionRail";
 // A link that leaves the product. Separate from `ButtonLink` and `NavItem`, which
 // both navigate inside the app through the router's own link component: this one
 // owns the `target`/`rel` pairing that makes an outbound link safe, so no feature

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
+import { listCredentials } from "@voxai/db";
 import { ButtonLink, Icon, PageBody, PageHeader, Row, Stack, Text } from "@voxai/ui";
 import { AgentBuilder } from "../../../../components/agent-builder/AgentBuilder";
 import { draftFromAgent } from "../../../../components/agent-builder/draft";
@@ -35,12 +36,15 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
     notFound();
   }
 
-  const [agent, versions, tools, knowledgeBases, numbers] = await Promise.all([
+  const [agent, versions, tools, knowledgeBases, numbers, credentials] = await Promise.all([
     getAgentDetail(workspace.id, agentId),
     listAgentVersions(workspace.id, agentId),
     listTools(workspace.id),
     listKnowledgeBases(workspace.id),
     listPhoneNumbers(workspace.id),
+    // Metadata only, never the secret: the builder needs to know which providers are
+    // connected so a select can say so, and nothing more.
+    listCredentials({ workspaceId: workspace.id }),
   ]);
 
   // Archived agents pass the ownership check but are retired, so they 404 too.
@@ -81,6 +85,8 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
 
       <AgentBuilder
         agentId={agentId}
+        agentName={agent.name}
+        connectedProviders={credentials.map((credential) => credential.provider)}
         initialDraft={draftFromAgent(agent)}
         liveVersion={agent.live?.version ?? null}
         versions={versions}

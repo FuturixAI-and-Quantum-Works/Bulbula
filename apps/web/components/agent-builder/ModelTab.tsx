@@ -1,17 +1,13 @@
 "use client";
 
 import { reasoningEfforts, type LlmConfig } from "@voxai/core";
-import { Field, Fieldset, HelpText, Select, Slider, Stack, Textarea } from "@voxai/ui";
-import { LLM_GUIDANCE } from "../../lib/agent-guidance";
+import { Field, Fieldset, HelpText, Select, Slider, Stack } from "@voxai/ui";
+import { guided, LLM_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
 import { ProviderModelFields } from "./ProviderModelFields";
 
 /**
- * The model, its sampling settings, and the prompt.
- *
- * The prompt comes first and gets the most room, because it is the highest-leverage
- * text in the whole configuration: every other setting on this tab adjusts how the
- * model says something, and the prompt decides what it says at all.
+ * The model and its sampling settings. The prompt lives in `PromptTab`.
  *
  * The sampling controls are grouped separately and the defaults are stated in their
  * help text rather than only being the initial values. Someone who has moved
@@ -19,73 +15,11 @@ import { ProviderModelFields } from "./ProviderModelFields";
  * way back without reading the schema.
  */
 
-export type ModelTabProps = SectionProps<LlmConfig> & {
-  /** Held outside the config because it is its own database column. */
-  systemPrompt: string;
-  onSystemPromptChange: (next: string) => void;
-  systemPromptError?: string | undefined;
-};
+export type ModelTabProps = SectionProps<LlmConfig>;
 
-export function ModelTab({
-  value,
-  onChange,
-  errorFor,
-  systemPrompt,
-  onSystemPromptChange,
-  systemPromptError,
-}: ModelTabProps) {
+export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
   return (
     <Stack gap="xxl">
-      <Fieldset
-        legend="Prompt"
-        hint="Who the agent is, what it is for, and what it must never do. Written for speech: short sentences, no lists, no markdown — everything here gets read aloud."
-      >
-        <Field
-          label={LLM_GUIDANCE.systemPrompt.label}
-          hint={LLM_GUIDANCE.systemPrompt.hint}
-          required
-          error={systemPromptError}
-        >
-          {(control) => (
-            <Textarea
-              {...control}
-              // Tall by default. A prompt is the one field on this screen someone
-              // works in for ten minutes at a stretch, and a three-line box turns
-              // that into scrolling through a keyhole.
-              rows={16}
-              placeholder={
-                "You are Ada, the support line for Northwind Deliveries.\n\nKeep replies to one or two sentences. Ask one question at a time.\n\nIf the caller asks for a refund, transfer to a person rather than promising one."
-              }
-              value={systemPrompt}
-              onChange={(event) => onSystemPromptChange(event.target.value)}
-            />
-          )}
-        </Field>
-
-        <Field
-          label={LLM_GUIDANCE.systemPromptSuffix.label}
-          hint={LLM_GUIDANCE.systemPromptSuffix.hint}
-          error={errorFor("systemPromptSuffix")}
-        >
-          {(control) => (
-            <Textarea
-              {...control}
-              rows={3}
-              maxLength={4000}
-              placeholder="Today is a public holiday, so deliveries are not running."
-              value={value.systemPromptSuffix ?? ""}
-              onChange={(event) => {
-                const next = event.target.value;
-                // Cleared to undefined rather than an empty string, so an emptied
-                // field is absent from the config rather than stored as a blank
-                // instruction appended to every prompt.
-                onChange({ systemPromptSuffix: next === "" ? undefined : next });
-              }}
-            />
-          )}
-        </Field>
-      </Fieldset>
-
       <Fieldset legend="Provider" hint="Which model generates the replies.">
         <ProviderModelFields
           kind="llm"
@@ -103,11 +37,10 @@ export function ModelTab({
 
       <Fieldset
         legend="Response shape"
-        hint="How long the agent talks for, and how much it deliberates first. Both are latency the caller hears."
+        hint="How long the agent talks and how much it thinks first; both add latency."
       >
         <Field
-          label={LLM_GUIDANCE.maxTokens.label}
-          hint={LLM_GUIDANCE.maxTokens.hint}
+          {...guided(LLM_GUIDANCE.maxTokens)}
           error={errorFor("maxTokens")}
         >
           {(control) => (
@@ -119,7 +52,7 @@ export function ModelTab({
                 step={16}
                 value={value.maxTokens}
                 onChange={(next) => onChange({ maxTokens: next })}
-                formatValue={(next) => `${next} tokens`}
+                unit="tokens"
               />
               {/*
                 Roughly 4 characters per token and about 15 characters a second of
@@ -138,8 +71,7 @@ export function ModelTab({
         </Field>
 
         <Field
-          label={LLM_GUIDANCE.reasoningEffort.label}
-          hint={LLM_GUIDANCE.reasoningEffort.hint}
+          {...guided(LLM_GUIDANCE.reasoningEffort)}
           error={errorFor("reasoningEffort")}
         >
           {(control) => (
@@ -169,11 +101,10 @@ export function ModelTab({
 
       <Fieldset
         legend="Sampling"
-        hint="How much the model varies its wording. Lower is more repeatable, which on a support line is the goal."
+        hint="How much the model varies its wording; lower is more repeatable."
       >
         <Field
-          label={LLM_GUIDANCE.temperature.label}
-          hint={LLM_GUIDANCE.temperature.hint}
+          {...guided(LLM_GUIDANCE.temperature)}
           error={errorFor("temperature")}
         >
           {(control) => (
@@ -185,7 +116,6 @@ export function ModelTab({
                 step={0.05}
                 value={value.temperature}
                 onChange={(next) => onChange({ temperature: next })}
-                formatValue={(next) => next.toFixed(2)}
               />
               {value.temperature > 0.8 ? (
                 <HelpText tone="error">
@@ -198,8 +128,7 @@ export function ModelTab({
         </Field>
 
         <Field
-          label={LLM_GUIDANCE.topP.label}
-          hint={LLM_GUIDANCE.topP.hint}
+          {...guided(LLM_GUIDANCE.topP)}
           error={errorFor("topP")}
         >
           {(control) => (
@@ -210,14 +139,12 @@ export function ModelTab({
               step={0.05}
               value={value.topP}
               onChange={(next) => onChange({ topP: next })}
-              formatValue={(next) => next.toFixed(2)}
             />
           )}
         </Field>
 
         <Field
-          label={LLM_GUIDANCE.presencePenalty.label}
-          hint={LLM_GUIDANCE.presencePenalty.hint}
+          {...guided(LLM_GUIDANCE.presencePenalty)}
           error={errorFor("presencePenalty")}
         >
           {(control) => (
@@ -228,14 +155,12 @@ export function ModelTab({
               step={0.1}
               value={value.presencePenalty}
               onChange={(next) => onChange({ presencePenalty: next })}
-              formatValue={(next) => next.toFixed(1)}
             />
           )}
         </Field>
 
         <Field
-          label={LLM_GUIDANCE.frequencyPenalty.label}
-          hint={LLM_GUIDANCE.frequencyPenalty.hint}
+          {...guided(LLM_GUIDANCE.frequencyPenalty)}
           error={errorFor("frequencyPenalty")}
         >
           {(control) => (
@@ -246,7 +171,6 @@ export function ModelTab({
               step={0.1}
               value={value.frequencyPenalty}
               onChange={(next) => onChange({ frequencyPenalty: next })}
-              formatValue={(next) => next.toFixed(1)}
             />
           )}
         </Field>

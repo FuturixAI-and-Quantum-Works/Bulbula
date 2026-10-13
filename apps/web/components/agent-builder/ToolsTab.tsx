@@ -75,7 +75,7 @@ export function ToolsTab({
     <Stack gap="xxl">
       <Fieldset
         legend="Tools"
-        hint="Functions the agent can call mid-conversation to look something up or do something. The model decides when, from each tool's description."
+        hint="Functions the agent can call mid-call. The model decides when, from each description."
       >
         {tools.length === 0 ? (
           <Card padding="none">
@@ -139,7 +139,7 @@ export function ToolsTab({
 
       <Fieldset
         legend="Knowledge bases"
-        hint="Documents the agent can retrieve from while the caller waits, so it answers from your material rather than from memory."
+        hint="Documents the agent can retrieve from, so it answers from your material."
       >
         {knowledgeBases.length === 0 ? (
           <Card padding="none">

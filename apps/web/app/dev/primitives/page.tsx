@@ -67,6 +67,7 @@ export default function PrimitivesPage() {
           <Heading level={2}>Buttons</Heading>
           <Box className={SWATCH_ROW}>
             <Button variant="primary">Primary</Button>
+            <Button variant="voice">Talk to agent</Button>
             <Button variant="secondary">Secondary</Button>
             <Button variant="ghost">Ghost</Button>
             <Button variant="danger">Danger</Button>

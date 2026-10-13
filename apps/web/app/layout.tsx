@@ -1,16 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { THEME_CANVAS, THEME_INIT_SCRIPT } from "../lib/theme";
 import "./globals.css";
 
+// The variable names are the ones `theme.css` reads (`--font-geist-sans`), which is
+// what lets its `--font-sans` and `--font-mono` tokens resolve. Naming them
+// `--font-sans` here instead made the `font-mono` utility fall back to the sans
+// face without any error.
 const sans = Geist({
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-geist-sans",
   display: "swap",
 });
 
 const mono = Geist_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-geist-mono",
   display: "swap",
 });
 
@@ -26,10 +31,11 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   // The theme color follows the system scheme so the mobile browser chrome
-  // matches the app canvas instead of flashing white above a dark page.
+  // matches the app canvas instead of flashing white above a dark page. When the
+  // user picks a theme explicitly, the init script overrides both values.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f8f9" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b0d0f" },
+    { media: "(prefers-color-scheme: light)", color: THEME_CANVAS.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_CANVAS.dark },
   ],
 };
 
@@ -44,7 +50,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // Everything else that used to be declared inline here — background,
     // foreground, font size, line height — is in `theme.css`'s base layer, so
     // the layout carries no design values at all.
-    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+    //
+    // `suppressHydrationWarning` because the init script adds the `dark` class to
+    // this element before React hydrates, so the server's `className` never matches.
+    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        {/* A plain synchronous script in `<head>`: it has to run before first
+            paint, which is the only time a dark user does not see a flash of the
+            light theme. `next/script` with `beforeInteractive` was tried and made
+            React log "Cannot render a sync or defer script outside the main
+            document". The content is a constant from `lib/theme.ts`, never user
+            input. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       {/* `min-h-dvh` rather than `min-h-screen`: on mobile Safari `100vh`
           includes the browser chrome, so a full-height page is always slightly
           taller than the viewport and scrolls a few pixels for no reason. */}

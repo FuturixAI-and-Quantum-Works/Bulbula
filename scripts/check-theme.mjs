@@ -106,6 +106,33 @@ const EXPECTED_CLASSES = [
   // content's full height and runs a long call's transcript down the whole page
   // instead of scrolling inside its card.
   "h-panel-scroll",
+  // The Studio additions. The coral call-to-action pair, the inverted save-bar
+  // plane, and the live (blue) status family: each is a `--color-*` alias in
+  // `@theme inline`, and a name missing there emits no utility.
+  "bg-voice-solid",
+  "bg-voice-solid-hover",
+  "text-on-voice",
+  "bg-voice-subtle",
+  "text-voice-foreground",
+  "bg-surface-inverse",
+  "text-foreground-inverse",
+  "bg-live",
+  "bg-live-subtle",
+  "text-live-foreground",
+  "shadow-bar",
+  // The type hierarchy. `text-title` and friends read `--text-*`; the weight and
+  // tracking that make the large sizes editorial are separate namespaces.
+  "text-display",
+  "text-title",
+  "text-section",
+  "text-body",
+  "text-caption",
+  "font-light",
+  "tracking-tightest",
+  // The data face. If this resolves through an undeclared `var()` the whole
+  // declaration is dropped and phone numbers render in the sans face.
+  "font-mono",
+  "font-sans",
 ];
 
 /**
@@ -124,6 +151,15 @@ const EXPECTED_VARS = [
   "--meter-track",
   "--speaker-user",
   "--spacing-header",
+  "--live",
+  "--voice",
+  "--surface-inverse",
+  "--shadow-ink",
+  // Declared by `@theme`, which only emits a variable something references. These
+  // are what `font-sans` and `font-mono` resolve through; absent, both utilities
+  // lose their family and inherit whatever is above them.
+  "--font-sans",
+  "--font-mono",
 ];
 
 const cssPath = new URL("../apps/web/app/globals.css", import.meta.url);
@@ -187,8 +223,9 @@ const declared = new Set([...out.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
 const themeSource = readFileSync(new URL("../packages/ui/src/theme.css", import.meta.url), "utf8");
 for (const match of themeSource.matchAll(/var\((--[\w-]+)/g)) {
   const name = match[1];
-  // Font variables come from `next/font` at runtime, not from the theme.
-  if (name.startsWith("--font-")) continue;
+  // The two `next/font` variables are declared on `<html>` at runtime, not by the
+  // theme. Anything else under `--font-` must be declared here.
+  if (name === "--font-geist-sans" || name === "--font-geist-mono") continue;
   if (!declared.has(name)) {
     console.log(`\nDANGLING VAR   ${name} referenced in theme.css, declared nowhere`);
     failures += 1;

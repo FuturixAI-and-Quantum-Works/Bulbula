@@ -3,12 +3,22 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Logout01Icon, Settings02Icon, UserCircleIcon } from "@hugeicons/core-free-icons";
+import {
+  ComputerIcon,
+  Logout01Icon,
+  Moon02Icon,
+  Settings02Icon,
+  Sun01Icon,
+  UserCircleIcon,
+} from "@hugeicons/core-free-icons";
 import {
   Icon,
+  type IconSvgElement,
   Menu,
   MenuItem,
   MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuSeparator,
   Row,
   Stack,
@@ -17,6 +27,25 @@ import {
   TriggerButton,
 } from "@voxai/ui";
 import { signOut } from "../lib/auth-client";
+import type { ThemePreference } from "../lib/theme";
+import { saveThemePreference, useThemePreference } from "../lib/use-theme-preference";
+
+const THEME_OPTIONS = [
+  { value: "system", label: "System", icon: ComputerIcon },
+  { value: "light", label: "Light", icon: Sun01Icon },
+  { value: "dark", label: "Dark", icon: Moon02Icon },
+] satisfies readonly { value: ThemePreference; label: string; icon: IconSvgElement }[];
+
+function handleThemeChange(next: ThemePreference): void {
+  if (!saveThemePreference(next)) {
+    // Without storage the choice cannot survive a reload, and the init script
+    // reads storage, so it would not apply either. Say so instead of leaving a
+    // radio that does nothing.
+    toast.error("Could not save your theme", {
+      description: "Your browser is blocking local storage, so the choice cannot be remembered.",
+    });
+  }
+}
 
 /**
  * The signed-in user's account menu.
@@ -37,6 +66,7 @@ export type UserMenuProps = {
 export function UserMenu({ name, email, canAdminister }: UserMenuProps) {
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const themePreference = useThemePreference();
 
   async function handleSignOut(): Promise<void> {
     setIsSigningOut(true);
@@ -112,6 +142,21 @@ export function UserMenu({ name, email, canAdminister }: UserMenuProps) {
           {email}
         </Text>
       </Stack>
+
+      <MenuSeparator />
+
+      <MenuLabel>Theme</MenuLabel>
+      <MenuRadioGroup label="Theme" value={themePreference} onValueChange={handleThemeChange}>
+        {THEME_OPTIONS.map((option) => (
+          <MenuRadioItem
+            key={option.value}
+            value={option.value}
+            icon={<Icon icon={option.icon} size="sm" />}
+          >
+            {option.label}
+          </MenuRadioItem>
+        ))}
+      </MenuRadioGroup>
 
       <MenuSeparator />
 

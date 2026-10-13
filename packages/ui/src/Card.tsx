@@ -4,18 +4,17 @@ import { cn } from "./cn";
 /**
  * A raised surface holding related content.
  *
- * Elevation comes from layered shadows rather than a border, because a border
- * used only to fake depth reads as a hard outline while a two-layer shadow
- * reads as an object sitting above the page. Cards that need a real edge (a
- * selected state, a danger tone) get a border because there the border carries
- * meaning.
+ * Hairline-first: a card is a surface plus a 1px border, and depth is carried by
+ * the surface step (a card is lighter than the canvas in light and in dark), not
+ * by a shadow stacked on the border. Two depth cues for one plane read as noise,
+ * so only `medium` adds a soft shadow, for a card that has to lift off the page.
  *
  * Padding and radius are chosen so nested corners stay concentric: a `md`
- * padded card at `rounded-lg` (12px) holds an `sm` control at `rounded-sm`
- * (6px), which lands close to the ideal 12 - 12 and reads correctly.
+ * padded card at `rounded-lg` (18px) holds a control at `rounded-md` (10px),
+ * which reads as one family.
  */
 
-const card = cva("bg-surface rounded-lg min-w-0", {
+const card = cva("bg-surface rounded-lg min-w-0 border border-border-default", {
   variants: {
     padding: {
       none: "p-0",
@@ -24,9 +23,10 @@ const card = cva("bg-surface rounded-lg min-w-0", {
       lg: "p-6",
     },
     elevation: {
-      /** Resting card. Barely off the page, which is right for a list of many. */
-      flat: "shadow-none border border-border-default",
-      low: "shadow-sm",
+      /** Resting card. The default, and right for a list of many. */
+      flat: "shadow-none",
+      /** Kept for existing callers: identical to `flat`, since a hairline is the resting state. */
+      low: "shadow-none",
       medium: "shadow-md",
       /** Recessed, for a well inside another card. */
       sunken: "bg-background-sunken shadow-none border border-border-subtle",
@@ -41,17 +41,17 @@ const card = cva("bg-surface rounded-lg min-w-0", {
       danger: "bg-danger-subtle border border-danger-border shadow-none",
     },
     /**
-     * Hover lift for a card that is itself a link or button. Only the shadow
-     * changes, never the position: a card that moves on hover shifts the
+     * Hover feedback for a card that is itself a link or button. Only the border
+     * darkens, never the position: a card that moves on hover shifts the
      * content around it and makes a dense list feel unstable.
      */
     interactive: {
-      true: "cursor-pointer transition-[box-shadow,border-color] duration-instant ease-out shadow-sm hover:shadow-md",
+      true: "cursor-pointer transition-[background-color,border-color] duration-instant ease-out hover:border-border-strong",
       false: "",
     },
-    /** Selected in a list. The border does the work so it survives on any tone. */
+    /** Selected in a list. The ink border does the work so it survives on any tone. */
     selected: {
-      true: "border border-accent shadow-sm",
+      true: "border-accent",
       false: "",
     },
   },

@@ -36,7 +36,7 @@ const statusAppearance = {
   },
   in_progress: {
     dot: "bg-live border-live",
-    label: "text-danger-foreground",
+    label: "text-live-foreground",
   },
   completed: {
     dot: "bg-success border-success",

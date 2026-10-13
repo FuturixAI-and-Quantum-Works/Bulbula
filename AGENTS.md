@@ -108,6 +108,15 @@ does this for the tokens the primitives depend on, and additionally asserts that
 `var()` the theme references is declared somewhere, which is the check that catches the
 `calc()` trap. Add to its list when you add a token something depends on.
 
+`pnpm check:contrast` resolves the semantic tokens for light, dark and high-contrast and fails
+under WCAG AA on every text, ink and indicator pair. Change a color in `theme.css`, run it, and
+add a pair to its list when you add a text or ink token. Coral (`--voice-*`) carries dark ink in
+both themes because white on coral measures 3.06:1.
+
+The theme is the `dark` class on `<html>`, set before first paint by the inline script in
+`apps/web/lib/theme.ts` (system, light or dark, stored in `localStorage`). Do not toggle it
+anywhere else; write the preference through `saveThemePreference`.
+
 ### Icons
 
 Hugeicons, everywhere, always through the `Icon` primitive, never `HugeiconsIcon` directly.

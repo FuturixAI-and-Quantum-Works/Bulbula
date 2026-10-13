@@ -220,6 +220,76 @@ export function MenuItem({
   );
 }
 
+export type MenuRadioGroupProps<Value extends string> = {
+  value: Value;
+  onValueChange: (value: Value) => void;
+  /** `MenuRadioItem`s. */
+  children: React.ReactNode;
+  /** Names the group for assistive technology, for example "Theme". */
+  label: string;
+};
+
+/**
+ * A group of rows of which exactly one is chosen, such as a theme or a sort
+ * order. Announced as a radio group with the chosen row checked, which a row of
+ * ordinary `MenuItem`s with a tick drawn on one of them is not.
+ *
+ * Generic over the value so `onValueChange` receives the caller's own union
+ * rather than a bare string it would have to narrow again.
+ */
+export function MenuRadioGroup<Value extends string>({
+  value,
+  onValueChange,
+  children,
+  label,
+}: MenuRadioGroupProps<Value>) {
+  return (
+    <RadixMenu.RadioGroup
+      value={value}
+      aria-label={label}
+      // SAFETY: Radix types the callback as `(value: string) => void`. The only values
+      // it can emit are the `value` props of the `MenuRadioItem`s the caller rendered,
+      // which the caller declares as `Value`, so narrowing here is sound.
+      onValueChange={(next) => onValueChange(next as Value)}
+    >
+      {children}
+    </RadixMenu.RadioGroup>
+  );
+}
+
+export type MenuRadioItemProps<Value extends string> = {
+  value: Value;
+  children: React.ReactNode;
+  /** A leading glyph. Decorative; the label carries the meaning. */
+  icon?: React.ReactNode;
+  className?: string;
+};
+
+/** A row in a `MenuRadioGroup`. A dot on the trailing edge marks the chosen one. */
+export function MenuRadioItem<Value extends string>({
+  value,
+  children,
+  icon,
+  className,
+}: MenuRadioItemProps<Value>) {
+  return (
+    <RadixMenu.RadioItem value={value} className={cn(menuItemClass, className)}>
+      {icon === undefined ? null : (
+        <span
+          className="flex items-center justify-center shrink-0 size-5 text-current"
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+      )}
+      <span className="min-w-0 grow overflow-hidden text-ellipsis">{children}</span>
+      <span className="flex items-center justify-center shrink-0 ms-auto size-5" aria-hidden="true">
+        <RadixMenu.ItemIndicator className="size-2 rounded-full bg-foreground" />
+      </span>
+    </RadixMenu.RadioItem>
+  );
+}
+
 export type MenuLabelProps = {
   children: React.ReactNode;
   className?: string;

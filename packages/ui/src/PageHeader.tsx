@@ -46,7 +46,7 @@ export function PageHeader({ title, description, eyebrow, actions, className }: 
             {eyebrow}
           </Text>
         )}
-        <Heading level={1} size="lg">
+        <Heading level={1} size="xl">
           {title}
         </Heading>
         {description === undefined ? null : (

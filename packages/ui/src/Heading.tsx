@@ -11,7 +11,10 @@ import { cn } from "./cn";
  * dialog is still visually large even though it may be an `h2`.
  *
  * Larger sizes get tighter line height and negative tracking, because display
- * text set at body-copy metrics looks loose and unfinished.
+ * text set at body-copy metrics looks loose and unfinished. They also get a lighter
+ * weight: a 48px title in semibold reads as a banner, in light it reads as
+ * editorial. Weight carries the hierarchy, so `xl` and `display` default to light,
+ * `lg` and `md` to medium, and only `sm` (a card title) holds semibold.
  */
 
 const heading = cva(
@@ -23,21 +26,26 @@ const heading = cva(
   {
     variants: {
       /**
-       * Each `text-*` step carries the theme's own line height, which is already
-       * correct for most heading sizes. Where it is not, the leading is pinned
-       * to the step that holds the value this size wants: `--text-xl` carries
-       * the 1.3 a heading needs and `--text-3xl` the 1.15 a display size needs.
-       * The theme has no named `--leading-*` scale, and Tailwind's stock
-       * `leading-snug` would quietly resolve to 1.375 rather than ours.
+       * The five steps map onto the theme's type roles. Each `text-*` step carries
+       * its own line height, so the leading tightens as the size grows without a
+       * per-size override.
+       *
+       * - `sm`      a card title
+       * - `md`      a subsection
+       * - `lg`      a section heading (`text-section`)
+       * - `xl`      a page title (`text-title`), light and editorial
+       * - `display` a hero line (`text-display`)
        */
       size: {
         sm: "text-lg leading-(--text-xl--line-height) tracking-normal",
         md: "text-xl tracking-tight",
-        lg: "text-xl md:text-2xl tracking-tight",
-        xl: "text-2xl md:text-3xl leading-(--text-3xl--line-height) tracking-tighter",
-        display: "text-3xl md:text-4xl tracking-tighter",
+        lg: "text-xl md:text-section tracking-tighter",
+        xl: "text-3xl md:text-title tracking-tightest",
+        display: "text-4xl md:text-display tracking-tightest",
       },
       weight: {
+        light: "font-light",
+        regular: "font-normal",
         medium: "font-medium",
         semibold: "font-semibold",
         bold: "font-bold",
@@ -52,9 +60,17 @@ const heading = cva(
         false: "",
       },
     },
-    defaultVariants: { weight: "semibold", tone: "default", truncate: false },
+    defaultVariants: { tone: "default", truncate: false },
   },
 );
+
+const defaultWeightForSize = {
+  sm: "semibold",
+  md: "medium",
+  lg: "medium",
+  xl: "light",
+  display: "light",
+} satisfies Record<HeadingSize, HeadingWeight>;
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export type HeadingSize = NonNullable<VariantProps<typeof heading>["size"]>;
@@ -105,7 +121,15 @@ export function Heading({
   return (
     <Element
       {...rest}
-      className={cn(heading({ size: resolvedSize, weight, tone, truncate }), className)}
+      className={cn(
+        heading({
+          size: resolvedSize,
+          weight: weight ?? defaultWeightForSize[resolvedSize],
+          tone,
+          truncate,
+        }),
+        className,
+      )}
     >
       {children}
     </Element>

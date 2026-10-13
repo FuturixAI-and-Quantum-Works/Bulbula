@@ -91,10 +91,14 @@ export {
   Menu,
   MenuItem,
   MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuSeparator,
   type MenuProps,
   type MenuItemProps,
   type MenuLabelProps,
+  type MenuRadioGroupProps,
+  type MenuRadioItemProps,
 } from "./Menu";
 export { Tooltip, TooltipProvider, type TooltipProps } from "./Tooltip";
 export { Toaster, toast, type ToastOptions } from "./Toast";

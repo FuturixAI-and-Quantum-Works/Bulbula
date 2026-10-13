@@ -23,7 +23,8 @@
     "check:theme": "node scripts/check-theme.mjs",
     "docs:providers": "node --import tsx scripts/provider-table.mjs",
     "check:providers": "node --import tsx scripts/provider-table.mjs --check",
-    "check": "pnpm run typecheck && oxlint && pnpm run check:tokens && pnpm run check:theme && pnpm run check:providers"
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "check": "pnpm run typecheck && oxlint && pnpm run check:tokens && pnpm run check:theme && pnpm run check:contrast && pnpm run check:providers"
   },
   "devDependencies": {
     "@babel/core": "^8.0.1",

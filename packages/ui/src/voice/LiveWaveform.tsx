@@ -118,9 +118,8 @@ export type LiveWaveformTone = "user" | "agent" | "live";
 const toneClass = {
   user: "[--voxai-wave-bar:var(--speaker-user)] [--voxai-wave-bar-quiet:var(--speaker-user-subtle)]",
   /** Agent output rather than caller input, so the two are never confused. */
-  agent:
-    "[--voxai-wave-bar:var(--speaker-agent)] [--voxai-wave-bar-quiet:var(--speaker-agent-subtle)]",
-  live: "[--voxai-wave-bar:var(--live)] [--voxai-wave-bar-quiet:var(--danger-subtle)]",
+  agent: "[--voxai-wave-bar:var(--voice)] [--voxai-wave-bar-quiet:var(--voice-subtle)]",
+  live: "[--voxai-wave-bar:var(--live)] [--voxai-wave-bar-quiet:var(--live-subtle)]",
 } satisfies Record<LiveWaveformTone, string>;
 
 /** The three colors the drawing code needs, resolved to real color strings. */

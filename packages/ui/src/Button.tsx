@@ -39,22 +39,29 @@ const button = cva(
     variants: {
       variant: {
         primary: [
-          // `accent-solid`, not `accent`. The brand step is tuned for borders and
-          // text on a subtle background; a solid fill carrying white text needs a
-          // darker one. Measured white-on-`accent` at 3.98:1 light and 2.93:1
-          // dark, both under the 4.5:1 a 14px label needs. `on-accent` is the ink
-          // paired with this fill and flips to dark ink in dark mode, where the
-          // fill is light.
+          // `accent-solid`, not `accent`: the solid fill and its ink are measured
+          // as a pair (see `theme.css`). Ink on paper in light, paper on espresso
+          // in dark, so `on-accent` flips with the fill.
           "bg-accent-solid text-on-accent",
           "hover:bg-accent-solid-hover active:bg-accent-solid-hover",
           // A disabled control must stay readable: this is a state, not a
           // decoration, and the user needs to know what it would have done.
           "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
         ],
+        // The coral call-to-action: the one control on a screen that starts or
+        // answers a voice moment ("Talk to agent"). Everything else primary is
+        // ink, so coral stays scarce enough to mean something. Its ink is dark in
+        // both themes, because white on coral fails contrast.
+        voice: [
+          "bg-voice-solid text-on-voice",
+          "hover:bg-voice-solid-hover active:bg-voice-solid-hover",
+          "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
+        ],
+        // A hairline, not a shadow: the border already draws the edge.
         secondary: [
-          "bg-surface text-foreground border-border-default shadow-sm",
+          "bg-surface text-foreground border-border-default",
           "hover:bg-surface-hover active:bg-surface-active",
-          "disabled:bg-surface disabled:text-disabled-foreground disabled:shadow-none",
+          "disabled:bg-surface disabled:text-disabled-foreground",
         ],
         ghost: [
           "bg-transparent text-foreground",

@@ -8,6 +8,3 @@ coverage/
 
 # Vendored third-party lint plugin.
 tools/oxlint/anti-slop/
-
-# Captured API payloads, kept byte-for-byte as they came off the wire.
-research/

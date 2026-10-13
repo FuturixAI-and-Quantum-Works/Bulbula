@@ -1,0 +1,165 @@
+# The whole VoxAI stack on one machine: Postgres with pgvector, S3-compatible
+# storage, the web app, the voice engine, and the scheduler that runs
+# background jobs.
+#
+#   pnpm setup               # creates .env with generated secrets
+#   docker compose up --build
+#
+# Then open http://localhost:3000. Carriers cannot reach the engine until
+# PUBLIC_ENGINE_URL in .env is a public URL; see docs/self-hosting/tunnels.md.
+#
+# Every app container reads .env. The `environment` blocks below override only
+# the addresses that differ inside the compose network.
+
+name: voxai
+
+x-app: &app
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    storage-bootstrap:
+      condition: service_completed_successfully
+
+x-app-environment: &app-environment
+  NODE_ENV: production
+  # The bundled Postgres has no TLS. Without sslmode=disable the client
+  # requests TLS for any host other than localhost and the connection fails.
+  DATABASE_URL: postgresql://voxai:voxai@postgres:5432/voxai?sslmode=disable
+  ENGINE_INTERNAL_URL: http://engine:3001
+  S3_ENDPOINT: http://storage:9000
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voxai
+      POSTGRES_PASSWORD: voxai
+      POSTGRES_DB: voxai
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voxai -d voxai"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # MinIO's own images are no longer published on Docker Hub. pgsty/minio is a
+  # community-maintained build of MinIO with the same configuration and API.
+  storage:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?run pnpm setup first}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?run pnpm setup first}
+    ports:
+      - "127.0.0.1:${MINIO_HOST_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
+    volumes:
+      - storage-data:/data
+
+  # Waits for storage, creates the bucket named by S3_BUCKET, then exits. Safe
+  # to rerun.
+  storage-bootstrap:
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    depends_on:
+      - storage
+    environment:
+      S3_BUCKET: ${S3_BUCKET:?run pnpm setup first}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - until mc alias set voxai http://storage:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY";
+        do sleep 1; done && mc mb --ignore-existing "voxai/$$S3_BUCKET"
+
+  # Applies pending migrations, then exits. Every app waits for it.
+  migrate:
+    build: &web-build
+      context: .
+      target: web
+      args:
+        APP: web
+    image: voxai-web
+    env_file: .env
+    environment: *app-environment
+    working_dir: /repo/packages/db
+    command: ["node_modules/.bin/drizzle-kit", "migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    build: *web-build
+    image: voxai-web
+    environment: *app-environment
+    ports:
+      - "${WEB_HOST_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  engine:
+    <<: *app
+    build:
+      context: .
+      target: engine
+      args:
+        APP: engine
+    image: voxai-engine
+    environment:
+      <<: *app-environment
+      PORT: 3001
+    ports:
+      - "${ENGINE_HOST_PORT:-3001}:3001"
+    # Live calls get time to finish after `docker compose stop`.
+    stop_grace_period: 4m
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Runs one scheduler tick every five minutes, as the Render cron job does.
+  # The tick also runs the jobs it enqueues, because the queue is in-memory.
+  # For the same reason there is no separate worker service yet: with nothing
+  # able to enqueue into its queue it exits at startup (issue #8).
+  scheduler:
+    <<: *app
+    build:
+      context: .
+      target: worker
+      args:
+        APP: worker
+    image: voxai-worker
+    environment: *app-environment
+    command:
+      [
+        "sh",
+        "-c",
+        "while true; do node --import tsx dist/scheduler.js; sleep 300; done",
+      ]
+
+volumes:
+  postgres-data:
+  storage-data:

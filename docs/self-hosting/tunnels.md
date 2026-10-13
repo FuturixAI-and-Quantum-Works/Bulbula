@@ -1,0 +1,133 @@
+# Exposing the engine to carriers
+
+Your phone carrier connects to the VoxAI engine from the internet. It posts call events to the
+engine and streams call audio to it over a WebSocket. A carrier cannot reach `localhost`, so
+until the engine has a public HTTPS URL, no call connects.
+
+This guide covers a tunnel for local work, the settings to change, and the carrier console
+settings for inbound calls. On a server, skip the tunnel: put the engine (port 3001) behind a
+reverse proxy that terminates TLS and passes WebSocket upgrades, then follow the same steps with
+your hostname.
+
+## What the carrier calls
+
+Every URL is built from `PUBLIC_ENGINE_URL`:
+
+| Route                                       | Used for                                                                    |
+| ------------------------------------------- | --------------------------------------------------------------------------- |
+| `POST /webhook/<carrier>/incoming`          | Someone called one of your numbers. Telnyx also sends its call events here. |
+| `POST /webhook/<carrier>/status`            | A call changed state.                                                       |
+| `GET /media/<callId>?token=...` (WebSocket) | The call audio, authenticated by a per-call token.                          |
+
+`<carrier>` is `twilio`, `plivo`, or `telnyx`.
+
+## 1. Start a tunnel to port 3001
+
+Use either tool. Both pass WebSocket traffic, which the call audio needs.
+
+### cloudflared
+
+```sh
+cloudflared tunnel --url http://localhost:3001
+```
+
+It prints an address like `https://<words>.trycloudflare.com`. This quick tunnel needs no
+Cloudflare account, and its address changes each time you start it. For an address that stays
+the same, create a named tunnel in your Cloudflare account and route a hostname to
+`http://localhost:3001`.
+
+### ngrok
+
+```sh
+ngrok http 3001
+```
+
+It prints a forwarding address like `https://<id>.ngrok-free.app`. A free ngrok account
+includes one static domain. To use it every time, run `ngrok http --url=<your-domain> 3001`.
+
+## 2. Point VoxAI at the tunnel
+
+Set the tunnel's address in `.env`, with no trailing slash and no path:
+
+```sh
+PUBLIC_ENGINE_URL=https://<id>.ngrok-free.app
+```
+
+Then restart the services that read it. With Docker Compose:
+
+```sh
+docker compose up -d engine web
+```
+
+With `pnpm dev`, stop it, export `.env` again (`set -a; . ./.env; set +a`), and restart it.
+
+Check the tunnel from outside your machine:
+
+```sh
+curl https://<id>.ngrok-free.app/health
+```
+
+The response is `{"status":"ok","activeCalls":0}`.
+
+`PUBLIC_ENGINE_URL` must be the exact address the carrier calls. For Twilio and Plivo, the
+engine checks each webhook's signature against `PUBLIC_ENGINE_URL` plus the request path, so a
+different scheme or hostname makes every webhook fail with 403. When a quick tunnel restarts
+with a new address, update `PUBLIC_ENGINE_URL` and every carrier setting below.
+
+Leave `ENGINE_INTERNAL_URL` alone. The scheduler reaches the engine directly, not through the
+tunnel.
+
+The tunnel exposes every engine route, including `POST /calls`, which places calls on your
+carrier account. Keep `ENGINE_INTERNAL_TOKEN` set so the engine rejects callers without it.
+
+## 3. Configure the carrier
+
+**Outbound calls need no carrier configuration.** The engine sends the status and audio URLs
+with every call it places.
+
+**Inbound calls need the number's voice webhook to point at the engine.** Numbers bought in
+the VoxAI dashboard get this webhook when you buy them, so set it by hand only for numbers you
+bought in the carrier's console, or after the tunnel address changes. First connect the
+carrier's credentials in **Settings > Providers**, because the engine uses them to verify the
+carrier's signatures.
+
+### Twilio
+
+1. In the Twilio Console, open **Phone Numbers > Manage > Active numbers** and select the
+   number.
+2. Under **Voice Configuration**, set **A call comes in** to **Webhook**.
+3. Set the URL to `https://<your-engine>/webhook/twilio/incoming` and the method to
+   **HTTP POST**.
+4. Save.
+
+### Plivo
+
+1. In the Plivo Console, open **Voice > Applications** and create an XML application.
+2. Set **Answer URL** to `https://<your-engine>/webhook/plivo/incoming`, method **POST**.
+3. Set **Hangup URL** to `https://<your-engine>/webhook/plivo/status`, method **POST**.
+4. Open **Phone Numbers**, select the number, and assign it to the application.
+
+### Telnyx
+
+The engine cannot route Telnyx webhooks yet: it reads their JSON body as a form, so inbound
+Telnyx calls fail with 400 and Telnyx call status is not recorded. Outbound Telnyx calls still
+connect. The steps below are what the fix will need.
+
+1. In the Telnyx Mission Control portal, open **Voice > Programmable Voice** and create a Call
+   Control application.
+2. Set the **Webhook URL** to `https://<your-engine>/webhook/telnyx/incoming`, with webhook API
+   version 2.
+3. Assign your number to the application.
+4. In **Settings > Providers** in VoxAI, enter the application's ID as the **Connection ID**,
+   and the public key from the Telnyx **API Keys** page as the **Webhook public key**. Inbound
+   calls are rejected without the public key.
+
+## Troubleshooting
+
+- **The carrier reports 403 on every webhook.** For Twilio or Plivo, `PUBLIC_ENGINE_URL` does
+  not match the address the carrier called. Otherwise, the carrier's credentials in VoxAI are for a different account.
+- **The call connects, then goes silent.** The carrier could not open the audio WebSocket.
+  Check that the tunnel or proxy passes WebSocket upgrades and that `PUBLIC_ENGINE_URL` uses
+  `https`.
+- **Nothing reaches the engine.** Run `curl https://<your-engine>/health` from a machine
+  outside your network.

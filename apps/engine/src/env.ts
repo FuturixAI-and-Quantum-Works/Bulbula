@@ -19,9 +19,10 @@ const envSchema = z.object({
 
   /**
    * Render assigns the port and expects the service to bind it. Hardcoding a port
-   * makes the health check fail with no log line explaining why.
+   * makes the health check fail with no log line explaining why. The local default is
+   * 3001 so the engine and the web app (3000) can both run from one shared `.env`.
    */
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
 
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 

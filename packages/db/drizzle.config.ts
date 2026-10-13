@@ -16,9 +16,9 @@ export default defineConfig({
   dbCredentials: {
     url: process.env.DATABASE_URL ?? "",
   },
-  // pgvector's extension and its operator classes are managed by the first
-  // migration rather than by the generator, which does not know about them.
-  extensionsFilters: ["postgis"],
+  // The schema needs pgvector, not PostGIS. Migration 0000 creates the `vector`
+  // extension by hand because the generator does not emit it, so the database
+  // must have pgvector installed (the `pgvector/pgvector` image does).
   verbose: true,
   strict: true,
 });

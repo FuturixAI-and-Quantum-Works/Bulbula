@@ -14,7 +14,6 @@
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
     "tools/oxlint/design-tokens/__fixture.tsx",
-    "research/**",
     "**/.next/**",
     "**/dist/**",
     "**/node_modules/**"

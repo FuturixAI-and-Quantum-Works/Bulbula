@@ -2,6 +2,7 @@ import { PlayIcon } from "@hugeicons/core-free-icons";
 import { cn } from "../cn";
 import { Icon } from "../Icon";
 import { IconButton } from "../IconButton";
+import { Tooltip } from "../Tooltip";
 import { VisuallyHidden } from "../VisuallyHidden";
 
 /**
@@ -95,7 +96,13 @@ export type TranscriptTurnProps = Omit<
    */
   timestamp?: string;
   /** Time from the end of the previous turn to the start of this one. */
-  latencyMs?: number;
+  latencyMs?: number | undefined;
+  /**
+   * What the latency was made of, as a sentence for a tooltip on the latency chip.
+   * Pre-formatted by the caller, since only the caller knows the stages. Ignored when
+   * `latencyMs` is absent.
+   */
+  latencyDetail?: string | undefined;
   /** The speaker was cut off mid-sentence. */
   interrupted?: boolean;
   /** More text is still arriving for this turn. */
@@ -121,6 +128,7 @@ export function TranscriptTurn({
   text,
   timestamp,
   latencyMs,
+  latencyDetail,
   interrupted = false,
   streaming = false,
   speaker,
@@ -152,13 +160,31 @@ export function TranscriptTurn({
         {timestamp === undefined ? null : (
           <span className="text-2xs text-subtle-foreground tabular">{timestamp}</span>
         )}
-        {latencyMs === undefined ? null : (
+        {latencyMs === undefined ? null : latencyDetail === undefined ? (
           // Given a unit in the accessible name, because "420" alone is
           // meaningless read aloud.
           <span className="text-2xs text-subtle-foreground tabular">
             <VisuallyHidden>{`Response latency ${Math.round(latencyMs)} milliseconds`}</VisuallyHidden>
             <span aria-hidden="true">{`${Math.round(latencyMs)}ms`}</span>
           </span>
+        ) : (
+          // With a breakdown the chip is focusable, so a keyboard user can open the
+          // tooltip too, and its hit area is padded to the touch minimum without
+          // changing the metadata row's height.
+          <Tooltip content={latencyDetail}>
+            <span
+              tabIndex={0}
+              className={cn(
+                "relative rounded-xs text-2xs text-subtle-foreground tabular cursor-default",
+                "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                "after:content-[''] after:absolute after:top-1/2 after:left-1/2",
+                "after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-touch after:min-h-touch",
+              )}
+            >
+              <VisuallyHidden>{`Response latency ${Math.round(latencyMs)} milliseconds`}</VisuallyHidden>
+              <span aria-hidden="true">{`${Math.round(latencyMs)}ms`}</span>
+            </span>
+          </Tooltip>
         )}
         {interrupted ? (
           <span className="text-2xs font-medium text-warning-foreground">Interrupted</span>

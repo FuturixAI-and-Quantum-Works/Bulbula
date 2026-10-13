@@ -1,17 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Divider, Field, Form, HelpText, Input, Row, Stack } from "@voxai/ui";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { Button, Callout, Field, Form, Icon, Input, PasswordInput, Stack } from "@voxai/ui";
 import { signIn } from "../lib/auth-client";
+import { emailProblem, signInPasswordProblem } from "../lib/auth-validation";
+import { SocialSignInButtons } from "./SocialSignInButtons";
 
 /**
  * Email-and-password sign in, plus whichever social providers are configured.
  *
- * The `next` path is already validated by the page that renders this — see
- * `lib/next-path.ts` — so by the time it arrives here it is a known-safe in-app
- * path. That check belongs on the server side of the boundary, not in this
- * component, because a client component's props are not a trust boundary.
+ * The `next` path is already validated by the page that renders this, see
+ * `lib/next-path.ts`, so by the time it arrives here it is a known-safe in-app path.
+ * That check belongs on the server side of the boundary, not in this component,
+ * because a client component's props are not a trust boundary.
+ *
+ * ## One validation system
+ *
+ * The form is `noValidate`, so the browser never raises its own bubble. A field is
+ * checked on submit and again as the user edits it, and the message appears under the
+ * field it is about. A failure the server reports, a wrong password, has no field to
+ * sit under, so it gets a callout directly above the button: the place the user's eyes
+ * are after pressing it.
  */
 
 export type SignInFormProps = {
@@ -19,20 +30,39 @@ export type SignInFormProps = {
   nextPath: string;
   /** Which social buttons to offer. A provider without credentials fails on redirect. */
   social: { google: boolean; github: boolean };
+  /** An address to start with, when an invitation link names one. */
+  defaultEmail: string;
 };
 
-export function SignInForm({ nextPath, social }: SignInFormProps) {
+export function SignInForm({ nextPath, social, defaultEmail }: SignInFormProps) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const [email, setEmail] = useState(defaultEmail);
   const [password, setPassword] = useState("");
+  const [emailError, setEmailError] = useState<string | undefined>(undefined);
+  const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   async function handleSubmit(): Promise<void> {
-    setIsSubmitting(true);
-    setError(null);
+    const emailMessage = emailProblem(email);
+    const passwordMessage = signInPasswordProblem(password);
+    setEmailError(emailMessage);
+    setPasswordError(passwordMessage);
+    setServerError(null);
 
-    const result = await signIn.email({ email, password });
+    if (emailMessage !== undefined) {
+      emailRef.current?.focus();
+      return;
+    }
+    if (passwordMessage !== undefined) {
+      passwordRef.current?.focus();
+      return;
+    }
+
+    setIsSubmitting(true);
+    const result = await signIn.email({ email: email.trim(), password });
 
     if (result.error !== null) {
       setIsSubmitting(false);
@@ -43,7 +73,13 @@ export function SignInForm({ nextPath, social }: SignInFormProps) {
         the platform, which for a product holding call recordings is worth more to
         an attacker than it is convenient to the user.
       */
-      setError(result.error.message ?? "Could not sign in. Check your details and try again.");
+      setServerError(
+        result.error.message ?? "Could not sign in. Check your details and try again.",
+      );
+      // Back in the password field with the old value selected, so the retry is one
+      // keystroke instead of a select-all first.
+      passwordRef.current?.focus();
+      passwordRef.current?.select();
       return;
     }
 
@@ -53,91 +89,61 @@ export function SignInForm({ nextPath, social }: SignInFormProps) {
     router.push(nextPath);
   }
 
-  const hasSocial = social.google || social.github;
-
   return (
     <Stack gap="lg">
-      {hasSocial ? (
-        <>
-          <Stack gap="sm">
-            {social.google ? (
-              <Button
-                variant="secondary"
-                fullWidth
-                disabled={isSubmitting}
-                onClick={() => {
-                  // A full-page redirect to the provider, so there is nothing to
-                  // await and no result to handle: the browser leaves this page.
-                  // `callbackURL` is where the provider sends the user back to.
-                  void signIn.social({ provider: "google", callbackURL: nextPath });
-                }}
-              >
-                Continue with Google
-              </Button>
-            ) : null}
-            {social.github ? (
-              <Button
-                variant="secondary"
-                fullWidth
-                disabled={isSubmitting}
-                onClick={() => {
-                  void signIn.social({ provider: "github", callbackURL: nextPath });
-                }}
-              >
-                Continue with GitHub
-              </Button>
-            ) : null}
-          </Stack>
-          <Divider label="or" subtle />
-        </>
-      ) : null}
+      <SocialSignInButtons social={social} callbackURL={nextPath} disabled={isSubmitting} />
 
-      <Form onSubmit={() => void handleSubmit()}>
-        <Stack gap="lg">
-          <Field label="Email" required>
-            {(control) => (
-              <Input
-                {...control}
-                type="email"
-                // `username` as well as `email`, which is what password managers
-                // look for on a sign-in form.
-                autoComplete="username"
-                // The first field on the page a user came here to fill in.
-                autoFocus
-                placeholder="you@company.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            )}
-          </Field>
-
-          <Field label="Password" required>
-            {(control) => (
-              <Input
-                {...control}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            )}
-          </Field>
-
-          {error === null ? null : (
-            // `role="alert"` so the failure is announced when it appears. It sits
-            // above the button rather than below, because a screen reader user
-            // tabbing back from the button meets it on the way.
-            <HelpText tone="error" role="alert">
-              {error}
-            </HelpText>
+      <Form noValidate onSubmit={() => void handleSubmit()}>
+        <Field label="Email" required error={emailError}>
+          {(control) => (
+            <Input
+              {...control}
+              ref={emailRef}
+              type="email"
+              // `username` as well as `email`, which is what password managers
+              // look for on a sign-in form.
+              autoComplete="username"
+              autoFocus={defaultEmail === ""}
+              placeholder="you@company.com"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (emailError !== undefined) setEmailError(emailProblem(event.target.value));
+              }}
+            />
           )}
+        </Field>
 
-          <Row gap="sm" justify="end">
-            <Button type="submit" variant="primary" fullWidth loading={isSubmitting}>
-              Sign in
-            </Button>
-          </Row>
-        </Stack>
+        <Field label="Password" required error={passwordError}>
+          {(control) => (
+            <PasswordInput
+              {...control}
+              ref={passwordRef}
+              autoComplete="current-password"
+              autoFocus={defaultEmail !== ""}
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (passwordError !== undefined) {
+                  setPasswordError(signInPasswordProblem(event.target.value));
+                }
+              }}
+            />
+          )}
+        </Field>
+
+        {serverError === null ? null : (
+          <Callout
+            tone="danger"
+            live
+            icon={<Icon icon={AlertCircleIcon} size="sm" />}
+            title={serverError}
+          />
+        )}
+
+        <Button type="submit" variant="primary" size="lg" fullWidth loading={isSubmitting}>
+          Sign in
+        </Button>
       </Form>
     </Stack>
   );

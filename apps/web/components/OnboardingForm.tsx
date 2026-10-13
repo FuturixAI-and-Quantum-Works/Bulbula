@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Field, Form, HelpText, Input, Select, Stack } from "@voxai/ui";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { Button, Callout, Field, Form, Icon, Input, Select } from "@voxai/ui";
 import { createWorkspace } from "../app/onboarding/actions";
+import { canonicalTimezone } from "../lib/timezones";
 
 /**
  * Naming the first workspace.
@@ -18,37 +20,53 @@ import { createWorkspace } from "../app/onboarding/actions";
 export type OnboardingFormProps = {
   /** Where to go once the workspace exists. Already validated by the caller. */
   nextPath: string;
-  /** IANA zones, resolved on the server so the list is identical to what it validates against. */
+  /** Canonical IANA zones, resolved on the server so the list is identical to what it validates against. */
   timezones: readonly string[];
 };
 
 export function OnboardingForm({ nextPath, timezones }: OnboardingFormProps) {
   const router = useRouter();
+  const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [timezone, setTimezone] = useState("UTC");
   /*
-    The browser's own zone as the initial value.
+    Whether the user has picked a zone themselves.
 
-    `useState` with an initializer function rather than a plain call: this reads a
-    browser API, and evaluating it during a server render would throw. The lazy form
-    means it only runs on the client, on first mount.
-
-    Falls back to UTC, which is also the column's default, so the two agree.
+    The browser's zone is read in an effect, not in the `useState` initializer: this
+    component is also rendered on the server, where there is no browser zone, and an
+    initializer that returned something different on each side would hydrate with a
+    mismatch. Once the user has chosen, a late effect must not overwrite their choice.
   */
-  const [timezone, setTimezone] = useState(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC",
-  );
+  const hasPickedTimezone = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (hasPickedTimezone.current) {
+      return;
+    }
+    const browserZone = canonicalTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    if (timezones.includes(browserZone)) {
+      setTimezone(browserZone);
+    }
+  }, [timezones]);
 
   async function handleSubmit(): Promise<void> {
-    setIsSubmitting(true);
-    setError(null);
+    setServerError(null);
+    if (name.trim() === "") {
+      setNameError("Give the workspace a name.");
+      nameRef.current?.focus();
+      return;
+    }
+    setNameError(undefined);
 
+    setIsSubmitting(true);
     const result = await createWorkspace(name, timezone);
 
     if (result.status === "error") {
       setIsSubmitting(false);
-      setError(result.message);
+      setServerError(result.message);
       return;
     }
 
@@ -66,63 +84,66 @@ export function OnboardingForm({ nextPath, timezones }: OnboardingFormProps) {
   }
 
   return (
-    <Form onSubmit={() => void handleSubmit()}>
-      <Stack gap="lg">
-        <Field
-          label="Workspace name"
-          hint="Usually your company or team name. You can change it later."
-          required
-        >
-          {(control) => (
-            <Input
-              {...control}
-              autoFocus
-              placeholder="Acme Support"
-              maxLength={100}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          )}
-        </Field>
-
-        <Field
-          label="Timezone"
-          hint="Campaign calling windows are measured in this zone, so calls land at a reasonable hour."
-          required
-        >
-          {(control) => (
-            <Select
-              {...control}
-              value={timezone}
-              onChange={(event) => setTimezone(event.target.value)}
-            >
-              {timezones.map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-
-        {error === null ? null : (
-          <HelpText tone="error" role="alert">
-            {error}
-          </HelpText>
+    <Form noValidate onSubmit={() => void handleSubmit()}>
+      <Field
+        label="Workspace name"
+        hint={nameError === undefined ? "Usually your company or team name." : undefined}
+        error={nameError}
+        required
+      >
+        {(control) => (
+          <Input
+            {...control}
+            ref={nameRef}
+            autoFocus
+            placeholder="Acme Support"
+            maxLength={100}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              if (nameError !== undefined && event.target.value.trim() !== "") {
+                setNameError(undefined);
+              }
+            }}
+          />
         )}
+      </Field>
 
-        <Button
-          type="submit"
-          variant="primary"
-          fullWidth
-          loading={isSubmitting}
-          // A workspace with no name is the one failure the button can prevent
-          // outright, so it does, rather than letting the user submit and be told.
-          disabled={name.trim() === ""}
-        >
-          Create workspace
-        </Button>
-      </Stack>
+      <Field
+        label="Timezone"
+        hint="Campaign calling windows are measured in this zone, so calls land at a reasonable hour."
+        required
+      >
+        {(control) => (
+          <Select
+            {...control}
+            value={timezone}
+            onChange={(event) => {
+              hasPickedTimezone.current = true;
+              setTimezone(event.target.value);
+            }}
+          >
+            {timezones.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+
+      {serverError === null ? null : (
+        <Callout
+          tone="danger"
+          live
+          icon={<Icon icon={AlertCircleIcon} size="sm" />}
+          title={serverError}
+        />
+      )}
+
+      <Button type="submit" variant="primary" size="lg" fullWidth loading={isSubmitting}>
+        Create workspace
+      </Button>
     </Form>
   );
 }

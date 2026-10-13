@@ -2,9 +2,11 @@
 
 import { headers } from "next/headers";
 import { inArray } from "drizzle-orm";
+import { isValidTimezone } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { getAuth } from "../../lib/auth";
 import { requireSession } from "../../lib/session";
+import { canonicalTimezone } from "../../lib/timezones";
 
 /**
  * Creating a workspace.
@@ -96,27 +98,6 @@ async function availableSlug(base: string): Promise<string> {
   return free ?? `workspace-${randomSuffix()}${randomSuffix()}`;
 }
 
-/**
- * Whether a string names a timezone this runtime understands.
- *
- * Validated against the runtime's own zone database rather than a list we maintain.
- * An invalid zone would not fail now — it would fail months later when a campaign
- * tried to work out whether it was inside its calling window, which is the worst
- * possible place to discover it.
- *
- * `supportedValuesOf` is checked first and `"UTC"` is allowed explicitly, because
- * that list contains only the IANA region zones and *not* `"UTC"` itself — verified
- * against Node, where it returns 418 zones with `"UTC"` absent. Since `UTC` is the
- * column's own default and the obvious choice for a first workspace, testing
- * membership alone would reject the single most likely value.
- */
-function isSupportedTimezone(timezone: string): boolean {
-  if (timezone === "UTC") {
-    return true;
-  }
-  return Intl.supportedValuesOf("timeZone").includes(timezone);
-}
-
 export async function createWorkspace(
   name: string,
   timezone: string,
@@ -135,7 +116,12 @@ export async function createWorkspace(
     return { status: "error", message: "Use 100 characters or fewer." };
   }
 
-  if (!isSupportedTimezone(timezone)) {
+  /*
+    Checked with `isValidTimezone` rather than membership in `supportedValuesOf`, which
+    omits `UTC` and lists legacy spellings, and stored under its current registry name so
+    this page and the workspace settings page never show two spellings of one zone.
+  */
+  if (!isValidTimezone(timezone)) {
     return { status: "error", message: "Pick a timezone from the list." };
   }
 
@@ -179,7 +165,7 @@ export async function createWorkspace(
   */
   await db
     .insert(schema.workspace)
-    .values({ organizationId, name: trimmedName, slug, timezone })
+    .values({ organizationId, name: trimmedName, slug, timezone: canonicalTimezone(timezone) })
     .onConflictDoNothing({ target: schema.workspace.organizationId });
 
   /*

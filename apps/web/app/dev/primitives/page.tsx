@@ -16,12 +16,14 @@ import {
   Field,
   Fieldset,
   Form,
+  CopyField,
   Heading,
   HelpText,
   Icon,
   IconButton,
   Input,
   Label,
+  PasswordInput,
   RadioGroup,
   Row,
   Select,
@@ -539,6 +541,12 @@ export default function PrimitivesPage() {
                   ]}
                 />
               </Fieldset>
+
+              <Field label="Password" hint="Shown or hidden with the toggle.">
+                {(control) => <PasswordInput {...control} defaultValue="correct horse" />}
+              </Field>
+
+              <CopyField label="Invite link" value="https://voxai.example/accept-invitation/abc123" />
 
               <Stack gap="sm">
                 <Label htmlFor="standalone" required>

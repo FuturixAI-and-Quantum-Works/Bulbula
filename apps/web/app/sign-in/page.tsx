@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Text } from "@voxai/ui";
+import { Text, TextLink } from "@voxai/ui";
 import { AuthCard } from "../../components/AuthCard";
 import { SignInForm } from "../../components/SignInForm";
 import { enabledSocialProviders } from "../../lib/env";
-import { safeNextPath } from "../../lib/next-path";
+import { prefillEmail, safeNextPath } from "../../lib/next-path";
 import { getSession } from "../../lib/session";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Sign in" };
 /**
  * Sign in.
  *
- * Outside the dashboard route group, so it renders without the shell — there is no
+ * Outside the dashboard route group, so it renders without the shell: there is no
  * workspace to build a sidebar around yet.
  *
  * Two things this page owes the rest of the app. It honours `next`, which is how
@@ -23,9 +23,12 @@ export const metadata: Metadata = { title: "Sign in" };
  *
  * `getSession` rather than `requireSession`, because requiring a session on the
  * sign-in page would redirect it to itself.
+ *
+ * There is no "forgot password" link. This deployment sends no email, so a reset link
+ * could never arrive, and a control that cannot work is worse than none.
  */
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next } = await searchParams;
+  const { next, email } = await searchParams;
   const nextPath = safeNextPath(next);
 
   // An already-signed-in user landing here has almost certainly used a stale
@@ -35,6 +38,10 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   if (session !== null) {
     redirect(nextPath);
   }
+
+  // An invitation link names the address it was issued to. Only a prefill: the form
+  // still takes whatever the user types.
+  const defaultEmail = prefillEmail(email);
 
   return (
     <AuthCard
@@ -47,11 +54,24 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
             The destination carries `next` on, so signing up instead of in does not
             lose where the user was originally going.
           */}
-          <Link href={`/sign-up?next=${encodeURIComponent(nextPath)}`}>Create an account</Link>
+          <TextLink
+            as={Link}
+            variant="inline"
+            tone="accent"
+            href={`/sign-up?next=${encodeURIComponent(nextPath)}${
+              defaultEmail === "" ? "" : `&email=${encodeURIComponent(defaultEmail)}`
+            }`}
+          >
+            Create an account
+          </TextLink>
         </Text>
       }
     >
-      <SignInForm nextPath={nextPath} social={enabledSocialProviders()} />
+      <SignInForm
+        nextPath={nextPath}
+        social={enabledSocialProviders()}
+        defaultEmail={defaultEmail}
+      />
     </AuthCard>
   );
 }

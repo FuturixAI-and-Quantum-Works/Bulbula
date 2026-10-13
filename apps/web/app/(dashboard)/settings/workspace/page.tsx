@@ -14,13 +14,11 @@ import {
 import { getDb, schema } from "@voxai/db";
 import { DeleteWorkspaceDialog } from "../../../../components/DeleteWorkspaceDialog";
 import { WorkspaceDetailsForm } from "../../../../components/WorkspaceDetailsForm";
-import {
-  WorkspaceMembers,
-  type InvitationRow,
-  type MemberRow,
-} from "../../../../components/WorkspaceMembers";
+import { WorkspaceInvites, type InvitationRow } from "../../../../components/WorkspaceInvites";
+import { WorkspaceMembers, type MemberRow } from "../../../../components/WorkspaceMembers";
 import { getAuth } from "../../../../lib/auth";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
+import { canonicalTimezone, timezoneOptions } from "../../../../lib/timezones";
 
 export const metadata: Metadata = { title: "Workspace" };
 
@@ -37,27 +35,11 @@ export const metadata: Metadata = { title: "Workspace" };
  * not the boundary — every mutation re-checks it.
  */
 
-/**
- * The zones offered in the picker.
- *
- * `UTC` is prepended because `Intl.supportedValuesOf("timeZone")` returns only the IANA
- * *region* zones and omits `UTC` itself — verified against Node, which reports 418 zones
- * with `UTC` absent. Since `UTC` is the column's own default and a perfectly reasonable
- * answer for a distributed team, a picker built from that list alone would fail to offer
- * the single most likely value, and a validator built on membership alone would reject it.
- * The server action validates with `isValidTimezone`, which accepts both.
- */
-function timezoneOptions(current: string): readonly string[] {
-  const zones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
-  // A workspace saved with an alias this runtime does not list would otherwise have its
-  // own zone missing from the picker, and the select would silently show the first option
-  // as if that were the stored value.
-  return zones.includes(current) ? zones : [current, ...zones];
-}
-
 export default async function WorkspaceSettingsPage() {
   const { user, workspace } = await requireWorkspace("/settings/workspace");
   const canManage = canAdminister(workspace.role);
+  // A workspace saved before zones were canonicalised may carry a legacy spelling.
+  const timezone = canonicalTimezone(workspace.timezone);
 
   const auth = getAuth();
   const requestHeaders = await headers();
@@ -119,7 +101,7 @@ export default async function WorkspaceSettingsPage() {
   const createdAt = workspaceRows[0]?.createdAt ?? null;
 
   return (
-    <PageBody>
+    <PageBody className="max-w-3xl">
       <PageHeader
         eyebrow="Settings"
         title="Workspace"
@@ -136,8 +118,8 @@ export default async function WorkspaceSettingsPage() {
             <WorkspaceDetailsForm
               name={workspace.name}
               slug={workspace.slug}
-              timezone={workspace.timezone}
-              timezones={timezoneOptions(workspace.timezone)}
+              timezone={timezone}
+              timezones={timezoneOptions(timezone)}
             />
           ) : (
             /*
@@ -151,7 +133,7 @@ export default async function WorkspaceSettingsPage() {
                 items={[
                   { term: "Name", value: workspace.name },
                   { term: "URL slug", value: workspace.slug },
-                  { term: "Timezone", value: workspace.timezone },
+                  { term: "Timezone", value: timezone },
                   { term: "Your role", value: workspace.role },
                 ]}
               />
@@ -176,10 +158,12 @@ export default async function WorkspaceSettingsPage() {
 
       <WorkspaceMembers
         members={members}
-        invitations={pendingInvitations}
+        workspaceName={workspace.name}
         currentUserId={user.id}
         canManage={canManage}
       />
+
+      <WorkspaceInvites invitations={pendingInvitations} canManage={canManage} />
 
       {/*
         The danger zone, and only for the owner. An admin can invite and remove people;

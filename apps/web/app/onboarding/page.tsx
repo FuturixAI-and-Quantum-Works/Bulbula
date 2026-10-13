@@ -7,6 +7,7 @@ import { OnboardingForm } from "../../components/OnboardingForm";
 import { getAuth } from "../../lib/auth";
 import { safeNextPath } from "../../lib/next-path";
 import { requireSession } from "../../lib/session";
+import { timezoneOptions } from "../../lib/timezones";
 import { headers } from "next/headers";
 
 export const metadata: Metadata = { title: "Create your workspace" };
@@ -69,12 +70,12 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/onboa
     zones and omits it, while it is both the column's default and a perfectly
     reasonable answer for a distributed team.
   */
-  const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
+  const timezones = timezoneOptions();
 
   return (
     <AuthCard
       title="Create your workspace"
-      description="A workspace holds your agents, your numbers, and everything they do. You can invite the rest of your team once it exists."
+      description="A workspace holds your agents, numbers and calls. Everything here can be changed later in settings."
     >
       <OnboardingForm nextPath={nextPath} timezones={timezones} />
     </AuthCard>

@@ -49,3 +49,35 @@ export function safeNextPath(next: string | string[] | undefined): string {
 
   return next;
 }
+
+/** Where an invitation link lands. A new account that arrives here skips onboarding. */
+export const INVITATION_PATH_PREFIX = "/accept-invitation/";
+
+/**
+ * Where a brand-new account goes first.
+ *
+ * Onboarding, which creates the workspace a new account needs, with one exception.
+ * Someone following an invitation is about to join a workspace that already exists, and
+ * making them create an empty one first leaves them with a second workspace they did not
+ * want and an invitation page they have to find again.
+ */
+export function afterSignUpPath(nextPath: string): string {
+  if (nextPath.startsWith(INVITATION_PATH_PREFIX)) {
+    return nextPath;
+  }
+  return `/onboarding?next=${encodeURIComponent(nextPath)}`;
+}
+
+/**
+ * The `email` query parameter as a prefill for the sign-in and sign-up forms.
+ *
+ * An invitation link names the address it was issued to, so the form can start with it.
+ * Only a prefill: it is rendered into an input the user can edit, never followed or
+ * trusted, and a repeated parameter is ignored for the reason `safeNextPath` gives.
+ */
+export function prefillEmail(email: string | string[] | undefined): string {
+  if (email === undefined || Array.isArray(email)) {
+    return "";
+  }
+  return email.slice(0, 320);
+}

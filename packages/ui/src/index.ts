@@ -209,12 +209,16 @@ export { TriggerButton, type TriggerButtonProps } from "./TriggerButton";
 
 // Form controls
 export { Input, type InputProps, type InputSize } from "./Input";
+// A password `Input` with a show/hide toggle. Separate from `Input` because the
+// visibility state and the toggle's name belong to this one field type.
+export { PasswordInput, type PasswordInputProps } from "./PasswordInput";
 export { Textarea, type TextareaProps, type TextareaSize } from "./Textarea";
 export { Select, type SelectProps, type SelectSize } from "./Select";
 // Several values from a short list, in one field. For a long, searchable list a
 // combobox would be the next step; this is the check-row list under a trigger.
 export { MultiSelect, type MultiSelectOption, type MultiSelectProps } from "./MultiSelect";
-// A value to copy elsewhere, such as a URL to paste into another product's settings.
+// A value to copy elsewhere: a webhook URL for another product's settings, or an
+// invite link to hand to someone.
 export { CopyField, type CopyFieldProps } from "./CopyField";
 export { Checkbox, type CheckboxProps, type CheckboxSize } from "./Checkbox";
 export { Switch, type SwitchProps, type SwitchSize } from "./Switch";

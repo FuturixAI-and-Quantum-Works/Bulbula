@@ -9,6 +9,7 @@ import { isValidTimezone } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { getAuth } from "../../../../lib/auth";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
+import { canonicalTimezone } from "../../../../lib/timezones";
 
 /**
  * Changing the workspace: its details, its members, and its existence.
@@ -95,6 +96,8 @@ export type InviteResult =
        */
       readonly invitationId: string;
       readonly email: string;
+      /** When the link stops working, so the UI can say so beside it. */
+      readonly expiresAt: Date;
     }
   | { readonly status: "error"; readonly message: string; readonly field?: string };
 
@@ -147,9 +150,16 @@ const detailsSchema = z.object({
    * `isValidTimezone` in `@voxai/core` formats a date in the zone and reports whether
    * the runtime accepted it, which admits `UTC` and every alias besides.
    */
-  timezone: z.string().min(1).max(64).refine(isValidTimezone, {
-    message: "That is not a timezone this server recognises.",
-  }),
+  timezone: z
+    .string()
+    .min(1)
+    .max(64)
+    .refine(isValidTimezone, {
+      message: "That is not a timezone this server recognises.",
+    })
+    // Stored under its current registry name, so a legacy spelling a browser reports
+    // is never saved and shown beside its canonical twin.
+    .transform(canonicalTimezone),
 });
 
 const inviteSchema = z.object({
@@ -314,7 +324,12 @@ export async function inviteMember(input: { email: string; role: string }): Prom
     }
 
     revalidatePath("/settings/workspace");
-    return { status: "invited", invitationId: invitation.id, email: parsed.data.email };
+    return {
+      status: "invited",
+      invitationId: invitation.id,
+      email: parsed.data.email,
+      expiresAt: invitation.expiresAt,
+    };
   } catch (cause) {
     /*
       The plugin's own refusals are the expected failures here — already a member,

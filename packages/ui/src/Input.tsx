@@ -124,6 +124,12 @@ export type InputProps = Omit<
   startAdornment?: React.ReactNode;
   /** Trailing icon or unit, for example "ms" on a duration field. */
   endAdornment?: React.ReactNode;
+  /**
+   * An interactive control inside the trailing edge, such as a show-password or
+   * copy button. Unlike an adornment it is announced and takes clicks, so it must
+   * carry its own accessible name.
+   */
+  endAction?: React.ReactNode;
   /** Text-entry type. Defaults to `text`. */
   type?: InputType;
   /**
@@ -147,6 +153,7 @@ export function Input({
   invalid = false,
   startAdornment,
   endAdornment,
+  endAction,
   type = "text",
   disabled = false,
   className,
@@ -173,6 +180,11 @@ export function Input({
         <span aria-hidden="true" className={adornment}>
           {endAdornment}
         </span>
+      )}
+      {endAction === undefined ? null : (
+        // Pulled in by the wrapper's own padding so a square icon button sits flush
+        // with the border instead of floating a padding's width away from it.
+        <span className="inline-flex items-center shrink-0 -me-2">{endAction}</span>
       )}
     </div>
   );

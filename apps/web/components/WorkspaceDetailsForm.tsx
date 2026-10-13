@@ -1,7 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { Button, Field, Form, HelpText, Input, Row, Select, Stack, toast } from "@voxai/ui";
+import { useEffect, useState } from "react";
+import {
+  Box,
+  Button,
+  Callout,
+  Divider,
+  Field,
+  Form,
+  Icon,
+  Input,
+  Row,
+  Select,
+  Status,
+  toast,
+} from "@voxai/ui";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { updateWorkspaceDetails } from "../app/(dashboard)/settings/workspace/actions";
 
 /**
@@ -11,6 +25,13 @@ import { updateWorkspaceDetails } from "../app/(dashboard)/settings/workspace/ac
  * calling window is measured in it, so a workspace left on the wrong zone rings people
  * at four in the morning and nobody understands why until they look here. Its hint says
  * so rather than describing what a timezone is.
+ *
+ * ## Unsaved changes
+ *
+ * The footer says which state the form is in, in words: "Unsaved changes" with a warning
+ * dot, or "All changes saved". Save stays disabled until something differs from what is
+ * stored, so a "Saved" toast always corresponds to a real change, and Discard puts the
+ * stored values back. Leaving the page with edits pending asks the browser to confirm.
  */
 
 export type WorkspaceDetailsFormProps = {
@@ -26,27 +47,49 @@ export type WorkspaceDetailsFormProps = {
 };
 
 export function WorkspaceDetailsForm({
-  name: initialName,
-  slug: initialSlug,
-  timezone: initialTimezone,
+  name: savedName,
+  slug: savedSlug,
+  timezone: savedTimezone,
   timezones,
 }: WorkspaceDetailsFormProps) {
-  const [name, setName] = useState(initialName);
-  const [slug, setSlug] = useState(initialSlug);
-  const [timezone, setTimezone] = useState(initialTimezone);
+  const [name, setName] = useState(savedName);
+  const [slug, setSlug] = useState(savedSlug);
+  const [timezone, setTimezone] = useState(savedTimezone);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<string | null>(null);
 
-  /**
-   * Whether anything actually changed.
-   *
-   * The button stays disabled otherwise, so a save that would do nothing cannot be
-   * submitted — which also means a "Saved" toast always corresponds to a real change.
-   */
-  const isDirty = name !== initialName || slug !== initialSlug || timezone !== initialTimezone;
+  const isDirty = name !== savedName || slug !== savedSlug || timezone !== savedTimezone;
+
+  useEffect(() => {
+    if (!isDirty) {
+      return;
+    }
+    // The browser shows its own generic prompt; the string is ignored by modern ones,
+    // but setting `returnValue` is what triggers it.
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty]);
+
+  function handleDiscard(): void {
+    setName(savedName);
+    setSlug(savedSlug);
+    setTimezone(savedTimezone);
+    setError(null);
+    setInvalidField(null);
+  }
 
   async function handleSubmit(): Promise<void> {
+    if (name.trim() === "") {
+      setError("Give the workspace a name.");
+      setInvalidField("name");
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
     setInvalidField(null);
@@ -63,14 +106,18 @@ export function WorkspaceDetailsForm({
     toast.success("Workspace updated");
   }
 
+  const fieldError = (field: string) =>
+    invalidField === field && error !== null ? error : undefined;
+
   return (
-    <Form onSubmit={() => void handleSubmit()}>
-      <Stack gap="lg">
+    <Form noValidate onSubmit={() => void handleSubmit()}>
+      <Box className="grid gap-x-4 gap-y-6 md:grid-cols-2">
         <Field
           label="Name"
-          hint="Shown in the workspace switcher and on invitations."
+          hint={fieldError("name") === undefined ? "Shown in the workspace switcher." : undefined}
+          error={fieldError("name")}
           required
-          {...(invalidField === "name" && error !== null ? { error } : {})}
+          className="md:col-span-2"
         >
           {(control) => (
             <Input
@@ -84,9 +131,13 @@ export function WorkspaceDetailsForm({
 
         <Field
           label="URL slug"
-          hint="Lowercase letters, numbers, and hyphens. Changing it breaks existing links to this workspace."
+          hint={
+            fieldError("slug") === undefined
+              ? "Lowercase letters, numbers, hyphens. Changing it breaks existing links."
+              : undefined
+          }
+          error={fieldError("slug")}
           required
-          {...(invalidField === "slug" && error !== null ? { error } : {})}
         >
           {(control) => (
             <Input
@@ -106,9 +157,13 @@ export function WorkspaceDetailsForm({
 
         <Field
           label="Timezone"
-          hint="Campaign calling windows are measured in this zone, so calls land at a reasonable local hour."
+          hint={
+            fieldError("timezone") === undefined
+              ? "Campaign calling windows are measured in this zone."
+              : undefined
+          }
+          error={fieldError("timezone")}
           required
-          {...(invalidField === "timezone" && error !== null ? { error } : {})}
         >
           {(control) => (
             <Select
@@ -124,19 +179,36 @@ export function WorkspaceDetailsForm({
             </Select>
           )}
         </Field>
+      </Box>
 
-        {error !== null && invalidField === null ? (
-          <HelpText tone="error" role="alert">
-            {error}
-          </HelpText>
-        ) : null}
+      {error !== null && invalidField === null ? (
+        <Callout
+          tone="danger"
+          live
+          icon={<Icon icon={AlertCircleIcon} size="sm" />}
+          title={error}
+        />
+      ) : null}
 
-        <Row gap="sm" justify="end">
+      <Divider subtle />
+
+      <Row gap="md" justify="between" wrap={false}>
+        {isDirty ? (
+          <Status tone="warning">Unsaved changes</Status>
+        ) : (
+          <Status tone="neutral">All changes saved</Status>
+        )}
+        <Row gap="sm" wrap={false}>
+          {isDirty ? (
+            <Button variant="ghost" onClick={handleDiscard} disabled={isSubmitting}>
+              Discard
+            </Button>
+          ) : null}
           <Button type="submit" variant="primary" loading={isSubmitting} disabled={!isDirty}>
             Save changes
           </Button>
         </Row>
-      </Stack>
+      </Row>
     </Form>
   );
 }

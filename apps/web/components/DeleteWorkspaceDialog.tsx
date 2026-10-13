@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Card, Dialog, Field, Input, Row, Stack, Text, toast } from "@voxai/ui";
+import { Button, Card, Dialog, Field, Input, Row, Stack, Text } from "@voxai/ui";
 import { deleteWorkspace } from "../app/(dashboard)/settings/workspace/actions";
 
 /**
@@ -59,7 +59,6 @@ export function DeleteWorkspaceDialog({ workspaceName }: DeleteWorkspaceDialogPr
 
     if (result.status === "error") {
       setError(result.message);
-      toast.error("Workspace not deleted", { description: result.message });
     }
   }
 
@@ -72,33 +71,32 @@ export function DeleteWorkspaceDialog({ workspaceName }: DeleteWorkspaceDialogPr
         rhythm as "Save changes".
       */}
       <Card tone="danger">
-        <Stack gap="md">
-          <Stack gap="xs">
+        <Row gap="lg" justify="between" align="center" wrap={false} stackOnMobile>
+          <Stack gap="xs" className="min-w-0">
             <Text size="sm" weight="semibold">
               Delete this workspace
             </Text>
-            <Text size="sm" prose>
-              Deleting {workspaceName} removes every agent, call, recording, phone number, knowledge
-              base, and provider credential it owns. Nothing can be recovered afterwards, including
-              the encrypted provider keys.
+            <Text size="sm" tone="muted" prose>
+              Removes every agent, call, recording, phone number, knowledge base, and provider
+              credential in {workspaceName}. Nothing can be recovered afterwards, including the
+              encrypted provider keys.
             </Text>
           </Stack>
 
-          <Row justify="end">
-            <Button
-              variant="danger"
-              onClick={() => {
-                // Reset on open rather than on close, so a half-typed name from a
-                // previous attempt is never sitting in the field with the button live.
-                setConfirmation("");
-                setError(null);
-                setIsOpen(true);
-              }}
-            >
-              Delete workspace
-            </Button>
-          </Row>
-        </Stack>
+          <Button
+            variant="danger"
+            className="shrink-0"
+            onClick={() => {
+              // Reset on open rather than on close, so a half-typed name from a
+              // previous attempt is never sitting in the field with the button live.
+              setConfirmation("");
+              setError(null);
+              setIsOpen(true);
+            }}
+          >
+            Delete workspace
+          </Button>
+        </Row>
       </Card>
 
       <Dialog
@@ -129,16 +127,11 @@ export function DeleteWorkspaceDialog({ workspaceName }: DeleteWorkspaceDialogPr
       >
         <Stack gap="lg">
           <Text size="sm" prose>
-            Every agent, call, recording, phone number, knowledge base, and provider credential in
-            this workspace will be deleted. Anyone you have invited will lose access immediately.
+            This deletes the workspace for everyone in it. Members and anyone with a pending
+            invitation lose access immediately.
           </Text>
 
-          <Field
-            label={`Type ${workspaceName} to confirm`}
-            hint="This has to match exactly."
-            required
-            {...(error !== null ? { error } : {})}
-          >
+          <Field label={`Type ${workspaceName} to confirm`} required error={error ?? undefined}>
             {(control) => (
               <Input
                 {...control}

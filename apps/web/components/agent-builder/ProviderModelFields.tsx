@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { findProvider, providers, type Provider, type ProviderKind } from "@voxai/core";
-import { Field, Select } from "@voxai/ui";
+import { Field, Input, Select } from "@voxai/ui";
 
 /**
  * The provider picker and its model picker, driven by the registry.
@@ -71,17 +72,39 @@ export function ProviderModelFields({
     on a config the user needs to see in order to fix.
   */
   const models = selected !== undefined && "models" in selected ? selected.models : [];
+  const prompt =
+    selected !== undefined && "modelPrompt" in selected ? selected.modelPrompt : undefined;
 
-  /**
-   * Whether the stored model is absent from the provider's list.
-   *
-   * It is offered anyway, as its own option. The registry's model lists are a
-   * starting point rather than a constraint — providers ship models weekly and
-   * `modelIdSchema` accepts any non-empty string — so a model we do not list yet is
-   * a value the user may be entirely right about. Dropping it from the select would
-   * silently rewrite their config on the next save.
-   */
-  const isUnlisted = model !== "" && !models.includes(model);
+  /*
+    Whether the user is typing a model id rather than picking one.
+
+    The registry's lists are suggestions: providers ship models weekly and
+    `modelIdSchema` accepts any non-empty string, so a stored model we do not list is
+    a value the user may be right about. It opens in the text field rather than being
+    dropped from the select, which would rewrite their config on the next save.
+
+    Derived from the value on every render rather than captured once, so a discard
+    or reload that swaps the model underneath still shows the right control. The
+    state only covers the moment after "Another model…" is picked, when the id is
+    still empty.
+  */
+  const [choseOwnId, setChoseOwnId] = useState(false);
+  const isTypingOwnId = choseOwnId || (model !== "" && !models.includes(model));
+
+  const modelIdInput = (label: string, hint: string, placeholder: string) => (
+    <Field label={label} hint={hint} required error={modelError}>
+      {(control) => (
+        <Input
+          {...control}
+          value={model}
+          placeholder={placeholder}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => onChange({ provider, model: event.target.value.trim() })}
+        />
+      )}
+    </Field>
+  );
 
   return (
     <>
@@ -95,6 +118,7 @@ export function ProviderModelFields({
               const nextEntry = findProvider(kind, nextProvider);
               const nextModels =
                 nextEntry !== undefined && "models" in nextEntry ? nextEntry.models : [];
+              setChoseOwnId(false);
               // The first model rather than an empty string: the registry lists the
               // recommended one first, and a provider with no model selected cannot
               // be saved.
@@ -110,32 +134,46 @@ export function ProviderModelFields({
         )}
       </Field>
 
-      <Field label={modelLabel} hint={modelHint} required error={modelError}>
-        {(control) => (
-          <Select
-            {...control}
-            value={model}
-            /*
-              Always a definite string rather than a conditional `undefined`. Under
-              `exactOptionalPropertyTypes` an explicit `undefined` is not the same as
-              an absent prop and `Select` rejects it, and the conditional-spread
-              workaround is banned by `anti-slop/no-conditional-empty-object-spread`.
-              The option is hidden whenever a real model is selected, so stating it
-              unconditionally costs nothing — and an OpenAI-compatible endpoint ships
-              no model list at all, where the empty select needs to say why.
-            */
-            placeholder={models.length === 0 && !isUnlisted ? "No models listed" : "Select a model"}
-            onChange={(event) => onChange({ provider, model: event.target.value })}
-          >
-            {models.map((entry) => (
-              <option key={entry} value={entry}>
-                {entry}
-              </option>
-            ))}
-            {isUnlisted ? <option value={model}>{model} (not in our list)</option> : null}
-          </Select>
-        )}
-      </Field>
+      {models.length === 0 ? (
+        // Nothing to suggest, as with a self-hosted server or an Azure deployment, so
+        // the id is typed.
+        modelIdInput(
+          prompt?.label ?? modelLabel,
+          prompt?.hint ?? modelHint,
+          prompt?.placeholder ?? "",
+        )
+      ) : (
+        <>
+          <Field label={modelLabel} hint={modelHint} required error={modelError}>
+            {(control) => (
+              <Select
+                {...control}
+                value={isTypingOwnId ? OWN_MODEL_ID : model}
+                placeholder="Select a model"
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setChoseOwnId(next === OWN_MODEL_ID);
+                  onChange({ provider, model: next === OWN_MODEL_ID ? "" : next });
+                }}
+              >
+                {models.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry}
+                  </option>
+                ))}
+                <option value={OWN_MODEL_ID}>Another model…</option>
+              </Select>
+            )}
+          </Field>
+          {isTypingOwnId ? modelIdInput("Model id", "Exactly as the provider names it.", "") : null}
+        </>
+      )}
     </>
   );
 }
+
+/**
+ * The select value standing for "I will type it". Not a valid model id anywhere,
+ * since none contains a newline.
+ */
+const OWN_MODEL_ID = "\n";

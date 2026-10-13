@@ -427,6 +427,54 @@ try {
     check("a call with no idempotency key inserts", keyless.ok);
   }
 
+  // --- browser test calls --------------------------------------------------
+  const webCall = (staleBefore) =>
+    store.createWebCall({
+      workspaceId: workspace.id,
+      agentId: agent.id,
+      agentVersion: 1,
+      limit: 2,
+      staleBefore,
+    });
+  const longAgo = new Date(Date.now() - 60_000);
+
+  const firstWeb = await webCall(longAgo);
+  const secondWeb = await webCall(longAgo);
+  const thirdWeb = await webCall(longAgo);
+  check("two web calls fit under a limit of two", firstWeb.ok && secondWeb.ok);
+  check("a third is rate limited", !thirdWeb.ok && thirdWeb.error.code === "rate_limited");
+
+  const firstWebRow = await store.loadCall(firstWeb.ok ? firstWeb.value.callId : null);
+  check(
+    "a web call is queued with no numbers",
+    firstWebRow.ok &&
+      firstWebRow.value.status === "queued" &&
+      firstWebRow.value.direction === "web" &&
+      firstWebRow.value.telephonyProvider === "web" &&
+      firstWebRow.value.fromNumber === null,
+  );
+
+  await store.markCallStarted({ callId: firstWeb.value.callId, workspaceId: workspace.id });
+  const startedWeb = await store.loadCall(firstWeb.value.callId);
+  check(
+    "markCallStarted moves a queued call to in_progress",
+    startedWeb.ok && startedWeb.value.status === "in_progress" && startedWeb.value.startedAt !== null,
+  );
+
+  // Every queued web call counts as abandoned once `staleBefore` is in the future. The second
+  // call is cancelled, the started one keeps its slot, and so one slot frees up.
+  const afterStale = await webCall(new Date(Date.now() + 60_000));
+  check("a stale queued web call frees its slot", afterStale.ok);
+  const abandoned = await store.loadCall(secondWeb.value.callId);
+  check("the abandoned web call is cancelled", abandoned.ok && abandoned.value.status === "canceled");
+
+  await store.markCallStarted({ callId: secondWeb.value.callId, workspaceId: workspace.id });
+  const stillCancelled = await store.loadCall(secondWeb.value.callId);
+  check(
+    "markCallStarted never revives a cancelled call",
+    stillCancelled.ok && stillCancelled.value.status === "canceled",
+  );
+
   // A released number must stop routing, or a customer who gave up a number keeps answering
   // calls to it.
   await db

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import {
   appError,
   err,
@@ -380,6 +380,120 @@ export async function createOutboundCall(params: {
     return err(appError("internal", "The call record was not created.", { retryable: true }));
   }
   return ok({ callId: row.id, reused: false });
+}
+
+/**
+ * Creates the queued row for a browser test call, unless the workspace has too many running.
+ *
+ * The count and the insert share one transaction behind a per-workspace advisory lock.
+ * Without the lock, two tabs pressing "Talk to agent" together both count one running call,
+ * both pass a limit of two, and both insert.
+ *
+ * A web call still `queued` past `staleBefore` is a browser that was handed a media URL and
+ * never connected, and that URL has expired. Those are cancelled here, before counting, so an
+ * abandoned attempt does not hold a slot. Re-running this converges: a row already cancelled
+ * no longer matches. Only the last hour is counted, so a row stranded `in_progress` by a
+ * crashed engine frees its slot without needing a reaper.
+ */
+export async function createWebCall(params: {
+  readonly workspaceId: string;
+  readonly agentId: string;
+  readonly agentVersion: number;
+  readonly limit: number;
+  readonly staleBefore: Date;
+}): Promise<Result<{ readonly callId: string }>> {
+  const db = getDb();
+  const countedSince = new Date(Date.now() - 60 * 60 * 1000);
+
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${params.workspaceId}))`);
+
+    const ofThisWorkspace = and(
+      eq(schema.call.workspaceId, params.workspaceId),
+      eq(schema.call.direction, "web"),
+    );
+
+    await tx
+      .update(schema.call)
+      .set({
+        status: "canceled",
+        endedAt: new Date(),
+        errorMessage: "The browser never connected to this test call.",
+      })
+      .where(
+        and(
+          ofThisWorkspace,
+          eq(schema.call.status, "queued"),
+          lt(schema.call.createdAt, params.staleBefore),
+        ),
+      );
+
+    const [running] = await tx
+      .select({ count: count() })
+      .from(schema.call)
+      .where(
+        and(
+          ofThisWorkspace,
+          inArray(schema.call.status, ["queued", "in_progress"]),
+          gt(schema.call.createdAt, countedSince),
+        ),
+      );
+
+    const active = running?.count ?? 0;
+    if (active >= params.limit) {
+      return err(
+        appError(
+          "rate_limited",
+          `${active === 1 ? "A test call is" : `${active} test calls are`} already running in this workspace. End one before starting another.`,
+          { details: { activeWebCalls: active, limit: params.limit }, retryable: true },
+        ),
+      );
+    }
+
+    const rows = await tx
+      .insert(schema.call)
+      .values({
+        workspaceId: params.workspaceId,
+        agentId: params.agentId,
+        agentVersion: params.agentVersion,
+        direction: "web",
+        status: "queued",
+        telephonyProvider: "web",
+        fromNumber: null,
+        toNumber: null,
+        variables: {},
+      })
+      .returning({ id: schema.call.id });
+
+    const row = rows[0];
+    if (row === undefined) {
+      return err(appError("internal", "The call record was not created.", { retryable: true }));
+    }
+    return ok({ callId: row.id });
+  });
+}
+
+/**
+ * Moves a queued call to `in_progress` as its media connects.
+ *
+ * Conditional on `queued`, so it can only ever start a call once, and never revives one that
+ * was cancelled while the browser was still connecting.
+ */
+export async function markCallStarted(params: {
+  readonly callId: string;
+  readonly workspaceId: string;
+}): Promise<void> {
+  const db = getDb();
+  await db
+    .update(schema.call)
+    .set({ status: "in_progress", startedAt: new Date() })
+    .where(
+      and(
+        eq(schema.call.id, params.callId),
+        eq(schema.call.workspaceId, params.workspaceId),
+        eq(schema.call.status, "queued"),
+      ),
+    );
 }
 
 /** Records the carrier's own call id, once it has accepted the call. */

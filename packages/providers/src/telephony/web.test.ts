@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { audioProfileFor } from "@voxai/core";
+import { installFakeWebSocket, onlySocket, settle } from "../testing/fake-socket";
 import { implementedTelephonyAdapters, telephonyFor } from "./registry";
 import { encodeBase64Audio } from "./wire";
 import { parseWebFrame, webAdapter } from "./web";
@@ -124,6 +125,33 @@ test("web frame: a hand-written frame is rejected as firmly as a carrier's", () 
 test("web frame: malformed JSON yields an error event rather than throwing", () => {
   const event = parseWebFrame("not json at all");
   assert.ok(event.type === "error");
+});
+
+test("web session: a live event reaches the browser as a server frame", async () => {
+  const restore = installFakeWebSocket();
+  try {
+    const session = webAdapter.attachMediaSocket({
+      socket: new WebSocket("wss://engine.example.com/media/call-1"),
+      signal: new AbortController().signal,
+    });
+    await settle();
+
+    await session.publish?.({ event: "user_speech", text: "hello" });
+    await session.publish?.({
+      event: "ended",
+      ended: { status: "failed", hangupReason: "provider_failure", message: "No key." },
+    });
+
+    assert.deepEqual(onlySocket().sentJson(), [
+      { event: "user_speech", text: "hello" },
+      {
+        event: "ended",
+        ended: { status: "failed", hangupReason: "provider_failure", message: "No key." },
+      },
+    ]);
+  } finally {
+    restore();
+  }
 });
 
 // -------------------------------------------------------------------- registry

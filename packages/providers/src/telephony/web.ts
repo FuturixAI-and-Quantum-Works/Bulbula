@@ -1,5 +1,13 @@
-import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
-import { z } from "zod";
+import {
+  appError,
+  audioProfileFor,
+  err,
+  ok,
+  webClientFrameSchema,
+  type AudioProfile,
+  type Result,
+  type WebServerFrame,
+} from "@voxai/core";
 import { socketMessages } from "../http";
 import type { AudioChunk } from "../types";
 import type {
@@ -44,7 +52,7 @@ const webAudio: AudioProfile = audioProfileFor(providerId);
 // ------------------------------------------------------------------- protocol
 
 /**
- * What the browser client sends us.
+ * Parses one frame from the browser client, against `webClientFrameSchema` in core.
  *
  * Audio arrives as base64 inside a JSON text frame rather than as a binary frame. Binary
  * would save the encoding overhead, but it cannot carry a timestamp, and without one there
@@ -52,58 +60,10 @@ const webAudio: AudioProfile = audioProfileFor(providerId);
  * capture clock is the only source for that, since network jitter makes our arrival time
  * useless. The overhead is a third more bytes on a 16kHz mono stream, which is not the
  * constraint on a browser call.
- */
-const clientStartSchema = z.object({
-  event: z.literal("start"),
-  callId: z.string().min(1),
-  streamId: z.string().min(1),
-  /** Whatever the client was handed when the call was created, echoed back. */
-  customParameters: z.record(z.string(), z.string()).optional(),
-});
-
-const clientMediaSchema = z.object({
-  event: z.literal("media"),
-  media: z.object({
-    /** Milliseconds since the client opened its capture, from the browser's clock. */
-    timestamp: z.coerce.number().min(0),
-    payload: z.string(),
-  }),
-});
-
-/**
- * The client reporting that queued playback reached a marker.
  *
- * This is the browser's equivalent of Twilio's `mark` echo, and it exists for the same
- * reason: audio sent is not audio heard. A browser buffers in its `AudioContext`, so the
- * gap is smaller than a carrier's but not zero, and barge-in still has to be driven by
- * what the caller has actually heard.
- */
-const clientMarkSchema = z.object({
-  event: z.literal("mark"),
-  mark: z.object({ name: z.string() }),
-});
-
-const clientDtmfSchema = z.object({
-  event: z.literal("dtmf"),
-  dtmf: z.object({ digit: z.string().min(1), timestamp: z.coerce.number().min(0).optional() }),
-});
-
-/** The client hanging up, as distinct from its socket dropping. */
-const clientStopSchema = z.object({
-  event: z.literal("stop"),
-  stop: z.object({ reason: z.string().optional() }).optional(),
-});
-
-const clientFrameSchema = z.discriminatedUnion("event", [
-  clientStartSchema,
-  clientMediaSchema,
-  clientMarkSchema,
-  clientDtmfSchema,
-  clientStopSchema,
-]);
-
-/**
- * Parses one frame from the browser client.
+ * The client's `mark` echo exists for the same reason as Twilio's: audio sent is not audio
+ * heard. A browser buffers in its `AudioContext`, so the gap is smaller than a carrier's but
+ * not zero, and barge-in still has to be driven by what the caller has actually heard.
  *
  * Validated as strictly as a carrier's frames, and for a sharper reason: this socket is
  * reachable by anything a user can point at it. The client is our code, but the connection
@@ -122,7 +82,7 @@ export function parseWebFrame(text: string): MediaEvent {
     };
   }
 
-  const parsed = clientFrameSchema.safeParse(json);
+  const parsed = webClientFrameSchema.safeParse(json);
   if (!parsed.success) {
     return {
       type: "error",
@@ -256,12 +216,14 @@ function parseWebhook(): Result<TelephonyWebhook> {
 
 // --------------------------------------------------------------- media session
 
+/** One engine-to-browser frame, serialised. */
+function serverFrame(value: WebServerFrame): string {
+  return JSON.stringify(value);
+}
+
 /** Audio to the browser, in the same shape the client sends. */
 function outboundMediaFrame(chunk: AudioChunk): string {
-  return JSON.stringify({
-    event: "media",
-    media: { payload: encodeBase64Audio(chunk.data) },
-  });
+  return serverFrame({ event: "media", media: { payload: encodeBase64Audio(chunk.data) } });
 }
 
 /**
@@ -312,17 +274,18 @@ function attachMediaSocket(params: {
      * The browser holds a shorter buffer than a carrier, but not a negligible one — enough
      * that without this the agent audibly keeps talking over an interruption.
      */
-    clear: () => send(JSON.stringify({ event: "clear" })),
+    clear: () => send(serverFrame({ event: "clear" })),
     /** Queues a marker the client echoes back once playback reaches it. */
-    mark: (name) => send(JSON.stringify({ event: "mark", mark: { name } })),
+    mark: (name) => send(serverFrame({ event: "mark", mark: { name } })),
     hangup: async () => {
       if (socket.readyState === WebSocket.OPEN) {
         // Told rather than just dropped, so the client can distinguish the agent ending the
         // call from its own connection failing, and show the right thing.
-        socket.send(JSON.stringify({ event: "hangup" }));
+        socket.send(serverFrame({ event: "hangup" }));
         socket.close(1000, "hangup");
       }
     },
+    publish: (event) => send(serverFrame(event)),
     close: async () => {
       if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
         socket.close();

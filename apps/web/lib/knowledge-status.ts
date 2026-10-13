@@ -1,19 +1,15 @@
-import type { BadgeTone } from "@voxai/ui";
+import type { StatusTone } from "@voxai/ui";
 
 /**
- * How ingestion states are named in the dashboard, and what the ingester actually
- * accepts.
+ * How ingestion states are named in the dashboard.
  *
- * ## Why the states are a string union rather than a Zod enum
+ * `knowledge_base.status` and `knowledge_source.status` are plain `text` columns with no
+ * `$type<>()` annotation, so a row can hold anything the worker has ever written. The
+ * per-source presentation is total for that reason: a value a newer worker wrote must
+ * render as something rather than throw on a page that lists twenty sources.
  *
- * `knowledge_base.status` and `knowledge_source.status` are plain `text` columns with a
- * `"pending"` default and no `$type<>()` annotation — unlike `campaign.status`, which is
- * typed. So a row can hold anything the worker has ever written, and the presentation
- * has to cope with a value it does not recognise rather than crashing a page over it.
- * `presentIngestStatus` is total for that reason.
- *
- * That untyped column is worth calling out as a schema gap: the four states below are a
- * convention shared between `knowledge-ingest.ts` and this file, enforced nowhere.
+ * A base has no state of its own here. `knowledgeBaseState` derives it from its sources,
+ * because the base column is a rollup only the worker maintains and it goes stale.
  */
 
 /** The states the worker writes. See `apps/worker/src/jobs/knowledge-ingest.ts`. */
@@ -22,86 +18,140 @@ export type IngestStatus = (typeof ingestStatuses)[number];
 
 export type IngestPresentation = {
   readonly label: string;
-  readonly tone: BadgeTone;
-  /** What the state means for the agent, which is the part that matters. */
+  readonly tone: StatusTone;
   readonly meaning: string;
 };
 
 const presentation = {
   pending: {
-    label: "Queued",
+    label: "Waiting to index",
     tone: "neutral",
-    // The honest version: queued means nothing has happened yet, and an agent
-    // retrieving now gets nothing from this source.
-    meaning: "Waiting to be indexed. The agent cannot quote from it yet.",
+    meaning: "Not indexed yet, so agents can't use it.",
   },
   processing: {
     label: "Indexing",
     tone: "info",
-    meaning: "Being fetched, split, and embedded.",
+    meaning: "Being read and split into passages.",
   },
   ready: {
-    label: "Searchable",
+    label: "Indexed",
     tone: "success",
-    meaning: "Indexed. The agent can quote from it mid-call.",
+    meaning: "Indexed and ready for agents to use.",
   },
   failed: {
-    label: "Failed",
+    label: "Failed to index",
     tone: "danger",
-    meaning: "Not indexed, so the agent cannot see any of it.",
+    meaning: "Not indexed, so agents can't use it.",
   },
 } as const satisfies Record<IngestStatus, IngestPresentation>;
 
-/**
- * Presents any status string, including one this build does not know.
- *
- * Total rather than a lookup, because the column is untyped `text`: a value written by
- * a newer worker must render as something rather than throwing on a page that lists
- * twenty sources.
- */
 export function presentIngestStatus(status: string): IngestPresentation {
   if (status in presentation) {
-    // SAFETY: the `in` check above established that `status` is one of this object's
-    // own keys, which is exactly what `IngestStatus` enumerates. The assertion narrows
-    // the index type only; it does not assume a value is present.
+    // SAFETY: the `in` check established that `status` is one of this object's own keys,
+    // which is exactly what `IngestStatus` enumerates.
     return presentation[status as IngestStatus];
   }
   return {
     label: status,
     tone: "neutral",
-    meaning: "An ingestion state this version does not recognise.",
+    meaning: "A state this version does not recognise.",
   };
+}
+
+/** Sources of one base, grouped the way the base's state reads them. */
+export type SourceCounts = {
+  readonly ready: number;
+  /** Pending and processing: nothing the agent can use yet, and not a failure. */
+  readonly waiting: number;
+  readonly failed: number;
+};
+
+export const knowledgeBaseStates = ["empty", "waiting", "ready", "partial", "failed"] as const;
+export type KnowledgeBaseState = (typeof knowledgeBaseStates)[number];
+
+/** Tallies per-source status strings. An unrecognised status counts as waiting. */
+export function countSources(statuses: Iterable<string>): SourceCounts {
+  let ready = 0;
+  let waiting = 0;
+  let failed = 0;
+  for (const status of statuses) {
+    if (status === "ready") ready += 1;
+    else if (status === "failed") failed += 1;
+    else waiting += 1;
+  }
+  return { ready, waiting, failed };
+}
+
+export function knowledgeBaseState(counts: SourceCounts): KnowledgeBaseState {
+  if (counts.ready + counts.waiting + counts.failed === 0) return "empty";
+  if (counts.waiting > 0) return "waiting";
+  if (counts.failed > 0) return counts.ready > 0 ? "partial" : "failed";
+  return "ready";
+}
+
+export type KnowledgeBasePresentation = {
+  readonly label: string;
+  readonly tone: StatusTone;
+  readonly meaning: string;
+};
+
+export const knowledgeBasePresentation = {
+  empty: {
+    label: "No sources",
+    tone: "neutral",
+    meaning: "Add a page to give agents something to look things up in.",
+  },
+  waiting: {
+    label: "Waiting to index",
+    tone: "neutral",
+    meaning: "Not indexed yet, so agents can't use it.",
+  },
+  ready: {
+    label: "Ready",
+    tone: "success",
+    meaning: "Every source is indexed.",
+  },
+  partial: {
+    label: "Partly indexed",
+    tone: "warning",
+    meaning: "Some sources failed to index. The rest are ready.",
+  },
+  failed: {
+    label: "Failed to index",
+    tone: "danger",
+    meaning: "No source could be indexed.",
+  },
+} as const satisfies Record<KnowledgeBaseState, KnowledgeBasePresentation>;
+
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** The one plain line under a base's name: what is in it, or what went wrong. */
+export function summarizeKnowledgeBase(counts: SourceCounts, passages: number): string {
+  const total = counts.ready + counts.waiting + counts.failed;
+  if (total === 0) return "No sources yet";
+  if (counts.failed > 0) return `${counts.failed} of ${plural(total, "source")} failed to index`;
+  if (passages === 0) return `${plural(total, "source")} · not indexed yet`;
+  return `${plural(total, "source")} · ${plural(passages, "passage")}`;
 }
 
 /**
  * File types the ingester will read, as extensions for a file picker's `accept`.
  *
- * Derived from `apps/worker/src/text/extract.ts`, which is the module that decides.
- * Kept narrow deliberately: the worker classifies by magic number first, so a `.pdf`
- * renamed to `.txt` is still refused, and offering it here would produce an upload that
- * appears to work and then fails.
+ * Derived from `apps/worker/src/text/extract.ts`, which classifies by magic number
+ * first, so a `.pdf` renamed to `.txt` is still refused.
  */
 export const ACCEPTED_SOURCE_EXTENSIONS = ".txt,.md,.markdown,.html,.htm,.csv,.json";
 
 /**
- * What the ingester refuses, and why, in the user's words.
- *
- * This exists because the refusal is a deliberate scope decision rather than a bug, and
- * a UI that lets a PDF upload succeed and then shows a failed row hours later is worse
- * than one that says so up front. `extract.ts` puts it plainly: pulling readable-looking
- * ASCII out of a PDF's raw bytes produces text that is 90% correct and silently corrupt
- * in the other 10%, and a knowledge base built on that gives the agent wrong answers to
- * quote at a caller with nothing reporting a failure.
+ * Why PDF and Office files are refused. A refusal is a scope decision, not a bug:
+ * `extract.ts` would rather fail than hand an agent text that is mostly right.
  */
 export const UNSUPPORTED_SOURCE_NOTE =
-  "PDF, Word, and Excel files are refused rather than half-read. Extracting text from them needs a real parser, and the alternative — scraping readable bytes out of the file — produces text that is mostly right and silently wrong in places, which the agent would then quote to a caller. Convert to plain text, Markdown, HTML, or CSV first.";
+  "PDF, Word, and Excel files can't be read reliably, so they are refused. Convert them to plain text, Markdown, HTML, or CSV first.";
 
 /**
- * Whether a filename looks like something the ingester will refuse.
- *
- * A pre-flight courtesy, not validation: the worker checks the bytes themselves, which
- * is the only check that cannot be fooled. This catches the common case at the point the
- * user picks the file, so the feedback is immediate rather than arriving as a failed row.
+ * Whether a filename looks like something the ingester will refuse. A courtesy at the
+ * moment of choosing; the worker checks the bytes, which cannot be fooled.
  */
 export function looksUnsupported(fileName: string): boolean {
   return /\.(pdf|docx?|xlsx?|pptx?|rtf|odt|pages|numbers|key)$/i.test(fileName.trim());

@@ -9,34 +9,12 @@ import { canAdminister, requireWorkspace } from "../../../lib/session";
 /**
  * Knowledge base mutations.
  *
- * ## The honest limitation, stated once here
+ * Nothing in the web app enqueues `knowledge.ingest`, and the worker's scheduler does not
+ * sweep for unqueued sources, so a source written here stays `pending`. The UI says
+ * "Waiting to index" rather than faking progress.
  *
- * **Nothing in the web app enqueues a worker job.** The queue is the Postgres `job`
- * table, but its job contract and enqueue logic live in the worker
- * (`apps/worker/src/queue/`), and the dashboard does not write to it — so a source
- * created here is written as `pending` and waits for the worker's scheduler to notice
- * it. Except the
- * scheduler reconciles campaigns, recordings, and rollups; it does **not** sweep for
- * unqueued knowledge sources. See `apps/worker/src/scheduling/tick.ts`.
- *
- * The consequence is real and the UI must not hide it: a source added through this
- * dashboard stays `pending` until something enqueues `knowledge.ingest` for it. Rather
- * than pretend otherwise with an optimistic "Indexing…" state, the surfaces say
- * "Queued" and explain that indexing runs in the worker. Fixing it properly means
- * either a scheduler step that reconciles pending sources — the same shape as the
- * recording reconciler, and the approach that fits this architecture — or an internal
- * enqueue endpoint on the worker. Both are a slice of their own, and inventing a
- * lifecycle here that the backend does not implement would be worse than the gap.
- *
- * ## File uploads
- *
- * A `file` source needs its bytes in object storage before the worker can read them,
- * and object storage is configured in the worker's environment rather than the web
- * app's — `S3_BUCKET` and friends are absent from `.env` entirely. So this action
- * accepts a URL source and refuses a file upload with an explanation, instead of
- * writing a row whose `storageKey` points nowhere. `knowledge-ingest.ts` already fails
- * such a row with "This uploaded source has no stored file to read", and producing that
- * deliberately would be a worse experience than declining up front.
+ * Only URL sources are accepted. A `file` source needs its bytes in object storage, which
+ * only the worker's environment configures, so a row written here would point nowhere.
  */
 
 export type KnowledgeActionResult =
@@ -54,10 +32,7 @@ export async function createKnowledgeBase(input: {
   const { workspace } = await requireWorkspace();
 
   if (!canAdminister(workspace.role)) {
-    return {
-      status: "error",
-      message: "Only an owner or admin can create a knowledge base, because indexing costs money.",
-    };
+    return { status: "error", message: "Only an owner or admin can create a knowledge base." };
   }
 
   const name = input.name.trim();
@@ -111,8 +86,7 @@ export async function createKnowledgeBase(input: {
 /**
  * Adds a URL source to a knowledge base.
  *
- * The row is written `pending`. See this file's header for why it does not start
- * indexing immediately, and why the UI says so rather than implying otherwise.
+ * The row is written `pending`. See this file's header.
  */
 export async function addUrlSource(input: {
   readonly knowledgeBaseId: string;
@@ -137,11 +111,11 @@ export async function addUrlSource(input: {
   try {
     parsedUrl = new URL(input.url.trim());
   } catch {
-    return { status: "error", message: "That is not a valid URL." };
+    return { status: "error", message: "That isn't a valid web address." };
   }
 
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-    return { status: "error", message: "Only http and https pages can be indexed." };
+    return { status: "error", message: "Only http and https pages can be added." };
   }
 
   const db = getDb();
@@ -229,8 +203,7 @@ export async function updateEmbeddingSettings(input: {
   if (!canAdminister(workspace.role)) {
     return {
       status: "error",
-      message:
-        "Only an owner or admin can change embedding settings, because re-indexing costs money.",
+      message: "Only an owner or admin can change the indexing service.",
     };
   }
 

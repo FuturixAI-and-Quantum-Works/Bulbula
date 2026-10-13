@@ -2,20 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
-import { Button, Dialog, Icon, Stack, Text, toast } from "@voxai/ui";
+import { Button, Dialog, Icon, Text, toast } from "@voxai/ui";
 import { deleteSource } from "../app/(dashboard)/knowledge/actions";
 
 /**
  * Removing one source from a knowledge base.
  *
- * ## Why this confirms
- *
- * Deleting a source takes its embedded passages with it, by cascade. That is the correct
- * behaviour — a source removed without its chunks would leave the agent still quoting
- * from a document the user believes is gone — but it also means the work of indexing is
- * lost, and re-adding the source costs the embedding fee again. The dialog says how many
- * passages go, because "remove this source" and "delete 42 searchable passages" are the
- * same action described at two different levels of honesty.
+ * Confirms because the source's indexed passages go with it by cascade, and the dialog
+ * says how many: "remove this source" and "delete 42 passages" are the same action.
  */
 
 export type DeleteSourceButtonProps = {
@@ -78,18 +72,11 @@ export function DeleteSourceButton({
           </>
         }
       >
-        <Stack gap="sm">
-          <Text size="sm" tone="muted">
-            {chunkCount === 0
-              ? "This source was never indexed, so no passages go with it."
-              : `Its ${chunkCount.toLocaleString("en-US")} indexed ${chunkCount === 1 ? "passage" : "passages"} go too, and the agent stops being able to quote from it immediately.`}
-          </Text>
-          {chunkCount === 0 ? null : (
-            <Text size="sm" tone="muted">
-              Adding it back means indexing it again, which costs the embedding fee a second time.
-            </Text>
-          )}
-        </Stack>
+        <Text size="sm" tone="muted">
+          {chunkCount === 0
+            ? "It was never indexed."
+            : `Its ${chunkCount.toLocaleString("en-US")} ${chunkCount === 1 ? "passage goes" : "passages go"} with it.`}
+        </Text>
       </Dialog>
     </>
   );

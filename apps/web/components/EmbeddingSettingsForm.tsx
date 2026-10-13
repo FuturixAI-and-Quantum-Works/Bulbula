@@ -5,17 +5,13 @@ import { Button, Callout, Field, Input, Row, Select, Stack, Text, toast } from "
 import { updateEmbeddingSettings } from "../app/(dashboard)/knowledge/actions";
 
 /**
- * Where a knowledge base's text is embedded: any OpenAI-compatible endpoint.
+ * The service that indexes a knowledge base: any OpenAI-compatible embeddings server.
  *
- * ## Why re-indexing is a second, explicit step
- *
- * A new model, width, or endpoint makes every stored vector incomparable with what the
- * new model produces, so the server deletes them and queues every source again. That
- * costs embedding fees and leaves the base empty until the worker catches up, so the
- * first save never does it silently: when passages are indexed, the server answers
- * with their count, and this form asks before sending the save again with the
- * confirmation. Changing only the API key needs no confirmation, because the vectors
- * stay valid.
+ * Re-indexing is a second, explicit step. A new model, output size, or service URL makes
+ * every stored vector incomparable with the new ones, so the server deletes them and
+ * queues every source again. When passages exist the first save returns their count and
+ * this form asks before resending with the confirmation. Changing only the key needs no
+ * confirmation, because the vectors stay valid.
  */
 
 /** The value the key select uses for "send no key". Not a provider id. */
@@ -76,8 +72,8 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
           setPendingDeletion(null);
           toast.success(
             result.isReindexing
-              ? "Saved. Every source is queued to be indexed with the new model."
-              : "Embedding settings saved.",
+              ? "Saved. Every source will be indexed again."
+              : "Indexing service saved.",
           );
           return;
       }
@@ -96,8 +92,8 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
     <Stack gap="md">
       <Row gap="md" align="start" className="grid grid-cols-1 md:grid-cols-2">
         <Field
-          label="Endpoint"
-          hint="The API root of any OpenAI-compatible server, such as http://localhost:11434/v1 for Ollama."
+          label="Service URL"
+          hint="Any OpenAI-compatible service, such as http://localhost:11434/v1 for Ollama."
         >
           {(control) => (
             <Input
@@ -108,7 +104,7 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
             />
           )}
         </Field>
-        <Field label="Model" hint="As the server names it, such as nomic-embed-text.">
+        <Field label="Model" hint="As the service names it, such as nomic-embed-text.">
           {(control) => (
             <Input
               {...control}
@@ -118,8 +114,8 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
           )}
         </Field>
         <Field
-          label="Dimensions"
-          hint="The width of the model's vectors, up to 1536. Every response is checked against it."
+          label="Output size"
+          hint="A number up to 1536. It must match what the model returns."
         >
           {(control) => (
             <Input
@@ -134,8 +130,8 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
           )}
         </Field>
         <Field
-          label="API key"
-          hint="Read from a connected provider. Local servers usually need none."
+          label="Key from"
+          hint="Uses the key of a connected provider. Local services usually need none."
         >
           {(control) => (
             <Select
@@ -163,18 +159,17 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
       {pendingDeletion === null ? (
         <Row gap="sm" align="center">
           <Button variant="primary" loading={isPending} onClick={() => save(false)}>
-            Save embedding settings
+            Save indexing service
           </Button>
         </Row>
       ) : (
-        <Callout tone="warning" title="This change re-indexes the whole knowledge base" live>
+        <Callout tone="warning" title="This change indexes the whole knowledge base again" live>
           <Stack gap="sm">
             <Text size="sm">
               {pendingDeletion.toLocaleString("en-US")}{" "}
-              {pendingDeletion === 1 ? "passage was" : "passages were"} embedded with the current
-              model, and vectors from two models cannot be compared. Saving deletes them and queues
-              every source again, which costs the embedding fee again. The agent finds nothing in
-              this base until indexing finishes.
+              {pendingDeletion === 1 ? "passage was" : "passages were"} indexed with the current
+              model, and passages from two models can't be mixed. Saving deletes them and queues
+              every source again. Agents find nothing in this base until indexing finishes.
             </Text>
             <Row gap="sm" align="center">
               <Button variant="danger" loading={isPending} onClick={() => save(true)}>

@@ -9,11 +9,9 @@ import { createKnowledgeBase } from "../app/(dashboard)/knowledge/actions";
 /**
  * Creating an empty knowledge base.
  *
- * Two fields, and no source picker. A base and its first source are separate steps
- * because the base carries settings that apply to everything in it — the chunk size and
- * the embedding model — and mixing "what is this collection" with "what is the first
- * document" into one form makes both harder to think about. The user lands on the base's
- * own page afterwards, which is where sources are added.
+ * Two fields, and no source picker: the base carries settings that apply to everything in
+ * it, so "what is this collection" and "what is the first page" stay separate steps. The
+ * user lands on the base's own page, where sources are added.
  */
 
 export function CreateKnowledgeBaseDialog() {
@@ -38,7 +36,7 @@ export function CreateKnowledgeBaseDialog() {
         return;
       }
 
-      toast.success("Knowledge base created. Add a source to give the agent something to read.");
+      toast.success("Knowledge base created. Add a page to get started.");
       setIsOpen(false);
       setName("");
       setDescription("");
@@ -61,7 +59,7 @@ export function CreateKnowledgeBaseDialog() {
         open={isOpen}
         onOpenChange={setIsOpen}
         title="New knowledge base"
-        description="A collection of documents one or more agents can search during a call."
+        description="A collection of pages your agents will be able to look things up in."
         footer={
           <>
             <Button variant="ghost" onClick={() => setIsOpen(false)}>
@@ -98,7 +96,7 @@ export function CreateKnowledgeBaseDialog() {
 
           <Field
             label="Description"
-            hint="Optional. Worth filling in when several bases could plausibly hold the same document."
+            hint="Optional. Helps when several bases could hold the same page."
           >
             {(control) => (
               <Textarea

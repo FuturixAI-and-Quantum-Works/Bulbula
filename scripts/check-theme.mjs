@@ -100,7 +100,6 @@ const EXPECTED_CLASSES = [
   // shorthand `var()` form is the one the component writes, and the two forms are
   // not interchangeable across every utility.
   "h-(--voxai-bar-height)",
-  "w-(--voxai-segment-width)",
   // The scrolling transcript panel's height. A namespace slip here (`--size-*`
   // rather than `--spacing-*`) emits no utility, and the panel then takes its
   // content's full height and runs a long call's transcript down the whole page

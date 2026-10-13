@@ -58,15 +58,13 @@ export {
 export { Sparkline, type SparklineProps } from "./Sparkline";
 // Charts, built from divs and theme tokens rather than a charting library: every
 // library ships its own colors and pixel dimensions, which is the token bypass
-// AGENTS.md §3 forbids. Both render an accessible table of the same figures
+// AGENTS.md §3 forbids. It renders an accessible table of the same figures
 // alongside the picture, because a picture of thirty numbers is nothing to a
 // screen reader.
 export { BarChart, type BarChartDatum, type BarChartProps } from "./BarChart";
-export { BreakdownBar, type BreakdownBarProps, type BreakdownSegment } from "./BreakdownBar";
-// A track split into several states of one whole, for progress rather than
-// composition: a campaign's contacts are done, dialling, failed, or waiting, and
-// four separate bars make that harder to read than one divided track. Distinct
-// from `BreakdownBar`, which compares parts of a total that is already complete.
+// A track split into several states of one whole: a campaign's contacts are
+// done, dialling, failed, or waiting, and four separate bars make that harder to
+// read than one divided track.
 export {
   ProgressBar,
   type ProgressBarProps,

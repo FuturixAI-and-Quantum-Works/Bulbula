@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { issueMediaToken, verifyMediaToken } from "./secrets.js";
+import { issueMediaToken, verifyMediaToken, WEB_CALL_TOKEN_TTL_MS } from "./secrets.js";
 
 /**
  * A stand-in master key. Never a real one — and note that nothing in these tests asserts on a
@@ -42,6 +42,13 @@ test("a token expires", () => {
 
   // Past it: a URL that leaked into a log stops being useful on its own.
   assert.equal(verifyMediaToken({ masterKey, callId, token, now: now + 11 * 60_000 }).ok, false);
+});
+
+test("a browser test call's token lives for one minute", () => {
+  const token = issueMediaToken({ masterKey, callId, now, ttlMs: WEB_CALL_TOKEN_TTL_MS });
+
+  assert.equal(verifyMediaToken({ masterKey, callId, token, now: now + 59_000 }).ok, true);
+  assert.equal(verifyMediaToken({ masterKey, callId, token, now: now + 61_000 }).ok, false);
 });
 
 test("the embedded expiry cannot be extended without breaking the signature", () => {

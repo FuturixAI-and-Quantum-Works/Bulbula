@@ -56,6 +56,15 @@ const MEDIA_TOKEN_LABEL = "voxai/engine/media-token/v1";
 const TOKEN_TTL_MS = 10 * 60 * 1000;
 
 /**
+ * How long a browser test call's media URL stays valid.
+ *
+ * The browser asks for the microphone before it creates the call, so it connects within a
+ * second or two of receiving the URL. A minute covers a slow network, and a URL leaked from
+ * a devtools panel or a proxy log dies almost at once.
+ */
+export const WEB_CALL_TOKEN_TTL_MS = 60_000;
+
+/**
  * Derives the token-signing key from the master secret.
  *
  * Per call rather than cached, matching `credentials.ts`: a derived key held in a
@@ -92,8 +101,9 @@ export function issueMediaToken(params: {
   readonly masterKey: string;
   readonly callId: string;
   readonly now?: number;
+  readonly ttlMs?: number;
 }): string {
-  const expiresAtMs = (params.now ?? Date.now()) + TOKEN_TTL_MS;
+  const expiresAtMs = (params.now ?? Date.now()) + (params.ttlMs ?? TOKEN_TTL_MS);
   return `${expiresAtMs}.${sign(params.masterKey, params.callId, expiresAtMs)}`;
 }
 

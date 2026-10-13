@@ -75,7 +75,7 @@ const embeddingResponseSchema = z.object({
 export type EmbeddingResult = {
   /** One vector per input, in input order. */
   readonly vectors: readonly (readonly number[])[];
-  /** Tokens billed, where the provider reported them. For the usage ledger. */
+  /** Tokens consumed, where the provider reported them. */
   readonly totalTokens: number;
 };
 

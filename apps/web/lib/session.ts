@@ -27,7 +27,6 @@ export type ActiveWorkspace = {
   organizationId: string;
   name: string;
   slug: string;
-  balanceMicros: number;
   timezone: string;
   /** The signed-in user's role in this workspace. */
   role: string;
@@ -80,7 +79,7 @@ export async function requireSession(returnTo?: string): Promise<{ user: Session
  *
  * This is what almost every dashboard page needs. It resolves the active
  * organization from the session, then joins to our own workspace row for the
- * domain state Better Auth does not hold: balance, timezone, plan.
+ * domain state Better Auth does not hold, such as the timezone.
  *
  * Redirects rather than throwing on each failure, because each one has a
  * specific recovery: no session means sign in, no workspace means finish
@@ -122,7 +121,6 @@ export async function requireWorkspace(returnTo?: string): Promise<{
       organizationId: schema.workspace.organizationId,
       name: schema.workspace.name,
       slug: schema.workspace.slug,
-      balanceMicros: schema.workspace.balanceMicros,
       timezone: schema.workspace.timezone,
     })
     .from(schema.workspace)
@@ -157,8 +155,8 @@ export async function requireWorkspace(returnTo?: string): Promise<{
 }
 
 /**
- * Whether a role may perform an owner-only action: billing, deleting the
- * workspace, removing members.
+ * Whether a role may perform an owner-only action: starting a campaign, deleting
+ * the workspace, removing members.
  *
  * A function rather than a comparison at each call site, so adding an "admin"
  * role later is one edit here instead of a search for every `=== "owner"`.

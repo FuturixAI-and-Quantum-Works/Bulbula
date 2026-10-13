@@ -40,7 +40,6 @@ import {
   WEB_CALL_ENDPOINT,
 } from "../../../lib/call-display";
 import {
-  formatCost,
   formatCount,
   formatDateTimeParts,
   formatDuration,
@@ -62,15 +61,15 @@ export const metadata: Metadata = { title: "Calls" };
 /**
  * Call history.
  *
- * The audit surface. Every call the workspace has placed or received, with what it
- * cost and how it ended, which is what someone reaches for when a customer says the
- * agent got something wrong.
+ * The audit surface. Every call the workspace has placed or received, with how it
+ * ended, which is what someone reaches for when a customer says the agent got
+ * something wrong.
  *
  * ## Density is the design
  *
  * This is built for someone who leaves it open and scans it, so it is a table
  * rather than a list of cards: eight facts per call, aligned into columns, is what
- * lets the eye run down "cost" or "duration" and find the outlier. Cards would show
+ * lets the eye run down "ended" or "duration" and find the outlier. Cards would show
  * three calls per screen and make that comparison impossible.
  *
  * ## Paginated in SQL
@@ -120,7 +119,7 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
     <PageBody wide>
       <PageHeader
         title="Calls"
-        description="Every call this workspace has placed or received, with its transcript, recording, and cost."
+        description="Every call this workspace has placed or received, with its transcript and recording."
       />
 
       <CallFilterBar agents={agents} hasFilters={filtered} />
@@ -133,7 +132,7 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
             description={
               filtered
                 ? "Nothing in this workspace's history matches what you have selected. Widening the date range is usually the fix."
-                : "Once an agent takes or places a call it is listed here. Each row opens the transcript, the recording, and a breakdown of what the call cost."
+                : "Once an agent takes or places a call it is listed here. Each row opens the transcript, the recording, and how the conversation went."
             }
             action={
               filtered ? (
@@ -159,7 +158,6 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
                   <TableHeaderCell>Agent</TableHeaderCell>
                   <TableHeaderCell>Ended</TableHeaderCell>
                   <TableHeaderCell align="end">Duration</TableHeaderCell>
-                  <TableHeaderCell align="end">Cost</TableHeaderCell>
                   <TableHeaderCell>When</TableHeaderCell>
                 </TableRow>
               </TableHead>
@@ -265,12 +263,6 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
                             <span aria-hidden="true">{formatDuration(row.durationSec)}</span>
                           </Text>
                         )}
-                      </TableCell>
-
-                      <TableCell align="end" tabular nowrap>
-                        <Text as="span" size="sm" tabular>
-                          {formatCost(row.costMicros)}
-                        </Text>
                       </TableCell>
 
                       <TableCell nowrap>

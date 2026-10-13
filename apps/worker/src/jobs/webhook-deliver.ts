@@ -1,4 +1,3 @@
-import { totalCost, type CostBreakdown } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { and, eq } from "drizzle-orm";
 import { webhookDeliveryKey } from "../idempotency";
@@ -171,7 +170,6 @@ type WebhookBody = {
     readonly durationSec: number;
     readonly hangupReason: string | null;
     readonly summary: string | null;
-    readonly costMicros: number;
     readonly variables: Readonly<Record<string, string>>;
     readonly startedAt: string | null;
     readonly endedAt: string | null;
@@ -186,9 +184,8 @@ type WebhookBody = {
  * otherwise POST a stranger's call — phone numbers, summary, and all — to this
  * customer's endpoint.
  *
- * Deliberately excludes `providerCallId`, `agentVersion`, the per-provider cost split,
- * and the internal idempotency key. The cost split in particular is our margin
- * structure, and once it is in a customer's webhook it is public.
+ * Deliberately excludes `providerCallId`, `agentVersion`, and the internal idempotency
+ * key.
  */
 async function buildPayload(params: {
   readonly workspaceId: string;
@@ -211,11 +208,6 @@ async function buildPayload(params: {
       variables: schema.call.variables,
       startedAt: schema.call.startedAt,
       endedAt: schema.call.endedAt,
-      costTranscriber: schema.call.costTranscriberMicros,
-      costLlm: schema.call.costLlmMicros,
-      costSynthesizer: schema.call.costSynthesizerMicros,
-      costTelephony: schema.call.costTelephonyMicros,
-      costPlatform: schema.call.costPlatformMicros,
     })
     .from(schema.call)
     .where(and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)))
@@ -223,14 +215,6 @@ async function buildPayload(params: {
 
   const call = rows[0];
   if (call === undefined) return null;
-
-  const breakdown: CostBreakdown = {
-    transcriber: call.costTranscriber,
-    llm: call.costLlm,
-    synthesizer: call.costSynthesizer,
-    telephony: call.costTelephony,
-    platform: call.costPlatform,
-  };
 
   return {
     event: params.event,
@@ -245,9 +229,6 @@ async function buildPayload(params: {
       durationSec: call.durationSec,
       hangupReason: call.hangupReason,
       summary: call.summary,
-      // The total only. Integer micro-dollars, so the customer receives the same exact
-      // value we hold rather than a float that has been through a division.
-      costMicros: totalCost(breakdown),
       variables: call.variables,
       startedAt: call.startedAt?.toISOString() ?? null,
       endedAt: call.endedAt?.toISOString() ?? null,

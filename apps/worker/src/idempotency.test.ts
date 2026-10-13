@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  callChargeKey,
   campaignCallKey,
   campaignRunKey,
   knowledgeIngestKey,
@@ -45,7 +44,6 @@ describe("keys are pure functions of the work", () => {
     const pairs: readonly (readonly [string, () => string])[] = [
       ["campaignCall", () => campaignCallKey({ campaignId, contactId, attemptNumber: 1 })],
       ["scheduledCall", () => scheduledCallKey({ callId, attemptNumber: 1 })],
-      ["callCharge", () => callChargeKey(callId)],
       ["webhook", () => webhookDeliveryKey({ callId, event: "call.completed" })],
       ["usageRollup", () => usageRollupKey({ day: "2026-08-26" })],
       ["recordingFetch", () => recordingFetchKey(callId)],
@@ -98,20 +96,6 @@ describe("campaignCallKey", () => {
       campaignCallKey({ campaignId: "c1", contactId: "k1", attemptNumber: 3 }),
       "campaign-call:c1:k1:3",
     );
-  });
-});
-
-describe("callChargeKey", () => {
-  it("is keyed on the call alone, so a call cannot be charged twice", () => {
-    // Deliberately without an attempt number: a retry is a separate `call` row with its
-    // own id, so the call id is sufficient, and adding an attempt would let the same call
-    // produce two ledger entries. A duplicated charge is a refund and an apology.
-    assert.equal(callChargeKey(callId), callChargeKey(callId));
-    assert.equal(callChargeKey(callId), `call-charge:${callId}`);
-  });
-
-  it("distinguishes different calls", () => {
-    assert.notEqual(callChargeKey("call-a"), callChargeKey("call-b"));
   });
 });
 

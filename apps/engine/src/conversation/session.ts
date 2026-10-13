@@ -1,7 +1,6 @@
 import {
   appError,
   audioProfileFor,
-  totalCost,
   type AgentConfig,
   type AudioProfile,
   type CallStatus,
@@ -30,7 +29,6 @@ import {
   type BargeInEffect,
   type BargeInState,
 } from "./barge-in.js";
-import { addLlmUsage, costFor, noUsage, type CallUsage } from "./cost.js";
 import {
   initialEndpointingState,
   nextDeadlineMs,
@@ -99,7 +97,6 @@ export type SessionOutcome = {
   readonly status: CallStatus;
   readonly hangupReason: HangupReason;
   readonly durationSec: number;
-  readonly cost: ReturnType<typeof costFor>;
   readonly turnCount: number;
   readonly userInterruptedAgent: number;
   readonly agentInterruptedUser: number;
@@ -210,7 +207,6 @@ class Session {
   private endpointing: EndpointingState = initialEndpointingState();
 
   private history: Exchange[] = [];
-  private usage: CallUsage = noUsage();
   private responseTimes: number[] = [];
 
   /** Wall-clock start, so every event timestamp is relative to the call rather than the epoch. */
@@ -982,7 +978,6 @@ class Session {
             break;
 
           case "done":
-            if (event.usage !== undefined) addLlmUsage(this.usage, event.usage);
             break;
 
           case "error":
@@ -1266,8 +1261,6 @@ class Session {
         }
 
         if (event.type === "done") {
-          // Characters, "which is how every TTS provider bills".
-          this.usage.synthesizedCharacters += event.characterCount;
           // A marker behind the audio just queued, so `mark_reached` tells us when the
           // caller has actually heard it.
           await this.safely("mark the end of an utterance", () =>
@@ -1408,10 +1401,6 @@ class Session {
 
   private outcome(): SessionOutcome {
     const durationMs = this.nowMs();
-    this.usage.connectedMs = durationMs;
-    this.usage.transcribedMs = this.userSpeechMs;
-
-    const cost = costFor(this.usage);
     const { medianMs, p95Ms } = responseTimePercentiles(this.responseTimes);
     const hangup = this.hangup ?? { status: "completed" as const, reason: "unknown" as const };
 
@@ -1421,14 +1410,12 @@ class Session {
       hangupReason: hangup.reason,
       durationSec: Math.round(durationMs / 1_000),
       turns: this.sequence,
-      costMicros: totalCost(cost),
     });
 
     const outcome: SessionOutcomeDraft = {
       status: hangup.status,
       hangupReason: hangup.reason,
       durationSec: Math.round(durationMs / 1_000),
-      cost,
       turnCount: this.sequence,
       userInterruptedAgent: this.bargeIn.interruptionCount,
       agentInterruptedUser: this.agentInterruptedUser,

@@ -159,8 +159,8 @@ export const verification = pgTable(
 /**
  * A tenant, as Better Auth models it.
  *
- * Our own `workspace` table holds the domain state alongside this: balance,
- * timezone, plan. The two are one-to-one and joined on `workspace.organizationId`.
+ * Our own `workspace` table holds the domain state alongside this, such as the
+ * timezone. The two are one-to-one and joined on `workspace.organizationId`.
  * Keeping them separate means Better Auth can migrate its own table freely while
  * our columns stay ours.
  *

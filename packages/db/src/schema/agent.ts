@@ -51,7 +51,7 @@ export const agent = pgTable(
 
     /**
      * Soft delete. A hard delete would take the call history with it, which is
-     * both the audit trail and the billing record.
+     * the audit trail.
      */
     archivedAt: timestamp("archived_at", { withTimezone: true }),
 

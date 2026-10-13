@@ -37,16 +37,6 @@ import type { DeliveredJob, JobOutcome, JobPayload } from "../queue/types";
  * constraint, verified by the same probe being rejected, so writing a null-agent
  * total would be safe today. It is still not written, because a derived total has one
  * source of truth and a stored one has two.
- *
- * ## Why this reads `call` rather than `ledger_entry`
- *
- * The brief says aggregate `ledgerEntry` into `dailyUsage`, and for money that is
- * right — the ledger is the financial record. But `daily_usage` also holds
- * `call_count`, `answered_count`, and `total_duration_sec`, none of which exist on a
- * ledger entry: a `call_charge` row carries an amount and a `reference_id`, not a
- * duration or an answered flag. So both are read, joined on the day, and each column
- * comes from the source that actually holds it. Cost comes from the ledger where a
- * charge exists, which keeps the invoice and the analytics page agreeing.
  */
 
 export type UsageRollupDependencies = {
@@ -60,12 +50,6 @@ const rollupRowSchema = z.object({
   call_count: z.number().int().min(0),
   answered_count: z.number().int().min(0),
   total_duration_sec: z.number().int().min(0),
-  /**
-   * Text, not a number. `sum()` over `bigint` returns numeric, which the driver would
-   * hand back as a float — reintroducing exactly the drift integer micro-dollars exist
-   * to prevent. Parsed to an integer here after being cast to text in SQL.
-   */
-  total_cost_micros: z.string(),
 });
 
 export function createUsageRollupHandler(
@@ -100,12 +84,6 @@ export function createUsageRollupHandler(
     // into the worker and writing them back matters at this size — a busy day is
     // millions of call rows, and moving them through the process to sum them would be
     // both slow and pointless when Postgres can do it in place.
-    //
-    // `ledger_entry` is joined per call rather than aggregated separately: a charge
-    // references the call it is for, so this attributes cost to the same agent the
-    // call did. `abs()` because a charge is stored negative — the ledger's sign
-    // convention is that a charge decreases the balance — and usage is reported as a
-    // positive amount spent.
     const result = await db.execute(sql`
       with call_day as (
         select
@@ -113,24 +91,7 @@ export function createUsageRollupHandler(
           c.agent_id,
           count(*)::int as call_count,
           count(*) filter (where c.status = 'completed')::int as answered_count,
-          coalesce(sum(c.duration_sec), 0)::int as total_duration_sec,
-          coalesce(sum(
-            coalesce((
-              select abs(l.amount_micros)
-              from ledger_entry l
-              where l.reference_id = c.id
-                and l.workspace_id = c.workspace_id
-                and l.kind = 'call_charge'
-              limit 1
-            ),
-            -- No ledger entry yet: the engine writes the charge shortly after the
-            -- call ends, so today's most recent calls routinely have none. Falling
-            -- back to the call's own cost columns keeps today's row from
-            -- understating spend, and the next run replaces it with the ledger's
-            -- figure once it lands. Safe precisely because this rollup recomputes.
-            c.cost_transcriber_micros + c.cost_llm_micros + c.cost_synthesizer_micros
-              + c.cost_telephony_micros + c.cost_platform_micros
-          )), 0) as total_cost_micros
+          coalesce(sum(c.duration_sec), 0)::int as total_duration_sec
         from call c
         where c.created_at >= ${dayStart}::timestamptz
           and c.created_at < (${dayStart}::timestamptz + interval '1 day')
@@ -139,11 +100,11 @@ export function createUsageRollupHandler(
       )
       insert into daily_usage (
         workspace_id, day, agent_id,
-        call_count, answered_count, total_duration_sec, total_cost_micros
+        call_count, answered_count, total_duration_sec
       )
       select
         workspace_id, ${dayStart}::timestamptz, agent_id,
-        call_count, answered_count, total_duration_sec, total_cost_micros
+        call_count, answered_count, total_duration_sec
       from call_day
       on conflict (workspace_id, day, agent_id) do update set
         -- Assignment, not accumulation. This is what makes the job idempotent; see
@@ -151,16 +112,13 @@ export function createUsageRollupHandler(
         call_count = excluded.call_count,
         answered_count = excluded.answered_count,
         total_duration_sec = excluded.total_duration_sec,
-        total_cost_micros = excluded.total_cost_micros,
         updated_at = now()
       returning
-        workspace_id, agent_id, call_count, answered_count,
-        total_duration_sec, total_cost_micros::text
+        workspace_id, agent_id, call_count, answered_count, total_duration_sec
     `);
 
     let workspaces = 0;
     let calls = 0;
-    let spentMicros = 0;
     const seenWorkspaces = new Set<string>();
 
     for (const row of result.rows) {
@@ -171,15 +129,12 @@ export function createUsageRollupHandler(
         workspaces += 1;
       }
       calls += parsed.data.call_count;
-      const micros = Number.parseInt(parsed.data.total_cost_micros, 10);
-      if (Number.isSafeInteger(micros)) spentMicros += micros;
     }
 
     logger.info("usage rolled up", {
       rows: result.rows.length,
       workspaces,
       calls,
-      spentMicros,
       scoped: scoped !== undefined,
     });
 

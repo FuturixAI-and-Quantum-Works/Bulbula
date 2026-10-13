@@ -71,21 +71,13 @@ export async function readCampaignProgress(params: {
     }
   }
 
-  // Cost and connect rate come from the calls, not the contacts. A contact carries no
-  // money, and `done` counts contacts rather than answered calls — a contact whose
-  // third attempt connected is one `done` and three attempts.
+  // Connect rate comes from the calls, not the contacts. `done` counts contacts rather
+  // than answered calls: a contact whose third attempt connected is one `done` and
+  // three attempts.
   const callStats = await db
     .select({
       attempted: sql<number>`count(*)::int`,
       answered: sql<number>`count(*) filter (where ${schema.call.status} = 'completed')::int`,
-      // Summed in SQL as a bigint and cast to text, then parsed. `sum()` over
-      // `bigint` returns numeric, and letting the driver hand back a float would
-      // reintroduce exactly the drift micro-dollars exist to avoid.
-      spentMicros: sql<string>`coalesce(sum(
-        ${schema.call.costTranscriberMicros} + ${schema.call.costLlmMicros} +
-        ${schema.call.costSynthesizerMicros} + ${schema.call.costTelephonyMicros} +
-        ${schema.call.costPlatformMicros}
-      ), 0)::text`,
     })
     .from(schema.call)
     .where(
@@ -112,21 +104,7 @@ export async function readCampaignProgress(params: {
     // been attempted yet, which is what a division would produce and what would then
     // fail `campaignProgressSchema`'s `min(0)`.
     connectRate: attempted === 0 ? 0 : answered / attempted,
-    spentMicros: parseMicros(stats?.spentMicros),
   });
-}
-
-/**
- * Parses a micro-dollar sum that came back as text.
- *
- * `Number` rather than `BigInt` because `campaignProgressSchema.spentMicros` is a
- * `number`. Safe for this magnitude: 2^53 micro-dollars is about nine billion
- * dollars, which is the same bound `workspace.balanceMicros` relies on and documents.
- */
-function parseMicros(value: string | undefined): number {
-  if (value === undefined) return 0;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
 /**
@@ -176,11 +154,6 @@ export async function readCampaignProgressMany(params: {
       batchId: schema.call.batchId,
       attempted: sql<number>`count(*)::int`,
       answered: sql<number>`count(*) filter (where ${schema.call.status} = 'completed')::int`,
-      spentMicros: sql<string>`coalesce(sum(
-        ${schema.call.costTranscriberMicros} + ${schema.call.costLlmMicros} +
-        ${schema.call.costSynthesizerMicros} + ${schema.call.costTelephonyMicros} +
-        ${schema.call.costPlatformMicros}
-      ), 0)::text`,
     })
     .from(schema.call)
     .where(and(eq(schema.call.workspaceId, params.workspaceId), inArray(schema.call.batchId, ids)))
@@ -205,12 +178,7 @@ export async function readCampaignProgressMany(params: {
     callRows.flatMap((row) =>
       row.batchId === null
         ? []
-        : [
-            [
-              row.batchId,
-              { attempted: row.attempted, answered: row.answered, spent: row.spentMicros },
-            ],
-          ],
+        : [[row.batchId, { attempted: row.attempted, answered: row.answered }]],
     ),
   );
 
@@ -237,7 +205,6 @@ export async function readCampaignProgressMany(params: {
         failed: counts.failed,
         skipped: counts.skipped,
         connectRate: attempted === 0 ? 0 : answered / attempted,
-        spentMicros: parseMicros(calls?.spent),
       }),
     );
   }

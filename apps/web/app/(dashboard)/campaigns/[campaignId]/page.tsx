@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft01Icon, Clock01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
-import { callGuardrailsSchema, formatMicroDollars, retryConfigSchema } from "@voxai/core";
+import { callGuardrailsSchema, retryConfigSchema } from "@voxai/core";
 import { getDb, readCampaignProgress, schema } from "@voxai/db";
 import {
   Badge,
@@ -325,7 +325,7 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
                 </Text>
               )}
 
-              <Row gap="lg" align="stretch" className="grid grid-cols-2 lg:grid-cols-4">
+              <Row gap="lg" align="stretch" className="grid grid-cols-1 sm:grid-cols-3">
                 <StatTile
                   label="Dialled"
                   value={(progress.done + progress.failed).toLocaleString("en-US")}
@@ -344,11 +344,6 @@ export default async function CampaignDetailPage({ params }: PageProps<"/campaig
                       ? "Will not be called"
                       : "Waiting on a window, a retry, or a slot"
                   }
-                />
-                <StatTile
-                  label="Spent"
-                  value={formatMicroDollars(progress.spentMicros)}
-                  detail="Telephony and model usage"
                 />
               </Row>
             </>

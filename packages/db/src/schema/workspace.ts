@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { bigint, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organization } from "./auth";
 
 /**
@@ -14,7 +14,7 @@ import { organization } from "./auth";
  *
  * Better Auth's organization plugin owns membership and invitations, so those
  * tables are generated rather than written here. This is the workspace's own
- * domain state: its plan, its balance, its settings.
+ * domain state: its name, its timezone, its settings.
  */
 
 export const workspace = pgTable(
@@ -44,27 +44,6 @@ export const workspace = pgTable(
     name: text("name").notNull(),
     /** URL segment. Lowercase, unique across the platform. */
     slug: text("slug").notNull(),
-
-    /**
-     * Available credit in micro-dollars, so a fraction of a cent stays exact.
-     *
-     * `bigint` rather than numeric or double: money in integer micro-dollars is
-     * exact under addition, where a float drifts once you sum thousands of
-     * per-call costs. `mode: "number"` is safe here because the value cannot
-     * approach 2^53; that would be nine billion dollars of credit.
-     *
-     * Signed on purpose. A call already in progress can push the balance
-     * negative, and refusing to represent that would mean either cutting off a
-     * live conversation or silently under-billing.
-     */
-    balanceMicros: bigint("balance_micros", { mode: "number" }).notNull().default(0),
-
-    /**
-     * Stop placing new calls below this balance. A floor rather than zero, so a
-     * campaign cannot spend the last of a balance part-way into a call and cut
-     * the conversation off mid-sentence.
-     */
-    balanceFloorMicros: bigint("balance_floor_micros", { mode: "number" }).notNull().default(0),
 
     /** IANA zone used for scheduling and for rendering timestamps. */
     timezone: text("timezone").notNull().default("UTC"),

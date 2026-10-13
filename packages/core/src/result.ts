@@ -57,8 +57,6 @@ export const errorCodes = [
   "provider_error",
   /** A provider took too long. Retryable. */
   "provider_timeout",
-  /** The workspace has run out of credit and cannot place calls. */
-  "insufficient_balance",
   /** The operation is not allowed in the record's current state. */
   "invalid_state",
   /** The telephony provider refused or failed the call. */
@@ -160,7 +158,6 @@ const defaultRetryable = {
   credential_missing: false,
   provider_error: true,
   provider_timeout: true,
-  insufficient_balance: false,
   invalid_state: false,
   telephony_error: true,
   internal: false,
@@ -177,7 +174,6 @@ export const httpStatusForError = {
   credential_missing: 422,
   provider_error: 502,
   provider_timeout: 504,
-  insufficient_balance: 402,
   invalid_state: 409,
   telephony_error: 502,
   internal: 500,

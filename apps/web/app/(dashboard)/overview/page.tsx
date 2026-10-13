@@ -44,7 +44,7 @@ const SUMMARY_METRICS = [
   { label: "Calls placed", detail: "Outbound, including retries" },
   { label: "Calls received", detail: "Inbound to your numbers" },
   { label: "Average duration", detail: "Connected calls only" },
-  { label: "Spend", detail: "Telephony and model usage" },
+  { label: "Answer rate", detail: "Connected over attempted" },
 ] as const;
 
 export default async function OverviewPage() {
@@ -133,7 +133,7 @@ export default async function OverviewPage() {
               compact
               icon={<Icon icon={Call02Icon} size="lg" />}
               title="No calls yet"
-              description="The most recent calls will be listed here, each linking to its transcript, recording, and cost."
+              description="The most recent calls will be listed here, each linking to its transcript and recording."
             />
           </Stack>
         </Card>

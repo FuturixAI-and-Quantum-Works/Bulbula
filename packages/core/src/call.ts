@@ -117,8 +117,6 @@ export const hangupReasons = [
   "provider_failure",
   /** The media stream dropped. */
   "network_failure",
-  /** The workspace ran out of credit mid-call. */
-  "balance_exhausted",
   /** Nothing in the log said why. Worth investigating rather than ignoring. */
   "unknown",
 ] as const;
@@ -129,54 +127,16 @@ export type HangupReason = z.infer<typeof hangupReasonSchema>;
 // --------------------------------------------------------------------- money
 
 /**
- * Money as integer micro-dollars: 1,000,000 = $1.
- *
- * Never a float. A single call costs fractions of a cent per provider, and
- * summing thousands of IEEE 754 values drifts in a way that turns an invoice into
- * an argument. Micro-dollars keep six decimal places of a dollar in exact
- * integer arithmetic, which covers the smallest per-token price any provider
- * charges.
- *
- * Stored as bigint in Postgres for the same reason.
+ * Money as integer micro-dollars: 1,000,000 = $1. Only a carrier's quoted number
+ * price is ever money here; VoxAI itself charges nothing and tracks no spend.
  */
-export const microDollarsSchema = z.number().int().min(0);
 export type MicroDollars = number;
 
-/** One dollar, in micro-dollars. */
-export const MICRO_PER_DOLLAR = 1_000_000;
+const MICRO_PER_DOLLAR = 1_000_000;
 
 /** Formats micro-dollars for display, defaulting to cent precision. */
 export function formatMicroDollars(micro: MicroDollars, fractionDigits = 2): string {
   return `$${(micro / MICRO_PER_DOLLAR).toFixed(fractionDigits)}`;
-}
-
-/**
- * What a call cost, split by what incurred it.
- *
- * Kept separate rather than summed because the parts have different units under
- * the hood (transcription per second, generation per token, speech per character,
- * carrier per minute), and a user debugging an expensive agent needs to see which
- * one dominates. Usually it is speech synthesis, which surprises people.
- */
-export const costBreakdownSchema = z.object({
-  transcriber: microDollarsSchema.default(0),
-  llm: microDollarsSchema.default(0),
-  synthesizer: microDollarsSchema.default(0),
-  telephony: microDollarsSchema.default(0),
-  /** Our own per-minute fee. */
-  platform: microDollarsSchema.default(0),
-});
-
-export type CostBreakdown = z.infer<typeof costBreakdownSchema>;
-
-export function totalCost(breakdown: CostBreakdown): MicroDollars {
-  return (
-    breakdown.transcriber +
-    breakdown.llm +
-    breakdown.synthesizer +
-    breakdown.telephony +
-    breakdown.platform
-  );
 }
 
 // ----------------------------------------------------------------- telephony
@@ -219,7 +179,6 @@ export const callRecordSchema = z.object({
   direction: callDirectionSchema,
   status: callStatusSchema,
   telephony: telephonyMetadataSchema,
-  cost: costBreakdownSchema,
   hangupReason: hangupReasonSchema.nullable(),
   /** Present when `status` is `failed`. Written for a user, not a log. */
   errorMessage: z.string().max(2000).nullable(),

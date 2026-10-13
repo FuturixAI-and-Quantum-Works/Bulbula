@@ -10,7 +10,6 @@ import {
 import {
   Badge,
   Box,
-  BreakdownBar,
   ButtonLink,
   CallStatusDot,
   Card,
@@ -26,7 +25,7 @@ import {
   Text,
   type DescriptionItem,
 } from "@voxai/ui";
-import { totalCost, type JsonValue } from "@voxai/core";
+import type { JsonValue } from "@voxai/core";
 import { z } from "zod";
 import { CallTranscript } from "../../../../components/CallTranscript";
 import { RecordingPlayer } from "../../../../components/RecordingPlayer";
@@ -41,7 +40,6 @@ import {
   WEB_CALL_ENDPOINT,
 } from "../../../../lib/call-display";
 import {
-  formatCost,
   formatDateTime,
   formatDuration,
   formatLatency,
@@ -76,7 +74,7 @@ export const metadata: Metadata = { title: "Call" };
  * ## What this page is for
  *
  * Someone opens it because a call went wrong and they need to know why. So the
- * order answers that: how it ended and what it cost first, because those are the
+ * order answers that: how it ended and how long it ran first, because those are the
  * summary; then the recording, because hearing it settles most questions; then the
  * transcript with per-turn latency, which is where a subtler problem shows up.
  */
@@ -142,7 +140,6 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
     getAdjacentCalls(workspace.id, { id: call.id, createdAt: call.createdAt }),
   ]);
 
-  const cost = totalCost(call.cost);
   const isLive = call.status === "in_progress";
 
   /**
@@ -356,16 +353,13 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       </Card>
 
       {/* The headline figures. */}
-      <Row gap="md" align="stretch" className="grid grid-cols-2 lg:grid-cols-4">
+      <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-3">
         <Card elevation="flat">
           <StatTile
             label="Duration"
             value={call.durationSec === 0 ? "—" : formatDuration(call.durationSec)}
             detail={call.durationSec === 0 ? "Never connected" : spokenDuration(call.durationSec)}
           />
-        </Card>
-        <Card elevation="flat">
-          <StatTile label="Cost" value={formatCost(cost)} detail="Across all five services" />
         </Card>
         <Card elevation="flat">
           <StatTile
@@ -393,106 +387,47 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         </Card>
       </Row>
 
-      {/* Recording and cost, side by side: both are summaries of the whole call. */}
-      <Row gap="lg" align="stretch" className="grid grid-cols-1 lg:grid-cols-2">
-        <Card elevation="flat">
-          <Stack gap="md">
-            <Heading level={2} size="sm">
-              Recording
-            </Heading>
-            {call.hasRecording ? (
-              call.recordingStored ? (
-                /*
+      <Card elevation="flat">
+        <Stack gap="md">
+          <Heading level={2} size="sm">
+            Recording
+          </Heading>
+          {call.hasRecording ? (
+            call.recordingStored ? (
+              /*
                   Served through our own route rather than the carrier's URL. The
                   provider's link is time-limited and some are signed to expire
                   sooner than their retention window, so linking it directly gives a
                   player that works today and breaks silently next week.
                 */
-                <RecordingPlayer
-                  src={`/api/calls/${call.id}/recording`}
-                  peaks={getRecordingPeaks()}
-                  durationSec={call.durationSec}
-                />
-              ) : (
-                // The distinction matters and is not pedantic: the carrier has the
-                // audio and we have not fetched it yet, so it exists but cannot be
-                // played from here.
-                <Stack gap="xs">
-                  <Text size="sm" tone="muted">
-                    The carrier has a recording for this call, but our own copy has not been stored
-                    yet.
-                  </Text>
-                  <Text size="xs" tone="subtle">
-                    It usually lands within a few minutes of a call ending.
-                  </Text>
-                </Stack>
-              )
-            ) : (
-              <Text size="sm" tone="muted">
-                {call.durationSec === 0
-                  ? "No recording, because this call was never answered."
-                  : "No recording was made for this call. Recording is configured per agent."}
-              </Text>
-            )}
-          </Stack>
-        </Card>
-
-        <Card elevation="flat">
-          <Stack gap="md">
-            <Heading level={2} size="sm">
-              What it cost
-            </Heading>
-            {cost === 0 ? (
-              <Text size="sm" tone="muted">
-                This call cost nothing, because it never connected.
-              </Text>
-            ) : (
-              <BreakdownBar
-                label="Cost by service"
-                segments={[
-                  // Ordered by which usually dominates rather than alphabetically,
-                  // so the biggest slice leads. It is nearly always speech synthesis,
-                  // which surprises people.
-                  {
-                    label: "Speech synthesis",
-                    value: call.cost.synthesizer,
-                    formatted: formatCost(call.cost.synthesizer),
-                  },
-                  { label: "Model", value: call.cost.llm, formatted: formatCost(call.cost.llm) },
-                  {
-                    label: "Transcription",
-                    value: call.cost.transcriber,
-                    formatted: formatCost(call.cost.transcriber),
-                  },
-                  {
-                    label: "Carrier",
-                    value: call.cost.telephony,
-                    formatted: formatCost(call.cost.telephony),
-                  },
-                  {
-                    label: "Platform",
-                    value: call.cost.platform,
-                    formatted: formatCost(call.cost.platform),
-                  },
-                ]}
-                footer={
-                  <>
-                    <Divider subtle />
-                    <Row gap="sm" justify="between" align="center" wrap={false}>
-                      <Text as="span" size="xs" weight="medium">
-                        Total
-                      </Text>
-                      <Text as="span" size="sm" weight="semibold" tabular>
-                        {formatCost(cost)}
-                      </Text>
-                    </Row>
-                  </>
-                }
+              <RecordingPlayer
+                src={`/api/calls/${call.id}/recording`}
+                peaks={getRecordingPeaks()}
+                durationSec={call.durationSec}
               />
-            )}
-          </Stack>
-        </Card>
-      </Row>
+            ) : (
+              // The distinction matters and is not pedantic: the carrier has the
+              // audio and we have not fetched it yet, so it exists but cannot be
+              // played from here.
+              <Stack gap="xs">
+                <Text size="sm" tone="muted">
+                  The carrier has a recording for this call, but our own copy has not been stored
+                  yet.
+                </Text>
+                <Text size="xs" tone="subtle">
+                  It usually lands within a few minutes of a call ending.
+                </Text>
+              </Stack>
+            )
+          ) : (
+            <Text size="sm" tone="muted">
+              {call.durationSec === 0
+                ? "No recording, because this call was never answered."
+                : "No recording was made for this call. Recording is configured per agent."}
+            </Text>
+          )}
+        </Stack>
+      </Card>
 
       {/* The transcript. The tallest panel, and the reason for the page. */}
       <Card padding="none" elevation="flat">

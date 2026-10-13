@@ -14,7 +14,7 @@
  *    on the same call, and letting the later one win turns every unanswered call into a
  *    successful one in the dashboard.
  * 3. **Inbound routing resolves a number to its agent**, and a released number does not.
- * 4. **The final record round-trips**, including micro-dollar costs as exact integers.
+ * 4. **The final record round-trips**, including the denormalised quality metrics.
  *
  * Refuses to run against anything but a local database, and cleans up after itself.
  */
@@ -340,7 +340,6 @@ try {
     workspaceId: workspace.id,
     status: "completed",
     hangupReason: "caller_hangup",
-    cost: { transcriber: 1_234, llm: 5_678, synthesizer: 90_123, telephony: 14_000, platform: 30_000 },
     durationSec: 42,
     turnCount: 3,
     userInterruptedAgent: 1,
@@ -359,19 +358,7 @@ try {
 
   check("the final status is written", record?.status === "completed");
   check("the hangup reason is written", record?.hangupReason === "caller_hangup");
-  check(
-    "micro-dollar costs are stored as exact integers",
-    record?.costSynthesizerMicros === 90_123 && record?.costLlmMicros === 5_678,
-  );
-  check(
-    "the cost columns sum to the total without drift",
-    record.costTranscriberMicros +
-      record.costLlmMicros +
-      record.costSynthesizerMicros +
-      record.costTelephonyMicros +
-      record.costPlatformMicros ===
-      141_035,
-  );
+  check("the duration is written", record?.durationSec === 42);
   check("conversation metrics are denormalised onto the call", record?.userInterruptedAgent === 1);
   check("endedAt is set", record?.endedAt !== null);
 

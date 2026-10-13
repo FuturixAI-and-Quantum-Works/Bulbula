@@ -19,8 +19,8 @@ import { serverEnv } from "./env";
  *
  * The organization plugin is what makes this multi-tenant. A workspace in our
  * schema mirrors an organization here, so membership, roles, and invitations come
- * from the plugin and we only store the workspace's own domain state: its plan,
- * balance, and settings.
+ * from the plugin and we only store the workspace's own domain state, such as its
+ * timezone.
  */
 
 /** One OAuth provider's credentials, as Better Auth expects them. */

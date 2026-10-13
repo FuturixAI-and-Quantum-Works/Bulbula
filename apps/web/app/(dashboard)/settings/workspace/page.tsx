@@ -64,13 +64,13 @@ export default async function WorkspaceSettingsPage() {
   const db = getDb();
 
   /*
-    Membership from Better Auth, the floor and billing history from our own tables.
+    Membership from Better Auth, the creation date from our own table.
 
     Membership comes from the plugin rather than a join on `member`, because it owns those
-    rows and returns them with the user records already attached. The two of ours are
-    independent of it, so all three run together rather than in sequence.
+    rows and returns them with the user records already attached. Ours is independent of
+    it, so all three run together rather than in sequence.
   */
-  const [organization, invitations, workspaceRows, ledgerRows] = await Promise.all([
+  const [organization, invitations, workspaceRows] = await Promise.all([
     auth.api.getFullOrganization({
       headers: requestHeaders,
       query: { organizationId: workspace.organizationId },
@@ -85,17 +85,6 @@ export default async function WorkspaceSettingsPage() {
       .select({ createdAt: schema.workspace.createdAt })
       .from(schema.workspace)
       .where(eq(schema.workspace.id, workspace.id))
-      .limit(1),
-
-    /*
-      Whether any billing history exists, which decides whether deletion is possible at
-      all: `ledger_entry` references the workspace with `onDelete: "restrict"`. One row is
-      enough to know, so this is a `limit(1)` rather than a count.
-    */
-    db
-      .select({ id: schema.ledgerEntry.id })
-      .from(schema.ledgerEntry)
-      .where(eq(schema.ledgerEntry.workspaceId, workspace.id))
       .limit(1),
   ]);
 
@@ -128,7 +117,6 @@ export default async function WorkspaceSettingsPage() {
     }));
 
   const createdAt = workspaceRows[0]?.createdAt ?? null;
-  const hasBillingHistory = ledgerRows.length > 0;
 
   return (
     <PageBody>
@@ -203,10 +191,7 @@ export default async function WorkspaceSettingsPage() {
           <Heading level={2} size="sm" id="workspace-danger-heading">
             Danger zone
           </Heading>
-          <DeleteWorkspaceDialog
-            workspaceName={workspace.name}
-            hasBillingHistory={hasBillingHistory}
-          />
+          <DeleteWorkspaceDialog workspaceName={workspace.name} />
         </Stack>
       ) : null}
     </PageBody>

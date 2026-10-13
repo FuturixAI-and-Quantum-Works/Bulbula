@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Megaphone01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { desc, eq } from "drizzle-orm";
-import { formatMicroDollars } from "@voxai/core";
 import { getDb, readCampaignProgressMany, schema } from "@voxai/db";
 import {
   Badge,
@@ -159,9 +158,6 @@ export default async function CampaignsPage() {
                         {progress === undefined || progress.total === 0
                           ? "no contacts"
                           : `${progress.total.toLocaleString("en-US")} contacts`}
-                        {progress !== undefined && progress.spentMicros > 0
-                          ? ` · ${formatMicroDollars(progress.spentMicros)} spent`
-                          : ""}
                       </Text>
                     </Stack>
 

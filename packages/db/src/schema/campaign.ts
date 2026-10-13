@@ -31,7 +31,7 @@ export const campaign = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
     agentId: uuid("agent_id")
       .notNull()
-      // Restrict, like calls: a campaign is a billing and audit record.
+      // Restrict, like calls: a campaign is an audit record.
       .references(() => agent.id, { onDelete: "restrict" }),
 
     name: text("name").notNull(),

@@ -104,7 +104,6 @@ export const campaignProgressSchema = z.object({
   skipped: z.number().int().min(0),
   /** Answered divided by attempted. The number a campaign is judged on. */
   connectRate: z.number().min(0).max(1),
-  spentMicros: z.number().int().min(0),
 });
 
 export type CampaignProgress = z.infer<typeof campaignProgressSchema>;

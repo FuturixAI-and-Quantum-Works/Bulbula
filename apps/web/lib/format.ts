@@ -9,8 +9,6 @@
  * 3am" is a compliance question, and it is only true in one zone.
  */
 
-import { MICRO_PER_DOLLAR, formatMicroDollars, type MicroDollars } from "@voxai/core";
-
 /**
  * A timestamp in the workspace's zone, as a date and a time.
  *
@@ -140,22 +138,6 @@ export function formatLatency(milliseconds: number): string {
   const safe = Math.max(Math.round(milliseconds), 0);
   if (safe < 1000) return `${safe}ms`;
   return `${(safe / 1000).toFixed(1)}s`;
-}
-
-/**
- * A cost, at the precision the figure deserves.
- *
- * `formatMicroDollars` defaults to cents, which rounds a single call's cost —
- * often under a cent — to `$0.00` and makes a whole column read as free. So a
- * small amount gets four decimal places and a large one gets two. Always through
- * `formatMicroDollars`, never a manual divide: the integer is the money and
- * dividing it here is how a float creeps back in.
- */
-export function formatCost(micros: MicroDollars): string {
-  if (micros === 0) return formatMicroDollars(0);
-  // Under a dollar, cents alone cannot express the difference between two calls,
-  // which is the comparison the column exists for.
-  return micros < MICRO_PER_DOLLAR ? formatMicroDollars(micros, 4) : formatMicroDollars(micros);
 }
 
 /**

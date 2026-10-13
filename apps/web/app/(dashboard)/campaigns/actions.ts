@@ -229,12 +229,12 @@ export type CreateCampaignResult =
 export async function createCampaign(input: CreateCampaignInput): Promise<CreateCampaignResult> {
   const { workspace, user } = await requireWorkspace();
 
-  // Placing calls spends the workspace's balance, so it is an administrative action
-  // rather than something any member may trigger.
+  // A campaign dials real people on the workspace's carrier account, so it is an
+  // administrative action rather than something any member may trigger.
   if (!canAdminister(workspace.role)) {
     return {
       status: "error",
-      message: "Only an owner or admin can start a campaign, because calls spend the balance.",
+      message: "Only an owner or admin can start a campaign, because it places real calls.",
     };
   }
 

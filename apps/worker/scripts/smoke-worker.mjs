@@ -248,8 +248,6 @@ try {
     durationSec: 60,
     idempotencyKey: placedKey,
     endedAt: new Date(),
-    costTelephonyMicros: 1_500,
-    costPlatformMicros: 500,
   });
 
   // Age the contact past the stall threshold.
@@ -313,10 +311,6 @@ try {
   });
   check("progress counts every contact", progress.total === 6);
   check("progress reflects the completed contact", progress.done === 1);
-  check(
-    "progress sums cost as an exact integer of micro-dollars",
-    progress.spentMicros === 2_000 && Number.isInteger(progress.spentMicros),
-  );
   check("connect rate is a ratio of answered to attempted", progress.connectRate === 1);
 
   const crossTenantProgress = await readCampaignProgress({
@@ -325,7 +319,7 @@ try {
   });
   check(
     "another workspace reads zeros rather than these numbers",
-    crossTenantProgress.total === 0 && crossTenantProgress.spentMicros === 0,
+    crossTenantProgress.total === 0 && crossTenantProgress.done === 0,
   );
 
   // --- completion is conditional -------------------------------------------
@@ -374,7 +368,6 @@ try {
       agentId: schema.dailyUsage.agentId,
       callCount: schema.dailyUsage.callCount,
       answered: schema.dailyUsage.answeredCount,
-      cost: schema.dailyUsage.totalCostMicros,
       duration: schema.dailyUsage.totalDurationSec,
     })
     .from(schema.dailyUsage)
@@ -384,20 +377,22 @@ try {
   check("the row is attributed to an agent, never a null total", afterFirst[0]?.agentId !== null);
   check("the rollup counted the call", afterFirst[0]?.callCount === 1);
   check("the rollup counted it as answered", afterFirst[0]?.answered === 1);
-  check("the rollup summed cost exactly", afterFirst[0]?.cost === 2_000);
   check("the rollup summed duration", afterFirst[0]?.duration === 60);
 
   await rollup(deliver(2));
   await rollup(deliver(3));
 
   const afterThird = await db
-    .select({ callCount: schema.dailyUsage.callCount, cost: schema.dailyUsage.totalCostMicros })
+    .select({
+      callCount: schema.dailyUsage.callCount,
+      duration: schema.dailyUsage.totalDurationSec,
+    })
     .from(schema.dailyUsage)
     .where(eq(schema.dailyUsage.workspaceId, workspaceA.id));
 
   check("running the rollup three times still leaves one row", afterThird.length === 1);
   check("the count did not accumulate across runs", afterThird[0]?.callCount === 1);
-  check("the cost did not accumulate across runs", afterThird[0]?.cost === 2_000);
+  check("the duration did not accumulate across runs", afterThird[0]?.duration === 60);
 
   // --- the sweep -----------------------------------------------------------
   const [userRow] = await db

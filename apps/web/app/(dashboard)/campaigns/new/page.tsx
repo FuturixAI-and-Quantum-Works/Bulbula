@@ -28,8 +28,8 @@ export const metadata: Metadata = { title: "New campaign" };
 export default async function NewCampaignPage() {
   const { workspace } = await requireWorkspace("/campaigns/new");
 
-  // Placing calls spends the workspace's balance, so composing a campaign is an
-  // administrative action. Redirected rather than shown a disabled form: a form nobody
+  // A campaign dials real people on the workspace's carrier account, so composing one is
+  // an administrative action. Redirected rather than shown a disabled form: a form nobody
   // can submit is a worse explanation than the list they came from.
   if (!canAdminister(workspace.role)) {
     redirect("/campaigns");

@@ -64,7 +64,7 @@ export const jobKinds = [
   "recording.fetch",
   /** POST a call result to a customer's endpoint, signed. */
   "webhook.deliver",
-  /** Aggregate `ledgerEntry` into `dailyUsage`. */
+  /** Aggregate a day's calls into `dailyUsage` counts and durations. */
   "usage.rollup",
 ] as const;
 

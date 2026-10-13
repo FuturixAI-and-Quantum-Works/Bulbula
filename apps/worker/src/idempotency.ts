@@ -22,8 +22,6 @@
  * - `call_idempotency_key` — unique on `(workspace_id, idempotency_key)`. The
  *   engine's `POST /calls` takes our key, so two identical requests return the same
  *   call and dial the recipient once.
- * - `ledger_entry_idempotency_key` — unique on `(workspace_id, idempotency_key)`.
- *   A duplicated charge is a refund and an apology, per that table's own comment.
  * - `campaign_contact.status` — the claim transition `pending -> dialing` is a
  *   conditional `UPDATE ... WHERE status = 'pending'`, so exactly one worker's
  *   update matches and the row count says which.
@@ -75,17 +73,6 @@ export function scheduledCallKey(params: {
   readonly attemptNumber: number;
 }): string {
   return `scheduled-call:${params.callId}:${params.attemptNumber}`;
-}
-
-/**
- * The key for a per-call charge on the ledger.
- *
- * One charge per call, ever. Not per attempt: a retry is a separate `call` row with
- * its own id, so the call id alone is sufficient and adding an attempt number would
- * let the same call be charged twice.
- */
-export function callChargeKey(callId: string): string {
-  return `call-charge:${callId}`;
 }
 
 /**

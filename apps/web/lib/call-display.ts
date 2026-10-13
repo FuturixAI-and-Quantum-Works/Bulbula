@@ -160,10 +160,6 @@ const hangupCopy = {
     label: "Network failure",
     detail: "The audio stream dropped. The transcript and recording are likely incomplete.",
   },
-  balance_exhausted: {
-    label: "Out of credit",
-    detail: "The workspace ran out of credit while the call was in progress, so it was cut off.",
-  },
   unknown: {
     label: "Unknown",
     detail:
@@ -197,7 +193,6 @@ const hangupTone = {
   stopped_by_user: "neutral",
   provider_failure: "danger",
   network_failure: "danger",
-  balance_exhausted: "danger",
   unknown: "warning",
 } as const satisfies Record<HangupReason, BadgeTone>;
 

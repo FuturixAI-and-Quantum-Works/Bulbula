@@ -170,7 +170,6 @@ export function createCampaignRunner(
           failed: progress.failed,
           skipped: progress.skipped,
           connectRate: Number(progress.connectRate.toFixed(4)),
-          spentMicros: progress.spentMicros,
         });
         return { status: "completed" };
       }

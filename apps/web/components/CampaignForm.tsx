@@ -98,7 +98,7 @@ const RETRY_PRESETS = [
     label: "Retry four times, over two days",
     maxRetries: 4,
     intervalsMinutes: [45, 240, 1_440, 2_880],
-    detail: "For a list you must reach. Costs carrier fees on every attempt.",
+    detail: "For a list you must reach. Every attempt is a real call on your carrier account.",
   },
 ] as const;
 
@@ -253,7 +253,7 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
       <Fieldset legend="How to dial">
         <Field
           label="Retry policy"
-          hint="Which outcomes get another attempt is fixed: no answer, busy, and a dropped connection. A number that failed outright is not retried, because it fails the same way and still costs carrier fees."
+          hint="Which outcomes get another attempt is fixed: no answer, busy, and a dropped connection. A number that failed outright is not retried, because it would fail the same way again."
         >
           {(control) => (
             <Select

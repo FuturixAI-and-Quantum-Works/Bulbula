@@ -2,7 +2,6 @@ import {
   Analytics01Icon,
   BookOpen01Icon,
   Call02Icon,
-  CreditCardIcon,
   DashboardSquare01Icon,
   Megaphone01Icon,
   PlugSocketIcon,
@@ -100,10 +99,8 @@ export const NAV_SECTIONS = [
     ],
   },
   {
-    // Set up once, revisited when something breaks or the bill arrives. Each
-    // href is nested, so each needs an explicit `match`: without it the prefix
-    // `/settings/providers` would never mark billing as current, and worse, a
-    // bare `/settings` prefix would light all three at once.
+    // Set up once, revisited when something breaks. Each href is nested, so each
+    // needs an explicit `match`: a bare `/settings` prefix would light both at once.
     title: "Settings",
     entries: [
       {
@@ -111,12 +108,6 @@ export const NAV_SECTIONS = [
         label: "Providers",
         icon: PlugSocketIcon,
         match: "/settings/providers",
-      },
-      {
-        href: "/settings/billing",
-        label: "Billing",
-        icon: CreditCardIcon,
-        match: "/settings/billing",
       },
       {
         href: "/settings/workspace",

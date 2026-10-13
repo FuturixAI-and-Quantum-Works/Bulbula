@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Card, Dialog, Field, HelpText, Input, Row, Stack, Text, toast } from "@voxai/ui";
+import { Button, Card, Dialog, Field, Input, Row, Stack, Text, toast } from "@voxai/ui";
 import { deleteWorkspace } from "../app/(dashboard)/settings/workspace/actions";
 
 /**
@@ -29,20 +29,9 @@ import { deleteWorkspace } from "../app/(dashboard)/settings/workspace/actions";
 export type DeleteWorkspaceDialogProps = {
   /** The name that must be typed, and the thing being deleted. */
   workspaceName: string;
-  /**
-   * Whether this workspace has billing history.
-   *
-   * The ledger references the workspace with `onDelete: "restrict"` because it is the
-   * financial record, so deletion is refused while any entry exists. Known here so the
-   * dialog can say so up front rather than after a failed attempt.
-   */
-  hasBillingHistory: boolean;
 };
 
-export function DeleteWorkspaceDialog({
-  workspaceName,
-  hasBillingHistory,
-}: DeleteWorkspaceDialogProps) {
+export function DeleteWorkspaceDialog({ workspaceName }: DeleteWorkspaceDialogProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
@@ -95,17 +84,9 @@ export function DeleteWorkspaceDialog({
             </Text>
           </Stack>
 
-          {hasBillingHistory ? (
-            <HelpText>
-              This workspace has billing history, which VoxAI keeps as a financial record, so it
-              cannot be deleted here. Contact support to close the account.
-            </HelpText>
-          ) : null}
-
           <Row justify="end">
             <Button
               variant="danger"
-              disabled={hasBillingHistory}
               onClick={() => {
                 // Reset on open rather than on close, so a half-typed name from a
                 // previous attempt is never sitting in the field with the button live.

@@ -36,7 +36,7 @@ export type CampaignStatusControlsProps = {
    * "1,204 people will not be called" is a decision.
    */
   remainingContacts: number;
-  /** False for a member, who may watch a campaign but not spend the balance. */
+  /** False for a member, who may watch a campaign but not dial its contacts. */
   canAdminister: boolean;
 };
 

@@ -5,7 +5,6 @@ import {
   isTerminalStatus,
   ok,
   type CallStatus,
-  type CostBreakdown,
   type HangupReason,
   type JsonValue,
   type Result,
@@ -550,19 +549,17 @@ export function mapProviderStatus(providerStatus: string): CallStatus | null {
 }
 
 /**
- * Writes the final state of a call: how it ended, what it cost, how it went.
+ * Writes the final state of a call: how it ended and how it went.
  *
  * One statement rather than several. This runs during shutdown as well as on an ordinary
- * hangup, and a multi-statement finalise can be interrupted between writes — leaving a
- * call marked `completed` with no cost, which is a silent revenue leak rather than a
- * visible failure.
+ * hangup, and a multi-statement finalise can be interrupted between writes, leaving a
+ * call marked `completed` with half its quality metrics missing.
  */
 export async function finaliseCall(params: {
   readonly callId: string;
   readonly workspaceId: string;
   readonly status: CallStatus;
   readonly hangupReason: HangupReason;
-  readonly cost: CostBreakdown;
   readonly durationSec: number;
   readonly turnCount: number;
   readonly userInterruptedAgent: number;
@@ -583,14 +580,6 @@ export async function finaliseCall(params: {
         hangupReason: params.hangupReason,
         endedAt: new Date(),
         durationSec: Math.max(0, Math.round(params.durationSec)),
-        // Micro-dollars as integers throughout. The columns are `bigint` in `mode:
-        // "number"`, which is exact here: a call costing nine billion dollars would be
-        // needed to reach 2^53.
-        costTranscriberMicros: params.cost.transcriber,
-        costLlmMicros: params.cost.llm,
-        costSynthesizerMicros: params.cost.synthesizer,
-        costTelephonyMicros: params.cost.telephony,
-        costPlatformMicros: params.cost.platform,
         turnCount: params.turnCount,
         userInterruptedAgent: params.userInterruptedAgent,
         agentInterruptedUser: params.agentInterruptedUser,

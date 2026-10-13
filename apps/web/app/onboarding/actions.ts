@@ -11,7 +11,7 @@ import { requireSession } from "../../lib/session";
  *
  * A workspace is two rows in two systems: a Better Auth `organization`, which owns
  * membership and roles, and our own `workspace`, which owns the domain state Better
- * Auth knows nothing about — the balance, the timezone, the plan. Both have to exist
+ * Auth knows nothing about, such as the timezone. Both have to exist
  * or the workspace is unusable, and `requireWorkspace` treats an organization with no
  * workspace row as interrupted onboarding and sends the user back here. That recovery
  * path is what this function is written around: it is safe to run twice.

@@ -516,11 +516,6 @@ export async function updateMemberRole(input: {
  * `provider_credential` is the one that matters most: a deleted tenant's encrypted keys
  * must not outlive it.
  *
- * `ledger_entry` is the exception. It references the workspace with `onDelete: "restrict"`
- * because it is the financial record, so a workspace with any billing history **cannot**
- * be deleted until that is settled. This action reports that rather than letting Postgres
- * raise a foreign-key violation the user cannot interpret.
- *
  * ## Owner only
  *
  * An admin can invite and remove people; only an owner can destroy the workspace. This is
@@ -548,22 +543,6 @@ export async function deleteWorkspace(input: {
       status: "error",
       message: "The name did not match, so nothing was deleted.",
       field: "confirmation",
-    };
-  }
-
-  const db = getDb();
-
-  const ledgerRows = await db
-    .select({ id: schema.ledgerEntry.id })
-    .from(schema.ledgerEntry)
-    .where(eq(schema.ledgerEntry.workspaceId, workspace.id))
-    .limit(1);
-
-  if (ledgerRows.length > 0) {
-    return {
-      status: "error",
-      message:
-        "This workspace has billing history, which VoxAI keeps as a financial record, so it cannot be deleted yet. Contact support to close the account.",
     };
   }
 

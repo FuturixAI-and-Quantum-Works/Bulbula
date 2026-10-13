@@ -1,6 +1,5 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
-import type { MicroDollars } from "@voxai/core";
 
 /**
  * Analytics, read from the daily rollup.
@@ -14,10 +13,10 @@ import type { MicroDollars } from "@voxai/core";
  * whatever the call volume behind it.
  *
  * The cost of that choice is precision, and it is worth naming: the rollup holds
- * counts, durations, and money, and nothing else. Questions it cannot answer —
- * which hangup reasons dominate, how latency is distributed — are not on this
- * surface, rather than being answered by quietly scanning `call` and making the
- * page slow for the workspaces that most need it fast.
+ * counts and durations, and nothing else. Questions it cannot answer — which
+ * hangup reasons dominate, how latency is distributed — are not on this surface,
+ * rather than being answered by quietly scanning `call` and making the page slow
+ * for the workspaces that most need it fast.
  *
  * ## The workspace total is derived, never stored
  *
@@ -42,7 +41,6 @@ export type DailyPoint = {
   readonly callCount: number;
   readonly answeredCount: number;
   readonly totalDurationSec: number;
-  readonly totalCostMicros: MicroDollars;
 };
 
 export type AgentTotals = {
@@ -51,20 +49,16 @@ export type AgentTotals = {
   readonly callCount: number;
   readonly answeredCount: number;
   readonly totalDurationSec: number;
-  readonly totalCostMicros: MicroDollars;
 };
 
 export type AnalyticsSummary = {
   readonly callCount: number;
   readonly answeredCount: number;
   readonly totalDurationSec: number;
-  readonly totalCostMicros: MicroDollars;
   /** Answered over total, or null when there were no calls to take a ratio of. */
   readonly answerRate: number | null;
   /** Mean duration over *answered* calls, or null when none were answered. */
   readonly averageDurationSec: number | null;
-  /** Mean cost per call, or null when there were no calls. */
-  readonly averageCostMicros: MicroDollars | null;
 };
 
 export type AnalyticsData = {
@@ -105,12 +99,6 @@ function isoDay(date: Date): string {
  * Aggregated in SQL rather than by summing rows in JavaScript, for the same reason
  * the rollup itself is: Postgres can add a few hundred bigints without moving them
  * through the process, and the pattern stays correct as the window grows.
- *
- * `::text` on the money sum is load-bearing. `sum()` over `bigint` returns
- * `numeric`, which the `pg` driver hands back as a JavaScript number — a float,
- * reintroducing exactly the drift integer micro-dollars exist to prevent. Taking it
- * as text and parsing to an integer keeps the arithmetic exact. `usage-rollup.ts`
- * does the same thing for the same reason.
  */
 async function summarise(workspaceId: string, from: Date, to: Date): Promise<AnalyticsSummary> {
   const db = getDb();
@@ -120,7 +108,6 @@ async function summarise(workspaceId: string, from: Date, to: Date): Promise<Ana
       callCount: sql<number>`coalesce(sum(${schema.dailyUsage.callCount}), 0)::int`,
       answeredCount: sql<number>`coalesce(sum(${schema.dailyUsage.answeredCount}), 0)::int`,
       totalDurationSec: sql<number>`coalesce(sum(${schema.dailyUsage.totalDurationSec}), 0)::int`,
-      totalCostMicros: sql<string>`coalesce(sum(${schema.dailyUsage.totalCostMicros}), 0)::text`,
     })
     .from(schema.dailyUsage)
     .where(
@@ -137,14 +124,11 @@ async function summarise(workspaceId: string, from: Date, to: Date): Promise<Ana
   const callCount = row?.callCount ?? 0;
   const answeredCount = row?.answeredCount ?? 0;
   const totalDurationSec = row?.totalDurationSec ?? 0;
-  const parsedCost = Number.parseInt(row?.totalCostMicros ?? "0", 10);
-  const totalCostMicros = Number.isSafeInteger(parsedCost) ? parsedCost : 0;
 
   return {
     callCount,
     answeredCount,
     totalDurationSec,
-    totalCostMicros,
     // Null rather than zero when there is nothing to divide. A "0% answer rate" is
     // a claim about the agents; no calls is a claim about the range, and only the
     // second one is true.
@@ -153,7 +137,6 @@ async function summarise(workspaceId: string, from: Date, to: Date): Promise<Ana
     // at zero seconds would drag the mean toward zero and describe nothing:
     // "average duration" means the length of the conversations that happened.
     averageDurationSec: answeredCount === 0 ? null : Math.round(totalDurationSec / answeredCount),
-    averageCostMicros: callCount === 0 ? null : Math.round(totalCostMicros / callCount),
   };
 }
 
@@ -184,7 +167,6 @@ export async function getAnalytics(workspaceId: string): Promise<AnalyticsData> 
         callCount: sql<number>`sum(${schema.dailyUsage.callCount})::int`,
         answeredCount: sql<number>`sum(${schema.dailyUsage.answeredCount})::int`,
         totalDurationSec: sql<number>`sum(${schema.dailyUsage.totalDurationSec})::int`,
-        totalCostMicros: sql<string>`sum(${schema.dailyUsage.totalCostMicros})::text`,
       })
       .from(schema.dailyUsage)
       .where(
@@ -209,7 +191,6 @@ export async function getAnalytics(workspaceId: string): Promise<AnalyticsData> 
         callCount: sql<number>`sum(${schema.dailyUsage.callCount})::int`,
         answeredCount: sql<number>`sum(${schema.dailyUsage.answeredCount})::int`,
         totalDurationSec: sql<number>`sum(${schema.dailyUsage.totalDurationSec})::int`,
-        totalCostMicros: sql<string>`sum(${schema.dailyUsage.totalCostMicros})::text`,
       })
       .from(schema.dailyUsage)
       // An inner join on the agent's own workspace as well as its id. The rollup row
@@ -246,20 +227,7 @@ export async function getAnalytics(workspaceId: string): Promise<AnalyticsData> 
     Monday as though the week were continuous. Filling the range with explicit zeros
     is what makes an empty day visible as an empty day.
   */
-  const byDay = new Map(
-    dailyRows.map((row) => {
-      const parsed = Number.parseInt(row.totalCostMicros, 10);
-      return [
-        isoDay(row.day),
-        {
-          callCount: row.callCount,
-          answeredCount: row.answeredCount,
-          totalDurationSec: row.totalDurationSec,
-          totalCostMicros: Number.isSafeInteger(parsed) ? parsed : 0,
-        },
-      ] as const;
-    }),
-  );
+  const byDay = new Map(dailyRows.map((row) => [isoDay(row.day), row] as const));
 
   const days: DailyPoint[] = [];
   for (let offset = ANALYTICS_DAYS - 1; offset >= 0; offset -= 1) {
@@ -272,7 +240,6 @@ export async function getAnalytics(workspaceId: string): Promise<AnalyticsData> 
       callCount: found?.callCount ?? 0,
       answeredCount: found?.answeredCount ?? 0,
       totalDurationSec: found?.totalDurationSec ?? 0,
-      totalCostMicros: found?.totalCostMicros ?? 0,
     });
   }
 
@@ -282,14 +249,12 @@ export async function getAnalytics(workspaceId: string): Promise<AnalyticsData> 
     // does not narrow the type. Skipped rather than asserted: a null here would
     // mean a stored total row, which this surface must never sum.
     if (row.agentId === null) continue;
-    const parsed = Number.parseInt(row.totalCostMicros, 10);
     agents.push({
       agentId: row.agentId,
       agentName: row.agentName,
       callCount: row.callCount,
       answeredCount: row.answeredCount,
       totalDurationSec: row.totalDurationSec,
-      totalCostMicros: Number.isSafeInteger(parsed) ? parsed : 0,
     });
   }
 

@@ -343,7 +343,7 @@ export async function duplicateAgent(agentId: string): Promise<CreateAgentResult
  * Retires an agent.
  *
  * A soft delete, and not a compromise: `call.agentId` is `onDelete: "restrict"`
- * because a call is both the billing record and the audit trail, so a hard delete
+ * because a call is the audit trail, so a hard delete
  * would either fail on any agent that has ever run or take the evidence with it.
  * Setting `archivedAt` removes the agent from every list and stops it answering,
  * while the history stays explainable. The dialog says so rather than implying the

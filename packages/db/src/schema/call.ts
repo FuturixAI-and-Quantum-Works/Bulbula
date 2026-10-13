@@ -31,9 +31,8 @@ export const call = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
 
     /**
-     * Restrict rather than cascade. A call is the billing record and the audit
-     * trail, so deleting an agent must not silently delete the evidence of what it
-     * did. Agents are archived instead, which is why `agent.archivedAt` exists.
+     * Restrict rather than cascade. A call is the audit trail, so deleting an agent
+     * must not silently delete the evidence of what it did. Agents are archived instead, which is why `agent.archivedAt` exists.
      */
     agentId: uuid("agent_id")
       .notNull()
@@ -87,29 +86,11 @@ export const call = pgTable(
      * would make "have we fetched this yet?" unanswerable.
      */
     recordingStorageKey: text("recording_storage_key"),
-    /** Size of the stored copy, for the storage bill and for a download's headers. */
+    /** Size of the stored copy, for a download's headers. */
     recordingBytes: bigint("recording_bytes", { mode: "number" }),
 
     /** The carrier's hangup code, kept verbatim for support tickets. */
     providerHangupCode: text("provider_hangup_code"),
-
-    // --- money -----------------------------------------------------------
-    //
-    // Integer micro-dollars per provider, never a float. A single call costs
-    // fractions of a cent from each of five services, and summing thousands of
-    // IEEE 754 values drifts in a way that turns an invoice into an argument.
-    // Kept split rather than totalled because the parts have different units
-    // underneath, and a user debugging an expensive agent needs to see which one
-    // dominates. It is usually synthesis, which surprises people.
-    costTranscriberMicros: bigint("cost_transcriber_micros", { mode: "number" })
-      .notNull()
-      .default(0),
-    costLlmMicros: bigint("cost_llm_micros", { mode: "number" }).notNull().default(0),
-    costSynthesizerMicros: bigint("cost_synthesizer_micros", { mode: "number" })
-      .notNull()
-      .default(0),
-    costTelephonyMicros: bigint("cost_telephony_micros", { mode: "number" }).notNull().default(0),
-    costPlatformMicros: bigint("cost_platform_micros", { mode: "number" }).notNull().default(0),
 
     // --- content ---------------------------------------------------------
     /** Prompt variables for this call, such as the recipient's name. */

@@ -313,20 +313,7 @@ function buildCalls() {
     else if (status === "busy" || status === "rejected") hangupReason = "caller_hangup";
     else if (status === "disconnected") hangupReason = "network_failure";
     else if (status === "canceled") hangupReason = "stopped_by_user";
-    else if (status === "failed") hangupReason = index % 2 === 0 ? "provider_failure" : "balance_exhausted";
-
-    // Cost roughly proportional to duration, with synthesis dominating — which is the
-    // real-world truth the breakdown exists to show.
-    const minutes = durationSec / 60;
-    const cost = answered
-      ? {
-          transcriber: Math.round(minutes * 4200 + between(0, 400)),
-          llm: Math.round(minutes * 6800 + between(0, 900)),
-          synthesizer: Math.round(minutes * 14500 + between(0, 1800)),
-          telephony: Math.round(minutes * 8500 + between(0, 300)),
-          platform: Math.round(minutes * 3000),
-        }
-      : { transcriber: 0, llm: 0, synthesizer: 0, telephony: 0, platform: 0 };
+    else if (status === "failed") hangupReason = index % 2 === 0 ? "provider_failure" : "unknown";
 
     // Recordings on most completed calls; only some of those have our stored copy. The
     // mix is the point — the detail page distinguishes "carrier has it" from "we have
@@ -348,8 +335,8 @@ function buildCalls() {
       hangupReason,
       errorMessage:
         status === "failed"
-          ? hangupReason === "balance_exhausted"
-            ? "This call stopped because the workspace ran out of credit. Top up to place further calls."
+          ? hangupReason === "unknown"
+            ? "The carrier rejected the call before it rang. Check that the number can receive calls."
             : "The speech provider rejected the request: the configured voice is not available on your plan."
           : null,
       fromNumber: direction === "web" ? null : direction === "inbound" ? pick(CALLER_NUMBERS) : pick(OUR_NUMBERS),
@@ -360,7 +347,6 @@ function buildCalls() {
       recordingStorageKey: stored ? `recordings/${ACME_WORKSPACE}/${callId}.mp3` : null,
       recordingBytes: stored ? durationSec * 16000 : null,
       providerHangupCode: answered ? pick(["NORMAL_CLEARING", "16", "USER_BUSY"]) : null,
-      cost,
       variables: index % 4 === 0 ? { customer_name: pick(["Priya Raman", "James Okafor", "Mei Lin"]) } : {},
       extractedData:
         status === "completed" && index % 6 === 0
@@ -528,7 +514,6 @@ async function main() {
     // from calls, but they are deleted explicitly so a partial previous run cannot
     // leave orphans behind.
     await client.query("delete from transcript_turn where call_id = any($1::uuid[])", [allCallIds]);
-    await client.query("delete from ledger_entry where reference_id = any($1::uuid[])", [allCallIds]);
     await client.query("delete from call where id = any($1::uuid[])", [allCallIds]);
     await client.query("delete from daily_usage where workspace_id = any($1::uuid[])", [
       [ACME_WORKSPACE, OTHER_WORKSPACE],
@@ -589,15 +574,13 @@ async function main() {
            error_message, telephony_provider, provider_call_id, from_number, to_number,
            duration_sec, ring_duration_sec, recording_url, recording_storage_key, recording_bytes,
            provider_hangup_code,
-           cost_transcriber_micros, cost_llm_micros, cost_synthesizer_micros,
-           cost_telephony_micros, cost_platform_micros,
            variables, extracted_data, summary, answered_by_voicemail,
            turn_count, user_interrupted_agent, agent_interrupted_user,
            median_response_ms, p95_response_ms, talk_to_listen_ratio,
            scheduled_at, started_at, ended_at, created_at, updated_at
          ) values (
            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
-           $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$38
+           $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$33
          )`,
         [
           call.id,
@@ -619,11 +602,6 @@ async function main() {
           call.recordingStorageKey,
           call.recordingBytes,
           call.providerHangupCode,
-          call.cost.transcriber,
-          call.cost.llm,
-          call.cost.synthesizer,
-          call.cost.telephony,
-          call.cost.platform,
           JSON.stringify(call.variables),
           call.extractedData === null ? null : JSON.stringify(call.extractedData),
           call.summary,
@@ -667,32 +645,6 @@ async function main() {
           ],
         );
       }
-
-      // The billing record. Negative, because the ledger's sign convention is that a
-      // charge decreases the balance.
-      const total =
-        call.cost.transcriber +
-        call.cost.llm +
-        call.cost.synthesizer +
-        call.cost.telephony +
-        call.cost.platform;
-      if (total > 0) {
-        await client.query(
-          `insert into ledger_entry (id, workspace_id, kind, amount_micros, description,
-             reference_id, reference_kind, breakdown, idempotency_key, created_at)
-           values ($1,$2,'call_charge',$3,$4,$5,'call',$6,$7,$8)`,
-          [
-            id(`ledger-${call.id}`),
-            call.workspaceId,
-            -total,
-            `Call charge for ${call.toNumber ?? "browser call"}`,
-            call.id,
-            JSON.stringify(call.cost),
-            `seed-${call.id}`,
-            call.endedAt ?? call.createdAt,
-          ],
-        );
-      }
     }
 
     // The cross-tenant fixture.
@@ -701,9 +653,9 @@ async function main() {
         `insert into call (
            id, workspace_id, agent_id, agent_version, direction, status, hangup_reason,
            telephony_provider, from_number, to_number, duration_sec,
-           cost_synthesizer_micros, summary, turn_count, started_at, ended_at, created_at
+           summary, turn_count, started_at, ended_at, created_at
          ) values ($1,$2,$3,1,'inbound','completed','caller_hangup','twilio',$4,$5,120,
-           29000,'SHOULD-NOT-LEAK: this call belongs to another workspace.',0,
+           'SHOULD-NOT-LEAK: this call belongs to another workspace.',0,
            now() - interval '1 hour', now() - interval '50 minutes', now() - interval '1 hour')`,
         [leak.id, OTHER_WORKSPACE, leakAgentId, leak.fromNumber, leak.toNumber],
       );
@@ -722,7 +674,7 @@ async function main() {
     */
     await client.query(
       `insert into daily_usage (id, workspace_id, day, agent_id, call_count, answered_count,
-         total_duration_sec, total_cost_micros, created_at, updated_at)
+         total_duration_sec, created_at, updated_at)
        select
          gen_random_uuid(),
          c.workspace_id,
@@ -731,10 +683,6 @@ async function main() {
          count(*),
          count(*) filter (where c.status = 'completed'),
          coalesce(sum(c.duration_sec), 0),
-         coalesce(sum(
-           c.cost_transcriber_micros + c.cost_llm_micros + c.cost_synthesizer_micros
-             + c.cost_telephony_micros + c.cost_platform_micros
-         ), 0),
          now(), now()
        from call c
        where c.workspace_id = any($1::uuid[])
@@ -752,8 +700,7 @@ async function main() {
          (select count(*) from transcript_turn t join call c on c.id = t.call_id
             where c.workspace_id = $1) as turns,
          (select count(*) from daily_usage where workspace_id = $1) as usage_rows,
-         (select count(*) from daily_usage where workspace_id = $1 and agent_id is null) as null_agent_rows,
-         (select count(*) from ledger_entry where workspace_id = $1) as ledger_rows`,
+         (select count(*) from daily_usage where workspace_id = $1 and agent_id is null) as null_agent_rows`,
       [ACME_WORKSPACE, OTHER_WORKSPACE],
     );
     const row = counts.rows[0];
@@ -800,7 +747,6 @@ async function main() {
     console.log(`  other-workspace     ${row.other_calls} (cross-tenant fixture)`);
     console.log(`  transcript turns    ${row.turns} across ${transcriptCalls} calls`);
     console.log(`  daily_usage rows    ${row.usage_rows} (null-agent rows: ${row.null_agent_rows})`);
-    console.log(`  ledger entries      ${row.ledger_rows}`);
     console.log(`  sequence gaps       ${gaps.rowCount === 0 ? "none" : `${gaps.rowCount} FAILED`}`);
     console.log(
       `  rollup agreement    ${agreement.rows[0].rollup_calls} rolled up vs ${agreement.rows[0].real_calls} calls`,

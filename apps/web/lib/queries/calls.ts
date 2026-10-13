@@ -3,13 +3,11 @@ import { getDb, schema } from "@voxai/db";
 import {
   callDirectionSchema,
   callStatusSchema,
-  costBreakdownSchema,
   hangupReasonSchema,
   toolInvocationSchema,
   turnRoleSchema,
   type CallDirection,
   type CallStatus,
-  type CostBreakdown,
   type HangupReason,
   type JsonValue,
   type ToolInvocation,
@@ -185,7 +183,6 @@ export type CallListRow = {
   readonly agentId: string;
   readonly agentName: string;
   readonly durationSec: number;
-  readonly costMicros: number;
   readonly hangupReason: HangupReason | null;
   readonly hasRecording: boolean;
   readonly createdAt: Date;
@@ -303,11 +300,6 @@ export async function listCalls(
       recordingUrl: schema.call.recordingUrl,
       recordingStorageKey: schema.call.recordingStorageKey,
       createdAt: schema.call.createdAt,
-      costTranscriberMicros: schema.call.costTranscriberMicros,
-      costLlmMicros: schema.call.costLlmMicros,
-      costSynthesizerMicros: schema.call.costSynthesizerMicros,
-      costTelephonyMicros: schema.call.costTelephonyMicros,
-      costPlatformMicros: schema.call.costPlatformMicros,
     })
     .from(schema.call)
     // An inner join: every call has an agent, enforced by a non-null foreign key,
@@ -340,12 +332,6 @@ export async function listCalls(
       agentId: row.agentId,
       agentName: row.agentName,
       durationSec: row.durationSec,
-      costMicros:
-        row.costTranscriberMicros +
-        row.costLlmMicros +
-        row.costSynthesizerMicros +
-        row.costTelephonyMicros +
-        row.costPlatformMicros,
       hangupReason: row.hangupReason,
       // Either the provider's URL or our stored copy means there is audio to
       // reach for. The detail page distinguishes them; a list only needs to know
@@ -412,7 +398,6 @@ export type CallDetail = {
   readonly toNumber: string | null;
   readonly durationSec: number;
   readonly ringDurationSec: number | null;
-  readonly cost: CostBreakdown;
   readonly hangupReason: HangupReason | null;
   readonly errorMessage: string | null;
   readonly summary: string | null;
@@ -490,11 +475,6 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
       toNumber: schema.call.toNumber,
       durationSec: schema.call.durationSec,
       ringDurationSec: schema.call.ringDurationSec,
-      costTranscriberMicros: schema.call.costTranscriberMicros,
-      costLlmMicros: schema.call.costLlmMicros,
-      costSynthesizerMicros: schema.call.costSynthesizerMicros,
-      costTelephonyMicros: schema.call.costTelephonyMicros,
-      costPlatformMicros: schema.call.costPlatformMicros,
       hangupReason: schema.call.hangupReason,
       errorMessage: schema.call.errorMessage,
       summary: schema.call.summary,
@@ -550,15 +530,6 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
     toNumber: row.toNumber,
     durationSec: row.durationSec,
     ringDurationSec: row.ringDurationSec,
-    // Through core's schema, so the five components are validated as non-negative
-    // integers and the defaults fill any that are somehow absent.
-    cost: costBreakdownSchema.parse({
-      transcriber: row.costTranscriberMicros,
-      llm: row.costLlmMicros,
-      synthesizer: row.costSynthesizerMicros,
-      telephony: row.costTelephonyMicros,
-      platform: row.costPlatformMicros,
-    }),
     hangupReason: hangup !== null && hangup.success ? hangup.data : null,
     errorMessage: row.errorMessage,
     summary: row.summary,

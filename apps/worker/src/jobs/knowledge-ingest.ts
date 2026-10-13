@@ -29,14 +29,6 @@ import { extractText } from "../text/extract";
  * splitter whose output shifted between runs would collide against surviving rows.
  * Deleting first makes the collision impossible, and the determinism means a retry
  * that fails halfway leaves a prefix that the next run reproduces exactly.
- *
- * ## Where the money goes, and why it is charged after the write
- *
- * Embedding costs real money per token. The ledger entry is written *after* the chunks
- * are committed, with an idempotency key on the source, so the failure mode is
- * "embedded and not charged" rather than "charged and not embedded". Undercharging is a
- * bug we can fix by re-running a reconciliation; overcharging is a refund and an
- * apology, per `ledgerEntry`'s own comment.
  */
 
 export type KnowledgeIngestDependencies = {

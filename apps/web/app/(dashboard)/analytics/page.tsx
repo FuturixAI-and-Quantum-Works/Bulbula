@@ -23,13 +23,7 @@ import {
   TableRow,
   Text,
 } from "@voxai/ui";
-import {
-  formatCost,
-  formatCount,
-  formatDayLabel,
-  formatDuration,
-  formatPercent,
-} from "../../../lib/format";
+import { formatCount, formatDayLabel, formatDuration, formatPercent } from "../../../lib/format";
 import { ANALYTICS_DAYS, formatChange, getAnalytics } from "../../../lib/queries/analytics";
 import { requireWorkspace } from "../../../lib/session";
 
@@ -48,7 +42,7 @@ export const metadata: Metadata = { title: "Analytics" };
  * Every figure here comes from `daily_usage`. A workspace with a year of history has
  * millions of call rows, and summing them per page view is both slow and wasteful
  * when the answer for any day but today can never change. The cost of that is
- * precision — the rollup holds counts, durations, and money and nothing else — and
+ * precision — the rollup holds counts and durations and nothing else — and
  * the honest consequence is that questions it cannot answer are not on this page,
  * rather than being answered by a query that gets slower as a customer succeeds.
  *
@@ -77,13 +71,13 @@ export default async function AnalyticsPage() {
       <PageBody>
         <PageHeader
           title="Analytics"
-          description="How calls are going over time: answer rates, duration, cost, and how each agent compares."
+          description="How calls are going over time: answer rates, duration, and how each agent compares."
         />
         <Card padding="none" elevation="flat">
           <EmptyState
             icon={<Icon icon={Analytics01Icon} size="display" />}
             title="Nothing to chart yet"
-            description="Once calls have run, this shows call volume and answer rate over the last 30 days, average duration, what it all cost, and how each agent compares."
+            description="Once calls have run, this shows call volume and answer rate over the last 30 days, average duration, talk time, and how each agent compares."
             action={
               <ButtonLink as={Link} href="/calls" variant="secondary">
                 View call history
@@ -111,13 +105,13 @@ export default async function AnalyticsPage() {
     subValue: point.answeredCount,
   }));
 
-  const costData = days.map((point) => ({
+  const talkTimeData = days.map((point) => ({
     label: formatDayLabel(point.date, workspace.timezone),
-    value: point.totalCostMicros,
+    value: point.totalDurationSec,
   }));
 
   const callChange = formatChange(summary.callCount, previous.callCount);
-  const costChange = formatChange(summary.totalCostMicros, previous.totalCostMicros);
+  const talkTimeChange = formatChange(summary.totalDurationSec, previous.totalDurationSec);
 
   return (
     <PageBody wide>
@@ -158,13 +152,9 @@ export default async function AnalyticsPage() {
         </Card>
         <Card elevation="flat">
           <StatTile
-            label="Spend"
-            value={formatCost(summary.totalCostMicros)}
-            detail={
-              summary.averageCostMicros === null
-                ? "Transcription, model, speech, and carrier"
-                : `${formatCost(summary.averageCostMicros)} per call on average`
-            }
+            label="Talk time"
+            value={formatDuration(summary.totalDurationSec)}
+            detail="Connected time across every call"
           />
         </Card>
       </Row>
@@ -197,21 +187,19 @@ export default async function AnalyticsPage() {
           <Stack gap="lg">
             <Stack gap="xs">
               <Heading level={2} size="sm">
-                Spend
+                Talk time
               </Heading>
               <Text size="sm" tone="muted">
-                {costChange === null
-                  ? "What calls cost each day."
-                  : `What calls cost each day. ${costChange} against the previous ${ANALYTICS_DAYS} days.`}
+                {talkTimeChange === null
+                  ? "Connected minutes each day."
+                  : `Connected minutes each day. ${talkTimeChange} against the previous ${ANALYTICS_DAYS} days.`}
               </Text>
             </Stack>
             <BarChart
-              data={costData}
-              label={`Spend per day over the last ${ANALYTICS_DAYS} days`}
-              valueLabel="Cost"
-              // Money through `formatCost`, which goes through `formatMicroDollars`.
-              // The values here are integer micro-dollars and are never divided.
-              formatValue={(value) => formatCost(value)}
+              data={talkTimeData}
+              label={`Talk time per day over the last ${ANALYTICS_DAYS} days`}
+              valueLabel="Talk time"
+              formatValue={(value) => formatDuration(value)}
               labelEvery={5}
             />
           </Stack>
@@ -253,8 +241,8 @@ export default async function AnalyticsPage() {
                   }`,
                 },
                 {
-                  term: "Spend",
-                  value: `${formatCost(previous.totalCostMicros)} → ${formatCost(summary.totalCostMicros)}`,
+                  term: "Talk time",
+                  value: `${formatDuration(previous.totalDurationSec)} → ${formatDuration(summary.totalDurationSec)}`,
                 },
               ]}
             />
@@ -273,7 +261,7 @@ export default async function AnalyticsPage() {
               By agent
             </Heading>
             <Text size="sm" tone="muted">
-              Which agents are busiest, which connect most often, and what each costs.
+              Which agents are busiest, which connect most often, and how long they talk.
             </Text>
           </Stack>
 
@@ -292,8 +280,7 @@ export default async function AnalyticsPage() {
                   <TableHeaderCell align="end">Answered</TableHeaderCell>
                   <TableHeaderCell align="end">Answer rate</TableHeaderCell>
                   <TableHeaderCell align="end">Avg duration</TableHeaderCell>
-                  <TableHeaderCell align="end">Spend</TableHeaderCell>
-                  <TableHeaderCell align="end">Cost per call</TableHeaderCell>
+                  <TableHeaderCell align="end">Talk time</TableHeaderCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -308,8 +295,8 @@ export default async function AnalyticsPage() {
                       >
                         {/*
                           Links to the agent rather than to a filtered call list,
-                          because the next question after "this agent is expensive" is
-                          "what is it configured to do".
+                          because the next question after "this agent rarely connects"
+                          is "what is it configured to do".
                         */}
                         <Link href={`/agents/${agent.agentId}`}>{agent.agentName}</Link>
                       </Text>
@@ -331,12 +318,7 @@ export default async function AnalyticsPage() {
                         : formatDuration(Math.round(agent.totalDurationSec / agent.answeredCount))}
                     </TableCell>
                     <TableCell align="end" tabular nowrap>
-                      {formatCost(agent.totalCostMicros)}
-                    </TableCell>
-                    <TableCell align="end" tabular nowrap>
-                      {agent.callCount === 0
-                        ? "—"
-                        : formatCost(Math.round(agent.totalCostMicros / agent.callCount))}
+                      {formatDuration(agent.totalDurationSec)}
                     </TableCell>
                   </TableRow>
                 ))}

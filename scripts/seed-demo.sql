@@ -201,14 +201,12 @@ select
   now() - ((34 - n) || ' minutes')::interval
 from generate_series(1, 34) as n;
 
--- ──────────────────── calls for the running campaign, so cost and connect rate are real
+-- ──────────────────────── calls for the running campaign, so connect rate is real
 
 insert into call
   (id, workspace_id, agent_id, agent_version, batch_id, direction, status, hangup_reason,
    telephony_provider, provider_call_id, from_number, to_number,
    duration_sec, ring_duration_sec,
-   cost_transcriber_micros, cost_llm_micros, cost_synthesizer_micros,
-   cost_telephony_micros, cost_platform_micros,
    variables, turn_count, idempotency_key, started_at, ended_at, created_at, updated_at)
 select
   ('c2000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
@@ -232,11 +230,6 @@ select
   '+9198' || lpad((45012000 + n * 137)::text, 8, '0'),
   case when n <= 8 then 40 + n * 23 else 0 end,
   case when n <= 8 then 6 + (n % 5) else 18 end,
-  case when n <= 8 then 3200 + n * 410 else 0 end,
-  case when n <= 8 then 8700 + n * 920 else 0 end,
-  case when n <= 8 then 24500 + n * 2100 else 0 end,
-  case when n <= 8 then 11000 + n * 640 else 900 end,
-  case when n <= 8 then 5000 else 200 end,
   jsonb_build_object('name', 'contact ' || n),
   case when n <= 8 then 6 + (n % 7) else 0 end,
   'campaign-call:c0000000-0000-4000-8000-000000000001:' || n || ':1',
@@ -292,8 +285,6 @@ from generate_series(1, 12) as n;
 insert into call
   (id, workspace_id, agent_id, agent_version, batch_id, direction, status, hangup_reason,
    telephony_provider, provider_call_id, from_number, to_number, duration_sec,
-   cost_transcriber_micros, cost_llm_micros, cost_synthesizer_micros,
-   cost_telephony_micros, cost_platform_micros,
    variables, idempotency_key, started_at, ended_at, created_at, updated_at)
 select
   ('c4000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
@@ -304,11 +295,6 @@ select
   'twilio', 'tw-call-' || lpad(n::text, 6, '0'),
   '+14155550142', '+1415555' || lpad((200 + n)::text, 4, '0'),
   case when n <= 3 then 60 + n * 30 else 0 end,
-  case when n <= 3 then 4100 else 0 end,
-  case when n <= 3 then 9800 else 0 end,
-  case when n <= 3 then 26000 else 0 end,
-  case when n <= 3 then 13000 else 800 end,
-  case when n <= 3 then 5000 else 200 end,
   jsonb_build_object('name', 'winback ' || n),
   'campaign-call:c0000000-0000-4000-8000-000000000002:' || n || ':1',
   now() - interval '2 days', now() - interval '2 days' + interval '3 minutes',

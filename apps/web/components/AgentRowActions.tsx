@@ -27,8 +27,8 @@ import { archiveAgent, duplicateAgent } from "../app/(dashboard)/agents/actions"
  *
  * Retiring asks first, and the confirmation says what actually happens rather than
  * "this cannot be undone". `agent.archivedAt` is a soft delete because
- * `call.agentId` is `onDelete: "restrict"` — a call is the billing record and the
- * audit trail, so the rows genuinely survive. Telling the user the agent is gone
+ * `call.agentId` is `onDelete: "restrict"` — a call is the audit trail, so the rows
+ * genuinely survive. Telling the user the agent is gone
  * forever would be a lie, and telling them nothing leaves them wondering whether
  * their call history went with it.
  */

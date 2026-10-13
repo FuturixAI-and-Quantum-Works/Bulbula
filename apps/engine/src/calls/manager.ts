@@ -239,7 +239,6 @@ export class CallManager {
         workspaceId: call.value.workspaceId,
         status: outcome.status,
         hangupReason: outcome.hangupReason,
-        cost: outcome.cost,
         durationSec: outcome.durationSec,
         turnCount: outcome.turnCount,
         userInterruptedAgent: outcome.userInterruptedAgent,

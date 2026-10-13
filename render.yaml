@@ -98,6 +98,13 @@ services:
           type: web
           name: voxai-engine
           property: hostport
+      # Registered with carriers as the inbound webhook when a number is configured.
+      # Without it the web app falls back to localhost and the number reaches nobody.
+      - key: PUBLIC_ENGINE_URL
+        fromService:
+          type: web
+          name: voxai-engine
+          property: host
       - key: APP_URL
         fromService:
           type: web

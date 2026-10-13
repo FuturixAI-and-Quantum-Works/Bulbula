@@ -111,6 +111,16 @@ export {
   type ImplementedTelephonyProviderId,
 } from "./telephony/registry";
 
+export {
+  engineOrigin,
+  matchMediaStreamPath,
+  matchTelephonyWebhookPath,
+  mediaStreamUrl,
+  telephonyWebhookUrl,
+  type TelephonyWebhookKind,
+  type TelephonyWebhookRoute,
+} from "./telephony/routes";
+
 /**
  * The telephony adapters themselves.
  *

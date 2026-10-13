@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
 import { e164Schema, findProvider, telephonyProviderIdSchema } from "@voxai/core";
 import { getCredential, getDb, schema } from "@voxai/db";
-import { telephonyFor, type AvailableNumber } from "@voxai/providers";
+import { telephonyFor, telephonyWebhookUrl, type AvailableNumber } from "@voxai/providers";
 import { serverEnv } from "../../../lib/env";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 
@@ -27,22 +27,12 @@ import { canAdminister, requireWorkspace } from "../../../lib/session";
  *
  * `buyNumber` takes the URL the carrier should POST inbound calls to, and it has to be
  * the engine's public address rather than the dashboard's. Getting it wrong produces a
- * number that rings and reaches nobody, which is invisible until someone calls it.
+ * number that rings and reaches nobody, which is invisible until someone calls it. The
+ * path comes from `telephonyWebhookUrl`, the same module the engine routes with.
  */
 
 export type NumberActionResult =
   { readonly status: "ok" } | { readonly status: "error"; readonly message: string };
-
-/**
- * Where a carrier should send inbound calls for a number we own.
- *
- * The engine's public URL, not the app's. `PUBLIC_ENGINE_URL` is what the outside world
- * can reach, where `ENGINE_INTERNAL_URL` is only routable inside the private network —
- * a carrier given the internal address gets a connection refused on every inbound call.
- */
-function inboundWebhookUrl(): string {
-  return `${serverEnv().PUBLIC_ENGINE_URL.replace(/\/$/, "")}/telephony/inbound`;
-}
 
 /**
  * Resolves the adapter for a provider, with its stored credentials.
@@ -238,7 +228,13 @@ export async function buyNumber(input: {
   const purchase = await adapter.buyNumber({
     credentials,
     phoneNumber: parsedNumber.data,
-    voiceWebhookUrl: inboundWebhookUrl(),
+    // The engine's public URL, not the app's: `ENGINE_INTERNAL_URL` is only routable inside
+    // the private network, and a carrier given it gets a connection refused on every call.
+    voiceWebhookUrl: telephonyWebhookUrl(
+      serverEnv().PUBLIC_ENGINE_URL,
+      adapter.providerId,
+      "incoming",
+    ),
   });
 
   if (!purchase.ok) {

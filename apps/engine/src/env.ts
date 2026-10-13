@@ -1,3 +1,4 @@
+import { engineOrigin } from "@voxai/providers";
 import { z } from "zod";
 
 /**
@@ -12,22 +13,6 @@ import { z } from "zod";
  * The secrets are `CREDENTIAL_ENCRYPTION_KEY` and `ENGINE_INTERNAL_TOKEN`, and neither
  * value is compared or derived from outside `secrets.ts`.
  */
-
-/**
- * Normalises whatever Render gave us into an origin with a scheme.
- *
- * Render's `fromService.property: host` yields a bare hostname
- * (`voxai-engine.onrender.com`), not a URL, so a config that reads it straight
- * produces `voxai-engine.onrender.com/media/...` with no scheme — which `new URL()`
- * rejects and a carrier silently refuses to dial. A full URL is also accepted so a
- * developer can point at an ngrok tunnel without special-casing.
- */
-function toOrigin(value: string): string {
-  const withScheme = /^https?:\/\//.test(value) ? value : `https://${value}`;
-  // Trailing slash removed here rather than at every join site, so building a URL is
-  // always `${origin}${path}` and never produces a double slash.
-  return withScheme.replace(/\/+$/, "");
-}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -49,7 +34,7 @@ const envSchema = z.object({
    * in flight. Behind Render's proxy the inbound `Host` header is right, but for an
    * outbound call there is no inbound request to read it from.
    */
-  PUBLIC_ENGINE_URL: z.string().min(1).transform(toOrigin),
+  PUBLIC_ENGINE_URL: z.string().min(1).transform(engineOrigin),
 
   /**
    * Master key material, used only to derive the engine's own signing keys.
@@ -118,20 +103,4 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error("The engine cannot start: ENGINE_INTERNAL_TOKEN is required in production.");
   }
   return parsed.data;
-}
-
-/** The `wss://` URL a provider should open its media stream to, for one call. */
-export function mediaStreamUrl(env: Env, callId: string, token: string): string {
-  // `wss` derived from the origin's own scheme rather than hardcoded: a local
-  // developer on `http://localhost:3000` needs `ws://`, and a hardcoded `wss` there
-  // fails the TLS handshake against a plain HTTP server.
-  const socketOrigin = env.PUBLIC_ENGINE_URL.replace(/^http/, "ws");
-  const url = new URL(`${socketOrigin}/media/${encodeURIComponent(callId)}`);
-  url.searchParams.set("token", token);
-  return url.toString();
-}
-
-/** Where a provider should POST status changes for one call. */
-export function statusCallbackUrl(env: Env, provider: string): string {
-  return `${env.PUBLIC_ENGINE_URL}/webhook/${encodeURIComponent(provider)}/status`;
 }

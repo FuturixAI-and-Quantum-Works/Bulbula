@@ -43,7 +43,12 @@ const serverSchema = z.object({
 
   /** Where the engine lives, for placing calls and opening a browser call. */
   ENGINE_INTERNAL_URL: z.string().url().default("http://localhost:3001"),
-  PUBLIC_ENGINE_URL: z.string().url().default("http://localhost:3001"),
+  /**
+   * The engine's public address, registered with carriers as the inbound webhook. A bare
+   * hostname is accepted, because that is what Render's `property: host` yields;
+   * `telephonyWebhookUrl` adds the scheme.
+   */
+  PUBLIC_ENGINE_URL: z.string().min(1).default("http://localhost:3001"),
 
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("VoxAI <noreply@voxai.local>"),

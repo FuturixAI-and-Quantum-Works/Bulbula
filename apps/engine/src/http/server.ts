@@ -9,12 +9,18 @@ import {
   type AppError,
   type Result,
 } from "@voxai/core";
-import { telephonyFor } from "@voxai/providers";
+import {
+  matchMediaStreamPath,
+  matchTelephonyWebhookPath,
+  mediaStreamUrl,
+  telephonyFor,
+  telephonyWebhookUrl,
+} from "@voxai/providers";
 import { getCredential } from "@voxai/db";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 import { attachMedia, type CallManager } from "../calls/manager.js";
-import { mediaStreamUrl, statusCallbackUrl, type Env } from "../env.js";
+import type { Env } from "../env.js";
 import { log, logError, redactUrl } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
 import { isInternalCaller, issueMediaToken, verifyMediaToken } from "../secrets.js";
@@ -89,9 +95,6 @@ function sendJson(response: ServerResponse, status: number, body: ResponseBody):
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
 }
-
-/** Which of the two webhook endpoints a request arrived on. */
-const webhookKindSchema = z.enum(["incoming", "status"]);
 
 /**
  * A carrier status change, as a mutable draft.
@@ -214,19 +217,9 @@ async function handleRequest(params: {
     return;
   }
 
-  const webhook = /^\/webhook\/([A-Za-z0-9_-]+)\/(incoming|status)$/.exec(path);
+  const webhook = matchTelephonyWebhookPath(path);
   if (request.method === "POST" && webhook !== null) {
-    const provider = webhook[1];
-    // Re-parsed through the schema rather than asserted off the regex. The pattern already
-    // constrains it to the two literals, but a capture group is typed `string | undefined`,
-    // and narrowing it with a schema is what `no-runtime-typeof` and the assertion rules both
-    // ask for — at the cost of one enum check per webhook.
-    const kind = webhookKindSchema.safeParse(webhook[2]);
-    if (provider === undefined || !kind.success) {
-      sendError(response, appError("not_found", "No such endpoint.", { retryable: false }));
-      return;
-    }
-    await handleWebhook({ env, calls, request, response, provider, kind: kind.data });
+    await handleWebhook({ env, calls, request, response, ...webhook });
     return;
   }
 
@@ -566,7 +559,7 @@ async function answerIncomingCall(params: {
     masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
     callId: created.value.callId,
   });
-  const streamUrl = mediaStreamUrl(env, created.value.callId, token);
+  const streamUrl = mediaStreamUrl(env.PUBLIC_ENGINE_URL, created.value.callId, token);
 
   const instruction = adapter.streamInstruction({
     streamUrl,
@@ -729,8 +722,8 @@ async function handlePlaceCall(params: {
     to: body.toNumber,
     from: fromNumber,
     credentials: credentials.value,
-    streamUrl: mediaStreamUrl(env, created.value.callId, token),
-    statusCallbackUrl: statusCallbackUrl(env, provider),
+    streamUrl: mediaStreamUrl(env.PUBLIC_ENGINE_URL, created.value.callId, token),
+    statusCallbackUrl: telephonyWebhookUrl(env.PUBLIC_ENGINE_URL, provider, "status"),
     // The provider enforces its own ceiling as a backstop, "so a bug in our engine must not
     // be able to hold a line open indefinitely."
     maxDurationSec: agent.value.config.conversation.maxDurationSec,
@@ -778,10 +771,9 @@ async function handleUpgrade(params: {
   const { env, calls, sockets, request, socket, head } = params;
 
   const url = new URL(request.url ?? "/", "http://engine.internal");
-  const match = /^\/media\/([A-Za-z0-9-]+)$/.exec(url.pathname);
-  const callId = match?.[1];
+  const callId = matchMediaStreamPath(url.pathname);
 
-  if (callId === undefined) {
+  if (callId === null) {
     refuseUpgrade(socket, 404, "Not Found");
     return;
   }

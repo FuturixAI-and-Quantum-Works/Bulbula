@@ -93,7 +93,7 @@ export function describeEnd(reason: TestCallEnd): string {
     case "provider_failure":
       return reason.message ?? "A provider failed during the call.";
     case "network_failure":
-      return "The connection dropped.";
+      return "The link to the engine was lost.";
     case "voicemail_detected":
     case "transferred":
     case "stopped_by_user":

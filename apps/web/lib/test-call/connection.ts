@@ -111,7 +111,10 @@ export class TestCallConnection {
     } catch {
       started = {
         ok: false,
-        failure: { kind: "engine_error", message: "Something went wrong starting the call." },
+        failure: {
+          kind: "engine_error",
+          message: "An unexpected error stopped the call. Try again.",
+        },
       };
     }
     if (this.isClosed) {

@@ -30,7 +30,8 @@ import { phaseOf, type TestCallAvailability, type TestCallSession } from "./test
 
 const UNSUPPORTED: TestCallAvailability = {
   status: "unavailable",
-  reason: "This browser can't open a microphone here. Test calls need HTTPS or localhost.",
+  reason:
+    "This browser cannot capture audio here. Test calls need HTTPS or localhost and a current browser.",
 };
 
 const AVAILABLE: TestCallAvailability = { status: "available" };

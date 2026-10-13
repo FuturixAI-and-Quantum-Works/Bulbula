@@ -68,7 +68,7 @@ import { ProviderConnectionsProvider } from "./ProviderConnectionNote";
 import { PromptTab } from "./PromptTab";
 import { SaveBar } from "./SaveBar";
 import { TalkToAgentPanel } from "./TalkToAgentPanel";
-import { comingSoonTestCall } from "./test-call";
+import { useTestCall } from "./use-test-call";
 import { TelephonyTab } from "./TelephonyTab";
 import { ToolsTab } from "./ToolsTab";
 import { TranscriberTab } from "./TranscriberTab";
@@ -252,6 +252,7 @@ export function AgentBuilder({
   );
 
   const connected = useMemo(() => new Set(connectedProviders), [connectedProviders]);
+  const testCall = useTestCall({ agentId });
 
   /** Whether anything at all differs, including a typed change note. */
   const dirty = isDirty(savedDraft, draft);
@@ -814,7 +815,7 @@ export function AgentBuilder({
             <Stack gap="md" className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-6">
               <TalkToAgentPanel
                 agentName={agentName}
-                session={comingSoonTestCall}
+                session={testCall}
                 liveVersion={liveVersion}
                 hasUnsavedChanges={changes.length > 0}
                 isMissingVoice={savedDraft.config.synthesizer.voiceId === ""}

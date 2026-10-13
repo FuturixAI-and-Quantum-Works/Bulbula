@@ -106,7 +106,10 @@ describe("describeEnd", () => {
       "The call ended after a long silence.",
     );
     assert.equal(describeEnd({ hangupReason: "max_duration" }), "The call reached its time limit.");
-    assert.equal(describeEnd({ hangupReason: "network_failure" }), "The connection dropped.");
+    assert.equal(
+      describeEnd({ hangupReason: "network_failure" }),
+      "The link to the engine was lost.",
+    );
   });
 
   it("shows the engine's message on a provider failure", () => {

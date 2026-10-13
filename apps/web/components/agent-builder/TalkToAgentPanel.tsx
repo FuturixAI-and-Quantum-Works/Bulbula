@@ -1,12 +1,22 @@
 "use client";
 
-import { Call02Icon, CallEnd01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons";
+import Link from "next/link";
+import {
+  Call02Icon,
+  CallEnd01Icon,
+  InformationCircleIcon,
+  Mic01Icon,
+  MicOff01Icon,
+} from "@hugeicons/core-free-icons";
+import type { TurnLatency } from "@voxai/core";
 import {
   AgentStateIndicator,
   Badge,
   Button,
+  ButtonLink,
   Callout,
   Card,
+  Divider,
   Icon,
   LiveWaveform,
   Row,
@@ -15,22 +25,21 @@ import {
   TranscriptTurn,
   TranscriptView,
   VoiceOrb,
+  type BadgeTone,
 } from "@voxai/ui";
-import type { TestCallPhase, TestCallSession } from "./test-call";
+import { describeEnd, type TestCallState } from "../../lib/test-call/call-state";
+import { describeFailure } from "../../lib/test-call/failure";
+import type { TestCallSession } from "./test-call";
 
 /**
- * The "Talk to agent" panel: an orb, a waveform and a live transcript, with one button
- * to start a call from the browser.
+ * The "Talk to agent" panel: an orb, a live transcript, and the controls to start, mute and
+ * end a call from the browser.
  *
- * It draws a `TestCallSession` and holds no call logic, so the in-browser call can be
- * wired in by passing a different session; see `test-call.ts`. Every state is laid out
- * here, including the ones nothing can reach yet, so that wiring changes the data and
- * not the design.
+ * It draws a `TestCallSession` and holds no call logic; `useTestCall` supplies the session.
  *
- * Two honest notes sit above the button instead of in a tooltip. A call tests the
- * agent's *saved* version, so unsaved edits are not what the caller will hear, and the
- * panel says so the moment there are any. A missing voice is said too, because a call
- * with no voice would connect and then say nothing.
+ * Two honest notes sit above the button instead of in a tooltip. A call runs the agent's
+ * saved version, so unsaved edits are not what the caller will hear, and the panel says so
+ * as soon as there are any. An agent that was never saved cannot be called at all.
  */
 
 export type TalkToAgentPanelProps = {
@@ -40,16 +49,36 @@ export type TalkToAgentPanelProps = {
   liveVersion: number | null;
   /** Edits in the form that a call would not include. */
   hasUnsavedChanges: boolean;
-  /** The agent has no voice, so a call could not speak. */
+  /** The saved version has no voice, so a call could not speak. */
   isMissingVoice: boolean;
 };
 
-const phaseCopy = {
+const statusLabel = {
   idle: "Ready",
+  requesting_microphone: "Waiting for microphone",
+  creating_call: "Starting",
   connecting: "Connecting",
   live: "Live",
   ended: "Ended",
-} satisfies Record<TestCallPhase, string>;
+  failed: "Stopped",
+} satisfies Record<TestCallState["phase"], string>;
+
+const START_NOTE_ID = "talk-to-agent-start-note";
+
+function statusTone(call: TestCallState): BadgeTone {
+  switch (call.phase) {
+    case "live":
+      return "success";
+    case "failed":
+      return "danger";
+    default:
+      return "neutral";
+  }
+}
+
+function latencyDetail(latency: TurnLatency): string {
+  return `Transcriber ${latency.transcriberMs}ms, model ${latency.llmMs}ms, voice ${latency.synthesizerMs}ms. The stages overlap, so they do not add up to the total.`;
+}
 
 export function TalkToAgentPanel({
   agentName,
@@ -58,15 +87,26 @@ export function TalkToAgentPanel({
   hasUnsavedChanges,
   isMissingVoice,
 }: TalkToAgentPanelProps) {
-  const isUnavailable = session.availability.status === "unavailable";
+  const { call } = session;
+  const unavailableReason =
+    session.availability.status === "unavailable" ? session.availability.reason : null;
   const isInCall = session.phase === "connecting" || session.phase === "live";
-  const needsSavedVersion = liveVersion === null;
+  const startBlockedReason =
+    liveVersion === null
+      ? "Save a version first. A test call runs the saved version."
+      : isMissingVoice
+        ? "Choose a voice and save first. Without one the agent cannot speak."
+        : null;
+  const startNote =
+    unavailableReason !== null || isInCall
+      ? null
+      : (startBlockedReason ??
+        (hasUnsavedChanges
+          ? "Unsaved changes are not in the call. It runs the saved version."
+          : null));
 
-  const startBlockedReason = needsSavedVersion
-    ? "Save a version first. A test call runs the saved version."
-    : isMissingVoice
-      ? "Choose a voice and save first. Without one the agent cannot speak."
-      : null;
+  const failureCopy = call.phase === "failed" ? describeFailure(call.failure) : null;
+  const orbLevel = session.agentState === "listening" ? session.microphoneLevel : session.level;
 
   return (
     <Card as="section" aria-label="Talk to agent" padding="none" className="overflow-hidden">
@@ -80,23 +120,19 @@ export function TalkToAgentPanel({
               {liveVersion === null ? agentName : `${agentName} · version ${liveVersion}`}
             </Text>
           </Stack>
-          <Badge size="sm" tone={session.phase === "live" ? "success" : "neutral"}>
-            {isUnavailable ? "Coming soon" : phaseCopy[session.phase]}
+          <Badge size="sm" tone={statusTone(call)}>
+            {call.phase === "live" && call.isMuted ? "Live, muted" : statusLabel[call.phase]}
           </Badge>
         </Row>
 
-        <Stack gap="md" align="center" className="px-4 py-4 border-y border-border-subtle">
-          {/*
-            The orb sits at its small size: this is a side panel, and the large orb is
-            for a screen that is only a call. Dimmed while unavailable so it reads as a
-            preview of the surface rather than something that has stopped working.
-          */}
+        <Divider />
+
+        <Stack gap="md" align="center" className="px-4 py-4">
           <VoiceOrb
             state={session.agentState}
-            level={session.level}
+            level={orbLevel}
             size="sm"
             label={`${agentName} is ${session.agentState}`}
-            {...(isUnavailable ? { className: "opacity-60" } : {})}
           />
           <AgentStateIndicator state={session.agentState} level={session.level} />
           <LiveWaveform
@@ -107,6 +143,8 @@ export function TalkToAgentPanel({
           />
         </Stack>
 
+        <Divider />
+
         <Stack gap="none" className="h-64">
           {session.turns.length === 0 ? (
             <Stack gap="xs" align="center" justify="center" className="h-full px-6 text-center">
@@ -114,7 +152,7 @@ export function TalkToAgentPanel({
                 The transcript appears here
               </Text>
               <Text size="xs" tone="muted">
-                Each thing you and the agent say is written out as it is spoken.
+                Start a call and speak. Each turn shows up as it is said.
               </Text>
             </Stack>
           ) : (
@@ -126,53 +164,94 @@ export function TalkToAgentPanel({
                   text={turn.text}
                   streaming={turn.isStreaming}
                   interrupted={turn.wasInterrupted}
+                  latencyMs={turn.latency?.totalMs}
+                  latencyDetail={
+                    turn.latency === undefined ? undefined : latencyDetail(turn.latency)
+                  }
                 />
               ))}
             </TranscriptView>
           )}
         </Stack>
 
-        <Stack gap="sm" className="p-4 border-t border-border-subtle">
-          {session.availability.status === "unavailable" ? (
+        <Divider />
+
+        <Stack gap="sm" className="p-4">
+          {unavailableReason === null ? null : (
             <Callout
               tone="info"
-              title="Browser test calls are not available yet"
+              title="Test calls are not available here"
               icon={<Icon icon={InformationCircleIcon} size="sm" />}
             >
-              {session.availability.reason}
+              {unavailableReason}
+            </Callout>
+          )}
+
+          {failureCopy === null ? null : (
+            <Callout
+              live
+              tone={failureCopy.tone}
+              title={failureCopy.title}
+              action={
+                failureCopy.fix === "provider_settings" ? (
+                  <ButtonLink as={Link} href="/connections" variant="secondary" size="sm">
+                    Open Connections
+                  </ButtonLink>
+                ) : undefined
+              }
+            >
+              {failureCopy.body}
+            </Callout>
+          )}
+
+          {call.phase === "ended" && call.reason.hangupReason !== "caller_hangup" ? (
+            <Callout
+              live
+              tone={call.reason.hangupReason === "provider_failure" ? "danger" : "info"}
+              title="Call ended"
+            >
+              {describeEnd(call.reason)}
             </Callout>
           ) : null}
 
-          {!isUnavailable && startBlockedReason !== null ? (
-            <Text size="xs" tone="muted">
-              {startBlockedReason}
+          {startNote === null ? null : (
+            <Text id={START_NOTE_ID} size="xs" tone="muted">
+              {startNote}
             </Text>
-          ) : null}
-
-          {!isUnavailable && startBlockedReason === null && hasUnsavedChanges ? (
-            <Text size="xs" tone="muted">
-              Your unsaved edits are not in the call. Save a version to hear them.
-            </Text>
-          ) : null}
+          )}
 
           {isInCall ? (
-            <Button
-              variant="danger"
-              fullWidth
-              startIcon={<Icon icon={CallEnd01Icon} />}
-              onClick={session.end}
-            >
-              End call
-            </Button>
+            <Row gap="sm">
+              <Button
+                variant="secondary"
+                size="lg"
+                disabled={session.phase !== "live"}
+                startIcon={<Icon icon={session.isMuted ? MicOff01Icon : Mic01Icon} />}
+                onClick={session.toggleMute}
+              >
+                {session.isMuted ? "Unmute" : "Mute"}
+              </Button>
+              <Button
+                variant="danger"
+                size="lg"
+                className="flex-1"
+                startIcon={<Icon icon={CallEnd01Icon} />}
+                onClick={session.end}
+              >
+                {session.phase === "live" ? "End call" : "Cancel"}
+              </Button>
+            </Row>
           ) : (
             <Button
               variant="voice"
+              size="lg"
               fullWidth
               startIcon={<Icon icon={Call02Icon} />}
-              disabled={isUnavailable || startBlockedReason !== null}
+              disabled={unavailableReason !== null || startBlockedReason !== null}
+              aria-describedby={startNote === null ? undefined : START_NOTE_ID}
               onClick={session.start}
             >
-              Talk to agent
+              {call.phase === "idle" ? "Talk to agent" : "Talk again"}
             </Button>
           )}
         </Stack>

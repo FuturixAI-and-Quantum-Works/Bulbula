@@ -45,6 +45,14 @@ export function matchTelephonyWebhookPath(path: string): TelephonyWebhookRoute |
   return { provider, kind };
 }
 
+/** The path a carrier fetches transfer instructions from, for carriers that redirect by URL. */
+export const plivoTransferPath = "/telephony/plivo/transfer";
+
+export function plivoTransferUrl(origin: string, to: string, mode: "warm" | "cold"): string {
+  const query = new URLSearchParams({ to, mode });
+  return `${engineOrigin(origin)}${plivoTransferPath}?${query.toString()}`;
+}
+
 /**
  * The media socket URL for one call, with its token in the query string.
  *

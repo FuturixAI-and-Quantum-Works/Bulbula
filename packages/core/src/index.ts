@@ -228,7 +228,9 @@ export {
   httpToolSchema,
   jsonSchemaObjectSchema,
   jsonValueSchema,
+  switchLanguageToolDefinition,
   toolSchema,
+  transferCallToolDefinition,
   transferConfigSchema,
   transferModes,
 } from "./tool";

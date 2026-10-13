@@ -146,6 +146,7 @@ test("Vonage transferCall: replaces the NCCO with a phone connect", async (t) =>
     providerCallId: "uuid-1",
     to: "+14155550123",
     mode: "cold",
+    engineOrigin: "https://engine.voxai.test",
     credentials,
   });
   assert.ok(transferred.ok);

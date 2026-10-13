@@ -1,11 +1,18 @@
 import { appError, err, ok, type Result } from "@voxai/core";
-import { telephonyFor, type MediaSession } from "@voxai/providers";
-import { runSession } from "../conversation/session.js";
+import { getCredential } from "@voxai/db";
+import { telephonyFor, telephonyWebhookUrl, type MediaSession } from "@voxai/providers";
+import { runSession, type CallControl } from "../conversation/session.js";
 import { resolveProviders } from "../conversation/providers.js";
 import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
 import { loadPinnedVersion } from "../store/agent.js";
-import { failCall, finaliseCall, loadCall } from "../store/call.js";
+import {
+  failCall,
+  finaliseCall,
+  loadCall,
+  recordLiveProviderCallId,
+  type CallRow,
+} from "../store/call.js";
 
 /**
  * The live calls this instance is running, and the lifecycle around them.
@@ -227,6 +234,12 @@ export class CallManager {
         tools: agent.value.tools,
         media,
         providers: providers.value,
+        callControl: this.callControlFor({
+          call: call.value,
+          recordCalls: agent.value.config.conversation.recordCalls,
+          maxDurationSec: agent.value.config.conversation.maxDurationSec,
+          signal: controller.signal,
+        }),
         signal: controller.signal,
       });
 
@@ -249,6 +262,7 @@ export class CallManager {
         answeredByVoicemail: outcome.answeredByVoicemail,
       };
       if (outcome.errorMessage !== undefined) record.errorMessage = outcome.errorMessage;
+      if (outcome.transferredTo !== undefined) record.transferredTo = outcome.transferredTo;
 
       await finaliseCall(record);
     } catch (cause) {
@@ -266,6 +280,111 @@ export class CallManager {
       await media.close().catch(() => {
         // Already gone. Nothing left to do, and throwing here would defeat the boundary.
       });
+    }
+  }
+
+  /**
+   * The carrier operations a session may ask for, bound to one call.
+   *
+   * Credentials are read when an operation runs rather than up front: most calls never
+   * transfer, and a browser call has no carrier credential to read at all.
+   */
+  private callControlFor(params: {
+    readonly call: CallRow;
+    readonly recordCalls: boolean;
+    readonly maxDurationSec: number;
+    readonly signal: AbortSignal;
+  }): CallControl {
+    const { call, signal } = params;
+    const origin = this.env.PUBLIC_ENGINE_URL;
+    const adapter = telephonyFor(call.telephonyProvider);
+    const credentials = () =>
+      getCredential({ workspaceId: call.workspaceId, provider: call.telephonyProvider });
+
+    return {
+      transfer: async ({ providerCallId, to, mode }) => {
+        const liveId = providerCallId ?? call.providerCallId;
+        if (adapter === undefined || liveId === null) {
+          return err(
+            appError("invalid_state", "This call has no carrier leg to transfer.", {
+              details: { callId: call.id },
+              retryable: false,
+            }),
+          );
+        }
+        const read = await credentials();
+        if (!read.ok) return read;
+        return adapter.transferCall({
+          providerCallId: liveId,
+          to,
+          mode,
+          engineOrigin: origin,
+          credentials: read.value,
+          signal,
+        });
+      },
+
+      mediaStarted: (providerCallId) => {
+        void this.onMediaStarted({ ...params, providerCallId, credentials });
+      },
+    };
+  }
+
+  /**
+   * Stores the live call id, and starts recording on carriers that cannot be asked to when
+   * dialling. Failures are logged rather than ending the call: a missing recording is worth
+   * an alert, not a dropped caller.
+   */
+  private async onMediaStarted(params: {
+    readonly call: CallRow;
+    readonly recordCalls: boolean;
+    readonly maxDurationSec: number;
+    readonly signal: AbortSignal;
+    readonly providerCallId: string;
+    readonly credentials: () => ReturnType<typeof getCredential>;
+  }): Promise<void> {
+    const { call, providerCallId } = params;
+    try {
+      if (providerCallId !== call.providerCallId) {
+        await recordLiveProviderCallId({
+          callId: call.id,
+          workspaceId: call.workspaceId,
+          providerCallId,
+        });
+      }
+
+      const startRecording = telephonyFor(call.telephonyProvider)?.startRecording;
+      if (call.direction !== "outbound" || !params.recordCalls || startRecording === undefined) {
+        return;
+      }
+      const read = await params.credentials();
+      if (!read.ok) {
+        logError("A recording could not be started.", read.error, { callId: call.id });
+        return;
+      }
+      const started = await startRecording({
+        providerCallId,
+        credentials: read.value,
+        maxDurationSec: params.maxDurationSec,
+        callbackUrl: telephonyWebhookUrl(
+          this.env.PUBLIC_ENGINE_URL,
+          call.telephonyProvider,
+          "status",
+        ),
+        signal: params.signal,
+      });
+      if (!started.ok) {
+        logError("A recording could not be started.", started.error, { callId: call.id });
+      }
+    } catch (cause) {
+      logError(
+        "A call's live id could not be stored.",
+        appError("internal", "The live call id was not recorded.", {
+          details: { callId: call.id },
+          retryable: true,
+          cause,
+        }),
+      );
     }
   }
 

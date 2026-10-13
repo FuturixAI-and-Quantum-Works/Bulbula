@@ -3,6 +3,7 @@ import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } fr
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
 import type { AudioChunk, Credentials } from "../types";
+import { plivoTransferUrl } from "./routes";
 import type {
   CarrierNumber,
   MediaEvent,
@@ -239,9 +240,8 @@ async function placeCall(params: PlaceCallParams): Promise<Result<PlacedCall>> {
   };
   if (params.ringTimeoutSec !== undefined) body.ring_timeout = params.ringTimeoutSec;
 
-  // Recording is deliberately not requested on the dial. Plivo records via a separate
-  // `<Record>` element or a Record API call rather than a flag here, and silently
-  // ignoring `params.record` would be worse than saying so.
+  // Recording is not requested on the dial: Plivo's call API has no record flag. The engine
+  // calls `startRecording` once the stream names the live call instead.
   const fired = await fetchParsed(
     callRequestSchema,
     providerRequest(
@@ -338,6 +338,7 @@ async function transferCall(params: {
   readonly providerCallId: string;
   readonly to: string;
   readonly mode: "warm" | "cold";
+  readonly engineOrigin: string;
   readonly credentials: Credentials;
   readonly signal?: AbortSignal;
 }): Promise<Result<void>> {
@@ -347,10 +348,11 @@ async function transferCall(params: {
   const uuid = requireCallUuid(params.providerCallId);
   if (!uuid.ok) return uuid;
 
-  const transferUrl = transferXmlUrl(params.to, params.mode);
-  if (!transferUrl.ok) return transferUrl;
-
-  const body = { legs: "aleg", aleg_url: transferUrl.value, aleg_method: "GET" };
+  const body = {
+    legs: "aleg",
+    aleg_url: plivoTransferUrl(params.engineOrigin, params.to, params.mode),
+    aleg_method: "GET",
+  };
 
   const response = await providerFetch(
     providerRequest(
@@ -369,29 +371,47 @@ async function transferCall(params: {
 }
 
 /**
- * Where Plivo should fetch the transfer XML from.
+ * Starts recording a live call through Plivo's Record API.
  *
- * Plivo will not accept inline XML on a transfer, only a URL to fetch it from — so a
- * transfer needs an endpoint of ours that serves a `<Dial>` for a given destination. The
- * engine owns that endpoint; this builds the URL it expects, reading the base from the
- * environment because the adapter has no other way to know its own public address.
- *
- * Absent that variable the transfer fails with a message naming it, which is a better
- * outcome than a call redirected to a URL that 404s and drops the caller into silence.
+ * `time_limit` is set to the call's own ceiling because Plivo's default is 60 seconds, which
+ * would silently cut every recording off after the first minute. The finished recording is
+ * posted to `callback_url` as `record_url` and `call_uuid`, which `parseWebhook` reads as
+ * `recording_ready`.
  */
-function transferXmlUrl(to: string, mode: "warm" | "cold"): Result<string> {
-  const base = process.env.VOXAI_PUBLIC_URL;
-  if (base === undefined || base === "") {
-    return err(
-      appError(
-        "invalid_state",
-        "A Plivo transfer needs VOXAI_PUBLIC_URL set: Plivo fetches the transfer instructions from us by URL rather than accepting them inline.",
-        { details: { provider: providerId, variable: "VOXAI_PUBLIC_URL" }, retryable: false },
-      ),
-    );
-  }
-  const query = new URLSearchParams({ to, mode });
-  return ok(`${base.replace(/\/$/, "")}/telephony/plivo/transfer?${query.toString()}`);
+async function startRecording(params: {
+  readonly providerCallId: string;
+  readonly credentials: Credentials;
+  readonly maxDurationSec: number;
+  readonly callbackUrl: string;
+  readonly signal?: AbortSignal;
+}): Promise<Result<void>> {
+  const auth = readAuth(params.credentials);
+  if (!auth.ok) return auth;
+
+  const uuid = requireCallUuid(params.providerCallId);
+  if (!uuid.ok) return uuid;
+
+  const body = {
+    time_limit: params.maxDurationSec,
+    file_format: "mp3",
+    callback_url: params.callbackUrl,
+    callback_method: "POST",
+  };
+
+  const response = await providerFetch(
+    providerRequest(
+      {
+        url: accountPath(auth.value, `Call/${encodeURIComponent(uuid.value)}/Record/`),
+        method: "POST",
+        headers: jsonHeaders(auth.value),
+        body: JSON.stringify(body),
+        providerId,
+      },
+      params.signal,
+    ),
+  );
+
+  return response.ok ? ok(undefined) : err(response.error);
 }
 
 /**
@@ -488,6 +508,16 @@ const webhookFormSchema = z.object({
 
 type WebhookPayload = z.infer<typeof webhookFormSchema>;
 
+/**
+ * The callback from `startRecording`, which the Record API posts in snake case rather than
+ * the voice webhooks' `CallUUID` and `RecordUrl`.
+ */
+const recordApiCallbackSchema = z.object({
+  call_uuid: z.string().min(1),
+  record_url: z.string().min(1),
+  recording_duration: z.coerce.number().int().min(0).optional(),
+});
+
 function rejectWebhook(reason: string): Result<TelephonyWebhook> {
   return err(
     appError("forbidden", reason, {
@@ -554,7 +584,22 @@ function parseWebhook(params: {
     return rejectWebhook("The Plivo V3 signature does not match this request.");
   }
 
-  const parsed = webhookFormSchema.safeParse(formParamsRecord(params.rawBody));
+  const fields = formParamsRecord(params.rawBody);
+
+  const recording = recordApiCallbackSchema.safeParse(fields);
+  if (recording.success) {
+    const webhook: Draft<Extract<TelephonyWebhook, { type: "recording_ready" }>> = {
+      type: "recording_ready",
+      providerCallId: recording.data.call_uuid,
+      recordingUrl: recording.data.record_url,
+    };
+    if (recording.data.recording_duration !== undefined) {
+      webhook.durationSec = recording.data.recording_duration;
+    }
+    return ok(webhook);
+  }
+
+  const parsed = webhookFormSchema.safeParse(fields);
   if (!parsed.success) {
     return err(
       appError(
@@ -1235,6 +1280,7 @@ export const plivoAdapter: TelephonyAdapter = {
   placeCall,
   endCall,
   transferCall,
+  startRecording,
   parseWebhook,
   answerIncoming: async (params) =>
     ok({

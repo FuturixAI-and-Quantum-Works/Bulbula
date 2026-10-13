@@ -175,6 +175,13 @@ export type Tool = z.infer<typeof toolSchema>;
 export type HttpTool = z.infer<typeof httpToolSchema>;
 export type BuiltinTool = z.infer<typeof builtinToolSchema>;
 
+/** What the model is shown for a tool the platform defines itself. */
+export type BuiltinToolDefinition = {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: { [key: string]: JsonValue };
+};
+
 /**
  * The end-call tool, defined once so every agent that allows model hangup gets
  * the same contract.
@@ -183,7 +190,7 @@ export type BuiltinTool = z.infer<typeof builtinToolSchema>;
  * analytics usable: without it, every model-ended call looks the same in the
  * dashboard.
  */
-export const endCallToolDefinition = {
+export const endCallToolDefinition: BuiltinToolDefinition = {
   name: "end_call",
   description:
     "End the call. Use this once the caller's request is resolved or they say goodbye. " +
@@ -199,4 +206,57 @@ export const endCallToolDefinition = {
     required: ["reason"],
     additionalProperties: false,
   },
-} as const;
+};
+
+/**
+ * The transfer tool, offered when the agent has a transfer destination configured.
+ *
+ * The destination is not a parameter. The model choosing the number would let a caller
+ * talk the agent into dialling anywhere, so the number comes from the agent's config and
+ * the model only decides when.
+ */
+export const transferCallToolDefinition: BuiltinToolDefinition = {
+  name: "transfer_call",
+  description:
+    "Transfer the caller to a human colleague. Use this when the caller asks for a person, " +
+    "or when their request is something you cannot resolve yourself.",
+  parameters: {
+    type: "object",
+    properties: {
+      reason: {
+        type: "string",
+        description: "Why the caller is being transferred, in a few words.",
+      },
+    },
+    required: ["reason"],
+    additionalProperties: false,
+  },
+};
+
+/**
+ * The language-switch tool, offered when the agent speaks more than one language.
+ *
+ * A function rather than a constant because the allowed values are the agent's own
+ * languages: an enum lets the model pick only a language the agent has a prompt and voice
+ * for, where a free-text field invites one it has neither.
+ */
+export function switchLanguageToolDefinition(languages: readonly string[]): BuiltinToolDefinition {
+  return {
+    name: "switch_language",
+    description:
+      "Switch the language you speak. Use this when the caller speaks, or asks for, one of " +
+      "the listed languages.",
+    parameters: {
+      type: "object",
+      properties: {
+        language: {
+          type: "string",
+          enum: [...languages],
+          description: "The BCP 47 tag of the language to switch to.",
+        },
+      },
+      required: ["language"],
+      additionalProperties: false,
+    },
+  };
+}

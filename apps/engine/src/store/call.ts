@@ -396,6 +396,63 @@ export async function attachProviderCallId(params: {
 }
 
 /**
+ * Records the live call id the media stream's `start` frame named.
+ *
+ * Usually the id we already hold. It differs for a Plivo outbound call, where dialling
+ * returns a request id and the call id exists only once the callee answers. Until it is
+ * stored, that call's status and recording webhooks match no row.
+ */
+export async function recordLiveProviderCallId(params: {
+  readonly callId: string;
+  readonly workspaceId: string;
+  readonly providerCallId: string;
+}): Promise<void> {
+  const db = getDb();
+  await db
+    .update(schema.call)
+    .set({ providerCallId: params.providerCallId })
+    .where(and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)));
+}
+
+/**
+ * Stores the carrier's recording URL from a recording webhook.
+ *
+ * The worker's reconciler picks up any ended call with a recording URL and no stored copy,
+ * so writing the URL is all it takes to get the audio fetched. Scoped like a status
+ * change: by carrier, carrier id, and the workspace whose secret verified the webhook.
+ */
+export async function attachRecording(params: {
+  readonly workspaceId: string;
+  readonly providerCallId: string;
+  readonly telephonyProvider: string;
+  readonly recordingUrl: string;
+}): Promise<Result<{ readonly callId: string }>> {
+  const db = getDb();
+  const rows = await db
+    .update(schema.call)
+    .set({ recordingUrl: params.recordingUrl })
+    .where(
+      and(
+        eq(schema.call.providerCallId, params.providerCallId),
+        eq(schema.call.telephonyProvider, params.telephonyProvider),
+        eq(schema.call.workspaceId, params.workspaceId),
+      ),
+    )
+    .returning({ id: schema.call.id });
+
+  const row = rows[0];
+  if (row === undefined) {
+    return err(
+      appError("not_found", "No call matches this provider call id.", {
+        details: { provider: params.telephonyProvider },
+        retryable: false,
+      }),
+    );
+  }
+  return ok({ callId: row.id });
+}
+
+/**
  * Applies a carrier status change.
  *
  * The mapping from the provider's own string lives here rather than in the adapter,
@@ -580,6 +637,7 @@ export async function finaliseCall(params: {
   readonly p95ResponseMs: number;
   readonly talkToListenRatio: number;
   readonly answeredByVoicemail: boolean;
+  readonly transferredTo?: string;
   readonly errorMessage?: string;
 }): Promise<void> {
   const db = getDb();
@@ -599,6 +657,7 @@ export async function finaliseCall(params: {
         p95ResponseMs: params.p95ResponseMs,
         talkToListenRatio: params.talkToListenRatio,
         answeredByVoicemail: params.answeredByVoicemail,
+        transferredTo: params.transferredTo ?? null,
         errorMessage: params.errorMessage ?? null,
       })
       .where(

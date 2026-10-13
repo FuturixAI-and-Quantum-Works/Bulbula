@@ -1,14 +1,15 @@
 import {
   appError,
   jsonValueSchema,
+  type AgentConfig,
   type AppError,
   type JsonValue,
-  type Tool,
   type ToolInvocation,
   type TransferConfig,
 } from "@voxai/core";
 import type { LlmToolDefinition } from "@voxai/providers";
 import { z } from "zod";
+import { builtinTools, type CallBuiltinTool, type CallTool } from "./builtin-tools.js";
 import { resolveRequest, templateValues } from "./tool-template.js";
 
 /**
@@ -91,7 +92,7 @@ export type ToolExecution = {
  * with an HTTP call or ourselves, and telling it would only invite it to reason about
  * our architecture.
  */
-export function toolDefinition(tool: Tool): LlmToolDefinition {
+export function toolDefinition(tool: CallTool): LlmToolDefinition {
   return {
     name: tool.name,
     description: tool.description,
@@ -142,8 +143,10 @@ function failureContent(toolName: string, reason: string): string {
 }
 
 export type ExecuteToolParams = {
-  readonly tool: Tool;
+  readonly tool: CallTool;
   readonly toolArguments: Readonly<Record<string, JsonValue>>;
+  /** The agent's config, which decides what a builtin may do on this call. */
+  readonly config: AgentConfig;
   /** The call's prompt variables, merged under the model's arguments. */
   readonly variables: Readonly<Record<string, string>>;
   readonly fetch: ToolFetch;
@@ -170,7 +173,7 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
   const { tool, toolArguments } = params;
 
   if (tool.kind === "builtin") {
-    return executeBuiltin(tool, toolArguments, clock() - startedAtMs);
+    return executeBuiltin(tool, toolArguments, params.config, clock() - startedAtMs);
   }
 
   const values = templateValues({ variables: params.variables, toolArguments });
@@ -341,98 +344,23 @@ function invocationFor(params: {
 }
 
 /**
- * Runs a platform tool.
+ * Runs a platform tool through its entry in `builtinTools`.
  *
  * These need no network: ending and transferring are operations on the telephony leg, and
- * switching language reconfigures the transcriber and synthesizer. So they resolve
- * synchronously and the engine acts on the outcome.
+ * switching language changes what the agent speaks. So they resolve synchronously and the
+ * engine acts on the outcome.
  */
 function executeBuiltin(
-  tool: Extract<Tool, { kind: "builtin" }>,
+  tool: CallBuiltinTool,
   toolArguments: Readonly<Record<string, JsonValue>>,
+  config: AgentConfig,
   durationMs: number,
 ): ToolExecution {
   const invocation = invocationFor({ toolName: tool.name, toolArguments, durationMs });
-
-  switch (tool.builtin) {
-    case "end_call": {
-      // `endCallToolDefinition` makes `reason` required precisely so hangup analytics are
-      // usable, but a model can still omit it — and refusing to end the call over a
-      // missing string would trap the caller in a conversation they said goodbye to.
-      const reason = readString(toolArguments["reason"]) ?? "the model ended the call";
-      return { invocation, outcome: { kind: "end_call", reason } };
-    }
-
-    case "transfer_call": {
-      if (tool.transfer === undefined) {
-        // `builtinToolSchema` marks `transfer` optional but documents it as required for
-        // this kind, so a tool saved without one is a configuration error. Reported to
-        // the model rather than crashing: it can apologise and carry on, where an
-        // exception drops the call.
-        const message = "no transfer destination is configured";
-        return {
-          invocation: { ...invocation, errorMessage: message },
-          outcome: { kind: "result", content: failureContent(tool.name, message) },
-        };
-      }
-      return { invocation, outcome: { kind: "transfer", transfer: tool.transfer } };
-    }
-
-    case "send_dtmf": {
-      const digits = readString(toolArguments["digits"]) ?? "";
-      // Filtered to the real DTMF alphabet rather than passed through. A model that
-      // returns "1-800" would otherwise have the dashes dialled as tones.
-      const cleaned = digits.replace(/[^0-9*#]/g, "");
-      if (cleaned === "") {
-        const message = "no digits to send";
-        return {
-          invocation: { ...invocation, errorMessage: message },
-          outcome: { kind: "result", content: failureContent(tool.name, message) },
-        };
-      }
-      return { invocation, outcome: { kind: "dtmf", digits: cleaned } };
-    }
-
-    case "switch_language": {
-      const language = readString(toolArguments["language"]) ?? "";
-      if (language === "") {
-        const message = "no language was given";
-        return {
-          invocation: { ...invocation, errorMessage: message },
-          outcome: { kind: "result", content: failureContent(tool.name, message) },
-        };
-      }
-      return { invocation, outcome: { kind: "switch_language", language } };
-    }
-
-    case "search_knowledge": {
-      // Retrieval is not implemented in the engine yet, and saying so plainly is better
-      // than a stub that returns nothing: an empty result set reads to the model as "no
-      // such order exists", and it then tells the caller something false.
-      const message = "knowledge base search is not available on this call";
-      return {
-        invocation: { ...invocation, errorMessage: message },
-        outcome: { kind: "result", content: failureContent(tool.name, message) },
-      };
-    }
-  }
-}
-
-/**
- * A non-empty string argument from the model.
- *
- * A schema rather than a `typeof` check: a model asked for a string returns a number
- * often enough to matter, and this is the boundary where that gets decided. Trimmed and
- * emptiness-rejected in the schema itself, so every caller below gets the same answer to
- * "did the model actually give me this".
- */
-const argumentTextSchema = z
-  .string()
-  .transform((value) => value.trim())
-  .refine((value) => value !== "");
-
-/** Reads a string argument, or undefined when the model sent something else. */
-function readString(value: JsonValue | undefined): string | undefined {
-  const parsed = argumentTextSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
+  const decision = builtinTools[tool.builtin].handle({ tool, args: toolArguments, config });
+  if (decision.ok) return { invocation, outcome: decision.outcome };
+  return {
+    invocation: { ...invocation, errorMessage: decision.reason },
+    outcome: { kind: "result", content: failureContent(tool.name, decision.reason) },
+  };
 }

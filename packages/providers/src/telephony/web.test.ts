@@ -36,6 +36,7 @@ test("web: transferCall refuses, because there is no carrier leg", async () => {
     providerCallId: "call-1",
     to: "+14155551234",
     mode: "cold",
+    engineOrigin: "https://engine.voxai.test",
     credentials: {},
   });
   assert.ok(!result.ok);

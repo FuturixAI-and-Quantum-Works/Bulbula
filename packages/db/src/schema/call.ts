@@ -89,6 +89,12 @@ export const call = pgTable(
     /** Size of the stored copy, for a download's headers. */
     recordingBytes: bigint("recording_bytes", { mode: "number" }),
 
+    /**
+     * The number the agent handed the caller to, once the carrier accepted the transfer.
+     * Null on every call that was not transferred.
+     */
+    transferredTo: text("transferred_to"),
+
     /** The carrier's hangup code, kept verbatim for support tickets. */
     providerHangupCode: text("provider_hangup_code"),
 

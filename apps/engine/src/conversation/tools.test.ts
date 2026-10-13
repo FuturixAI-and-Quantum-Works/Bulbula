@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { BuiltinToolKind, HttpBinding, JsonValue, Tool } from "@voxai/core";
+import {
+  defaultAgentConfig,
+  type AgentConfig,
+  type BuiltinToolKind,
+  type HttpBinding,
+  type JsonValue,
+  type Tool,
+} from "@voxai/core";
 import { fillTemplate, placeholdersIn, resolveRequest, templateValues } from "./tool-template.js";
 import { executeTool, parseToolArguments, toolDefinition, type ToolFetch } from "./tools.js";
 
@@ -271,6 +278,9 @@ test("a non-object payload is rejected", () => {
 
 const now = Date.now();
 
+/** An agent that may hang up and speaks English and Hindi. */
+const config: AgentConfig = { ...defaultAgentConfig, additionalLanguages: ["hi-IN"] };
+
 /** An HTTP tool with the given binding. */
 function httpTool(overrides: Partial<HttpBinding> = {}): Tool {
   return {
@@ -311,6 +321,7 @@ test("a successful tool call returns its body to the model", async () => {
     toolArguments: { orderId: "A-1" },
     variables: {},
     fetch: respondWith(200, '{"status":"shipped"}'),
+    config,
     signal: new AbortController().signal,
   });
 
@@ -332,6 +343,7 @@ test("a plain-text response is recorded as a string, not as a failure", async ()
     toolArguments: { orderId: "A-1" },
     variables: {},
     fetch: respondWith(200, "shipped"),
+    config,
     signal: new AbortController().signal,
   });
 
@@ -351,6 +363,7 @@ test("the duration is recorded on every invocation", async () => {
       clock += 1_450;
       return { ok: true, status: 200, text: async () => "{}" };
     },
+    config,
     signal: new AbortController().signal,
     now: () => clock,
   });
@@ -366,6 +379,7 @@ test("a timeout is a result the model can talk about, not a throw", async () => 
     toolArguments: { orderId: "A-1" },
     variables: {},
     fetch: hangs,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -387,6 +401,7 @@ test("the timeout fires at the binding's own deadline", async () => {
     toolArguments: { orderId: "A-1" },
     variables: {},
     fetch: hangs,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -411,6 +426,7 @@ test("the call ending abandons a tool in flight, distinctly from a timeout", asy
     toolArguments: { orderId: "A-1" },
     variables: {},
     fetch: hangs,
+    config,
     signal: controller.signal,
   });
 
@@ -427,6 +443,7 @@ test("an error status hands the customer's own message to the model", async () =
     toolArguments: { orderId: "A-9" },
     variables: {},
     fetch: respondWith(404, '{"error":"order not found"}'),
+    config,
     signal: new AbortController().signal,
   });
 
@@ -443,6 +460,7 @@ test("a long error body is truncated", async () => {
     variables: {},
     // Some endpoints return an entire HTML error page.
     fetch: respondWith(500, "x".repeat(5_000)),
+    config,
     signal: new AbortController().signal,
   });
 
@@ -455,6 +473,7 @@ test("the tool is named in its failure, so two tools in flight are not confused"
     toolArguments: { orderId: "A-1" },
     variables: {},
     fetch: respondWith(500, "boom"),
+    config,
     signal: new AbortController().signal,
   });
 
@@ -472,6 +491,7 @@ test("an unreachable host is a result rather than a throw", async () => {
     fetch: async () => {
       throw new TypeError("fetch failed");
     },
+    config,
     signal: new AbortController().signal,
   });
 
@@ -490,6 +510,7 @@ test("a missing placeholder never reaches the network", async () => {
       called = true;
       return { ok: true, status: 200, text: async () => "{}" };
     },
+    config,
     signal: new AbortController().signal,
   });
 
@@ -526,6 +547,7 @@ test("end_call carries the model's reason through", async () => {
     toolArguments: { reason: "caller's question was answered" },
     variables: {},
     fetch: noFetch,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -544,6 +566,7 @@ test("end_call without a reason still ends the call", async () => {
     toolArguments: {},
     variables: {},
     fetch: noFetch,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -556,6 +579,7 @@ test("transfer_call without a destination tells the model rather than crashing",
     toolArguments: {},
     variables: {},
     fetch: noFetch,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -571,6 +595,7 @@ test("send_dtmf keeps only real keypad characters", async () => {
     toolArguments: { digits: "1-800*#42" },
     variables: {},
     fetch: noFetch,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -583,6 +608,7 @@ test("send_dtmf with nothing dialable is reported", async () => {
     toolArguments: { digits: "hello" },
     variables: {},
     fetch: noFetch,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -596,6 +622,7 @@ test("switch_language carries the requested tag", async () => {
     toolArguments: { language: "hi-IN" },
     variables: {},
     fetch: noFetch,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -610,6 +637,7 @@ test("search_knowledge says it is unavailable rather than returning nothing", as
     toolArguments: { query: "returns policy" },
     variables: {},
     fetch: noFetch,
+    config,
     signal: new AbortController().signal,
   });
 
@@ -623,6 +651,7 @@ test("a builtin invocation is still recorded for the transcript", async () => {
     toolArguments: { reason: "done" },
     variables: {},
     fetch: noFetch,
+    config,
     signal: new AbortController().signal,
   });
 

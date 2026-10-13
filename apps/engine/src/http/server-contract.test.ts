@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { resolveCurrentVersion } from "../store/agent.js";
 import type {
   applyProviderStatus,
+  attachRecording,
   createInboundCall,
   createOutboundCall,
   findCallWorkspace,
@@ -35,6 +36,7 @@ type CallLookupParams = Parameters<typeof findCallWorkspace>[0];
 type VersionParams = Parameters<typeof resolveCurrentVersion>[0];
 type StatusParams = Parameters<typeof applyProviderStatus>[0];
 type InboundCallParams = Parameters<typeof createInboundCall>[0];
+type RecordingParams = Parameters<typeof attachRecording>[0];
 
 /** What each stubbed store function was asked, in order. */
 type SeenCalls = {
@@ -44,6 +46,7 @@ type SeenCalls = {
   readonly createOutboundCall: OutboundCallParams[];
   readonly applyProviderStatus: StatusParams[];
   readonly createInboundCall: InboundCallParams[];
+  readonly attachRecording: RecordingParams[];
 };
 
 const seen: SeenCalls = {
@@ -53,6 +56,7 @@ const seen: SeenCalls = {
   createOutboundCall: [],
   applyProviderStatus: [],
   createInboundCall: [],
+  attachRecording: [],
 };
 
 /** Which dialled number resolves to the test workspace. Anything else is not ours. */
@@ -136,6 +140,11 @@ mock.module("../store/call.js", {
       seen.applyProviderStatus.push(params);
       return err(appError("not_found", "Not in this test.", { retryable: false }));
     },
+    attachRecording: async (params: RecordingParams) => {
+      seen.attachRecording.push(params);
+      return ok({ callId });
+    },
+    recordLiveProviderCallId: unexpected("recordLiveProviderCallId"),
     mapProviderStatus: unexpected("mapProviderStatus"),
     finaliseCall: unexpected("finaliseCall"),
     failCall: unexpected("failCall"),
@@ -196,6 +205,7 @@ beforeEach(() => {
   seen.createOutboundCall.length = 0;
   seen.applyProviderStatus.length = 0;
   seen.createInboundCall.length = 0;
+  seen.attachRecording.length = 0;
   ourNumber = "";
   ourCallId = "";
   theirNumber = "";
@@ -407,6 +417,48 @@ test("a Telnyx status event routes by its call control id", async () => {
   assert.deepEqual(seen.findCallWorkspace, [
     { providerCallId: "v3:outbound-call-control-id", telephonyProvider: "telnyx" },
   ]);
+});
+
+test("a Telnyx recording event stores the URL on the call for the worker to fetch", async () => {
+  ourCallId = "v3:outbound-call-control-id";
+  const saved = {
+    data: {
+      event_type: "call.recording.saved",
+      payload: {
+        call_control_id: ourCallId,
+        recording_urls: { mp3: "https://recordings.telnyx.example/abc.mp3" },
+        duration_millis: 42_500,
+      },
+    },
+  };
+
+  const response = await postTelnyx("/webhook/telnyx/status", JSON.stringify(saved));
+  await response.body?.cancel();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(seen.attachRecording, [
+    {
+      workspaceId,
+      providerCallId: ourCallId,
+      telephonyProvider: "telnyx",
+      recordingUrl: "https://recordings.telnyx.example/abc.mp3",
+    },
+  ]);
+});
+
+test("the Plivo transfer endpoint answers with a dial to the requested number", async () => {
+  const response = await fetch(`${baseUrl}/telephony/plivo/transfer?to=%2B14155550199&mode=warm`);
+  const xml = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.match(xml, /<Dial confirmSound="ring"><Number>\+14155550199<\/Number><\/Dial>/);
+});
+
+test("the Plivo transfer endpoint refuses a destination that is not a phone number", async () => {
+  const response = await fetch(`${baseUrl}/telephony/plivo/transfer?to=sip:evil&mode=cold`);
+  await response.body?.cancel();
+
+  assert.equal(response.status, 400);
 });
 
 test("a Twilio inbound call still routes by its form-encoded To", async () => {

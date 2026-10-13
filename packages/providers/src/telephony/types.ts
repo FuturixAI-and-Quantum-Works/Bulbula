@@ -38,7 +38,10 @@ export type PlaceCallParams = {
    * bug in our engine must not be able to hold a line open indefinitely.
    */
   readonly maxDurationSec: number;
-  /** Ask the provider to record. Recording is stored by them and fetched later. */
+  /**
+   * Ask the provider to record. Recording is stored by them and fetched later. A carrier
+   * with no record flag on its dial request ignores this and offers `startRecording`.
+   */
   readonly record: boolean;
   /**
    * Rings for this long before giving up. Distinct from `maxDurationSec`, which
@@ -197,7 +200,28 @@ export type TelephonyAdapter = {
     readonly providerCallId: string;
     readonly to: string;
     readonly mode: "warm" | "cold";
+    /**
+     * The engine's public origin. Plivo will not take transfer instructions inline and
+     * fetches them from the engine by URL instead.
+     */
+    readonly engineOrigin: string;
     readonly credentials: Credentials;
+    readonly signal?: AbortSignal;
+  }) => Promise<Result<void>>;
+
+  /**
+   * Starts recording a live call, for carriers whose dial request has no record flag.
+   *
+   * Present only on those carriers: the engine calls it once the media stream names the
+   * live call, and on every other carrier `PlaceCallParams.record` already did the job. The
+   * recording is reported later through a `recording_ready` webhook to `callbackUrl`.
+   */
+  readonly startRecording?: (params: {
+    readonly providerCallId: string;
+    readonly credentials: Credentials;
+    /** The longest the recording may run, so it covers the whole call. */
+    readonly maxDurationSec: number;
+    readonly callbackUrl: string;
     readonly signal?: AbortSignal;
   }) => Promise<Result<void>>;
 

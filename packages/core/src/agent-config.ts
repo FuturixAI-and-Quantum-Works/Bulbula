@@ -10,6 +10,7 @@ import {
   ttsProviderIdSchema,
   type ProviderKind,
 } from "./provider-registry";
+import { transferConfigSchema } from "./tool";
 
 /**
  * The agent configuration: everything that determines how an agent behaves on a
@@ -273,6 +274,20 @@ export const conversationConfigSchema = z.object({
   allowModelHangup: z.boolean().default(true),
   /** Spoken immediately before hanging up, so the call does not end abruptly. */
   farewellMessage: localizedTextSchema.optional(),
+  /**
+   * Where the model may hand the caller over to. Setting it is what offers the model the
+   * transfer tool; there is no separate switch.
+   */
+  transfer: transferConfigSchema.optional(),
+  /**
+   * Ask the carrier to record outbound calls. The carrier stores the audio and the worker
+   * copies it into our storage after the call.
+   *
+   * On by default, because a call nobody can listen back to cannot be debugged. Recording
+   * law varies by jurisdiction and some require every party's consent, which is the
+   * operator's to obtain.
+   */
+  recordCalls: z.boolean().default(true),
 
   /**
    * Check whether a silent caller is still there, rather than hanging up on
@@ -467,6 +482,7 @@ export const defaultAgentConfig = {
     hangupAfterSilenceSec: 15,
     maxDurationSec: 300,
     allowModelHangup: true,
+    recordCalls: true,
     checkIfUserOnline: true,
     userOnlineAfterSec: 10,
     backchanneling: false,

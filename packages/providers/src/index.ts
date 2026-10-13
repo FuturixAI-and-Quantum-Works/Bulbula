@@ -114,6 +114,7 @@ export {
   matchMediaStreamPath,
   matchTelephonyWebhookPath,
   mediaStreamUrl,
+  plivoTransferPath,
   telephonyWebhookUrl,
   type TelephonyWebhookKind,
   type TelephonyWebhookRoute,

@@ -2,10 +2,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from "node:stream";
 import {
   appError,
+  e164Schema,
   engineCallRequestSchema,
   err,
   httpStatusForError,
   ok,
+  transferModes,
   type AppError,
   type EngineCallResponse,
   type Result,
@@ -14,6 +16,8 @@ import {
   matchMediaStreamPath,
   matchTelephonyWebhookPath,
   mediaStreamUrl,
+  plivoTransferPath,
+  plivoTransferXml,
   telephonyFor,
   telephonyWebhookUrl,
   type TelephonyWebhook,
@@ -30,6 +34,7 @@ import { loadPinnedVersion, resolveCurrentVersion } from "../store/agent.js";
 import {
   applyProviderStatus,
   attachProviderCallId,
+  attachRecording,
   createInboundCall,
   createOutboundCall,
   findCallWorkspace,
@@ -214,6 +219,11 @@ async function handleRequest(params: {
   // the adapter verifies exactly as it would a form body.
   if ((request.method === "POST" || request.method === "GET") && webhook !== null) {
     await handleWebhook({ env, calls, request, response, ...webhook });
+    return;
+  }
+
+  if (request.method === "GET" && path === plivoTransferPath) {
+    handlePlivoTransfer(url, response);
     return;
   }
 
@@ -431,10 +441,45 @@ async function handleWebhook(params: {
     return;
   }
 
-  // `recording_ready`. Fetching and storing the recording belongs to the background worker,
-  // not to a request the carrier is waiting on, so this is acknowledged and left.
+  // `recording_ready`. Only the URL is stored here: the worker's reconciler fetches every
+  // ended call that has one, which keeps the download off a request the carrier waits on.
+  const attached = await attachRecording({
+    workspaceId,
+    providerCallId: event.providerCallId,
+    telephonyProvider: provider,
+    recordingUrl: event.recordingUrl,
+  });
+  if (!attached.ok) {
+    // Answered 200 for the same reason as an unmatched status: a retry will not find it.
+    log.debug("A recording webhook did not match a call.", { provider });
+  }
   sendJson(response, 200, { ok: true });
 }
+
+/**
+ * Serves the `<Dial>` a Plivo transfer redirects the caller's leg to.
+ *
+ * Unauthenticated, like the XML any carrier fetches. It only describes a dial and acts on
+ * nothing: Plivo fetches it because our signed transfer request told it to, and fetching it
+ * any other way dials no one.
+ */
+function handlePlivoTransfer(url: URL, response: ServerResponse): void {
+  const to = e164Schema.safeParse(url.searchParams.get("to"));
+  const mode = transferModeSchema.safeParse(url.searchParams.get("mode"));
+  if (!to.success || !mode.success) {
+    sendError(
+      response,
+      appError("invalid_input", "A transfer needs an E.164 number and a mode.", {
+        retryable: false,
+      }),
+    );
+    return;
+  }
+  response.writeHead(200, { "content-type": "application/xml" });
+  response.end(plivoTransferXml(to.data, mode.data));
+}
+
+const transferModeSchema = z.enum(transferModes);
 
 /** What a raw webhook body says about which workspace it concerns. */
 type WebhookRouting =
@@ -888,7 +933,7 @@ async function handlePlaceCall(params: {
     // The provider enforces its own ceiling as a backstop, "so a bug in our engine must not
     // be able to hold a line open indefinitely."
     maxDurationSec: agent.value.config.conversation.maxDurationSec,
-    record: false,
+    record: agent.value.config.conversation.recordCalls,
   });
 
   if (!placed.ok) {

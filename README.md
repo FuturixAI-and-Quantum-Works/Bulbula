@@ -29,8 +29,8 @@ Licensed under [Apache-2.0](./LICENSE).
   `pnpm --filter @voxai/web exec next telemetry disable` once.
 
 These features are not built yet: a browser test call in the dashboard, knowledge-base
-retrieval during a call, outbound webhooks, recording playback, call transfer, creating custom
-tools in the dashboard, post-call summaries, and email (password reset and emailed
+retrieval during a call, outbound webhooks, recording playback, setting a call-transfer number
+in the dashboard, creating custom tools in the dashboard, post-call summaries, and email (password reset and emailed
 invitations).
 
 ## Supported providers
@@ -155,7 +155,6 @@ the in-network addresses (`DATABASE_URL`, `ENGINE_INTERNAL_URL`, `S3_ENDPOINT`).
 | `DRAIN_TIMEOUT_SEC`                                                                    | engine              | no, default 210    | How long live calls may continue after SIGTERM.                                                             |
 | `MAX_CONCURRENT_CALLS`                                                                 | engine              | no, default 200    | Calls one engine accepts at once.                                                                           |
 | `WORKER_CONCURRENCY`                                                                   | worker              | no, default 4      | Jobs one worker process runs at once.                                                                       |
-| `VOXAI_PUBLIC_URL`                                                                     | engine              | no                 | Public origin for Plivo transfers, which are not executed yet.                                              |
 | `LOG_LEVEL`                                                                            | web, engine, worker | no, default `info` | `debug`, `info`, `warn`, or `error`.                                                                        |
 
 The code also reads `REDIS_URL`, `RESEND_API_KEY`, and `EMAIL_FROM`, but none of them does

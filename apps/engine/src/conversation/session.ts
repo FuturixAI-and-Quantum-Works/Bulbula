@@ -1,12 +1,14 @@
 import {
   appError,
   audioProfileFor,
+  err,
   type AgentConfig,
   type AudioProfile,
   type CallStatus,
   type HangupReason,
   type LanguageTag,
-  type Tool,
+  type Result,
+  type TransferConfig,
 } from "@voxai/core";
 import {
   convertAudio,
@@ -51,6 +53,7 @@ import {
   systemPrompt,
   type Exchange,
 } from "./prompt.js";
+import { toolsForCall, type CallTool } from "./builtin-tools.js";
 import type { CallProviders } from "./providers.js";
 import { executeTool, parseToolArguments, toolDefinition, type ToolFetch } from "./tools.js";
 
@@ -104,8 +107,53 @@ export type SessionOutcome = {
   readonly p95ResponseMs: number;
   readonly talkToListenRatio: number;
   readonly answeredByVoicemail: boolean;
+  /** The number the carrier handed the caller to. Present only when it confirmed. */
+  readonly transferredTo?: string;
   readonly errorMessage?: string;
 };
+
+/**
+ * What the session may ask of the carrier beyond the media stream.
+ *
+ * Separate from `MediaSession` because these go over the carrier's REST API, which needs
+ * credentials and the carrier's call id, neither of which a media socket holds.
+ */
+export type CallControl = {
+  /**
+   * Hands the caller to another number. Resolves once the carrier has accepted the
+   * request, which is the only confirmation a carrier gives before the stream ends.
+   */
+  readonly transfer: (params: {
+    /** The live call id from the stream's `start` frame, or null if none arrived. */
+    readonly providerCallId: string | null;
+    readonly to: string;
+    readonly mode: TransferConfig["mode"];
+  }) => Promise<Result<void>>;
+  /** The stream's `start` frame named the live call. */
+  readonly mediaStarted: (providerCallId: string) => void;
+};
+
+/**
+ * Where a transfer stands.
+ *
+ * `requesting` exists because the carrier ends our media stream the moment it acts on a
+ * transfer, which can be before its REST response reaches us. A stream that ends in that
+ * window is the transfer taking effect, not the caller hanging up, so it is noted here and
+ * judged once the response arrives.
+ */
+type TransferState =
+  | { readonly state: "none" }
+  | { readonly state: "requesting"; legEnded: boolean }
+  | { readonly state: "transferred"; readonly to: string };
+
+/**
+ * Hangup reasons after which the carrier no longer has our leg to hang up. Hanging up anyway
+ * would, after a transfer, cut off the caller and the colleague they were handed to.
+ */
+const carrierAlreadyLetGo: ReadonlySet<HangupReason> = new Set(["caller_hangup", "transferred"]);
+
+/** How long a closing line is given to play before the leg is let go. */
+const defaultDrainMs = 2_000;
 
 export type SessionParams = {
   readonly callId: string;
@@ -115,13 +163,17 @@ export type SessionParams = {
   readonly basePrompt: string;
   readonly localizedPrompts: Readonly<Record<string, string>>;
   readonly variables: Readonly<Record<string, string>>;
-  readonly tools: readonly Tool[];
+  /** The workspace tools the agent names. The config's builtins are added to these. */
+  readonly tools: readonly CallTool[];
   readonly media: MediaSession;
   readonly providers: CallProviders;
+  readonly callControl: CallControl;
   /** Aborted when the process is shutting down or the call must stop now. */
   readonly signal: AbortSignal;
   /** Injected so tools are testable and so a call's own signal reaches them. */
   readonly fetch?: ToolFetch;
+  /** How long a farewell or transfer message is given to play. Injected for tests. */
+  readonly drainMs?: number;
 };
 
 /**
@@ -235,6 +287,12 @@ class Session {
   private language: LanguageTag;
   private hangup: { status: CallStatus; reason: HangupReason; message?: string } | null = null;
 
+  /** Every tool the model is offered: the workspace's, then the config's builtins. */
+  private readonly tools: readonly CallTool[];
+  /** The carrier's live call id, from the stream's `start` frame. */
+  private providerCallId: string | null = null;
+  private transfer: TransferState = { state: "none" };
+
   /** Resolves when the call should stop, whatever the cause. */
   private finished!: () => void;
   private readonly done: Promise<void>;
@@ -243,6 +301,7 @@ class Session {
 
   constructor(params: SessionParams) {
     this.params = params;
+    this.tools = toolsForCall(params.config, params.tools);
     this.language = params.config.primaryLanguage;
     this.telephonyAudio = audioProfileFor(params.config.telephonyProvider);
 
@@ -477,7 +536,16 @@ class Session {
 
     // The stream ended cleanly. For an ordinary hangup this is how we learn about it, since
     // there is no hangup frame in most media protocols.
-    if (this.hangup === null) this.stop("completed", "caller_hangup");
+    if (this.hangup === null) this.onCarrierLegEnded();
+  }
+
+  /** The carrier closed our leg: the caller hung up, unless a transfer is taking effect. */
+  private onCarrierLegEnded(): void {
+    if (this.transfer.state === "requesting") {
+      this.transfer.legEnded = true;
+      return;
+    }
+    this.stop("completed", "caller_hangup");
   }
 
   private async onMediaEvent(event: MediaEvent): Promise<void> {
@@ -488,6 +556,11 @@ class Session {
         // process start instead would offset every latency measurement by however long
         // setup took.
         this.startedAtMs = Date.now();
+        // Vonage leaves this empty on an outbound call, whose id we already hold.
+        if (event.providerCallId !== "") {
+          this.providerCallId = event.providerCallId;
+          this.params.callControl.mediaStarted(event.providerCallId);
+        }
         log.info("The media stream opened.", {
           callId: this.params.callId,
           encoding: event.audio.encoding,
@@ -516,7 +589,7 @@ class Session {
         return;
 
       case "stop":
-        this.stop("completed", "caller_hangup");
+        this.onCarrierLegEnded();
         return;
 
       case "error":
@@ -830,7 +903,7 @@ class Session {
     let marks = mark(noMarks(), "speechEndedAtMs", speechEndedAtMs);
     marks = mark(marks, "transcriptAtMs", this.nowMs());
 
-    const toolsForModel = this.params.tools.map(toolDefinition);
+    const toolsForModel = this.tools.map(toolDefinition);
     let spokenText = "";
     let requestedTools = false;
     const invocations: RecordedInvocation[] = [];
@@ -1029,7 +1102,7 @@ class Session {
     for (const call of calls) {
       if (this.isStale(generation) || this.hangup !== null) return { invocations, stop: true };
 
-      const tool = this.params.tools.find((candidate) => candidate.name === call.name);
+      const tool = this.tools.find((candidate) => candidate.name === call.name);
       if (tool === undefined) {
         // The model invented a tool. Told rather than ignored: silence here makes it retry
         // the same invented call.
@@ -1064,6 +1137,7 @@ class Session {
       const execution = await executeTool({
         tool,
         toolArguments: args,
+        config: this.params.config,
         variables: this.params.variables,
         fetch: this.params.fetch ?? defaultFetch,
         signal: this.turn.controller.signal,
@@ -1083,16 +1157,6 @@ class Session {
           break;
 
         case "end_call":
-          if (!this.params.config.conversation.allowModelHangup) {
-            // The agent may not hang up, so the model is told rather than obeyed.
-            this.history.push({
-              role: "tool",
-              toolCallId: call.id,
-              toolName: call.name,
-              content: "This agent is not permitted to end calls. Continue the conversation.",
-            });
-            break;
-          }
           log.info("The model ended the call.", {
             callId: this.params.callId,
             // The reason is the model's own words about the conversation, not caller
@@ -1104,15 +1168,23 @@ class Session {
           return { invocations, stop: true };
 
         case "transfer": {
-          const spoken = outcome.transfer.callerMessage;
-          // eslint-disable-next-line no-await-in-loop -- spoken before the leg is handed over
-          if (spoken !== undefined && spoken !== "") await this.speak(spoken);
-          // The transfer itself needs credentials and a provider call id, neither of which
-          // a `MediaSession` carries — so the session records the intent and the caller of
-          // `runSession` performs it.
-          this.transferTo = outcome.transfer.destination;
-          this.stop("completed", "transferred");
-          return { invocations, stop: true };
+          // eslint-disable-next-line no-await-in-loop -- the leg is handed over before anything else runs
+          const transferred = await this.transferCall(outcome.transfer);
+          if (transferred.ok) return { invocations, stop: true };
+          // Recorded as failed, so the transcript does not show a transfer that never happened.
+          invocations[invocations.length - 1] = {
+            ...execution.invocation,
+            errorMessage: transferred.error.message,
+          };
+          // Told to the model, which answers in its next pass: the caller hears that the
+          // transfer did not go through and the conversation carries on.
+          this.history.push({
+            role: "tool",
+            toolCallId: call.id,
+            toolName: call.name,
+            content: `The transfer failed: ${transferred.error.message} Tell the caller you could not connect them, and keep helping them yourself.`,
+          });
+          break;
         }
 
         case "dtmf":
@@ -1141,8 +1213,46 @@ class Session {
     return { invocations, stop: false };
   }
 
-  /** Set when the model asked for a transfer, for the caller of `runSession` to perform. */
-  transferTo: string | null = null;
+  /**
+   * Speaks the caller message, then asks the carrier to hand the caller over.
+   *
+   * The call ends as `transferred` only once the carrier accepts. Ending it on the model's
+   * say-so would record a transfer that never happened and hang up on the caller.
+   */
+  private async transferCall(transfer: TransferConfig): Promise<Result<void>> {
+    await this.speakAndDrain(transfer.callerMessage);
+    if (this.hangup !== null) {
+      return err(
+        appError("invalid_state", "The call ended before the transfer started.", {
+          retryable: false,
+        }),
+      );
+    }
+
+    const pending = { state: "requesting" as const, legEnded: false };
+    this.transfer = pending;
+    const result = await this.params.callControl.transfer({
+      providerCallId: this.providerCallId,
+      to: transfer.destination,
+      mode: transfer.mode,
+    });
+
+    if (result.ok) {
+      this.transfer = { state: "transferred", to: transfer.destination };
+      log.info("The caller was transferred.", { callId: this.params.callId, mode: transfer.mode });
+      this.stop("completed", "transferred");
+      return result;
+    }
+
+    this.transfer = { state: "none" };
+    logError("A transfer was refused by the carrier.", result.error, {
+      callId: this.params.callId,
+    });
+    // The stream closed while the request was out and the carrier then refused it: the
+    // caller is gone, and that is how the call ended.
+    if (pending.legEnded) this.stop("completed", "caller_hangup");
+    return result;
+  }
 
   /** Records an agent turn, with its latency and any tool calls. */
   private async recordAgentTurn(params: {
@@ -1325,16 +1435,23 @@ class Session {
    * `mark_reached` — a farewell cut off mid-word is worse than a slightly late hangup.
    */
   private async farewellThenStop(reason: HangupReason): Promise<void> {
-    const farewell = this.localized(this.params.config.conversation.farewellMessage);
-    if (farewell !== undefined && farewell !== "" && this.hangup === null) {
-      await this.speak(farewell);
-      await new Promise<void>((resolve) => {
-        // Roughly the time a short farewell takes to play out. Bounded so a provider that
-        // never drains cannot hold the line open.
-        this.setTimer(2_000, resolve);
-      });
-    }
+    await this.speakAndDrain(this.localized(this.params.config.conversation.farewellMessage));
     this.stop("completed", reason);
+  }
+
+  /**
+   * Speaks a closing line and gives it a bounded moment to play.
+   *
+   * The wait is a plain timeout rather than one of `this.timers`: caller audio clears that
+   * set to re-arm the silence watchdog, and a caller saying "bye" over the farewell would
+   * otherwise cancel the wait and leave the call open until its maximum duration.
+   */
+  private async speakAndDrain(text: string | undefined): Promise<void> {
+    if (text === undefined || text.trim() === "" || this.hangup !== null) return;
+    await this.speak(text);
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, this.params.drainMs ?? defaultDrainMs);
+    });
   }
 
   /**
@@ -1374,7 +1491,7 @@ class Session {
 
     // The media session last: closing it is what hangs up on most providers, so it happens
     // after the others have stopped generating anything to send.
-    if (this.hangup?.reason !== "caller_hangup") {
+    if (this.hangup === null || !carrierAlreadyLetGo.has(this.hangup.reason)) {
       await this.safely("hang up", () => this.params.media.hangup());
     }
     await this.safely("close the media session", () => this.params.media.close());
@@ -1427,6 +1544,7 @@ class Session {
       answeredByVoicemail: this.answeredByVoicemail,
     };
     if (hangup.message !== undefined) outcome.errorMessage = hangup.message;
+    if (this.transfer.state === "transferred") outcome.transferredTo = this.transfer.to;
 
     return outcome;
   }

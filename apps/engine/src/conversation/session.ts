@@ -8,7 +8,6 @@ import {
   type LanguageTag,
   type LiveCallEvent,
   type Result,
-  type Tool,
   type TransferConfig,
 } from "@voxai/core";
 import {

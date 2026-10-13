@@ -96,7 +96,12 @@ export function LiveCallsPanel({ live, asOf }: LiveCallsPanelProps) {
                   <TableRow key={call.id} interactive>
                     <TableCell nowrap>
                       <Text as="span" size="sm" weight="medium">
-                        <TextLink as={Link} href={`/calls/${call.id}`} tone="inherit" variant="quiet">
+                        <TextLink
+                          as={Link}
+                          href={`/calls/${call.id}`}
+                          tone="inherit"
+                          variant="quiet"
+                        >
                           {call.agentName}
                         </TextLink>
                       </Text>

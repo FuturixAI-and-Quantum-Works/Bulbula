@@ -239,12 +239,14 @@ describe("getSetupSteps", () => {
     installPool((sqlText) =>
       sqlText.includes(`from "provider_credential"`)
         ? [
-            ["openai", "llm"].map(text).concat([
-              { oid: builtins.TEXT, text: null },
-              { oid: builtins.TEXT, text: null },
-              text("401"),
-              at("2026-10-14 09:00:00+00"),
-            ]),
+            ["openai", "llm"]
+              .map(text)
+              .concat([
+                { oid: builtins.TEXT, text: null },
+                { oid: builtins.TEXT, text: null },
+                text("401"),
+                at("2026-10-14 09:00:00+00"),
+              ]),
           ]
         : [],
     );

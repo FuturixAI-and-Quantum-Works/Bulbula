@@ -230,10 +230,7 @@ describe("findNumberProblems", () => {
 
   it("flags an archived agent and a draft that was never saved", () => {
     const problems = findNumberProblems(
-      [
-        number({ id: "a", agentArchived: true }),
-        number({ id: "b", agentCurrentVersion: null }),
-      ],
+      [number({ id: "a", agentArchived: true }), number({ id: "b", agentCurrentVersion: null })],
       connected,
       carrierName,
     );
@@ -256,7 +253,11 @@ describe("findNumberProblems", () => {
 
   it("ignores a number that is not meant to take voice calls", () => {
     assert.deepEqual(
-      findNumberProblems([number({ voiceEnabled: false, inboundAgentId: null })], connected, carrierName),
+      findNumberProblems(
+        [number({ voiceEnabled: false, inboundAgentId: null })],
+        connected,
+        carrierName,
+      ),
       [],
     );
   });

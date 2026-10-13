@@ -43,6 +43,11 @@ const serverSchema = z.object({
   /** Where the engine lives, for placing calls and opening a browser call. */
   ENGINE_INTERNAL_URL: z.string().url().default("http://localhost:3001"),
   /**
+   * Bearer token for the engine's internal API, the same value the worker holds. Only the
+   * dashboard's server sends it, to create a browser test call; it never reaches the browser.
+   */
+  ENGINE_INTERNAL_TOKEN: z.string().min(16).optional(),
+  /**
    * The engine's public address, registered with carriers as the inbound webhook. A bare
    * hostname is accepted, because that is what Render's `property: host` yields;
    * `telephonyWebhookUrl` adds the scheme.

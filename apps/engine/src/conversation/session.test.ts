@@ -52,6 +52,8 @@ function channel<T>() {
       closed = true;
       notify();
     },
+    /** Items pushed and not yet consumed, so a test can wait for a pump to catch up. */
+    pending: () => items.length,
     async *[Symbol.asyncIterator](): AsyncGenerator<T> {
       for (;;) {
         const next = items.shift();
@@ -94,6 +96,14 @@ function fakeCall(params: {
     request: TransferRequest,
     carrier: { readonly endStream: () => void },
   ) => Promise<Result<void>>;
+  /**
+   * Whether the carrier echoes each mark as soon as it is sent, as if everything before
+   * it had already played. Default true. False lets a test decide when the caller has
+   * heard the audio, with `reachLastMark`.
+   */
+  readonly echoMarks?: boolean;
+  /** Awaited before the model yields anything, so a test can act while a reply is pending. */
+  readonly modelGate?: Promise<void>;
 }) {
   const media = channel<MediaEvent>();
   const endStream = () => media.push({ type: "stop" });
@@ -106,7 +116,12 @@ function fakeCall(params: {
   const transfers: TransferRequest[] = [];
   const synthesizerLanguages: (string | undefined)[] = [];
   let hangups = 0;
+  let clears = 0;
+  let cancels = 0;
+  const marks: string[] = [];
+  let hasPendingText = false;
   let reply = 0;
+  const profile = audioProfileFor(params.config.telephonyProvider);
 
   const llm: LlmAdapter = {
     providerId: "openai",
@@ -115,6 +130,7 @@ function fakeCall(params: {
       const events = params.replies[reply] ?? [{ type: "done", reason: "stop" }];
       reply += 1;
       return (async function* () {
+        await params.modelGate;
         yield* events;
       })();
     },
@@ -132,8 +148,13 @@ function fakeCall(params: {
     media: {
       events: media,
       writeAudio: async () => {},
-      clear: async () => {},
-      mark: async () => {},
+      clear: async () => {
+        clears += 1;
+      },
+      mark: async (name: string) => {
+        marks.push(name);
+        if (params.echoMarks ?? true) media.push({ type: "mark_reached", name });
+      },
       hangup: async () => {
         hangups += 1;
         timeline.push("hangup");
@@ -166,9 +187,26 @@ function fakeCall(params: {
             return ok({
               speak: async (text: string) => {
                 timeline.push(`say: ${text}`);
+                hasPendingText = true;
               },
-              flush: async () => {},
-              cancel: async () => {},
+              flush: async () => {
+                if (!hasPendingText) return;
+                hasPendingText = false;
+                synthesis.push({
+                  type: "audio",
+                  chunk: {
+                    data: new Uint8Array(160),
+                    encoding: profile.encoding,
+                    sampleRate: profile.sampleRate,
+                    timestampMs: 0,
+                  },
+                });
+                synthesis.push({ type: "done", characterCount: 0 });
+              },
+              cancel: async () => {
+                cancels += 1;
+                hasPendingText = false;
+              },
               events: synthesis,
               close: async () => synthesis.close(),
             });
@@ -211,6 +249,27 @@ function fakeCall(params: {
     },
     /** The carrier closes the media stream. */
     endStream,
+    marks,
+    clears: () => clears,
+    cancels: () => cancels,
+    /** The carrier reports that the caller has heard everything up to the newest mark. */
+    reachLastMark() {
+      const name = marks.at(-1);
+      if (name === undefined) throw new Error("no mark has been written");
+      media.push({ type: "mark_reached", name });
+    },
+    /** The caller starts talking, before the transcriber has any words. */
+    callerStartsSpeaking() {
+      transcripts.push({ type: "speech_started", timestampMs: 2 });
+    },
+    /** Waits until every pump has consumed what was pushed, then one more tick. */
+    async settled() {
+      await until(
+        () => media.pending() === 0 && transcripts.pending() === 0 && synthesis.pending() === 0,
+        "the call to settle",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    },
   };
 }
 
@@ -382,4 +441,160 @@ test("an agent with a second language is offered switch_language limited to its 
       description: "The BCP 47 tag of the language to switch to.",
     },
   });
+});
+
+test("the caller talking over the greeting interrupts it", async () => {
+  const call = fakeCall({
+    config: withConversation({ welcomeMessage: "Hello, this is Vox.", allowModelHangup: false }),
+    replies: [],
+    echoMarks: false,
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  call.say("Hi, who is this?");
+  await until(() => call.clears() === 1, "the barge-in");
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(call.cancels(), 1);
+  assert.equal(outcome.userInterruptedAgent, 1);
+});
+
+test("with discardPreWelcomeUtterance a reply over the greeting does not interrupt it", async () => {
+  const call = fakeCall({
+    config: withConversation({
+      welcomeMessage: "Hello, this is Vox.",
+      allowModelHangup: false,
+      discardPreWelcomeUtterance: true,
+    }),
+    replies: [],
+    echoMarks: false,
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  call.say("Hi, who is this?");
+  await call.settled();
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(call.clears(), 0);
+  assert.equal(outcome.userInterruptedAgent, 0);
+});
+
+test("the agent saying nothing while the caller talks is not counted as cutting in", async () => {
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Sure, one moment." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+  });
+
+  call.say("I need help");
+  await until(() => call.timeline.includes("say: Sure, one moment."), "the reply");
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.agentInterruptedUser, 0);
+});
+
+test("after the greeting has played, the caller's first reply is a turn, not an interruption", async () => {
+  const call = fakeCall({
+    config: withConversation({ welcomeMessage: "Hello, this is Vox.", allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Happy to help." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    echoMarks: false,
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  call.reachLastMark();
+  await call.settled();
+  call.say("I need some help");
+  await until(() => call.requests.length === 1, "the model to be asked");
+  assert.equal(call.clears(), 0, "nothing was playing, so nothing is cleared");
+  assert.equal(call.cancels(), 0);
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.userInterruptedAgent, 0);
+});
+
+test("the end of a reply can still be interrupted after the model has finished", async () => {
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Here is a fairly long answer." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    echoMarks: false,
+  });
+
+  call.say("First question please");
+  await until(() => call.marks.length === 1, "the reply's mark");
+  await call.settled();
+  call.say("Wait, stop that");
+  await until(() => call.clears() === 1, "the barge-in");
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.userInterruptedAgent, 1);
+});
+
+test("once the reply has been heard, the caller's next words are a turn", async () => {
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Here is a fairly long answer." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+  });
+
+  call.say("First question please");
+  await until(() => call.marks.length === 1, "the reply's mark");
+  await call.settled();
+  call.say("Thanks, and another");
+  await until(() => call.requests.length === 2, "the model to be asked again");
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(call.clears(), 0);
+  assert.equal(outcome.userInterruptedAgent, 0);
+});
+
+test("the agent starting to talk while the caller is mid-utterance counts as cutting in", async () => {
+  let release: (() => void) | undefined;
+  const modelGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Sure, one moment." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    modelGate,
+  });
+
+  call.say("I need help");
+  await until(() => call.requests.length === 1, "the model to be asked");
+  call.callerStartsSpeaking();
+  await call.settled();
+  release?.();
+  await until(() => call.timeline.includes("say: Sure, one moment."), "the reply");
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.agentInterruptedUser, 1);
 });

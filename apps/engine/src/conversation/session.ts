@@ -289,6 +289,24 @@ class Session {
    * emptied buffer and plays over the caller.
    */
   private isForwarding = false;
+  /** Numbers marks so each name is unique; an old echo can never pass for the newest. */
+  private markSequence = 0;
+  /**
+   * The newest mark written with no agent audio queued after it, or null.
+   *
+   * When the carrier echoes this mark, the caller has heard everything the agent queued,
+   * and only then is the agent no longer audible. Ending the phase any earlier, when
+   * generation finishes, leaves the tail of a reply impossible to interrupt; never ending
+   * it after a fixed line makes the caller's next reply count as an interruption.
+   */
+  private drainMark: string | null = null;
+  /**
+   * Set when the agent starts an utterance, cleared by its first forwarded chunk.
+   *
+   * While set, an echoed mark belongs to audio from before this utterance, so it must not
+   * end an utterance that has not made a sound yet.
+   */
+  private isAwaitingAudio = false;
 
   /**
    * When a turn's first synthesised audio arrived and when it reached the caller.
@@ -600,10 +618,11 @@ class Session {
         return;
 
       case "mark_reached":
-        // The only reliable signal that the caller *heard* something. A `clear` also flushes
-        // pending marks, so this means "no longer queued" rather than strictly "played" —
-        // either way there is no longer audio in flight, which is what the agent phase
-        // tracks.
+        // The only reliable signal that the caller *heard* something, and what ends the
+        // agent's speaking phase when it echoes the mark behind the last queued audio. A
+        // `clear` also flushes pending marks, so this means "no longer queued" rather than
+        // strictly "played" — either way there is no longer audio in flight, which is what
+        // the agent phase tracks.
         this.onAgentAudioDrained(event.name);
         return;
 
@@ -764,6 +783,10 @@ class Session {
     // stops a synthesis chunk already in flight from being written to the caller after the
     // interruption: every write checks its generation.
     this.abandonTurn();
+    // The interruption already set the phase to idle, and the clear below flushes every
+    // pending mark back. Forgetting them here means those echoes change nothing.
+    this.drainMark = null;
+    this.isAwaitingAudio = false;
 
     for (const effect of effects) {
       switch (effect) {
@@ -1368,8 +1391,6 @@ class Session {
               latency: complete,
             },
     });
-
-    this.endSpeaking();
   }
 
   // ---------------------------------------------------------------- speaking
@@ -1392,6 +1413,7 @@ class Session {
 
   private beginSpeaking(phase: "welcome" | "speaking" = "speaking"): void {
     this.isForwarding = true;
+    this.isAwaitingAudio = true;
     const decision = reduceBargeIn(this.bargeInConfig, this.bargeIn, {
       type: phase === "welcome" ? "welcome_started" : "agent_started",
       atMs: this.nowMs(),
@@ -1412,6 +1434,9 @@ class Session {
       callId: this.params.callId,
       mark: name,
     });
+    if (name !== this.drainMark || this.isAwaitingAudio) return;
+    this.drainMark = null;
+    this.endSpeaking();
   }
 
   /**
@@ -1438,14 +1463,21 @@ class Session {
 
         if (event.type === "done") {
           // A marker behind the audio just queued, so `mark_reached` tells us when the
-          // caller has actually heard it.
-          await this.safely("mark the end of an utterance", () =>
-            this.params.media.mark(`turn-${this.turn.generation}`),
-          );
+          // caller has actually heard it. Named before it is sent, because a carrier echoes
+          // a mark at once when nothing is queued.
+          this.markSequence += 1;
+          const name = `utterance-${this.markSequence}`;
+          this.drainMark = name;
+          await this.safely("mark the end of an utterance", () => this.params.media.mark(name));
           continue;
         }
 
         if (!this.isForwarding) continue;
+
+        // Before the write is awaited: an echo that arrives during the write is for audio
+        // queued ahead of this chunk, and must not end the utterance this chunk belongs to.
+        this.drainMark = null;
+        this.isAwaitingAudio = false;
 
         const generation = this.turn.generation;
         const receivedAtMs = this.nowMs();

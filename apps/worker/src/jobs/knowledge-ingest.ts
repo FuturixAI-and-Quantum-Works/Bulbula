@@ -3,15 +3,20 @@ import {
   embeddingConfigSchema,
   err,
   ok,
+  parseKnowledgeBackend,
   requiresReembedding,
   toStorageVector,
+  type AppError,
   type EmbeddingConfig,
+  type ExternalKnowledgeBackend,
   type Result,
 } from "@voxai/core";
-import { getDb, schema } from "@voxai/db";
+import { getDb, schema, type CredentialFields } from "@voxai/db";
 import {
   guardedFetch,
   type GuardedRequest,
+  type KnowledgeDocument,
+  type KnowledgeStore,
   type OutboundPolicy,
   type ResolveHost,
 } from "@voxai/providers";
@@ -25,6 +30,10 @@ import { extractText, MAX_SOURCE_BYTES } from "../text/extract";
 
 /**
  * Knowledge base ingestion: fetch a source, extract text, chunk it, embed it, store it.
+ *
+ * Fetching, extraction and chunking are the same for every base. What follows depends on
+ * the base's backend: `builtin` embeds and writes chunks here, as described below, and a
+ * hosted backend receives the text through its store's `upsert` (`storeExternally`).
  *
  * ## Idempotency
  *
@@ -58,7 +67,16 @@ export type KnowledgeIngestDependencies = {
   readonly outbound: OutboundPolicy;
   /** Injected by tests; production uses DNS. */
   readonly resolveHost?: ResolveHost;
+  /** The hosted store for a base whose backend is not `builtin`. */
+  readonly knowledgeStoreFor: (backend: ExternalKnowledgeBackend) => KnowledgeStore;
+  /** A workspace's decrypted credential for a provider. Production reads it through `getCredential`. */
+  readonly credentialFor: CredentialLookup;
 };
+
+export type CredentialLookup = (params: {
+  readonly workspaceId: string;
+  readonly provider: string;
+}) => Promise<Result<CredentialFields>>;
 
 /** Ceiling on fetching a URL source. Generous: some documentation sites are slow. */
 const FETCH_TIMEOUT_MS = 30_000;
@@ -94,6 +112,8 @@ export function createKnowledgeIngestHandler(
         embeddingModel: schema.knowledgeBase.embeddingModel,
         embeddingDimensions: schema.knowledgeBase.embeddingDimensions,
         embeddingCredentialProvider: schema.knowledgeBase.embeddingCredentialProvider,
+        backend: schema.knowledgeBase.backend,
+        backendSettings: schema.knowledgeBase.backendSettings,
         sourceKind: schema.knowledgeSource.kind,
         origin: schema.knowledgeSource.origin,
         storageKey: schema.knowledgeSource.storageKey,
@@ -115,6 +135,22 @@ export function createKnowledgeIngestHandler(
     const source = rows[0];
     if (source === undefined) {
       return { status: "dead_letter", reason: "source not found in workspace" };
+    }
+
+    const backend = parseKnowledgeBackend({
+      backend: source.backend,
+      backendSettings: source.backendSettings,
+    });
+    if (!backend.ok) {
+      await markSource({ sourceId, status: "failed", errorMessage: backend.error.message });
+      await markBase({
+        knowledgeBaseId,
+        workspaceId,
+        status: "failed",
+        errorMessage: backend.error.message,
+      });
+      logger.warn("invalid knowledge backend", errorFields(backend.error));
+      return { status: "dead_letter", reason: "invalid knowledge backend" };
     }
 
     await markSource({ sourceId, status: "processing", errorMessage: null });
@@ -189,6 +225,24 @@ export function createKnowledgeIngestHandler(
     if (chunks.length === 0) {
       await markSource({ sourceId, status: "failed", errorMessage: "No text to index." });
       return { status: "dead_letter", reason: "no chunks produced" };
+    }
+
+    if (backend.value.provider !== "builtin") {
+      return storeExternally({
+        dependencies,
+        logger,
+        backend: backend.value,
+        workspaceId,
+        knowledgeBaseId,
+        document: {
+          id: sourceId,
+          origin: source.origin,
+          title: extracted.value.title,
+          text: extracted.value.text,
+          chunks: chunks.map((chunk) => chunk.content),
+        },
+        byteSize: fetched.value.bytes.byteLength,
+      });
     }
 
     // --- embed ------------------------------------------------------------
@@ -355,6 +409,94 @@ export function createKnowledgeIngestHandler(
 
     return { status: "completed" };
   };
+}
+
+/**
+ * Hands one source's text to its base's hosted store, in place of embedding and writing
+ * chunks here.
+ *
+ * Idempotent because the remote key is the source id and every adapter's `upsert`
+ * replaces what is stored under it. A source deleted while this ran is removed again
+ * afterwards: its `knowledge.remove` job may have run before the upsert landed, and the
+ * document would otherwise outlive the row.
+ */
+async function storeExternally(params: {
+  readonly dependencies: KnowledgeIngestDependencies;
+  readonly logger: Logger;
+  readonly backend: ExternalKnowledgeBackend;
+  readonly workspaceId: string;
+  readonly knowledgeBaseId: string;
+  readonly document: KnowledgeDocument;
+  readonly byteSize: number;
+}): Promise<JobOutcome> {
+  const { dependencies, logger, backend, workspaceId, knowledgeBaseId, document } = params;
+  const sourceId = document.id;
+
+  /** Fails the source, and the base too when no retry can fix it. */
+  const fail = async (error: AppError): Promise<JobOutcome> => {
+    await markSource({ sourceId, status: "failed", errorMessage: error.message });
+    if (!error.retryable) {
+      await markBase({
+        knowledgeBaseId,
+        workspaceId,
+        status: "failed",
+        errorMessage: error.message,
+      });
+    }
+    logger.warn("could not store source in its knowledge backend", {
+      backend: backend.provider,
+      ...errorFields(error),
+    });
+    return error.retryable
+      ? { status: "retry", reason: error.code }
+      : { status: "dead_letter", reason: error.code };
+  };
+
+  const credentials = await dependencies.credentialFor({
+    workspaceId,
+    provider: backend.provider,
+  });
+  if (!credentials.ok) return fail(credentials.error);
+
+  const store = dependencies.knowledgeStoreFor(backend);
+  const stored = await store.upsert({ credentials: credentials.value, knowledgeBaseId, document });
+  if (!stored.ok) return fail(stored.error);
+
+  const chunkCount = stored.value.passageCount ?? document.chunks.length;
+  const updated = await getDb()
+    .update(schema.knowledgeSource)
+    .set({ status: "ready", errorMessage: null, chunkCount, byteSize: params.byteSize })
+    .where(eq(schema.knowledgeSource.id, sourceId))
+    .returning({ id: schema.knowledgeSource.id });
+
+  if (updated.length === 0) {
+    // A retry would find no source row and stop, so this is the one chance to remove it.
+    const removed = await store.remove({
+      credentials: credentials.value,
+      knowledgeBaseId,
+      documentId: sourceId,
+    });
+    if (removed.ok) {
+      logger.info("source deleted during ingest; removed it from the knowledge backend", {
+        backend: backend.provider,
+      });
+    } else {
+      logger.warn("source deleted during ingest; its stored copy could not be removed", {
+        backend: backend.provider,
+        ...errorFields(removed.error),
+      });
+    }
+    return { status: "skipped", reason: "source deleted during ingest" };
+  }
+
+  await markBase({ knowledgeBaseId, workspaceId, status: "ready", errorMessage: null });
+  logger.info("source stored in knowledge backend", {
+    backend: backend.provider,
+    chunkCount,
+    characters: document.text.length,
+    byteSize: params.byteSize,
+  });
+  return { status: "completed" };
 }
 
 /**

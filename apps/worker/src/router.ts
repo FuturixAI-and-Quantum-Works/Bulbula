@@ -1,10 +1,13 @@
 import { campaignRunKey, jobKinds } from "@voxai/core";
+import { getCredential } from "@voxai/db";
+import { knowledgeStoreFor } from "@voxai/providers";
 import { createEmbeddingClient } from "./clients/embedding-client";
 import { createEngineClient } from "./clients/engine-client";
 import { createStorageClient, type StorageClient } from "./clients/storage-client";
 import { hasStorageConfig, type WorkerEnv } from "./config/env";
 import { createCampaignRunner } from "./jobs/campaign-runner";
 import { createKnowledgeIngestHandler } from "./jobs/knowledge-ingest";
+import { createKnowledgeRemoveHandler } from "./jobs/knowledge-remove";
 import { createRecordingFetchHandler } from "./jobs/recording-fetch";
 import { createUsageRollupHandler } from "./jobs/usage-rollup";
 import { createWebhookDeliverHandler } from "./jobs/webhook-deliver";
@@ -114,7 +117,14 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
       // tenant's documents. Constructed per job rather than cached across them, which
       // is what makes that guarantee structural.
       embeddingFor: ({ workspaceId, config }) => createEmbeddingClient({ workspaceId, config }),
+      knowledgeStoreFor,
+      credentialFor: getCredential,
     }),
+  );
+
+  queue.register(
+    "knowledge.remove",
+    createKnowledgeRemoveHandler({ logger, knowledgeStoreFor, credentialFor: getCredential }),
   );
 
   queue.register("recording.fetch", createRecordingFetchHandler({ logger, storage, outbound }));
@@ -137,6 +147,7 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
   const registered = new Set([
     "campaign.run",
     "knowledge.ingest",
+    "knowledge.remove",
     "recording.fetch",
     "webhook.deliver",
     "usage.rollup",

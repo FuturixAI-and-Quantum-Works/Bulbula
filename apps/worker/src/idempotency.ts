@@ -95,7 +95,13 @@ export function webhookDeliveryKey(params: {
 }
 
 /** The queue job keys live beside the job contract, in `packages/core/src/job.ts`. */
-export { campaignRunKey, knowledgeIngestKey, recordingFetchKey, usageRollupKey } from "@voxai/core";
+export {
+  campaignRunKey,
+  knowledgeIngestKey,
+  knowledgeRemoveKey,
+  recordingFetchKey,
+  usageRollupKey,
+} from "@voxai/core";
 
 /**
  * The storage key a recording lands on in S3.

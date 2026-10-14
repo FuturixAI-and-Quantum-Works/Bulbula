@@ -12,6 +12,8 @@ export const jobKinds = [
   "campaign.run",
   /** Fetch, chunk, and embed one knowledge source. */
   "knowledge.ingest",
+  /** Remove a deleted knowledge source from the hosted store that holds its text. */
+  "knowledge.remove",
   /** Download a finished call's recording into object storage. Time-sensitive. */
   "recording.fetch",
   /** POST a call result to a customer's endpoint, signed. */
@@ -41,6 +43,16 @@ export const campaignRunPayloadSchema = workspaceScoped.extend({
 });
 
 export const knowledgeIngestPayloadSchema = workspaceScoped.extend({
+  knowledgeBaseId: z.string().uuid(),
+  sourceId: z.string().uuid(),
+});
+
+/**
+ * The source row is already gone when this runs, so the payload carries everything the
+ * handler needs to find the remote copy: the base, for its backend, and the source id,
+ * which is the remote document's key.
+ */
+export const knowledgeRemovePayloadSchema = workspaceScoped.extend({
   knowledgeBaseId: z.string().uuid(),
   sourceId: z.string().uuid(),
 });
@@ -94,6 +106,7 @@ export const usageRollupPayloadSchema = z.object({
 export const jobSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("campaign.run"), payload: campaignRunPayloadSchema }),
   z.object({ kind: z.literal("knowledge.ingest"), payload: knowledgeIngestPayloadSchema }),
+  z.object({ kind: z.literal("knowledge.remove"), payload: knowledgeRemovePayloadSchema }),
   z.object({ kind: z.literal("recording.fetch"), payload: recordingFetchPayloadSchema }),
   z.object({ kind: z.literal("webhook.deliver"), payload: webhookDeliverPayloadSchema }),
   z.object({ kind: z.literal("usage.rollup"), payload: usageRollupPayloadSchema }),
@@ -114,6 +127,7 @@ export type JobPayload<Kind extends JobKind> = Extract<Job, { kind: Kind }>["pay
 export const defaultAttempts = {
   "campaign.run": 3,
   "knowledge.ingest": 3,
+  "knowledge.remove": 3,
   "recording.fetch": 8,
   "webhook.deliver": 6,
   "usage.rollup": 3,
@@ -182,6 +196,16 @@ export function recordingFetchKey(callId: string): string {
  */
 export function knowledgeIngestKey(sourceId: string): string {
   return `kb-ingest:${sourceId}`;
+}
+
+/**
+ * The key for removing one knowledge source from its hosted store.
+ *
+ * Keyed on the source, like ingestion. A source is deleted once, so a second job for the
+ * same id is only ever a duplicate.
+ */
+export function knowledgeRemoveKey(sourceId: string): string {
+  return `kb-remove:${sourceId}`;
 }
 
 /**

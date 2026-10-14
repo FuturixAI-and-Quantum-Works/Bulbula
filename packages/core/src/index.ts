@@ -151,6 +151,8 @@ export {
   jobSchema,
   knowledgeIngestKey,
   knowledgeIngestPayloadSchema,
+  knowledgeRemoveKey,
+  knowledgeRemovePayloadSchema,
   parseJob,
   recordingFetchKey,
   recordingFetchPayloadSchema,

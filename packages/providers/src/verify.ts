@@ -7,7 +7,8 @@ import {
   type Result,
 } from "@voxai/core";
 import { azureCredentials } from "./azure-speech";
-import { providerFetch, requireCredential, type ProviderRequest } from "./http";
+import { requireCredential } from "./http";
+import { endpointProbe, probeRequest, type CredentialProbe as Probe } from "./probe";
 import {
   openAiCompatibleProviders as compatible,
   type OpenAiCompatibleProvider,
@@ -22,26 +23,7 @@ import type { Credentials } from "./types";
 /**
  * Testing a stored credential against the provider that issued it.
  *
- * ## Why this is not `listVoices` or a one-token completion
- *
- * The settings page needs to answer one question — "will this key work on a real
- * call?" — and the honest way to answer it is to make the provider authenticate us.
- * Three constraints shape every probe below:
- *
- * 1. **Read-only, and free.** A probe that generates a token or synthesises a
- *    syllable bills the customer for pressing a button labelled "Test". Every probe
- *    here is a `GET` against an account or catalogue endpoint, which providers do
- *    not charge for.
- * 2. **Authentication is the whole signal.** We are not validating a model name or a
- *    voice id; those fail loudly on first use with a message the user can act on. A
- *    401 or 403 is the failure worth catching here, because it is the one that
- *    otherwise surfaces as a call that drops the moment it connects.
- * 3. **Never in the URL.** Several providers accept their key as a query parameter,
- *    and Gemini's own documentation leads with that form. Every probe here puts the
- *    credential in a header instead. `providerFetch` attaches the request URL to an
- *    error's `cause` for diagnosis and deliberately never attaches headers, so a key
- *    in the query string would be copied into any log that records a failed probe —
- *    turning a debugging aid into a credential leak.
+ * The rules every probe obeys are in `probe.ts`.
  *
  * ## Why some providers have no probe
  *
@@ -64,76 +46,6 @@ export type VerificationOutcome =
   { readonly status: "verified" } | { readonly status: "unsupported"; readonly reason: string };
 
 /**
- * A probe: given credentials, make the provider authenticate us.
- *
- * `signal` is a required key holding `AbortSignal | undefined` rather than an
- * optional property. Under `exactOptionalPropertyTypes` an optional key cannot be
- * assigned `undefined`, which is what pushes callers toward a conditional spread to
- * omit it — the pattern `anti-slop/no-conditional-empty-object-spread` bans, and
- * rightly, since it hides omission behind an empty object. Making the key required
- * and its value nullable means every probe passes the signal straight through, and
- * the single place that needs a genuinely absent property handles it with an
- * assignment.
- */
-type Probe = (params: {
-  readonly credentials: Credentials;
-  readonly signal: AbortSignal | undefined;
-}) => Promise<Result<void>>;
-
-/**
- * A probe's timeout.
- *
- * Shorter than the ten seconds `http.ts` allows a call-path request. Someone is
- * watching a spinner they pressed themselves, and a provider that has not answered
- * an account lookup in six seconds will not answer a call setup either.
- */
-const PROBE_TIMEOUT_MS = 6_000;
-
-/**
- * A `ProviderRequest` under construction, matching the adapters' own pattern.
- *
- * Mutable so an optional property can be left genuinely absent rather than assigned
- * `undefined`, which `exactOptionalPropertyTypes` treats as a different type.
- */
-type ProviderRequestDraft = { -readonly [Key in keyof ProviderRequest]: ProviderRequest[Key] };
-
-/**
- * Runs one authenticated request and discards the body.
- *
- * Every probe has the same shape; only the URL and the way the provider wants its
- * key presented differ. Sharing this means no probe can forget the timeout or
- * accidentally return the response — several of these endpoints reply with the
- * account's own details, which is not something to hand back to a caller that only
- * asked whether the key works.
- */
-async function authenticatedRequest(params: {
-  readonly url: string;
-  readonly headers: Readonly<Record<string, string>>;
-  readonly providerId: string;
-  readonly signal: AbortSignal | undefined;
-  readonly method?: "GET" | "POST";
-}): Promise<Result<void>> {
-  // A draft, so `signal` can be left genuinely absent rather than set to `undefined`.
-  const request: ProviderRequestDraft = {
-    url: params.url,
-    method: params.method ?? "GET",
-    headers: params.headers,
-    providerId: params.providerId,
-    timeoutMs: PROBE_TIMEOUT_MS,
-  };
-
-  if (params.signal !== undefined) {
-    request.signal = params.signal;
-  }
-
-  const response = await providerFetch(request);
-  if (!response.ok) return response;
-  // The body is dropped deliberately: it carries account details on most of these
-  // endpoints, and the question was whether the key works, not who owns it.
-  return ok(undefined);
-}
-
-/**
  * HTTP Basic, for the telephony providers that use it.
  *
  * `Buffer` rather than `btoa`, which mangles anything outside Latin-1. An auth token
@@ -153,17 +65,11 @@ function basicAuth(username: string, password: string): string {
  * answers its models list, and fails when the server is down or wants a key.
  */
 function chatCompletionsProbe(provider: OpenAiCompatibleProvider): Probe {
-  return async ({ credentials, signal }) => {
-    const endpoint = provider.endpoint(credentials);
-    if (!endpoint.ok) return endpoint;
-
-    return authenticatedRequest({
-      url: `${endpoint.value.baseUrl}${provider.verifyPath}`,
-      headers: endpoint.value.headers,
-      providerId: provider.providerId,
-      signal,
-    });
-  };
+  return endpointProbe({
+    providerId: provider.providerId,
+    endpoint: provider.endpoint,
+    path: provider.verifyPath,
+  });
 }
 
 const openAiProbe = chatCompletionsProbe(compatible.openai);
@@ -179,7 +85,7 @@ const deepgramProbe: Probe = async ({ credentials, signal }) => {
   const apiKey = requireCredential(credentials, "deepgram", "apiKey");
   if (!apiKey.ok) return apiKey;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: "https://api.deepgram.com/v1/projects",
     // Deepgram's own scheme name, not `Bearer`. It answers 401 to a bearer token
     // carrying a perfectly valid key.
@@ -193,7 +99,7 @@ const elevenLabsProbe: Probe = async ({ credentials, signal }) => {
   const apiKey = requireCredential(credentials, "elevenlabs", "apiKey");
   if (!apiKey.ok) return apiKey;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: "https://api.elevenlabs.io/v1/user",
     headers: { "xi-api-key": apiKey.value },
     providerId: "elevenlabs",
@@ -212,7 +118,7 @@ function geminiProbe(providerId: string): Probe {
     const apiKey = requireCredential(credentials, providerId, "apiKey");
     if (!apiKey.ok) return apiKey;
 
-    return authenticatedRequest({
+    return probeRequest({
       url: "https://generativelanguage.googleapis.com/v1beta/models",
       headers: { "x-goog-api-key": apiKey.value },
       providerId,
@@ -225,7 +131,7 @@ const anthropicProbe: Probe = async ({ credentials, signal }) => {
   const apiKey = requireCredential(credentials, "anthropic", "apiKey");
   if (!apiKey.ok) return apiKey;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: "https://api.anthropic.com/v1/models",
     headers: {
       "x-api-key": apiKey.value,
@@ -243,7 +149,7 @@ const cartesiaProbe: Probe = async ({ credentials, signal }) => {
   const endpoint = cartesiaRestEndpoint(credentials);
   if (!endpoint.ok) return endpoint;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: `${endpoint.value.baseUrl}/voices`,
     headers: endpoint.value.headers,
     providerId: "cartesia",
@@ -255,7 +161,7 @@ const assemblyProbe: Probe = async ({ credentials, signal }) => {
   const apiKey = requireCredential(credentials, "assembly", "apiKey");
   if (!apiKey.ok) return apiKey;
 
-  return authenticatedRequest({
+  return probeRequest({
     // `limit=1` because this returns transcript history and the probe wants the
     // status code, not the data.
     url: "https://api.assemblyai.com/v2/transcript?limit=1",
@@ -277,7 +183,7 @@ const azureSpeechProbe: Probe = async ({ credentials, signal }) => {
   const azure = azureCredentials(credentials);
   if (!azure.ok) return azure;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: `https://${azure.value.region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
     method: "POST",
     headers: { "Ocp-Apim-Subscription-Key": azure.value.apiKey },
@@ -297,7 +203,7 @@ const sarvamProbe: Probe = async ({ credentials, signal }) => {
   const endpoint = compatible.sarvam.endpoint(credentials);
   if (!endpoint.ok) return endpoint;
 
-  const request: ProviderRequestDraft = {
+  return probeRequest({
     url: `${endpoint.value.baseUrl}${compatible.sarvam.verifyPath}`,
     method: "POST",
     headers: { ...endpoint.value.headers, "content-type": "application/json" },
@@ -307,13 +213,8 @@ const sarvamProbe: Probe = async ({ credentials, signal }) => {
       max_tokens: 1,
     }),
     providerId: "sarvam",
-    timeoutMs: PROBE_TIMEOUT_MS,
-  };
-  if (signal !== undefined) request.signal = signal;
-
-  const response = await providerFetch(request);
-  if (!response.ok) return response;
-  return ok(undefined);
+    signal,
+  });
 };
 
 /** Smallest, for both Pulse and Lightning: the voice list is free and needs the key. */
@@ -321,7 +222,7 @@ const smallestProbe: Probe = async ({ credentials, signal }) => {
   const apiKey = requireCredential(credentials, "smallest", "apiKey");
   if (!apiKey.ok) return apiKey;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: "https://api.smallest.ai/waves/v1/lightning-v3.1/get_voices",
     headers: { Authorization: `Bearer ${apiKey.value}` },
     providerId: "smallest",
@@ -344,7 +245,7 @@ const twilioProbe: Probe = async ({ credentials, signal }) => {
   const authToken = requireCredential(credentials, "twilio", "authToken");
   if (!authToken.ok) return authToken;
 
-  return authenticatedRequest({
+  return probeRequest({
     // Fetching the account itself, which also proves the SID and the token belong
     // together rather than merely both being well formed.
     url: `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid.value)}.json`,
@@ -360,7 +261,7 @@ const plivoProbe: Probe = async ({ credentials, signal }) => {
   const authToken = requireCredential(credentials, "plivo", "authToken");
   if (!authToken.ok) return authToken;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: `https://api.plivo.com/v1/Account/${encodeURIComponent(authId.value)}/`,
     headers: { Authorization: basicAuth(authId.value, authToken.value) },
     providerId: "plivo",
@@ -372,7 +273,7 @@ const telnyxProbe: Probe = async ({ credentials, signal }) => {
   const apiKey = requireCredential(credentials, "telnyx", "apiKey");
   if (!apiKey.ok) return apiKey;
 
-  return authenticatedRequest({
+  return probeRequest({
     // `page[size]=1`, percent-encoded: Telnyx pages its collections and one row is
     // enough to prove the key is accepted.
     url: "https://api.telnyx.com/v2/phone_numbers?page%5Bsize%5D=1",
@@ -403,7 +304,7 @@ const exotelProbe: Probe = async ({ credentials, signal }) => {
   const host = exotelApiHost(subdomain.value);
   if (!host.ok) return host;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: exotelAccountUrl(
       { host: host.value, accountSid: accountSid.value },
       "Calls.json?PageSize=1",
@@ -425,7 +326,7 @@ const vonageProbe: Probe = async ({ credentials, signal }) => {
   const authorization = vonageAuthorization(credentials);
   if (!authorization.ok) return authorization;
 
-  return authenticatedRequest({
+  return probeRequest({
     url: "https://api.nexmo.com/v1/calls?page_size=1",
     headers: { Authorization: authorization.value },
     providerId: "vonage",

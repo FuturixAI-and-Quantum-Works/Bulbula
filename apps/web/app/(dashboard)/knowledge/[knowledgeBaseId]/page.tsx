@@ -8,7 +8,7 @@ import {
   Link01Icon,
 } from "@hugeicons/core-free-icons";
 import { and, asc, eq } from "drizzle-orm";
-import { allProviders } from "@voxai/core";
+import { allProviders, parseKnowledgeBackend } from "@voxai/core";
 import { getDb, listCredentials, schema } from "@voxai/db";
 import {
   ButtonLink,
@@ -48,7 +48,11 @@ import {
   type EmbeddingCredentialOption,
 } from "../../../../components/EmbeddingSettingsForm";
 import { KnowledgeSearchNotice } from "../../../../components/KnowledgeSearchNotice";
-import { canAuthenticateEmbeddings } from "../../../../lib/knowledge-backends";
+import {
+  canAuthenticateEmbeddings,
+  knowledgeBackendName,
+  usesEmbeddingSettings,
+} from "../../../../lib/knowledge-backends";
 
 export const metadata: Metadata = { title: "Knowledge base" };
 
@@ -68,6 +72,8 @@ export default async function KnowledgeBaseDetailPage({
       name: schema.knowledgeBase.name,
       description: schema.knowledgeBase.description,
       errorMessage: schema.knowledgeBase.errorMessage,
+      backend: schema.knowledgeBase.backend,
+      backendSettings: schema.knowledgeBase.backendSettings,
       embeddingBaseUrl: schema.knowledgeBase.embeddingBaseUrl,
       embeddingModel: schema.knowledgeBase.embeddingModel,
       embeddingDimensions: schema.knowledgeBase.embeddingDimensions,
@@ -105,9 +111,16 @@ export default async function KnowledgeBaseDetailPage({
   const presentation = knowledgeBasePresentation[state];
   const mayAdminister = canAdminister(workspace.role);
 
-  // Only read for an admin, who is the only one shown the form.
+  // A row that does not parse is shown as an error, not thrown: the rest of the page is
+  // still worth reading, and the base cannot take sources until it is recreated.
+  const backend = parseKnowledgeBackend(base);
+  const canAddSources = mayAdminister && backend.ok;
+  const showsEmbeddingSettings =
+    mayAdminister && backend.ok && usesEmbeddingSettings(backend.value);
+
+  // Only read for an admin shown the form, and only a built-in base has one.
   const credentialOptions: EmbeddingCredentialOption[] = [];
-  if (mayAdminister) {
+  if (showsEmbeddingSettings) {
     const connected = new Set(
       (await listCredentials({ workspaceId: workspace.id })).map((summary) => summary.provider),
     );
@@ -153,15 +166,36 @@ export default async function KnowledgeBaseDetailPage({
           </ButtonLink>
         </Row>
 
-        <PageHeader
-          eyebrow="Knowledge base"
-          title={base.name}
-          description={base.description ?? presentation.meaning}
-          actions={<Status tone={presentation.tone}>{presentation.label}</Status>}
-        />
+        <Stack gap="sm">
+          <PageHeader
+            eyebrow="Knowledge base"
+            title={base.name}
+            description={base.description ?? presentation.meaning}
+            actions={<Status tone={presentation.tone}>{presentation.label}</Status>}
+          />
+
+          {backend.ok ? (
+            <Row gap="sm" align="baseline">
+              <Text size="sm" tone="muted">
+                Stored in {knowledgeBackendName(backend.value)}
+              </Text>
+              {backend.value.provider === "cloudflare-ai-search" ? (
+                <Text size="sm" tone="subtle" mono>
+                  {backend.value.namespace}/{backend.value.instance}
+                </Text>
+              ) : null}
+            </Row>
+          ) : null}
+        </Stack>
       </Stack>
 
       <KnowledgeSearchNotice />
+
+      {backend.ok ? null : (
+        <Callout tone="danger" title="Storage settings could not be read">
+          {backend.error.message}
+        </Callout>
+      )}
 
       {showsError && base.errorMessage !== null ? (
         <Callout tone="danger" title="The last indexing run failed">
@@ -191,9 +225,11 @@ export default async function KnowledgeBaseDetailPage({
               icon={<Icon icon={BookOpen01Icon} size="lg" />}
               title="No sources yet"
               description={
-                mayAdminister
-                  ? "Add a page below. Agents will be able to look things up in it."
-                  : "An admin can add a page. Agents will be able to look things up in it."
+                !backend.ok
+                  ? "Pages cannot be added until the storage settings are fixed."
+                  : mayAdminister
+                    ? "Add a page below. Agents will be able to look things up in it."
+                    : "An admin can add a page. Agents will be able to look things up in it."
               }
             />
           ) : (
@@ -275,7 +311,7 @@ export default async function KnowledgeBaseDetailPage({
         </Stack>
       </Card>
 
-      {mayAdminister ? (
+      {canAddSources ? (
         <Card>
           <Stack gap="md">
             <Heading level={2} size="sm">
@@ -286,7 +322,7 @@ export default async function KnowledgeBaseDetailPage({
         </Card>
       ) : null}
 
-      {mayAdminister ? (
+      {showsEmbeddingSettings ? (
         <AdvancedIndexingSection>
           <EmbeddingSettingsForm
             knowledgeBaseId={base.id}

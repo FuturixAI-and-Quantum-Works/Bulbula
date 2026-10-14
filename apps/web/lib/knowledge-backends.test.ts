@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { findProvider } from "@voxai/core";
+import { findProvider, knowledgeBackendSchema } from "@voxai/core";
 import {
   canAuthenticateEmbeddings,
+  knowledgeBackendInput,
   knowledgeBackendName,
   knowledgeBackendOptions,
 } from "./knowledge-backends";
@@ -21,6 +22,43 @@ describe("knowledgeBackendOptions", () => {
         ["mem0", true],
       ],
     );
+  });
+});
+
+describe("knowledgeBackendInput", () => {
+  it("sends a hosted store with no settings as its provider alone", () => {
+    for (const id of ["builtin", "supermemory", "mem0"] as const) {
+      const input = knowledgeBackendInput({ id, instance: "left-over", namespace: "left-over" });
+      assert.deepEqual(input, { provider: id });
+      assert.equal(knowledgeBackendSchema.safeParse(input).success, true);
+    }
+  });
+
+  it("leaves a blank namespace out so the schema's default applies", () => {
+    const input = knowledgeBackendInput({
+      id: "cloudflare-ai-search",
+      instance: "help",
+      namespace: "  ",
+    });
+    assert.deepEqual(input, { provider: "cloudflare-ai-search", instance: "help" });
+    assert.deepEqual(knowledgeBackendSchema.parse(input), {
+      provider: "cloudflare-ai-search",
+      namespace: "default",
+      instance: "help",
+    });
+  });
+
+  it("keeps a namespace the user typed", () => {
+    const input = knowledgeBackendInput({
+      id: "cloudflare-ai-search",
+      instance: "help",
+      namespace: " support ",
+    });
+    assert.deepEqual(knowledgeBackendSchema.parse(input), {
+      provider: "cloudflare-ai-search",
+      namespace: "support",
+      instance: "help",
+    });
   });
 });
 

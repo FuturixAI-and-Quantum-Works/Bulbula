@@ -1,5 +1,7 @@
+import type { z } from "zod";
 import {
   findProvider,
+  knowledgeBackendSchema,
   knowledgeProviders,
   type KnowledgeBackend,
   type KnowledgeBackendId,
@@ -39,6 +41,34 @@ export function knowledgeBackendOptions(
         isAvailable: connectedProviderIds.has(provider.id),
       })),
   ];
+}
+
+/** What `createKnowledgeBase` accepts for `backend`, before the schema fills in defaults. */
+export type KnowledgeBackendInput = z.input<typeof knowledgeBackendSchema>;
+
+/**
+ * The create dialog's choice as the action's `backend`.
+ *
+ * A blank namespace is left out so the schema's `default` applies: an empty string would
+ * be refused, not defaulted. The fields are sent as typed; the schema trims them.
+ */
+export function knowledgeBackendInput(choice: {
+  readonly id: KnowledgeBackendId;
+  readonly instance: string;
+  readonly namespace: string;
+}): KnowledgeBackendInput {
+  switch (choice.id) {
+    case "cloudflare-ai-search": {
+      const namespace = choice.namespace.trim();
+      return namespace === ""
+        ? { provider: choice.id, instance: choice.instance }
+        : { provider: choice.id, namespace, instance: choice.instance };
+    }
+    case "builtin":
+    case "supermemory":
+    case "mem0":
+      return { provider: choice.id };
+  }
 }
 
 /** The store's name, for "Stored in …". */

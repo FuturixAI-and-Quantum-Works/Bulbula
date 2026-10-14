@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen01Icon } from "@hugeicons/core-free-icons";
 import { count, desc, eq, sql } from "drizzle-orm";
-import { getDb, schema } from "@voxai/db";
+import { parseKnowledgeBackend } from "@voxai/core";
+import { getDb, listCredentials, schema } from "@voxai/db";
 import {
   Card,
   EmptyState,
@@ -24,6 +25,7 @@ import {
 } from "../../../lib/knowledge-status";
 import { CreateKnowledgeBaseDialog } from "../../../components/CreateKnowledgeBaseDialog";
 import { KnowledgeSearchNotice } from "../../../components/KnowledgeSearchNotice";
+import { knowledgeBackendName, knowledgeBackendOptions } from "../../../lib/knowledge-backends";
 
 export const metadata: Metadata = { title: "Knowledge" };
 
@@ -40,6 +42,8 @@ export default async function KnowledgePage() {
       name: schema.knowledgeBase.name,
       description: schema.knowledgeBase.description,
       errorMessage: schema.knowledgeBase.errorMessage,
+      backend: schema.knowledgeBase.backend,
+      backendSettings: schema.knowledgeBase.backendSettings,
       sourceCount: count(schema.knowledgeSource.id),
       readyCount: sql<number>`count(${schema.knowledgeSource.id}) filter (where ${schema.knowledgeSource.status} = 'ready')::int`,
       failedCount: sql<number>`count(${schema.knowledgeSource.id}) filter (where ${schema.knowledgeSource.status} = 'failed')::int`,
@@ -57,12 +61,23 @@ export default async function KnowledgePage() {
 
   const mayAdminister = canAdminister(workspace.role);
 
+  // Only read for an admin, who is the only one shown the dialog.
+  const createDialog = mayAdminister ? (
+    <CreateKnowledgeBaseDialog
+      backendOptions={knowledgeBackendOptions(
+        new Set(
+          (await listCredentials({ workspaceId: workspace.id })).map((summary) => summary.provider),
+        ),
+      )}
+    />
+  ) : undefined;
+
   return (
     <PageBody>
       <PageHeader
         title="Knowledge"
         description="Pages and files your agents will be able to look things up in."
-        actions={mayAdminister ? <CreateKnowledgeBaseDialog /> : undefined}
+        actions={createDialog}
       />
 
       <KnowledgeSearchNotice />
@@ -73,7 +88,7 @@ export default async function KnowledgePage() {
             icon={<Icon icon={BookOpen01Icon} size="display" />}
             title="No knowledge bases yet"
             description="Add a page like your pricing or returns policy for agents to look things up in."
-            action={mayAdminister ? <CreateKnowledgeBaseDialog /> : undefined}
+            action={createDialog}
           />
         </Card>
       ) : (
@@ -87,6 +102,7 @@ export default async function KnowledgePage() {
             const state = knowledgeBaseState(counts);
             const presentation = knowledgeBasePresentation[state];
             const showsError = state === "failed" || state === "partial";
+            const backend = parseKnowledgeBackend(base);
 
             return (
               <Card key={base.id}>
@@ -106,9 +122,23 @@ export default async function KnowledgePage() {
                     </Text>
                   )}
 
-                  <Text size="sm" tone="muted" mono>
-                    {summarizeKnowledgeBase(counts, base.passageCount)}
-                  </Text>
+                  <Row gap="md" align="baseline">
+                    <Text size="sm" tone="muted" mono>
+                      {summarizeKnowledgeBase(counts, base.passageCount)}
+                    </Text>
+                    {/* The built-in store is the default and needs no label on every card. */}
+                    {backend.ok ? (
+                      backend.value.provider === "builtin" ? null : (
+                        <Text size="sm" tone="muted">
+                          Stored in {knowledgeBackendName(backend.value)}
+                        </Text>
+                      )
+                    ) : (
+                      <Text size="sm" tone="danger">
+                        Storage settings are not valid
+                      </Text>
+                    )}
+                  </Row>
 
                   {showsError && base.errorMessage !== null ? (
                     <Text size="sm" tone="danger">

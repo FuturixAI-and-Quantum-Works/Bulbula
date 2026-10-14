@@ -7,7 +7,6 @@ import {
   engineWebCallRequestSchema,
   err,
   httpStatusForError,
-  isTerminalStatus,
   ok,
   transferModes,
   type AppError,
@@ -26,12 +25,12 @@ import {
 import { getCredential } from "@voxai/db";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
-import { attachMedia, type CallManager } from "../calls/manager.js";
-import type { CallSetup } from "../calls/setup.js";
+import type { CallManager } from "../calls/manager.js";
+import type { CallSetup, MediaRefusal } from "../calls/setup.js";
 import type { Env } from "../env.js";
 import { log, logError, redactUrl } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
-import { isInternalCaller, issueMediaToken, verifyMediaToken } from "../secrets.js";
+import { isInternalCaller, issueMediaToken } from "../secrets.js";
 import { resolveCurrentVersion } from "../store/agent.js";
 import {
   applyProviderStatus,
@@ -39,7 +38,6 @@ import {
   createInboundCall,
   findCallWorkspace,
   findInboundAgent,
-  loadCall,
 } from "../store/call.js";
 import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
 import { receiveWebhook, type WebhookIntakeStore } from "./webhook-intake.js";
@@ -151,7 +149,7 @@ export function createEngineServer(params: {
   const sockets = new WebSocketServer({ noServer: true });
 
   server.on("upgrade", (request, socket, head) => {
-    void handleUpgrade({ env, calls, sockets, request, socket, head }).catch((cause: unknown) => {
+    void handleUpgrade({ calls, setup, sockets, request, socket, head }).catch((cause: unknown) => {
       logError(
         "A media upgrade failed.",
         appError("internal", "The media stream could not be attached.", {
@@ -608,19 +606,19 @@ async function handleCreateWebCall(params: {
 /**
  * Completes a media socket upgrade, if and only if the token verifies.
  *
- * The order here is the security property. The token is checked, then the call is loaded,
- * then the socket is accepted. Accepting first and verifying after would hand an attacker a
- * live socket and tell them whether the call exists.
+ * The order here is the security property. `CallSetup.admitMedia` checks the token, then
+ * loads the call, and only its admission lets this accept the socket. Accepting first and
+ * verifying after would hand an attacker a live socket and tell them whether the call exists.
  */
 async function handleUpgrade(params: {
-  readonly env: Env;
   readonly calls: CallManager;
+  readonly setup: CallSetup;
   readonly sockets: WebSocketServer;
   readonly request: IncomingMessage;
   readonly socket: Duplex;
   readonly head: Buffer;
 }): Promise<void> {
-  const { env, calls, sockets, request, socket, head } = params;
+  const { calls, setup, sockets, request, socket, head } = params;
 
   const url = new URL(request.url ?? "/", "http://engine.internal");
   const route = matchMediaStreamPath(url.pathname);
@@ -631,102 +629,55 @@ async function handleUpgrade(params: {
   }
   const { callId } = route;
 
-  // The token rides in the query string, or as a last path segment for carriers that treat a
-  // stream URL's query string as their own custom parameters, as Exotel does.
-  const token = route.pathToken ?? url.searchParams.get("token");
-  if (token === null) {
-    // No log of the URL: it would carry the token if one were present.
-    log.warn("A media stream was refused: no token.", { callId });
-    refuseUpgrade(socket, 403, "Forbidden");
-    return;
-  }
-
-  const verified = verifyMediaToken({
-    masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
+  const admission = await setup.admitMedia({
     callId,
-    token,
+    // The token rides in the query string, or as a last path segment for carriers that treat
+    // a stream URL's query string as their own custom parameters, as Exotel does.
+    token: route.pathToken ?? url.searchParams.get("token"),
+    origin: request.headers.origin,
   });
-  if (!verified.ok) {
-    // The token itself is never logged, and the failure reason is deliberately not
-    // distinguished — see `secrets.ts`.
-    log.warn("A media stream was refused: the token did not verify.", { callId });
-    refuseUpgrade(socket, 403, "Forbidden");
+  if (admission.kind === "refused") {
+    const [status, reason] = refusalStatus(admission.reason);
+    refuseUpgrade(socket, status, reason);
     return;
-  }
-
-  const admitted = calls.admits();
-  if (!admitted.ok) {
-    log.warn("A media stream was refused.", { callId, reason: admitted.error.code });
-    refuseUpgrade(socket, 503, "Service Unavailable");
-    return;
-  }
-
-  if (calls.has(callId)) {
-    // A second socket for a live call. Refused rather than allowed to replace the first,
-    // which would let a valid token be replayed to hijack a conversation in progress.
-    log.warn("A second media stream was refused for a live call.", { callId });
-    refuseUpgrade(socket, 409, "Conflict");
-    return;
-  }
-
-  const call = await loadCall(callId);
-  if (!call.ok) {
-    log.warn("A media stream was refused: no such call.", { callId });
-    refuseUpgrade(socket, 404, "Not Found");
-    return;
-  }
-
-  // A token stays valid for minutes, and a call can end well inside that, so a valid token
-  // must not be able to start a finished conversation over again.
-  if (isTerminalStatus(call.value.status)) {
-    log.warn("A media stream was refused: the call has ended.", { callId });
-    refuseUpgrade(socket, 410, "Gone");
-    return;
-  }
-
-  if (call.value.direction === "web") {
-    // Carriers send no `Origin`, so this binds only browser calls. A browser always sends
-    // one on a WebSocket and a page cannot forge it, so a leaked media URL opened from any
-    // other site is refused.
-    if (env.WEB_APP_ORIGIN === undefined || request.headers.origin !== env.WEB_APP_ORIGIN) {
-      log.warn("A browser media stream was refused: wrong origin.", { callId });
-      refuseUpgrade(socket, 403, "Forbidden");
-      return;
-    }
-    // A test call connects exactly once. A reconnect, even with a still-valid token, would
-    // otherwise start a second conversation on a call already running or finished.
-    if (call.value.status !== "queued") {
-      log.warn("A browser media stream was refused: the call already connected.", { callId });
-      refuseUpgrade(socket, 409, "Conflict");
-      return;
-    }
   }
 
   sockets.handleUpgrade(request, socket, head, (raw) => {
     const controller = new AbortController();
+    raw.on("close", () => controller.abort());
+
     // The bridge is what turns `ws`'s Buffer-delivering EventEmitter into the DOM
     // `WebSocket` the adapters expect. Without it every frame is silently dropped — see
     // `media/socket.ts`.
-    const media = attachMedia({
-      telephonyProvider: call.value.telephonyProvider,
-      socket: bridgeMediaSocket(raw),
-      signal: controller.signal,
+    const started = calls.start({
+      call: admission.call,
+      media: admission.attach(bridgeMediaSocket(raw), controller.signal),
     });
-
-    if (!media.ok) {
-      logError("A media session could not be attached.", media.error, { callId });
-      raw.close();
-      return;
-    }
-
-    raw.on("close", () => controller.abort());
-
-    const started = calls.start({ callId, media: media.value });
     if (!started.ok) {
       logError("A call could not be started.", started.error, { callId });
       raw.close();
     }
   });
+}
+
+/** The status line a refused media upgrade is answered with. */
+function refusalStatus(reason: MediaRefusal): readonly [number, string] {
+  switch (reason) {
+    case "no_token":
+    case "bad_token":
+    case "wrong_origin":
+      return [403, "Forbidden"];
+    case "unavailable":
+      return [503, "Service Unavailable"];
+    case "already_live":
+    case "already_connected":
+    case "no_adapter":
+      return [409, "Conflict"];
+    case "no_such_call":
+      return [404, "Not Found"];
+    case "ended":
+      return [410, "Gone"];
+  }
 }
 
 /**

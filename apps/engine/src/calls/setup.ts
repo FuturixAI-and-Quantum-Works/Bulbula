@@ -1,6 +1,7 @@
 import {
   appError,
   err,
+  isTerminalStatus,
   ok,
   type engineCallRequestSchema,
   type EngineCallResponse,
@@ -20,12 +21,13 @@ import {
 import { providersForCall } from "../conversation/providers.js";
 import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
-import { issueMediaToken, WEB_CALL_TOKEN_TTL_MS } from "../secrets.js";
+import { issueMediaToken, verifyMediaToken, WEB_CALL_TOKEN_TTL_MS } from "../secrets.js";
 import { loadPinnedVersion, resolveCurrentVersion } from "../store/agent.js";
 import {
   attachProviderCallId,
   createOutboundCall,
   createWebCall,
+  loadCall,
   type CallRow,
 } from "../store/call.js";
 import type { CallManager } from "./manager.js";
@@ -109,6 +111,10 @@ type OutboundCallDraft = {
     typeof createOutboundCall
   >[0][Key];
 };
+
+function refused(reason: MediaRefusal): MediaAdmission {
+  return { kind: "refused", reason };
+}
 
 /** Everything that turns a request for a call into a call the engine can run. */
 export type CallSetup = {
@@ -300,8 +306,93 @@ export function createCallSetup(deps: {
       });
     },
 
-    admitMedia: () => {
-      throw new Error("not implemented");
+    /**
+     * Decides whether a media socket may be accepted, before it is.
+     *
+     * The order here is the security property. The token is checked, then the call is
+     * loaded, and only an admission lets the route accept the socket. Accepting first and
+     * verifying after would hand an attacker a live socket and tell them whether the call
+     * exists.
+     */
+    admitMedia: async ({ callId, token, origin }) => {
+      if (token === null) {
+        // No log of the URL: it would carry the token if one were present.
+        log.warn("A media stream was refused: no token.", { callId });
+        return refused("no_token");
+      }
+
+      const verified = verifyMediaToken({
+        masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
+        callId,
+        token,
+      });
+      if (!verified.ok) {
+        // The token itself is never logged, and the failure reason is deliberately not
+        // distinguished — see `secrets.ts`.
+        log.warn("A media stream was refused: the token did not verify.", { callId });
+        return refused("bad_token");
+      }
+
+      const admitted = calls.admits();
+      if (!admitted.ok) {
+        log.warn("A media stream was refused.", { callId, reason: admitted.error.code });
+        return refused("unavailable");
+      }
+
+      if (calls.has(callId)) {
+        // A second socket for a live call. Refused rather than allowed to replace the first,
+        // which would let a valid token be replayed to hijack a conversation in progress.
+        log.warn("A second media stream was refused for a live call.", { callId });
+        return refused("already_live");
+      }
+
+      const call = await loadCall(callId);
+      if (!call.ok) {
+        log.warn("A media stream was refused: no such call.", { callId });
+        return refused("no_such_call");
+      }
+
+      // A token stays valid for minutes, and a call can end well inside that, so a valid
+      // token must not be able to start a finished conversation over again.
+      if (isTerminalStatus(call.value.status)) {
+        log.warn("A media stream was refused: the call has ended.", { callId });
+        return refused("ended");
+      }
+
+      if (call.value.direction === "web") {
+        // Carriers send no `Origin`, so this binds only browser calls. A browser always sends
+        // one on a WebSocket and a page cannot forge it, so a leaked media URL opened from any
+        // other site is refused.
+        if (env.WEB_APP_ORIGIN === undefined || origin !== env.WEB_APP_ORIGIN) {
+          log.warn("A browser media stream was refused: wrong origin.", { callId });
+          return refused("wrong_origin");
+        }
+        // A test call connects exactly once. A reconnect, even with a still-valid token,
+        // would otherwise start a second conversation on a call already running or finished.
+        if (call.value.status !== "queued") {
+          log.warn("A browser media stream was refused: the call already connected.", {
+            callId,
+          });
+          return refused("already_connected");
+        }
+      }
+
+      // The provider id comes from a stored call row, which may name a provider this build no
+      // longer implements. Refused before the socket is accepted rather than after.
+      const adapter = telephony(call.value.telephonyProvider);
+      if (adapter === undefined) {
+        log.warn("A media stream was refused: no adapter for its provider.", {
+          callId,
+          provider: call.value.telephonyProvider,
+        });
+        return refused("no_adapter");
+      }
+
+      return {
+        kind: "admitted",
+        call: call.value,
+        attach: (socket, signal) => adapter.attachMediaSocket({ socket, signal }),
+      };
     },
   };
 }

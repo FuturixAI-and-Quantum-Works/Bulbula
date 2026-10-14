@@ -10,7 +10,6 @@ import { loadPinnedVersion } from "../store/agent.js";
 import {
   failCall,
   finaliseCall,
-  loadCall,
   recordLiveProviderCallId,
   recordMediaConnected,
   type CallRow,
@@ -122,13 +121,14 @@ export class CallManager {
    * upgrade handler cannot wait several minutes for a conversation to finish. The task is
    * registered first so a SIGTERM arriving one tick later still finds it.
    */
-  start(params: { readonly callId: string; readonly media: MediaSession }): Result<void> {
+  start(params: { readonly call: CallRow; readonly media: MediaSession }): Result<void> {
+    const callId = params.call.id;
     const admitted = this.admits();
     if (!admitted.ok) return admitted;
-    if (this.live.has(params.callId)) {
+    if (this.live.has(callId)) {
       return err(
         appError("conflict", "This call already has a media stream attached.", {
-          details: { callId: params.callId },
+          details: { callId },
           retryable: false,
         }),
       );
@@ -140,22 +140,22 @@ export class CallManager {
     // ordering matters for draining: a call that is running but not yet in the map would be
     // cut off by a shutdown that thought the instance was idle.
     const live: LiveCall = {
-      callId: params.callId,
-      workspaceId: "",
+      callId,
+      workspaceId: params.call.workspaceId,
       controller,
       finished: Promise.resolve(),
     };
-    this.live.set(params.callId, live);
+    this.live.set(callId, live);
 
     const finished = this.runCall({
-      callId: params.callId,
+      call: params.call,
       media: params.media,
       controller,
     }).finally(() => {
-      this.live.delete(params.callId);
+      this.live.delete(callId);
     });
 
-    this.live.set(params.callId, { ...live, finished });
+    this.live.set(callId, { ...live, finished });
     return ok(undefined);
   }
 
@@ -167,34 +167,26 @@ export class CallManager {
    * serving every other call.
    */
   private async runCall(params: {
-    readonly callId: string;
+    readonly call: CallRow;
     readonly media: MediaSession;
     readonly controller: AbortController;
   }): Promise<void> {
-    const { callId, media, controller } = params;
+    const { call, media, controller } = params;
+    const callId = call.id;
 
     try {
-      const call = await loadCall(callId);
-      if (!call.ok) {
-        logError("A media stream arrived for a call that could not be loaded.", call.error, {
-          callId,
-        });
-        await media.close();
-        return;
-      }
-
       const agent = await loadPinnedVersion({
-        workspaceId: call.value.workspaceId,
-        agentId: call.value.agentId,
+        workspaceId: call.workspaceId,
+        agentId: call.agentId,
         // The version the call pinned at setup, not the agent's current one. An edit
         // mid-call must not change the conversation in progress.
-        version: call.value.agentVersion,
+        version: call.agentVersion,
       });
       if (!agent.ok) {
         logError("A call's agent version could not be loaded.", agent.error, { callId });
         await failBeforeSession({
           callId,
-          workspaceId: call.value.workspaceId,
+          workspaceId: call.workspaceId,
           media,
           message: agent.error.message,
         });
@@ -202,7 +194,7 @@ export class CallManager {
       }
 
       const providers = await providersForCall(this.env, {
-        workspaceId: call.value.workspaceId,
+        workspaceId: call.workspaceId,
         config: agent.value.config,
       });
       if (!providers.ok) {
@@ -211,7 +203,7 @@ export class CallManager {
         logError("A call's providers could not be resolved.", providers.error, { callId });
         await failBeforeSession({
           callId,
-          workspaceId: call.value.workspaceId,
+          workspaceId: call.workspaceId,
           media,
           message: providers.error.message,
         });
@@ -220,9 +212,9 @@ export class CallManager {
 
       const connected = await recordMediaConnected({
         callId,
-        workspaceId: call.value.workspaceId,
-        direction: call.value.direction,
-        status: call.value.status,
+        workspaceId: call.workspaceId,
+        direction: call.direction,
+        status: call.status,
       });
       if (!connected.ok || isTerminalStatus(connected.value.status)) {
         // Cancelled between the upgrade's check and now, most often a browser test call
@@ -235,25 +227,25 @@ export class CallManager {
 
       log.info("A call started.", {
         callId,
-        agentId: call.value.agentId,
-        agentVersion: call.value.agentVersion,
-        direction: call.value.direction,
+        agentId: call.agentId,
+        agentVersion: call.agentVersion,
+        direction: call.direction,
       });
 
       const outcome = await runSession({
         callId,
-        workspaceId: call.value.workspaceId,
-        direction: call.value.direction,
+        workspaceId: call.workspaceId,
+        direction: call.direction,
         config: agent.value.config,
         basePrompt: agent.value.systemPrompt,
         localizedPrompts: agent.value.localizedPrompts,
-        variables: call.value.variables,
+        variables: call.variables,
         tools: agent.value.tools,
         media,
-        mediaAudio: audioProfileFor(call.value.telephonyProvider),
+        mediaAudio: audioProfileFor(call.telephonyProvider),
         providers: providers.value,
         callControl: this.callControlFor({
-          call: call.value,
+          call,
           recordCalls: agent.value.config.conversation.recordCalls,
           maxDurationSec: agent.value.config.conversation.maxDurationSec,
           signal: controller.signal,
@@ -270,7 +262,7 @@ export class CallManager {
       // the cases where it is not.
       const record: FinaliseParams = {
         callId,
-        workspaceId: call.value.workspaceId,
+        workspaceId: call.workspaceId,
         status: outcome.status,
         hangupReason: outcome.hangupReason,
         durationSec: outcome.durationSec,
@@ -487,31 +479,4 @@ async function failBeforeSession(params: {
     ended: { status: "failed", hangupReason: "provider_failure", message },
   });
   await media.close();
-}
-
-/**
- * Attaches a provider's media socket, or reports that the provider is unsupported.
- *
- * Thin, but it is the one place a provider id from the database becomes an adapter on the
- * media path, and `telephonyFor` returning `undefined` has to be handled rather than
- * asserted away — the id comes from a stored call row that may name a provider this build
- * no longer implements.
- */
-export function attachMedia(params: {
-  readonly telephonyProvider: string;
-  readonly socket: Parameters<
-    NonNullable<ReturnType<typeof telephonyFor>>["attachMediaSocket"]
-  >[0]["socket"];
-  readonly signal: AbortSignal;
-}): Result<MediaSession> {
-  const adapter = telephonyFor(params.telephonyProvider);
-  if (adapter === undefined) {
-    return err(
-      appError("invalid_state", `VoxAI has no telephony adapter for ${params.telephonyProvider}.`, {
-        details: { provider: params.telephonyProvider },
-        retryable: false,
-      }),
-    );
-  }
-  return ok(adapter.attachMediaSocket({ socket: params.socket, signal: params.signal }));
 }

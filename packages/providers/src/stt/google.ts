@@ -14,6 +14,7 @@ import {
   type GrpcStream,
   type ServiceAccount,
 } from "../google-cloud";
+import type { CredentialProbe } from "../probe";
 import type {
   AudioChunk,
   Credentials,
@@ -433,3 +434,12 @@ export async function probeGoogleSpeech(
     await connection.close();
   }
 }
+
+/**
+ * Google Speech-to-Text's credential probe.
+ *
+ * A stated exception to the probe policy in `probe.ts`: the gRPC call takes its own
+ * timeout rather than a signal, so this ignores `signal` and the probe timeout.
+ */
+export const googleSpeechCredentialProbe: CredentialProbe = ({ credentials }) =>
+  probeGoogleSpeech(credentials);

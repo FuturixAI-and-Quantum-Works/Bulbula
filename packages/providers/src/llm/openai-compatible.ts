@@ -1,13 +1,14 @@
 import { appError, err, ok, type Result } from "@voxai/core";
 import { requireCredential } from "../http";
+import { endpointProbe, probeRequest, type CredentialProbe } from "../probe";
 import type { Credentials } from "../types";
 import type { ChatCompletionsEndpoint, ChatCompletionsSpec } from "./openai";
 
 /**
  * Every provider VoxAI reaches through OpenAI's Chat Completions wire format.
  *
- * One table so the adapter registry and the credential probes in `verify.ts` read the
- * same base URL and the same auth header. Each URL was checked against the vendor's
+ * One table so the adapter registry and the credential probes below read the same base
+ * URL and the same auth header. Each URL was checked against the vendor's
  * documentation, and each verify path was confirmed to answer 401 or 403 without a key,
  * which is what makes it a real test of one.
  */
@@ -116,7 +117,7 @@ export const openAiCompatibleProviders = {
     requestsStreamUsage: false,
   }),
   // No `stream_options`: Sarvam's reference does not list the field. Sarvam has no
-  // `/models` list either, so `verify.ts` probes with a one-token completion here.
+  // `/models` list either, so `sarvamCredentialProbe` sends a one-token completion here.
   sarvam: hosted({
     providerId: "sarvam",
     baseUrl: "https://api.sarvam.ai/v1",
@@ -137,3 +138,45 @@ export const openAiCompatibleProviders = {
     endpoint: customEndpoint,
   },
 } as const satisfies Readonly<Record<string, OpenAiCompatibleProvider>>;
+
+/**
+ * A credential probe for any provider that speaks Chat Completions.
+ *
+ * Built from the same spec the adapter uses, so the probe cannot test a different URL
+ * or header from the one a call will use. For a keyless custom server the request goes
+ * out unauthenticated, which makes it a reachability check: it passes when the server
+ * answers its models list, and fails when the server is down or wants a key.
+ */
+export function chatCompletionsCredentialProbe(provider: OpenAiCompatibleProvider): CredentialProbe {
+  return endpointProbe({
+    providerId: provider.providerId,
+    endpoint: provider.endpoint,
+    path: provider.verifyPath,
+  });
+}
+
+/**
+ * Sarvam, for transcription, the LLM and synthesis, which share one key.
+ *
+ * The one probe that is not a free `GET`. Sarvam documents no list, account or token
+ * endpoint, so the cheapest request that makes it authenticate the key is a chat
+ * completion capped at one token.
+ */
+export const sarvamCredentialProbe: CredentialProbe = async ({ credentials, signal }) => {
+  const sarvam = openAiCompatibleProviders.sarvam;
+  const endpoint = sarvam.endpoint(credentials);
+  if (!endpoint.ok) return endpoint;
+
+  return probeRequest({
+    url: `${endpoint.value.baseUrl}${sarvam.verifyPath}`,
+    method: "POST",
+    headers: { ...endpoint.value.headers, "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "sarvam-105b-conversations",
+      messages: [{ role: "user", content: "Hi" }],
+      max_tokens: 1,
+    }),
+    providerId: sarvam.providerId,
+    signal,
+  });
+};

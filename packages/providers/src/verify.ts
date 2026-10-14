@@ -14,18 +14,19 @@ import { azureSpeechCredentialProbe } from "./azure-speech";
 import { requireCredential } from "./http";
 import { anthropicCredentialProbe } from "./llm/anthropic";
 import { geminiCredentialProbe } from "./llm/gemini";
-import { endpointProbe, probeRequest, type CredentialProbe as Probe } from "./probe";
+import { probeRequest, type CredentialProbe as Probe } from "./probe";
 import {
+  chatCompletionsCredentialProbe,
   openAiCompatibleProviders as compatible,
-  type OpenAiCompatibleProvider,
+  sarvamCredentialProbe,
 } from "./llm/openai-compatible";
 import { assemblyCredentialProbe } from "./stt/assembly";
-import { probeGoogleSpeech } from "./stt/google";
+import { googleSpeechCredentialProbe } from "./stt/google";
 import { exotelAccountUrl, exotelApiHost, exotelWebhookSecret } from "./telephony/exotel";
 import { cartesiaCredentialProbe } from "./tts/cartesia";
 import { deepgramCredentialProbe } from "./tts/deepgram";
 import { elevenLabsCredentialProbe } from "./tts/elevenlabs";
-import { googleSynthesizerAdapter } from "./tts/google";
+import { googleTextToSpeechCredentialProbe } from "./tts/google";
 import { smallestCredentialProbe } from "./tts/smallest";
 import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
@@ -66,57 +67,7 @@ function basicAuth(username: string, password: string): string {
   return `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
 }
 
-/**
- * A probe for any provider that speaks Chat Completions.
- *
- * Built from the same spec the adapter uses, so the probe cannot test a different URL
- * or header from the one a call will use. For a keyless custom server the request goes
- * out unauthenticated, which makes it a reachability check: it passes when the server
- * answers its models list, and fails when the server is down or wants a key.
- */
-function chatCompletionsProbe(provider: OpenAiCompatibleProvider): Probe {
-  return endpointProbe({
-    providerId: provider.providerId,
-    endpoint: provider.endpoint,
-    path: provider.verifyPath,
-  });
-}
-
-const openAiProbe = chatCompletionsProbe(compatible.openai);
-
-/**
- * Sarvam, for transcription, the LLM and synthesis, which share one key.
- *
- * The one probe here that is not a free `GET`. Sarvam documents no list, account or
- * token endpoint, so the cheapest request that makes it authenticate the key is a chat
- * completion capped at one token.
- */
-const sarvamProbe: Probe = async ({ credentials, signal }) => {
-  const endpoint = compatible.sarvam.endpoint(credentials);
-  if (!endpoint.ok) return endpoint;
-
-  return probeRequest({
-    url: `${endpoint.value.baseUrl}${compatible.sarvam.verifyPath}`,
-    method: "POST",
-    headers: { ...endpoint.value.headers, "content-type": "application/json" },
-    body: JSON.stringify({
-      model: "sarvam-105b-conversations",
-      messages: [{ role: "user", content: "Hi" }],
-      max_tokens: 1,
-    }),
-    providerId: "sarvam",
-    signal,
-  });
-};
-
-/**
- * Listing voices is free and needs the account's Text-to-Speech access. The gRPC call
- * takes a timeout rather than a signal.
- */
-const googleTextToSpeechProbe: Probe = async ({ credentials }) => {
-  const voices = await googleSynthesizerAdapter.listVoices({ credentials });
-  return voices.ok ? ok(undefined) : voices;
-};
+const openAiProbe = chatCompletionsCredentialProbe(compatible.openai);
 
 const twilioProbe: Probe = async ({ credentials, signal }) => {
   const accountSid = requireCredential(credentials, "twilio", "accountSid");
@@ -232,25 +183,25 @@ const probes = {
     gemini: geminiCredentialProbe("gemini"),
     assembly: assemblyCredentialProbe,
     "azure-speech": azureSpeechCredentialProbe,
-    sarvam: sarvamProbe,
+    sarvam: sarvamCredentialProbe,
     smallest: smallestCredentialProbe,
-    google: ({ credentials }) => probeGoogleSpeech(credentials),
+    google: googleSpeechCredentialProbe,
   },
   llm: {
     anthropic: anthropicCredentialProbe,
     google: geminiCredentialProbe("google"),
     openai: openAiProbe,
-    groq: chatCompletionsProbe(compatible.groq),
-    openrouter: chatCompletionsProbe(compatible.openrouter),
-    deepseek: chatCompletionsProbe(compatible.deepseek),
-    together: chatCompletionsProbe(compatible.together),
-    fireworks: chatCompletionsProbe(compatible.fireworks),
-    cerebras: chatCompletionsProbe(compatible.cerebras),
-    xai: chatCompletionsProbe(compatible.xai),
-    mistral: chatCompletionsProbe(compatible.mistral),
-    sarvam: sarvamProbe,
-    "azure-openai": chatCompletionsProbe(compatible["azure-openai"]),
-    custom: chatCompletionsProbe(compatible.custom),
+    groq: chatCompletionsCredentialProbe(compatible.groq),
+    openrouter: chatCompletionsCredentialProbe(compatible.openrouter),
+    deepseek: chatCompletionsCredentialProbe(compatible.deepseek),
+    together: chatCompletionsCredentialProbe(compatible.together),
+    fireworks: chatCompletionsCredentialProbe(compatible.fireworks),
+    cerebras: chatCompletionsCredentialProbe(compatible.cerebras),
+    xai: chatCompletionsCredentialProbe(compatible.xai),
+    mistral: chatCompletionsCredentialProbe(compatible.mistral),
+    sarvam: sarvamCredentialProbe,
+    "azure-openai": chatCompletionsCredentialProbe(compatible["azure-openai"]),
+    custom: chatCompletionsCredentialProbe(compatible.custom),
   },
   tts: {
     elevenlabs: elevenLabsCredentialProbe,
@@ -258,9 +209,9 @@ const probes = {
     deepgram: deepgramCredentialProbe,
     openai: openAiProbe,
     "azure-speech": azureSpeechCredentialProbe,
-    sarvam: sarvamProbe,
+    sarvam: sarvamCredentialProbe,
     smallest: smallestCredentialProbe,
-    google: googleTextToSpeechProbe,
+    google: googleTextToSpeechCredentialProbe,
   },
   telephony: {
     twilio: twilioProbe,

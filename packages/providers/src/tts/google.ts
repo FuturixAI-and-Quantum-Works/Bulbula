@@ -19,6 +19,7 @@ import {
   type ServiceAccount,
 } from "../google-cloud";
 import { createStreamConverter } from "../audio";
+import type { CredentialProbe } from "../probe";
 import type { SynthesisEvent, SynthesizerAdapter, SynthesizerSession, Voice } from "../types";
 
 /**
@@ -287,3 +288,15 @@ export function createGoogleSynthesizerAdapter(connect: ConnectSynthesizer): Syn
 }
 
 export const googleSynthesizerAdapter = createGoogleSynthesizerAdapter(connectSynthesizer);
+
+/**
+ * Google Text-to-Speech: listing voices is free and needs the account's Text-to-Speech
+ * access.
+ *
+ * A stated exception to the probe policy in `probe.ts`: the gRPC call takes its own
+ * timeout rather than a signal, so this ignores `signal` and the probe timeout.
+ */
+export const googleTextToSpeechCredentialProbe: CredentialProbe = async ({ credentials }) => {
+  const voices = await googleSynthesizerAdapter.listVoices({ credentials });
+  return voices.ok ? ok(undefined) : voices;
+};

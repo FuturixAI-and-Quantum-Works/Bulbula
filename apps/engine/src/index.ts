@@ -1,10 +1,18 @@
-import { closeDb } from "@voxai/db";
+import { err, ok } from "@voxai/core";
+import { closeDb, getCredential } from "@voxai/db";
 import { z } from "zod";
 import { CallManager } from "./calls/manager.js";
 import { createCallSetup } from "./calls/setup.js";
 import { readEnv } from "./env.js";
 import { createEngineServer } from "./http/server.js";
+import type { WebhookIntakeStore } from "./http/webhook-intake.js";
 import { configureLogging, log } from "./log.js";
+import {
+  applyProviderStatus,
+  attachRecording,
+  findCallWorkspace,
+  findInboundAgent,
+} from "./store/call.js";
 
 /**
  * The engine process: start up, serve calls, drain, stop.
@@ -52,6 +60,21 @@ function errorName(cause: unknown): string {
   return parsed.success ? parsed.data.name : "unknown";
 }
 
+/** The webhook intake's store, backed by the real database. */
+const webhookStore: WebhookIntakeStore = {
+  workspaceForNumber: async (dialled) => {
+    const routed = await findInboundAgent(dialled);
+    return routed.ok ? ok(routed.value.workspaceId) : err(routed.error);
+  },
+  workspaceForCall: async (params) => {
+    const call = await findCallWorkspace(params);
+    return call.ok ? ok(call.value.workspaceId) : err(call.error);
+  },
+  credentialsFor: getCredential,
+  applyProviderStatus,
+  attachRecording,
+};
+
 async function main(): Promise<void> {
   // Parsed first, and throws on failure. A process that cannot build a reachable stream URL
   // has nothing useful to do, and failing at boot is far better than accepting a call and
@@ -61,7 +84,7 @@ async function main(): Promise<void> {
 
   const calls = new CallManager(env);
   const setup = createCallSetup({ env, calls });
-  const engine = createEngineServer({ env, calls, setup });
+  const engine = createEngineServer({ env, calls, setup, webhookStore });
 
   log.info("The engine is starting.", {
     nodeEnv: env.NODE_ENV,

@@ -5,6 +5,7 @@ import { CallManager } from "../calls/manager.js";
 import { createCallSetup } from "../calls/setup.js";
 import { readEnv } from "../env.js";
 import { createEngineServer, type EngineServer } from "./server.js";
+import type { WebhookIntakeStore } from "./webhook-intake.js";
 
 const token = "test-internal-token-0123456789";
 
@@ -15,13 +16,31 @@ const baseEnv = {
   CREDENTIAL_ENCRYPTION_KEY: "dGVzdC1tYXN0ZXIta2V5LWZvci11bml0LXRlc3RzLW9ubHk=",
 };
 
+const unexpected = (name: string) => () => {
+  throw new Error(`${name} was not expected in this test.`);
+};
+
+/** No test here reaches a webhook. */
+const unusedWebhookStore: WebhookIntakeStore = {
+  workspaceForNumber: unexpected("workspaceForNumber"),
+  workspaceForCall: unexpected("workspaceForCall"),
+  credentialsFor: unexpected("credentialsFor"),
+  applyProviderStatus: unexpected("applyProviderStatus"),
+  attachRecording: unexpected("attachRecording"),
+};
+
 async function startEngine(source: NodeJS.ProcessEnv): Promise<{
   readonly engine: EngineServer;
   readonly origin: string;
 }> {
   const env = readEnv(source);
   const calls = new CallManager(env);
-  const engine = createEngineServer({ env, calls, setup: createCallSetup({ env, calls }) });
+  const engine = createEngineServer({
+    env,
+    calls,
+    setup: createCallSetup({ env, calls }),
+    webhookStore: unusedWebhookStore,
+  });
   await new Promise<void>((resolve) => engine.server.listen(0, "127.0.0.1", resolve));
   const { port } = z.object({ port: z.number() }).parse(engine.server.address());
   return { engine, origin: `http://127.0.0.1:${port}` };

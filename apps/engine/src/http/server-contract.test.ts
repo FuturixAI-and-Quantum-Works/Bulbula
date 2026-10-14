@@ -13,6 +13,7 @@ import type {
   createOutboundCall,
   findCallWorkspace,
 } from "../store/call.js";
+import type { WebhookIntakeStore } from "./webhook-intake.js";
 
 /**
  * The engine's HTTP handlers, driven over a real socket with the database stubbed out.
@@ -107,22 +108,48 @@ const unexpected = (name: string) => () => {
   throw new Error(`${name} was not expected in this test.`);
 };
 
+/** Which agent a dialled number reaches. Both the webhook intake and call setup ask. */
+async function findInboundAgent(dialled: string) {
+  seen.findInboundAgent.push(dialled);
+  if (dialled === ourNumber) return ok({ workspaceId, agentId });
+  if (dialled === theirNumber) {
+    return ok({ workspaceId: otherWorkspaceId, agentId: otherAgentId });
+  }
+  return err(appError("not_found", "Not our number.", { retryable: false }));
+}
+
+/** Every workspace's provider credentials, as the stubbed `@voxai/db` stores them. */
+async function getCredential(params: { readonly workspaceId: string }) {
+  return ok(params.workspaceId === otherWorkspaceId ? otherCredentials : credentials);
+}
+
+/** The webhook intake's store, recording what each webhook routed to. */
+const webhookStore: WebhookIntakeStore = {
+  workspaceForNumber: async (dialled) => {
+    const routed = await findInboundAgent(dialled);
+    return routed.ok ? ok(routed.value.workspaceId) : routed;
+  },
+  workspaceForCall: async (params: CallLookupParams) => {
+    seen.findCallWorkspace.push(params);
+    if (params.providerCallId === ourCallId) return ok(workspaceId);
+    if (params.providerCallId === theirCallId) return ok(otherWorkspaceId);
+    return err(appError("not_found", "No such call.", { retryable: false }));
+  },
+  credentialsFor: getCredential,
+  applyProviderStatus: async (params: StatusParams) => {
+    seen.applyProviderStatus.push(params);
+    return err(appError("not_found", "Not in this test.", { retryable: false }));
+  },
+  attachRecording: async (params: RecordingParams) => {
+    seen.attachRecording.push(params);
+    return ok({ callId });
+  },
+};
+
 mock.module("../store/call.js", {
   namedExports: {
-    findInboundAgent: async (dialled: string) => {
-      seen.findInboundAgent.push(dialled);
-      if (dialled === ourNumber) return ok({ workspaceId, agentId });
-      if (dialled === theirNumber) {
-        return ok({ workspaceId: otherWorkspaceId, agentId: otherAgentId });
-      }
-      return err(appError("not_found", "Not our number.", { retryable: false }));
-    },
-    findCallWorkspace: async (params: CallLookupParams) => {
-      seen.findCallWorkspace.push(params);
-      if (params.providerCallId === ourCallId) return ok({ workspaceId });
-      if (params.providerCallId === theirCallId) return ok({ workspaceId: otherWorkspaceId });
-      return err(appError("not_found", "No such call.", { retryable: false }));
-    },
+    findInboundAgent,
+    findCallWorkspace: unexpected("findCallWorkspace"),
     createOutboundCall: async (params: OutboundCallParams) => {
       seen.createOutboundCall.push(params);
       // Reused, so the handler answers without asking a carrier to dial.
@@ -136,14 +163,8 @@ mock.module("../store/call.js", {
       return ok({ callId });
     },
     attachProviderCallId: unexpected("attachProviderCallId"),
-    applyProviderStatus: async (params: StatusParams) => {
-      seen.applyProviderStatus.push(params);
-      return err(appError("not_found", "Not in this test.", { retryable: false }));
-    },
-    attachRecording: async (params: RecordingParams) => {
-      seen.attachRecording.push(params);
-      return ok({ callId });
-    },
+    applyProviderStatus: unexpected("applyProviderStatus"),
+    attachRecording: unexpected("attachRecording"),
     recordLiveProviderCallId: unexpected("recordLiveProviderCallId"),
     finaliseCall: unexpected("finaliseCall"),
     failCall: unexpected("failCall"),
@@ -163,12 +184,7 @@ mock.module("../store/agent.js", {
   },
 });
 
-mock.module("@voxai/db", {
-  namedExports: {
-    getCredential: async (params: { readonly workspaceId: string }) =>
-      ok(params.workspaceId === otherWorkspaceId ? otherCredentials : credentials),
-  },
-});
+mock.module("@voxai/db", { namedExports: { getCredential } });
 
 const { CallManager } = await import("../calls/manager.js");
 const { createCallSetup } = await import("../calls/setup.js");
@@ -190,7 +206,12 @@ const env = {
 } as const;
 
 const calls = new CallManager(env);
-const engine = createEngineServer({ env, calls, setup: createCallSetup({ env, calls }) });
+const engine = createEngineServer({
+  env,
+  calls,
+  setup: createCallSetup({ env, calls }),
+  webhookStore,
+});
 let baseUrl = "";
 
 before(async () => {

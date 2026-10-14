@@ -21,7 +21,6 @@ import {
   plivoTransferXml,
   telephonyFor,
 } from "@voxai/providers";
-import { getCredential } from "@voxai/db";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 import type { CallManager } from "../calls/manager.js";
@@ -30,12 +29,6 @@ import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
 import { isInternalCaller } from "../secrets.js";
-import {
-  applyProviderStatus,
-  attachRecording,
-  findCallWorkspace,
-  findInboundAgent,
-} from "../store/call.js";
 import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
 import { receiveWebhook, type WebhookIntakeStore } from "./webhook-intake.js";
 
@@ -113,31 +106,37 @@ export type EngineServer = {
 export function createEngineServer(params: {
   readonly env: Env;
   readonly calls: CallManager;
-  /** Required rather than defaulted, so this module never loads the store at runtime. */
+  /**
+   * `setup` and `webhookStore` are required rather than defaulted, so this module never loads
+   * the store at runtime and its routes can be tested against fakes.
+   */
   readonly setup: CallSetup;
+  readonly webhookStore: WebhookIntakeStore;
 }): EngineServer {
-  const { env, calls, setup } = params;
+  const { env, calls, setup, webhookStore } = params;
 
   const server = createServer((request, response) => {
     // Every handler returns a promise; nothing here awaits it, because a rejection must not
     // become an unhandled rejection and take the process down with every live call on it.
-    void handleRequest({ env, calls, setup, request, response }).catch((cause: unknown) => {
-      logError(
-        "A request handler failed.",
-        appError("internal", "The request could not be handled.", {
-          retryable: false,
-          cause,
-        }),
-      );
-      if (!response.headersSent) {
-        sendError(
-          response,
-          appError("internal", "Something went wrong handling this request.", {
+    void handleRequest({ env, calls, setup, webhookStore, request, response }).catch(
+      (cause: unknown) => {
+        logError(
+          "A request handler failed.",
+          appError("internal", "The request could not be handled.", {
             retryable: false,
+            cause,
           }),
         );
-      }
-    });
+        if (!response.headersSent) {
+          sendError(
+            response,
+            appError("internal", "Something went wrong handling this request.", {
+              retryable: false,
+            }),
+          );
+        }
+      },
+    );
   });
 
   // `noServer`, so the upgrade is only completed after the token verifies. Letting `ws`
@@ -183,10 +182,11 @@ async function handleRequest(params: {
   readonly env: Env;
   readonly calls: CallManager;
   readonly setup: CallSetup;
+  readonly webhookStore: WebhookIntakeStore;
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
 }): Promise<void> {
-  const { env, calls, setup, request, response } = params;
+  const { env, calls, setup, webhookStore, request, response } = params;
 
   // Parsed against a fixed base rather than the request's own host: only the path and query
   // are wanted here, and a forged `Host` must not influence routing.
@@ -203,7 +203,7 @@ async function handleRequest(params: {
   // Vonage's answer webhook defaults to one. A GET's parameters are its query string, which
   // the adapter verifies exactly as it would a form body.
   if ((request.method === "POST" || request.method === "GET") && webhook !== null) {
-    await handleWebhook({ env, setup, request, response, ...webhook });
+    await handleWebhook({ env, setup, webhookStore, request, response, ...webhook });
     return;
   }
 
@@ -283,12 +283,13 @@ function handleHealth(params: {
 async function handleWebhook(params: {
   readonly env: Env;
   readonly setup: CallSetup;
+  readonly webhookStore: WebhookIntakeStore;
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
   readonly provider: string;
   readonly kind: "incoming" | "status";
 }): Promise<void> {
-  const { env, setup, request, response, provider, kind } = params;
+  const { env, setup, webhookStore, request, response, provider, kind } = params;
 
   const adapter = telephonyFor(provider);
   if (adapter === undefined) {
@@ -340,21 +341,6 @@ async function handleWebhook(params: {
       return;
   }
 }
-
-/** The webhook intake's store, backed by the real database. */
-const webhookStore: WebhookIntakeStore = {
-  workspaceForNumber: async (dialled) => {
-    const routed = await findInboundAgent(dialled);
-    return routed.ok ? ok(routed.value.workspaceId) : err(routed.error);
-  },
-  workspaceForCall: async (params) => {
-    const call = await findCallWorkspace(params);
-    return call.ok ? ok(call.value.workspaceId) : err(call.error);
-  },
-  credentialsFor: getCredential,
-  applyProviderStatus,
-  attachRecording,
-};
 
 /**
  * Serves the `<Dial>` a Plivo transfer redirects the caller's leg to.

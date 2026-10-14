@@ -133,7 +133,18 @@ const baseEnv = {
 async function listen(source: NodeJS.ProcessEnv) {
   const env = readEnv(source);
   const calls = new CallManager(env);
-  const engine = createEngineServer({ env, calls, setup: createCallSetup({ env, calls }) });
+  const engine = createEngineServer({
+    env,
+    calls,
+    setup: createCallSetup({ env, calls }),
+    webhookStore: {
+      workspaceForNumber: unexpected("workspaceForNumber"),
+      workspaceForCall: unexpected("workspaceForCall"),
+      credentialsFor: unexpected("credentialsFor"),
+      applyProviderStatus: unexpected("applyProviderStatus"),
+      attachRecording: unexpected("attachRecording"),
+    },
+  });
   await new Promise<void>((resolve) => engine.server.listen(0, "127.0.0.1", resolve));
   const { port } = z.object({ port: z.number() }).parse(engine.server.address());
   return { engine, env, origin: `http://127.0.0.1:${port}` };

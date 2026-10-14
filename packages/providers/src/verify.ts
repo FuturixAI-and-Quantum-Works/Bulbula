@@ -11,6 +11,7 @@ import {
   openAiCompatibleProviders as compatible,
   type OpenAiCompatibleProvider,
 } from "./llm/openai-compatible";
+import { probeGoogleSpeech } from "./stt/google";
 import { exotelAccountUrl, exotelApiHost } from "./telephony/exotel";
 import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
@@ -397,6 +398,7 @@ const probes = {
     gemini: geminiProbe("gemini"),
     assembly: assemblyProbe,
     "azure-speech": azureSpeechProbe,
+    google: ({ credentials }) => probeGoogleSpeech(credentials),
   },
   llm: {
     anthropic: anthropicProbe,

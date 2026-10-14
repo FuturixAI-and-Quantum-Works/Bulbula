@@ -4,6 +4,7 @@ import { assemblyTranscriberAdapter } from "./assembly";
 import { deepgramTranscriberAdapter } from "./deepgram";
 import { elevenLabsTranscriberAdapter } from "./elevenlabs";
 import { geminiTranscriberAdapter } from "./gemini";
+import { googleTranscriberAdapter } from "./google";
 import { openAiTranscriberAdapter } from "./openai";
 
 /**
@@ -25,6 +26,7 @@ export const transcriberAdapters = {
   openai: openAiTranscriberAdapter,
   elevenlabs: elevenLabsTranscriberAdapter,
   assembly: assemblyTranscriberAdapter,
+  google: googleTranscriberAdapter,
 } satisfies Readonly<Record<RunnableSttProviderId, TranscriberAdapter>>;
 
 export type ImplementedSttProviderId = keyof typeof transcriberAdapters;

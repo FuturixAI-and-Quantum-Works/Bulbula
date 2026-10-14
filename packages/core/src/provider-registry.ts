@@ -141,7 +141,7 @@ export const sttProviders = [
     kind: "stt",
     id: "google",
     name: "Google Speech-to-Text",
-    runnable: false,
+    runnable: true,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [
@@ -154,7 +154,9 @@ export const sttProviders = [
       { key: "projectId", label: "Project ID", secret: false },
     ],
     docsUrl: "https://console.cloud.google.com/apis/library/speech.googleapis.com",
-    models: ["latest_long", "latest_short", "telephony", "chirp_2"],
+    // Speech-to-Text v2 names. The adapter still accepts v1's `latest_long` and
+    // `latest_short` for configs saved before the switch.
+    models: ["telephony", "long", "short", "chirp_3", "chirp_2"],
   },
   {
     kind: "stt",

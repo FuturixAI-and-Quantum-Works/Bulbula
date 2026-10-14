@@ -5,6 +5,10 @@ import {
   type AppError,
   type ProviderKind,
   type Result,
+  type RunnableLlmProviderId,
+  type RunnableSttProviderId,
+  type RunnableTelephonyProviderId,
+  type RunnableTtsProviderId,
 } from "@voxai/core";
 import { azureCredentials } from "./azure-speech";
 import { requireCredential } from "./http";
@@ -334,6 +338,9 @@ const vonageProbe: Probe = async ({ credentials, signal }) => {
   });
 };
 
+/** A runnable provider's probe, or the reason it has none. */
+type ProbeEntry = Probe | { readonly unsupported: string };
+
 /**
  * The probes, keyed by provider kind and then by id.
  *
@@ -386,15 +393,24 @@ const probes = {
     telnyx: telnyxProbe,
     exotel: exotelProbe,
     vonage: vonageProbe,
+    web: {
+      unsupported:
+        "Browser calls use your VoxAI session rather than a provider key, so there is nothing to connect.",
+    },
   },
-  // `satisfies` rather than an annotation, so the literal keys stay visible to the
-  // compiler while still being checked against the contract. An annotation here would
-  // widen every inner map to `Record<string, Probe>` and discard the evidence that
-  // these are the exact providers with probes.
-} satisfies Record<ProviderKind, Readonly<Record<string, Probe>>>;
+  // Each kind is checked against a record over that kind's runnable ids, so the table is
+  // total: a runnable provider with neither a probe nor a stated reason fails typecheck,
+  // and so does a key that is not a runnable id of its kind.
+} satisfies {
+  readonly stt: Readonly<Record<RunnableSttProviderId, ProbeEntry>>;
+  readonly llm: Readonly<Record<RunnableLlmProviderId, ProbeEntry>>;
+  readonly tts: Readonly<Record<RunnableTtsProviderId, ProbeEntry>>;
+  readonly telephony: Readonly<Record<RunnableTelephonyProviderId, ProbeEntry>>;
+};
 
 /**
- * Why a given provider cannot be tested, written for the user rather than for us.
+ * Why a provider that is not runnable cannot be tested, written for the user rather
+ * than for us. A runnable provider with no probe states its reason in the table above.
  *
  * Each says what would be needed and what happens meanwhile, so "not testable" does
  * not read as "we forgot".
@@ -403,7 +419,6 @@ const unsupportedReasons = {
   polly:
     "Amazon requires request signing that VoxAI does not perform outside a call. The credentials are stored and will be used on the next call.",
   sip: "A SIP trunk is negotiated when a call is dialled, so there is nothing to test in advance.",
-  web: "Browser calls use your VoxAI session rather than a provider key, so there is nothing to connect.",
   // `satisfies` keeps the literal keys visible rather than widening to
   // `Record<string, string>`, while still checking every value is a string.
 } satisfies Readonly<Record<string, string>>;
@@ -415,12 +430,12 @@ const GENERIC_UNSUPPORTED_REASON =
 /**
  * The two tables above, as maps keyed for lookup by values that arrive as strings.
  *
- * Derived rather than declared, and the reason is worth stating. Both tables are
- * written as object literals with `satisfies`, which keeps their exact keys visible
- * to the compiler — that is what makes a typo in a provider id a compile error rather
- * than a probe that silently never runs. The cost is that a literal type cannot be
- * indexed by an arbitrary `string`, and a provider id reaching this module has come
- * from a database row or a form.
+ * Derived rather than declared, and the reason is worth stating. The probe table is
+ * checked against records over the catalogue's runnable ids, which makes it total: a
+ * runnable provider with no entry, or a typo'd id, is a compile error rather than a
+ * probe that silently never runs. The cost is that its literal type cannot be indexed
+ * by an arbitrary `string`, and a provider id reaching this module has come from a
+ * database row or a form.
  *
  * A `Map` resolves both wants: the literals stay narrow and checked, while lookup
  * takes a `string` and returns `undefined` for anything absent. The alternative is an
@@ -428,18 +443,25 @@ const GENERIC_UNSUPPORTED_REASON =
  * type assertion, which throws away rather more.
  *
  * Keyed `kind:id` because `deepgram` and `openai` each appear under more than one
- * kind and their probes are chosen per kind.
+ * kind and their probes are chosen per kind. Only probes go in; a table entry that
+ * states a reason goes into the reasons map instead.
  */
 const probeByKindAndId: ReadonlyMap<string, Probe> = new Map(
   providerKinds.flatMap((kind) =>
-    Object.entries(probes[kind]).map(([id, probe]): readonly [string, Probe] => [
-      `${kind}:${id}`,
-      probe,
-    ]),
+    Object.entries(probes[kind]).flatMap(([id, entry]): readonly (readonly [string, Probe])[] =>
+      typeof entry === "function" ? [[`${kind}:${id}`, entry]] : [],
+    ),
   ),
 );
 
-const reasonByProviderId: ReadonlyMap<string, string> = new Map(Object.entries(unsupportedReasons));
+const reasonByProviderId: ReadonlyMap<string, string> = new Map([
+  ...Object.entries(unsupportedReasons),
+  ...providerKinds.flatMap((kind) =>
+    Object.entries(probes[kind]).flatMap(([id, entry]): readonly (readonly [string, string])[] =>
+      typeof entry === "function" ? [] : [[id, entry.unsupported]],
+    ),
+  ),
+]);
 
 /**
  * Tests one workspace's credential for one provider.

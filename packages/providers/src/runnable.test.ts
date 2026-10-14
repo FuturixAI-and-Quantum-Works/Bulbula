@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { providerKinds, providers } from "@voxai/core";
+import { knowledgeStoreAdapters } from "./knowledge/registry";
 import { llmAdapters, llmFor } from "./llm/registry";
 import { transcriberAdapters, transcriberFor } from "./stt/registry";
 import { telephonyAdapters, telephonyFor } from "./telephony/registry";
@@ -11,7 +12,7 @@ const adapterMaps = {
   llm: llmAdapters,
   tts: synthesizerAdapters,
   telephony: telephonyAdapters,
-  knowledge: {},
+  knowledge: knowledgeStoreAdapters,
 };
 
 for (const kind of providerKinds) {

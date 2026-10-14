@@ -196,6 +196,59 @@ test("Exotel probe: a webhook secret the adapter would refuse as too short fails
   assert.equal(sent.length, 0);
 });
 
+test("knowledge probes: each makes one free, authenticated read against its own host", async (t) => {
+  const sent = scriptFetch(t, () => ({ json: {} }));
+
+  const results = [
+    await verifyCredentials({
+      providerId: "supermemory",
+      kind: "knowledge",
+      credentials: { apiKey: "supermemory-test-key" },
+    }),
+    await verifyCredentials({
+      providerId: "mem0",
+      kind: "knowledge",
+      credentials: { apiKey: "mem0-test-key" },
+    }),
+    await verifyCredentials({
+      providerId: "cloudflare-ai-search",
+      kind: "knowledge",
+      credentials: { accountId: "0123456789abcdef", apiToken: "cloudflare-test-token" },
+    }),
+  ];
+
+  for (const result of results) {
+    assert.deepEqual(result, { ok: true, value: { status: "verified" } });
+  }
+  assert.deepEqual(
+    sent.map((request) => [request.method, request.url, request.authorization]),
+    [
+      ["GET", "https://api.supermemory.ai/organization", "Bearer supermemory-test-key"],
+      ["POST", "https://api.mem0.ai/v3/memories/?page=1&page_size=1", "Token mem0-test-key"],
+      [
+        "GET",
+        "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef/ai-search/namespaces?per_page=1",
+        "Bearer cloudflare-test-token",
+      ],
+    ],
+  );
+  assert.deepEqual(JSON.parse(sent[1]?.body ?? "null"), {
+    filters: { agent_id: "voxai-credential-check" },
+  });
+});
+
+test("knowledge probes: a Cloudflare token without an account id fails before any request", async (t) => {
+  const sent = scriptFetch(t, () => ({ json: {} }));
+  const result = await verifyCredentials({
+    providerId: "cloudflare-ai-search",
+    kind: "knowledge",
+    credentials: { apiToken: "cloudflare-test-token" },
+  });
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, "credential_missing");
+  assert.equal(sent.length, 0);
+});
+
 // ------------------------------------------------------------------ coverage
 
 /** What `verificationUnavailableReason` says for a provider nobody wrote a reason for. */
@@ -411,6 +464,7 @@ const markedCredentials: Credentials = {
   endpoint: "https://contoso.openai.azure.com/",
   baseUrl: "https://llm.example.com/v1",
   connectionId: "1234567890",
+  accountId: "0123456789abcdef0123456789abcdef",
 };
 
 /** gRPC probes that never reach `fetch`, and Vonage, whose key must be a PEM. */

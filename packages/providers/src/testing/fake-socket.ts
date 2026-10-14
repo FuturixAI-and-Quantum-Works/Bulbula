@@ -39,10 +39,7 @@ export class FakeWebSocket {
 
   constructor(
     url: string,
-    protocols?:
-      | string
-      | readonly string[]
-      | { readonly headers: Readonly<Record<string, string>> },
+    protocols?: string | readonly string[] | { readonly headers: Readonly<Record<string, string>> },
   ) {
     this.url = url;
     if (protocols instanceof Object && "headers" in protocols) {

@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import prettier from "prettier";
 import { providers } from "../packages/core/src/provider-registry.ts";
 import {
+  knowledgeStoreAdapters,
   llmAdapters,
   synthesizerAdapters,
   telephonyAdapters,
@@ -25,6 +26,7 @@ const kinds = [
   { kind: "llm", label: "Language model", adapters: llmAdapters },
   { kind: "tts", label: "Text-to-speech", adapters: synthesizerAdapters },
   { kind: "telephony", label: "Telephony", adapters: telephonyAdapters },
+  { kind: "knowledge", label: "Knowledge base storage", adapters: knowledgeStoreAdapters },
 ];
 
 const names = (list) => list.map((provider) => provider.name).join(", ") || "None";

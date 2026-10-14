@@ -128,6 +128,19 @@ export {
   type ImplementedTelephonyProviderId,
 } from "./telephony/registry";
 
+/**
+ * Hosted knowledge stores, for a knowledge base whose backend is not the built-in
+ * pgvector store. `knowledgeStoreFor` takes the base's parsed backend and returns its
+ * store with the backend's settings applied.
+ */
+export {
+  knowledgeStoreAdapters,
+  knowledgeStoreFor,
+  type KnowledgeStore,
+} from "./knowledge/registry";
+
+export type { KnowledgeDocument, KnowledgePassage, KnowledgeStoreAdapter } from "./knowledge/types";
+
 export {
   engineOrigin,
   matchMediaStreamPath,

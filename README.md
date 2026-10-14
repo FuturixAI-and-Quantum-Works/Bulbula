@@ -41,12 +41,13 @@ fails at setup.
 
 <!-- providers:start -->
 
-| Kind           | Works today                                                                                                                                                       | Planned            |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| Speech-to-text | Deepgram, Google Speech-to-Text, Gemini, OpenAI, ElevenLabs Scribe, AssemblyAI, Azure Speech, Sarvam, Smallest                                                    | Gladia, Soniox     |
-| Language model | OpenAI, Anthropic, Google Gemini, Azure OpenAI, Groq, OpenRouter, DeepSeek, Sarvam, Together AI, Fireworks AI, Cerebras, xAI, Mistral, OpenAI-compatible endpoint | None               |
-| Text-to-speech | ElevenLabs, Cartesia, Deepgram Aura, OpenAI, Google Text-to-Speech, Azure Speech, Sarvam, Smallest                                                                | Amazon Polly, Rime |
-| Telephony      | Twilio, Plivo, Exotel, Vonage, Telnyx, Browser call                                                                                                               | SIP trunk          |
+| Kind                   | Works today                                                                                                                                                       | Planned            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Speech-to-text         | Deepgram, Google Speech-to-Text, Gemini, OpenAI, ElevenLabs Scribe, AssemblyAI, Azure Speech, Sarvam, Smallest                                                    | Gladia, Soniox     |
+| Language model         | OpenAI, Anthropic, Google Gemini, Azure OpenAI, Groq, OpenRouter, DeepSeek, Sarvam, Together AI, Fireworks AI, Cerebras, xAI, Mistral, OpenAI-compatible endpoint | None               |
+| Text-to-speech         | ElevenLabs, Cartesia, Deepgram Aura, OpenAI, Google Text-to-Speech, Azure Speech, Sarvam, Smallest                                                                | Amazon Polly, Rime |
+| Telephony              | Twilio, Plivo, Exotel, Vonage, Telnyx, Browser call                                                                                                               | SIP trunk          |
+| Knowledge base storage | Cloudflare AI Search, Supermemory, Mem0                                                                                                                           | None               |
 
 <!-- providers:end -->
 

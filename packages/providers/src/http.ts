@@ -61,8 +61,12 @@ export type ProviderRequest = {
   readonly url: string;
   readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly headers?: Readonly<Record<string, string>>;
-  /** Serialised by the caller, so form-encoded and JSON bodies both work. */
-  readonly body?: string;
+  /**
+   * Serialised by the caller, so form-encoded and JSON bodies both work. A `FormData`
+   * is sent as multipart, and the caller sets no content-type for it: `fetch` writes
+   * the header with the boundary, and a hand-written one would lack it.
+   */
+  readonly body?: string | FormData;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   /** Provider id, for the error's `details`. Never a credential. */

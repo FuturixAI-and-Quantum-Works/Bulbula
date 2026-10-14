@@ -832,7 +832,7 @@ export const knowledgeProviders = [
     kind: "knowledge",
     id: "cloudflare-ai-search",
     name: "Cloudflare AI Search",
-    runnable: false,
+    runnable: true,
     credentials: [
       {
         key: "accountId",
@@ -853,7 +853,7 @@ export const knowledgeProviders = [
     kind: "knowledge",
     id: "supermemory",
     name: "Supermemory",
-    runnable: false,
+    runnable: true,
     credentials: [apiKeyField],
     docsUrl: "https://console.supermemory.ai",
   },
@@ -861,7 +861,7 @@ export const knowledgeProviders = [
     kind: "knowledge",
     id: "mem0",
     name: "Mem0",
-    runnable: false,
+    runnable: true,
     credentials: [apiKeyField],
     docsUrl: "https://app.mem0.ai/dashboard/api-keys",
   },

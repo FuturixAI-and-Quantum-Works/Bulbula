@@ -13,6 +13,9 @@ import {
   type RunnableTtsProviderId,
 } from "@voxai/core";
 import { azureSpeechCredentialProbe } from "./azure-speech";
+import { cloudflareAiSearchCredentialProbe } from "./knowledge/cloudflare-ai-search";
+import { mem0CredentialProbe } from "./knowledge/mem0";
+import { supermemoryCredentialProbe } from "./knowledge/supermemory";
 import { anthropicCredentialProbe } from "./llm/anthropic";
 import { geminiCredentialProbe } from "./llm/gemini";
 import {
@@ -122,7 +125,11 @@ const probes = {
         "Browser calls use your VoxAI session rather than a provider key, so there is nothing to connect.",
     },
   },
-  knowledge: {},
+  knowledge: {
+    "cloudflare-ai-search": cloudflareAiSearchCredentialProbe,
+    supermemory: supermemoryCredentialProbe,
+    mem0: mem0CredentialProbe,
+  },
   // Each kind is checked against a record over that kind's runnable ids, so the table is
   // total: a runnable provider with neither a probe nor a stated reason fails typecheck,
   // and so does a key that is not a runnable id of its kind.

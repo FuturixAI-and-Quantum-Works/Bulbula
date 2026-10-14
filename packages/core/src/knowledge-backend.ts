@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { KnowledgeProviderId } from "./provider-registry";
+import type { RunnableKnowledgeProviderId } from "./provider-registry";
 import { appError, err, ok, type Result } from "./result";
 
 /**
@@ -18,15 +18,21 @@ import { appError, err, ok, type Result } from "./result";
  * wherever a row is read, by `parseKnowledgeBackend`.
  */
 
+/** `A` when it is exactly `B`, otherwise `never`. */
+type Exactly<A, B> = [A] extends [B] ? ([B] extends [A] ? A : never) : never;
+
+const externalIds = ["cloudflare-ai-search", "supermemory", "mem0"] as const;
+
 /**
- * The hosted backends, each a knowledge provider in the catalogue. Checked against the
- * catalogue's ids, so a backend with no provider to hold its credential fails typecheck.
+ * The hosted backends: exactly the catalogue's runnable knowledge providers, and exactly
+ * the external variants of `knowledgeBackendSchema`. A runnable provider with no backend,
+ * a backend whose provider is missing or not runnable, or a schema variant missing here
+ * turns the element type into `never` and fails typecheck on this line.
  */
-export const externalKnowledgeBackendIds = [
-  "cloudflare-ai-search",
-  "supermemory",
-  "mem0",
-] as const satisfies readonly KnowledgeProviderId[];
+export const externalKnowledgeBackendIds: readonly Exactly<
+  Exactly<(typeof externalIds)[number], RunnableKnowledgeProviderId>,
+  ExternalKnowledgeBackend["provider"]
+>[] = externalIds;
 
 export const knowledgeBackendIds = ["builtin", ...externalKnowledgeBackendIds] as const;
 export type KnowledgeBackendId = (typeof knowledgeBackendIds)[number];

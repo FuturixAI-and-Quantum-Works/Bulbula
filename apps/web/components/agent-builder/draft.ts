@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defaultAgentConfig, jsonValueSchema, type AgentConfig, type JsonValue } from "@voxai/core";
-import type { FieldErrors } from "../../app/(dashboard)/agents/actions";
+import type { FieldErrors } from "../../lib/action-result";
 import type { AgentDetail } from "../../lib/agent-queries";
 
 /**

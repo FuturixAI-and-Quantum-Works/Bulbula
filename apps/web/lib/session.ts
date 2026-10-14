@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
+import { hasRole } from "./action-access";
 import { getAuth } from "./auth";
 
 /**
@@ -162,7 +163,7 @@ export async function requireWorkspace(returnTo?: string): Promise<{
  * role later is one edit here instead of a search for every `=== "owner"`.
  */
 export function canAdminister(role: string): boolean {
-  return role === "owner" || role === "admin";
+  return hasRole(role, "admin");
 }
 
 /**

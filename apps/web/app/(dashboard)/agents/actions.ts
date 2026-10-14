@@ -11,6 +11,7 @@ import {
   revertAgentVersion,
   setAgentNumber,
 } from "../../../lib/agent-lifecycle";
+import type { FieldErrors } from "../../../lib/action-result";
 import { assertWorkspaceOwns, requireWorkspace } from "../../../lib/session";
 
 /**
@@ -34,14 +35,7 @@ import { assertWorkspaceOwns, requireWorkspace } from "../../../lib/session";
 
 // -------------------------------------------------------------------- results
 
-/**
- * Field errors keyed by dotted path, matching the payload shape:
- * `name`, `systemPrompt`, `config.synthesizer.voiceId`.
- *
- * A flat map rather than a nested tree because the builder looks each field up by
- * the path it already knows, and a tree would mean walking it at every `Field`.
- */
-export type FieldErrors = Record<string, string>;
+export type { FieldErrors } from "../../../lib/action-result";
 
 export type SaveAgentResult =
   | { status: "saved"; version: number }

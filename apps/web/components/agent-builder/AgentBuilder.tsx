@@ -52,9 +52,9 @@ import {
   revertAgentToVersion,
   saveAgent,
   setInboundNumber,
-  type FieldErrors,
   type SaveAgentResult,
 } from "../../app/(dashboard)/agents/actions";
+import type { FieldErrors } from "../../lib/action-result";
 import type {
   AgentVersionSummary,
   KnowledgeBaseOption,

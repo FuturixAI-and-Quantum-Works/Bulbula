@@ -9,6 +9,11 @@ import { getSession } from "../lib/session";
  * visitor, because that bounce would add `?next=/overview` to a sign-in nobody asked to
  * return from.
  */
+
+// Per request, because the answer depends on the visitor's cookie. Without it the build
+// prerenders this page and reads the auth configuration before any env exists.
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   const session = await getSession();
   redirect(session === null ? "/sign-in" : "/overview");

@@ -139,7 +139,13 @@ export function exotelAccountUrl(auth: Pick<ExotelAuth, "host" | "accountSid">, 
   return `https://${auth.host}/v1/Accounts/${encodeURIComponent(auth.accountSid)}/${suffix}`;
 }
 
-function readWebhookSecret(credentials: Credentials): Result<string> {
+/**
+ * The webhook secret, refused when shorter than `exotelWebhookSecretMinLength`.
+ *
+ * Exported for the credential probe, so a secret the adapter refuses is never reported
+ * as verified.
+ */
+export function exotelWebhookSecret(credentials: Credentials): Result<string> {
   const secret = requireCredential(credentials, providerId, "webhookSecret");
   // Checked here as well as at save time, so a short secret stored before the rule
   // existed fails closed rather than authenticating guessable requests.
@@ -248,7 +254,7 @@ const connectResponseSchema = z.object({
 async function placeCall(params: PlaceCallParams): Promise<Result<PlacedCall>> {
   const auth = readAuth(params.credentials);
   if (!auth.ok) return auth;
-  const secret = readWebhookSecret(params.credentials);
+  const secret = exotelWebhookSecret(params.credentials);
   if (!secret.ok) return secret;
 
   const form = new URLSearchParams();
@@ -380,7 +386,7 @@ function parseWebhook(params: {
   readonly credentials: Credentials;
   readonly url: string;
 }): Result<TelephonyWebhook> {
-  const secret = readWebhookSecret(params.credentials);
+  const secret = exotelWebhookSecret(params.credentials);
   if (!secret.ok) return secret;
 
   const provided = new URL(params.url).searchParams.get(exotelSecretParam);

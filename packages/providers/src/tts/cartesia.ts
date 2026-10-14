@@ -46,6 +46,25 @@ const REST_BASE = "https://api.cartesia.ai";
  */
 const API_VERSION = "2026-08-14";
 
+/**
+ * Cartesia's REST base URL and the headers every REST request carries.
+ *
+ * Exported for the credential probe in `verify.ts`, so the probe authenticates
+ * exactly as `listVoices` does. The streaming socket cannot send headers and puts the
+ * same key in its query instead; the probe must not, so this is the closest auth path
+ * a probe may test.
+ */
+export function cartesiaRestEndpoint(
+  credentials: Credentials,
+): Result<{ readonly baseUrl: string; readonly headers: Readonly<Record<string, string>> }> {
+  const apiKey = requireCredential(credentials, PROVIDER_ID, "apiKey");
+  if (!apiKey.ok) return apiKey;
+  return ok({
+    baseUrl: REST_BASE,
+    headers: { authorization: `Bearer ${apiKey.value}`, "Cartesia-Version": API_VERSION },
+  });
+}
+
 // -------------------------------------------------------------- wire schemas
 
 const serverMessageSchema = z.discriminatedUnion("type", [
@@ -398,15 +417,12 @@ export const cartesiaSynthesizerAdapter: SynthesizerAdapter = {
     readonly credentials: Credentials;
     readonly signal?: AbortSignal;
   }): Promise<Result<readonly Voice[]>> {
-    const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-    if (!apiKey.ok) return apiKey;
+    const endpoint = cartesiaRestEndpoint(params.credentials);
+    if (!endpoint.ok) return endpoint;
 
     const request: ProviderRequestDraft = {
-      url: `${REST_BASE}/voices`,
-      headers: {
-        authorization: `Bearer ${apiKey.value}`,
-        "Cartesia-Version": API_VERSION,
-      },
+      url: `${endpoint.value.baseUrl}/voices`,
+      headers: endpoint.value.headers,
       providerId: PROVIDER_ID,
     };
     if (params.signal !== undefined) request.signal = params.signal;

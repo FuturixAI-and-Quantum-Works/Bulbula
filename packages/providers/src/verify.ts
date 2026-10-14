@@ -6,13 +6,15 @@ import {
   type ProviderKind,
   type Result,
 } from "@voxai/core";
+import { azureCredentials } from "./azure-speech";
 import { providerFetch, requireCredential, type ProviderRequest } from "./http";
 import {
   openAiCompatibleProviders as compatible,
   type OpenAiCompatibleProvider,
 } from "./llm/openai-compatible";
 import { probeGoogleSpeech } from "./stt/google";
-import { exotelAccountUrl, exotelApiHost } from "./telephony/exotel";
+import { exotelAccountUrl, exotelApiHost, exotelWebhookSecret } from "./telephony/exotel";
+import { cartesiaRestEndpoint } from "./tts/cartesia";
 import { googleSynthesizerAdapter } from "./tts/google";
 import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
@@ -236,17 +238,14 @@ const anthropicProbe: Probe = async ({ credentials, signal }) => {
   });
 };
 
+/** Cartesia: the voice list, with the same headers `listVoices` sends. */
 const cartesiaProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "cartesia", "apiKey");
-  if (!apiKey.ok) return apiKey;
+  const endpoint = cartesiaRestEndpoint(credentials);
+  if (!endpoint.ok) return endpoint;
 
   return authenticatedRequest({
-    url: "https://api.cartesia.ai/voices",
-    headers: {
-      "X-API-Key": apiKey.value,
-      // Cartesia rejects an unversioned request outright.
-      "Cartesia-Version": "2024-06-10",
-    },
+    url: `${endpoint.value.baseUrl}/voices`,
+    headers: endpoint.value.headers,
     providerId: "cartesia",
     signal,
   });
@@ -275,15 +274,13 @@ const assemblyProbe: Probe = async ({ credentials, signal }) => {
  * deployment and working in another.
  */
 const azureSpeechProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "azure-speech", "apiKey");
-  if (!apiKey.ok) return apiKey;
-  const region = requireCredential(credentials, "azure-speech", "region");
-  if (!region.ok) return region;
+  const azure = azureCredentials(credentials);
+  if (!azure.ok) return azure;
 
   return authenticatedRequest({
-    url: `https://${region.value}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
+    url: `https://${azure.value.region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
     method: "POST",
-    headers: { "Ocp-Apim-Subscription-Key": apiKey.value },
+    headers: { "Ocp-Apim-Subscription-Key": azure.value.apiKey },
     providerId: "azure-speech",
     signal,
   });
@@ -389,7 +386,8 @@ const telnyxProbe: Probe = async ({ credentials, signal }) => {
  * Exotel: one page of the account's call log, through the same v1 API and host checks the
  * adapter dials with, so a subdomain the adapter would refuse fails here too. The webhook
  * secret is required as well, since no call can be verified without it, though only we
- * can check it.
+ * can check it; it is checked with the adapter's own minimum length, so a secret the
+ * adapter refuses never shows as verified.
  */
 const exotelProbe: Probe = async ({ credentials, signal }) => {
   const accountSid = requireCredential(credentials, "exotel", "accountSid");
@@ -400,7 +398,7 @@ const exotelProbe: Probe = async ({ credentials, signal }) => {
   if (!apiToken.ok) return apiToken;
   const subdomain = requireCredential(credentials, "exotel", "subdomain");
   if (!subdomain.ok) return subdomain;
-  const webhookSecret = requireCredential(credentials, "exotel", "webhookSecret");
+  const webhookSecret = exotelWebhookSecret(credentials);
   if (!webhookSecret.ok) return webhookSecret;
   const host = exotelApiHost(subdomain.value);
   if (!host.ok) return host;

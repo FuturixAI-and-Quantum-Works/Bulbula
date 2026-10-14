@@ -1,3 +1,4 @@
+import { knowledgeBackendIds } from "@voxai/core";
 import { relations, sql } from "drizzle-orm";
 import {
   check,
@@ -17,9 +18,10 @@ import { workspace } from "./workspace";
  * Knowledge bases: documents an agent can quote from mid-call.
  *
  * Retrieval runs inside a live conversation, so the latency budget is tens of
- * milliseconds rather than the second a batch search can take. That rules out an
- * external vector service on a separate network hop and is why embeddings live in
- * Postgres via pgvector, alongside the rest of the data.
+ * milliseconds rather than the second a batch search can take. That is why pgvector,
+ * alongside the rest of the data, is the default store. A base can instead name a hosted
+ * backend (`backend`), which trades a network hop on every search for not running the
+ * embedding and indexing infrastructure at all.
  */
 
 export const knowledgeBase = pgTable(
@@ -72,6 +74,15 @@ export const knowledgeBase = pgTable(
      */
     embeddingCredentialProvider: text("embedding_credential_provider").default("openai"),
 
+    /**
+     * Where the indexed text lives: `builtin` (the chunk table below) or a hosted
+     * backend. Fixed at creation. `KnowledgeBackend` in `@voxai/core` is the contract,
+     * and `parseKnowledgeBackend` reads these two columns back into it.
+     */
+    backend: text("backend").notNull().default("builtin"),
+    /** The backend's own settings, such as a Cloudflare instance name. Null when it has none. */
+    backendSettings: jsonb("backend_settings").$type<Record<string, string>>(),
+
     /** How many chunks to retrieve per query. */
     topK: integer("top_k").notNull().default(5),
 
@@ -90,6 +101,13 @@ export const knowledgeBase = pgTable(
     check(
       "knowledge_base_embedding_dimensions_check",
       sql`${table.embeddingDimensions} between 1 and 1536`,
+    ),
+    // Derived from the union's ids, so a backend added in `@voxai/core` changes this
+    // constraint in the next generated migration rather than failing every insert.
+    // `sql.raw` is safe here: the ids are compile-time literals, not input.
+    check(
+      "knowledge_base_backend_check",
+      sql`${table.backend} in (${sql.raw(knowledgeBackendIds.map((id) => `'${id}'`).join(", "))})`,
     ),
   ],
 );

@@ -35,6 +35,12 @@ importers:
 
   apps/engine:
     dependencies:
+      '@google-cloud/speech':
+        specifier: 8.1.1
+        version: 8.1.1
+      '@google-cloud/text-to-speech':
+        specifier: 7.1.1
+        version: 7.1.1
       '@voxai/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -47,6 +53,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.2
         version: 0.45.2(@opentelemetry/api@1.9.1)(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.28.17)(pg@8.23.0)
+      microsoft-cognitiveservices-speech-sdk:
+        specifier: 1.52.0
+        version: 1.52.0
       pg:
         specifier: 8.23.0
         version: 8.23.0

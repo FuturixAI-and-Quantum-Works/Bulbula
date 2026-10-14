@@ -15,10 +15,13 @@
     "smoke:store": "node --import tsx scripts/smoke-store.mjs"
   },
   "dependencies": {
+    "@google-cloud/speech": "8.1.1",
+    "@google-cloud/text-to-speech": "7.1.1",
     "@voxai/core": "workspace:*",
     "@voxai/db": "workspace:*",
     "@voxai/providers": "workspace:*",
     "drizzle-orm": "0.45.2",
+    "microsoft-cognitiveservices-speech-sdk": "1.52.0",
     "pg": "8.23.0",
     "ws": "8.21.3",
     "zod": "4.4.3"

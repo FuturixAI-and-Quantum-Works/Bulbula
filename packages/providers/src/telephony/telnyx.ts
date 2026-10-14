@@ -475,6 +475,46 @@ const webhookSchema = z.object({
 
 type TelnyxEvent = z.infer<typeof webhookSchema>["data"];
 
+/**
+ * How a Telnyx `hangup_cause` ended the call, in the status words the engine maps.
+ *
+ * Telnyx tags its events rather than reporting a call status, and a hangup's outcome is in
+ * its cause. Only `normal_clearing` appears in this repo's fixtures; the other causes are
+ * Telnyx's documented values for an unanswered call. A cause missing here falls back to
+ * `completed`, the meaning the engine already gives a bare `hangup`.
+ */
+const hangupStatuses: ReadonlyMap<string, string> = new Map([
+  ["normal_clearing", "completed"],
+  ["user_busy", "busy"],
+  ["busy", "busy"],
+  ["no_answer", "no_answer"],
+  ["timeout", "no_answer"],
+  ["call_rejected", "rejected"],
+  ["originator_cancel", "canceled"],
+]);
+
+/**
+ * A Telnyx event as the status the engine maps, as Exotel's adapter does for its
+ * `answered` event.
+ *
+ * `call.initiated` is left as its event type, which the engine ignores: by the time it
+ * arrives the call row is already `initiated` from placing it, and mapping it could only move
+ * a call that has since been answered back to `initiated` if the events arrive out of order.
+ * Every other event type passes through unchanged and changes nothing.
+ */
+function telnyxStatus(event: TelnyxEvent): string {
+  switch (event.event_type) {
+    case "call.answered":
+      return "answered";
+    case "call.hangup": {
+      const cause = event.payload.hangup_cause?.toLowerCase();
+      return (cause === undefined ? undefined : hangupStatuses.get(cause)) ?? "completed";
+    }
+    default:
+      return event.event_type;
+  }
+}
+
 function normaliseWebhook(event: TelnyxEvent): Result<TelephonyWebhook> {
   const callId = event.payload.call_control_id;
   if (callId === undefined) {
@@ -527,9 +567,14 @@ function normaliseWebhook(event: TelnyxEvent): Result<TelephonyWebhook> {
     });
   }
 
-  // Everything else is a status change. The event type is passed through unmapped, as the
-  // contract requires: what `call.hangup` means depends on the state the call was in.
-  return ok({ type: "status", providerCallId: callId, providerStatus: event.event_type });
+  // Everything else is a status change, translated to the status words the engine maps.
+  // Passing `call.hangup` through raw matched nothing, so no Telnyx call ever reached a
+  // terminal status from its webhooks.
+  return ok({
+    type: "status",
+    providerCallId: callId,
+    providerStatus: telnyxStatus(event),
+  });
 }
 
 // ---------------------------------------------------------------- media frames

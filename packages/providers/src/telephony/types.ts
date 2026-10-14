@@ -145,10 +145,11 @@ export type TelephonyWebhook =
       readonly type: "status";
       readonly providerCallId: string;
       /**
-       * The provider's own status string, unmapped. Mapping to our `CallStatus`
-       * belongs to the engine, which knows what state the call was already in — a
-       * "completed" after a "failed" means something different than after a
-       * "ringing".
+       * The carrier's status, in its own words where it reports one (Twilio's `no-answer`,
+       * Vonage's `unanswered`). A carrier that tags events instead (Telnyx) or reports the
+       * outcome on a different field (Exotel's `answered`) has its adapter emit the closest
+       * of those words. Mapping to our `CallStatus` belongs to the engine, which knows what
+       * state the call was already in.
        */
       readonly providerStatus: string;
       readonly durationSec?: number;

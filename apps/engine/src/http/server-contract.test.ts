@@ -423,6 +423,37 @@ test("a Telnyx status event routes by its call control id", async () => {
   ]);
 });
 
+test("a Telnyx hangup reaches the store as the call's outcome", async () => {
+  // The raw `call.hangup` matched nothing in the engine's status table, so an unanswered
+  // Telnyx call stayed `initiated`. The hangup's cause is the outcome the store receives.
+  ourCallId = "v3:outbound-call-control-id";
+  const hangup = {
+    data: {
+      record_type: "event",
+      event_type: "call.hangup",
+      payload: {
+        call_control_id: ourCallId,
+        from: "+12025550131",
+        to: "+14155550123",
+        hangup_cause: "user_busy",
+      },
+    },
+  };
+
+  const response = await postTelnyx("/webhook/telnyx/status", JSON.stringify(hangup));
+  await response.body?.cancel();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(seen.applyProviderStatus, [
+    {
+      workspaceId,
+      providerCallId: ourCallId,
+      telephonyProvider: "telnyx",
+      providerStatus: "busy",
+    },
+  ]);
+});
+
 test("a Telnyx recording event stores the URL on the call for the worker to fetch", async () => {
   ourCallId = "v3:outbound-call-control-id";
   const saved = {

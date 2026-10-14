@@ -76,7 +76,7 @@ test("Telnyx webhook: a genuine signature verifies and normalises", () => {
     `expected verification to succeed, got ${result.ok ? "" : result.error.code}`,
   );
   assert.ok(result.value.type === "status");
-  assert.equal(result.value.providerStatus, "call.hangup");
+  assert.equal(result.value.providerStatus, "completed");
   assert.equal(
     result.value.providerCallId,
     "v2:T02llQxIyaRkhfRKxgAP8nY511EhFLizdvdUKJiSw8d6A9BborherQ",
@@ -298,6 +298,79 @@ test("Telnyx webhook: an outgoing call.initiated is a status change, not a call 
     type: "status",
     providerCallId: "v3:initiated",
     providerStatus: "call.initiated",
+  });
+});
+
+/** Signs and parses any Telnyx event body. */
+function parseSigned(data: { event_type: string; payload: Readonly<Record<string, string>> }) {
+  const body = JSON.stringify({ data });
+  const timestamp = nowSeconds();
+  return telnyxAdapter.parseWebhook({
+    rawBody: body,
+    headers: {
+      "telnyx-signature-ed25519": telnyxSignature(timestamp, body),
+      "telnyx-timestamp": timestamp,
+    },
+    credentials,
+    url: webhookUrl,
+  });
+}
+
+test("Telnyx webhook: call.answered is reported as answered", () => {
+  const result = parseSigned({
+    event_type: "call.answered",
+    payload: { call_control_id: "v3:answered" },
+  });
+  assert.ok(result.ok);
+  assert.ok(result.value.type === "status");
+  assert.equal(result.value.providerStatus, "answered");
+});
+
+test("Telnyx webhook: a hangup's cause is its outcome", () => {
+  // The raw `call.hangup` matched nothing in the engine's table, so an unanswered call
+  // stayed `initiated` forever. The cause is what says how the call ended.
+  const cases = [
+    ["normal_clearing", "completed"],
+    ["user_busy", "busy"],
+    ["timeout", "no_answer"],
+    ["no_answer", "no_answer"],
+    ["call_rejected", "rejected"],
+    ["originator_cancel", "canceled"],
+    ["USER_BUSY", "busy"],
+  ] as const;
+  for (const [cause, expected] of cases) {
+    const result = parseSigned({
+      event_type: "call.hangup",
+      payload: { call_control_id: "v3:hangup", hangup_cause: cause },
+    });
+    assert.ok(result.ok, cause);
+    assert.ok(result.value.type === "status", cause);
+    assert.equal(result.value.providerStatus, expected, cause);
+  }
+});
+
+test("Telnyx webhook: a hangup with no or an unknown cause is completed", () => {
+  for (const payload of [
+    { call_control_id: "v3:hangup" },
+    { call_control_id: "v3:hangup", hangup_cause: "unspecified" },
+  ]) {
+    const result = parseSigned({ event_type: "call.hangup", payload });
+    assert.ok(result.ok);
+    assert.ok(result.value.type === "status");
+    assert.equal(result.value.providerStatus, "completed");
+  }
+});
+
+test("Telnyx webhook: other events pass through as their event type", () => {
+  const result = parseSigned({
+    event_type: "call.bridged",
+    payload: { call_control_id: "v3:bridged" },
+  });
+  assert.ok(result.ok);
+  assert.deepEqual(result.value, {
+    type: "status",
+    providerCallId: "v3:bridged",
+    providerStatus: "call.bridged",
   });
 });
 

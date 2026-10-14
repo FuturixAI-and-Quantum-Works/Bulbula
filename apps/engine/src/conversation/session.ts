@@ -47,6 +47,7 @@ import {
 } from "./prompt.js";
 import { toolsForCall, type CallTool } from "./builtin-tools.js";
 import type { CallProviders } from "./providers.js";
+import { guardedToolFetch } from "./tool-fetch.js";
 import { executeTool, parseToolArguments, toolDefinition, type ToolFetch } from "./tools.js";
 
 /**
@@ -1055,7 +1056,9 @@ class Session {
         toolArguments: args,
         config: this.params.config,
         variables: this.params.variables,
-        fetch: this.params.fetch ?? defaultFetch,
+        // A caller that passes no fetch gets the safe default, private networks refused.
+        fetch:
+          this.params.fetch ?? guardedToolFetch({ outbound: { allowsPrivateNetworks: false } }),
         signal: turn.signal,
       });
 
@@ -1388,28 +1391,3 @@ class Session {
     return outcome;
   }
 }
-
-/**
- * The real `fetch`, adapted to the narrow shape `executeTool` takes.
- *
- * Wrapped rather than passed directly so the tool path depends on four members instead of
- * the whole `Response` type, which is what lets a test fake it without implementing
- * `RequestInit`.
- */
-const defaultFetch: ToolFetch = async (url, init) => {
-  // Assigned rather than spread conditionally: a GET has no body, and `fetch` on some
-  // runtimes treats a present-but-undefined `body` differently from an absent one.
-  const request: RequestInit = {
-    method: init.method,
-    headers: { ...init.headers },
-    signal: init.signal,
-  };
-  if (init.body !== undefined) request.body = init.body;
-
-  const response = await fetch(url, request);
-  return {
-    ok: response.ok,
-    status: response.status,
-    text: () => response.text(),
-  };
-};

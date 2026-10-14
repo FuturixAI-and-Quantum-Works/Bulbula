@@ -2,6 +2,7 @@ import { appError, audioProfileFor, err, ok, type Result } from "@voxai/core";
 import { getCredential } from "@voxai/db";
 import { telephonyFor, telephonyWebhookUrl, type MediaSession } from "@voxai/providers";
 import { providersForCall } from "../conversation/providers.js";
+import { guardedToolFetch } from "../conversation/tool-fetch.js";
 import { runSession, type CallControl } from "../conversation/session.js";
 import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
@@ -249,6 +250,9 @@ export class CallManager {
           signal: controller.signal,
         }),
         signal: controller.signal,
+        fetch: guardedToolFetch({
+          outbound: { allowsPrivateNetworks: this.env.OUTBOUND_ALLOW_PRIVATE_NETWORKS },
+        }),
       });
 
       // Assigned rather than spread conditionally: `errorMessage` is genuinely absent on a

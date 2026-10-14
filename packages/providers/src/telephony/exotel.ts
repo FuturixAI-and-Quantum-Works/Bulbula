@@ -5,12 +5,14 @@ import {
   exotelWebhookSecretMinLength,
   ok,
   type AudioProfile,
+  type CallStatus,
   type Result,
 } from "@voxai/core";
 import { z } from "zod";
 import { requireCredential, socketMessages } from "../http";
 import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
+import type { TelephonyWebhookKind } from "./routes";
 import type {
   IncomingCallAnswer,
   MediaEvent,
@@ -20,18 +22,22 @@ import type {
   RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
+  WebhookRouting,
 } from "./types";
 import {
   basicAuthHeader,
+  callStatusFrom,
   decodeBase64Audio,
   encodeBase64Audio,
   fetchParsed,
+  firstPresentField,
   formParamsRecord,
   isCredentialedRecordingHost,
   providerRequest,
   readHeader,
   safeJsonParse,
   signaturesMatch,
+  unverifiedFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -480,8 +486,8 @@ function parseWebhook(params: {
     return ok(webhook);
   }
 
-  // `To` before `CallTo`, matching the engine's routing, which reads `To` to find the
-  // workspace: the two must agree on which number was dialled.
+  // `To` before `CallTo`, matching `routeWebhook`, which reads `To` to find the workspace:
+  // the two must agree on which number was dialled.
   const from = fields.From ?? fields.CallFrom;
   const to = fields.To ?? fields.CallTo;
   if (from === undefined || to === undefined) {
@@ -499,6 +505,51 @@ function parseWebhook(params: {
     from: exotelNumberToE164(from),
     to: exotelNumberToE164(to),
   });
+}
+
+// ------------------------------------------------------------ routing and status
+
+/**
+ * The routing key of an unverified request, read through `callbackFields` exactly as
+ * `parseWebhook` reads it: an incoming call's `To`, or the applet's `CallTo`, in E.164; a
+ * status change's `CallSid`.
+ */
+function routeWebhook(params: {
+  readonly rawBody: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly endpoint: TelephonyWebhookKind;
+}): WebhookRouting | null {
+  const parsed = unverifiedFieldsSchema.safeParse(
+    callbackFields(params.rawBody, readHeader(params.headers, "content-type")),
+  );
+  if (!parsed.success) return null;
+  const fields = parsed.data;
+
+  if (params.endpoint === "incoming") {
+    const dialled = firstPresentField(fields, ["To", "CallTo"]);
+    return dialled === undefined ? null : { kind: "number", dialled: exotelNumberToE164(dialled) };
+  }
+  const providerCallId = firstPresentField(fields, ["CallSid"]);
+  return providerCallId === undefined ? null : { kind: "call", providerCallId };
+}
+
+/**
+ * Exotel's documented call statuses, plus the `answered` that `parseWebhook` emits for the
+ * answered event, keyed in normalised form.
+ */
+const exotelCallStatuses: ReadonlyMap<string, CallStatus> = new Map<string, CallStatus>([
+  ["answered", "in_progress"],
+  ["in_progress", "in_progress"],
+  ["ringing", "ringing"],
+  ["completed", "completed"],
+  ["busy", "busy"],
+  ["no_answer", "no_answer"],
+  ["failed", "failed"],
+  ["canceled", "canceled"],
+]);
+
+function callStatus(providerStatus: string): CallStatus | null {
+  return callStatusFrom(exotelCallStatuses, providerStatus);
 }
 
 // ---------------------------------------------------------------- media frames
@@ -820,6 +871,8 @@ export const exotelAdapter: TelephonyAdapter = {
   endCall: () => unsupportedCallControl("end"),
   transferCall: () => unsupportedCallControl("transfer"),
   parseWebhook,
+  routeWebhook,
+  callStatus,
   authorizeRecording,
   answerIncoming,
   attachMediaSocket,

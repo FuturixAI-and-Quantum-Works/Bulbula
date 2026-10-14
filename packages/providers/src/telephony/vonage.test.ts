@@ -367,3 +367,115 @@ test("Vonage numbers: bare digits gain a +, anything else is left alone", () => 
   assert.equal(vonageNumberToE164("+447700900000"), "+447700900000");
   assert.equal(vonageNumberToE164("Unknown"), "Unknown");
 });
+
+// ---- routing and status
+
+test("Vonage routing: a completed event routes by the call the verified event names", () => {
+  const headers = signedHeaders(completedEvent);
+  const parsed = vonageAdapter.parseWebhook({
+    rawBody: completedEvent,
+    headers,
+    credentials,
+    url: statusUrl,
+  });
+  assert.ok(parsed.ok);
+  assert.deepEqual(
+    vonageAdapter.routeWebhook({ rawBody: completedEvent, headers, endpoint: "status" }),
+    { kind: "call", providerCallId: parsed.value.providerCallId },
+  );
+});
+
+test("Vonage routing: an answer request routes by the number the verified event names", () => {
+  const answer = JSON.stringify({
+    to: "447700900000",
+    from: "447700900001",
+    uuid: "aaaaaaaa-0000-4000-8000-000000000001",
+    conversation_uuid: "CON-aaaaaaaa",
+  });
+  const headers = signedHeaders(answer);
+  const parsed = vonageAdapter.parseWebhook({
+    rawBody: answer,
+    headers,
+    credentials,
+    url: "https://engine.voxai.test/webhook/vonage/incoming",
+  });
+  assert.ok(parsed.ok && parsed.value.type === "incoming_call");
+  assert.deepEqual(vonageAdapter.routeWebhook({ rawBody: answer, headers, endpoint: "incoming" }), {
+    kind: "number",
+    dialled: parsed.value.to,
+  });
+});
+
+test("Vonage routing: a machine-detection event with only call_uuid routes by it", () => {
+  assert.deepEqual(
+    vonageAdapter.routeWebhook({
+      rawBody: JSON.stringify({
+        call_uuid: "aaaaaaaa-0000-4000-8000-000000000002",
+        status: "human",
+      }),
+      headers: { "content-type": "application/json" },
+      endpoint: "status",
+    }),
+    { kind: "call", providerCallId: "aaaaaaaa-0000-4000-8000-000000000002" },
+  );
+});
+
+test("Vonage routing: JSON sent as text/plain still routes by its JSON to", () => {
+  assert.deepEqual(
+    vonageAdapter.routeWebhook({
+      rawBody: JSON.stringify({ to: "447700900000", from: "447700900001", uuid: "u-1" }),
+      headers: { "content-type": "text/plain" },
+      endpoint: "incoming",
+    }),
+    { kind: "number", dialled: "+447700900000" },
+  );
+});
+
+test("Vonage routing: an empty id, a form body or no key routes nowhere", () => {
+  const headers = { "content-type": "application/json" };
+  assert.equal(
+    vonageAdapter.routeWebhook({
+      rawBody: JSON.stringify({ uuid: "", status: "completed" }),
+      headers,
+      endpoint: "status",
+    }),
+    null,
+  );
+  assert.equal(
+    vonageAdapter.routeWebhook({ rawBody: "to=447700900000", headers: {}, endpoint: "incoming" }),
+    null,
+  );
+  assert.equal(
+    vonageAdapter.routeWebhook({
+      rawBody: JSON.stringify({ from: "447700900001" }),
+      headers,
+      endpoint: "incoming",
+    }),
+    null,
+  );
+});
+
+test("Vonage callStatus: every status in its table maps", () => {
+  const expected = {
+    started: "initiated",
+    ringing: "ringing",
+    answered: "in_progress",
+    completed: "completed",
+    busy: "busy",
+    cancelled: "canceled",
+    unanswered: "no_answer",
+    timeout: "no_answer",
+    rejected: "rejected",
+    failed: "failed",
+  } as const;
+  for (const [status, callStatus] of Object.entries(expected)) {
+    assert.equal(vonageAdapter.callStatus(status), callStatus, status);
+  }
+});
+
+test("Vonage callStatus: spelling variants map the same, and an unknown word maps to null", () => {
+  assert.equal(vonageAdapter.callStatus("Un-Answered"), null);
+  assert.equal(vonageAdapter.callStatus("Unanswered"), "no_answer");
+  assert.equal(vonageAdapter.callStatus("ANSWERED"), "in_progress");
+  assert.equal(vonageAdapter.callStatus("machine"), null);
+});

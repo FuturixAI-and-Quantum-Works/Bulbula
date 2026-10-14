@@ -83,6 +83,7 @@ export type {
   RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
+  WebhookRouting,
 } from "./telephony/types";
 
 /**

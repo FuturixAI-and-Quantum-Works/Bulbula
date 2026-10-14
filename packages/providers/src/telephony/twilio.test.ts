@@ -650,3 +650,89 @@ test("Twilio setInboundUrl: a carrier error is an Err", async (t) => {
   assert.ok(result !== undefined && !result.ok);
   assert.match(result.error.message, /404/);
 });
+
+// ---- routing and status
+
+/** Verifies a signed form webhook, then reads its routing key from the same request. */
+function parseAndRoute(params: Readonly<Record<string, string>>, endpoint: "incoming" | "status") {
+  const rawBody = formBody(params);
+  const headers = { "X-Twilio-Signature": referenceSignature(webhookUrl, params) };
+  const parsed = twilioAdapter.parseWebhook({ rawBody, headers, credentials, url: webhookUrl });
+  assert.ok(parsed.ok, "the fixture verifies");
+  return {
+    event: parsed.value,
+    routing: twilioAdapter.routeWebhook({ rawBody, headers, endpoint }),
+  };
+}
+
+test("Twilio routing: a status callback routes by the call the verified event names", () => {
+  const { event, routing } = parseAndRoute(statusParams, "status");
+  assert.deepEqual(routing, { kind: "call", providerCallId: event.providerCallId });
+});
+
+test("Twilio routing: an inbound call routes by the number the verified event names", () => {
+  const { event, routing } = parseAndRoute(
+    {
+      CallSid: "CA22222222222222222222222222222222",
+      From: "+14155551234",
+      To: "+14155555678",
+      AccountSid: accountSid,
+    },
+    "incoming",
+  );
+  assert.ok(event.type === "incoming_call");
+  assert.deepEqual(routing, { kind: "number", dialled: event.to });
+});
+
+test("Twilio routing: a JSON body routes by its JSON fields", () => {
+  const routing = twilioAdapter.routeWebhook({
+    rawBody: JSON.stringify({ CallSid: "CA33333333333333333333333333333333" }),
+    headers: { "content-type": "application/json" },
+    endpoint: "status",
+  });
+  assert.deepEqual(routing, { kind: "call", providerCallId: "CA33333333333333333333333333333333" });
+});
+
+test("Twilio routing: an empty or missing key routes nowhere", () => {
+  const headers = {};
+  assert.equal(
+    twilioAdapter.routeWebhook({ rawBody: "CallSid=", headers, endpoint: "status" }),
+    null,
+  );
+  assert.equal(
+    twilioAdapter.routeWebhook({ rawBody: "From=%2B14155551234", headers, endpoint: "incoming" }),
+    null,
+  );
+});
+
+test("Twilio callStatus: every status in its table maps", () => {
+  const expected = {
+    queued: "queued",
+    initiated: "initiated",
+    ringing_initiated: "initiated",
+    ringing: "ringing",
+    early_media: "ringing",
+    in_progress: "in_progress",
+    answered: "in_progress",
+    in_progress_answered: "in_progress",
+    completed: "completed",
+    hangup: "completed",
+    no_answer: "no_answer",
+    timeout: "no_answer",
+    busy: "busy",
+    rejected: "rejected",
+    declined: "rejected",
+    canceled: "canceled",
+    cancelled: "canceled",
+    failed: "failed",
+  } as const;
+  for (const [status, callStatus] of Object.entries(expected)) {
+    assert.equal(twilioAdapter.callStatus(status), callStatus, status);
+  }
+});
+
+test("Twilio callStatus: spelling variants map the same, and an unknown word maps to null", () => {
+  assert.equal(twilioAdapter.callStatus("No-Answer"), "no_answer");
+  assert.equal(twilioAdapter.callStatus("in progress"), "in_progress");
+  assert.equal(twilioAdapter.callStatus("machine"), null);
+});

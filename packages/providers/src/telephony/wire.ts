@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { appError, err, ok, type AppError, type Result } from "@voxai/core";
-import type { z } from "zod";
+import { appError, err, ok, type AppError, type CallStatus, type Result } from "@voxai/core";
+import { z } from "zod";
 import { providerFetchJson, type ProviderRequest } from "../http";
 
 /**
@@ -131,6 +131,48 @@ export function formParamsRecord(rawBody: string) {
     if (first !== undefined) record[key] = first;
   }
   return record;
+}
+
+// ------------------------------------------------------------ routing and status
+
+const nonEmptyTextSchema = z.string().min(1);
+
+/**
+ * An unverified body's non-empty text fields, from a parsed JSON object or a form record.
+ *
+ * Only for routing, before the signature is checked: values that are not text (a number, a
+ * nested object) and empty strings are dropped, so a blank field is never taken for an
+ * identifier. Fails on anything that is not an object, such as text that was not JSON.
+ */
+export const unverifiedFieldsSchema = z
+  .record(z.string(), z.unknown())
+  .transform((record): ReadonlyMap<string, string> => {
+    const fields = new Map<string, string>();
+    for (const [name, value] of Object.entries(record)) {
+      const text = nonEmptyTextSchema.safeParse(value);
+      if (text.success) fields.set(name, text.data);
+    }
+    return fields;
+  });
+
+/** The first of `names` present in an unverified body's fields (see `unverifiedFieldsSchema`). */
+export function firstPresentField(
+  fields: ReadonlyMap<string, string>,
+  names: readonly string[],
+): string | undefined {
+  for (const name of names) {
+    const value = fields.get(name);
+    if (value !== undefined && value !== "") return value;
+  }
+  return undefined;
+}
+
+/** Looks a carrier status up in the carrier's own table, ignoring case and `-`/space. */
+export function callStatusFrom(
+  table: ReadonlyMap<string, CallStatus>,
+  providerStatus: string,
+): CallStatus | null {
+  return table.get(providerStatus.toLowerCase().replace(/[\s-]+/g, "_")) ?? null;
 }
 
 /** An HTTP basic auth header value. Never logged, never put in an error's `details`. */

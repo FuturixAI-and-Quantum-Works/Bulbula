@@ -1,9 +1,18 @@
 import { createHash, createHmac } from "node:crypto";
-import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
+import {
+  appError,
+  audioProfileFor,
+  err,
+  ok,
+  type AudioProfile,
+  type CallStatus,
+  type Result,
+} from "@voxai/core";
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
 import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
+import type { TelephonyWebhookKind } from "./routes";
 import type {
   CarrierNumber,
   MediaEvent,
@@ -13,14 +22,17 @@ import type {
   RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
+  WebhookRouting,
 } from "./types";
 import {
   anySignatureMatches,
   basicAuthHeader,
+  callStatusFrom,
   compareCodepoints,
   decodeBase64Audio,
   encodeBase64Audio,
   fetchParsed,
+  firstPresentField,
   formParamsRecord,
   groupedFormParams,
   isCredentialedRecordingHost,
@@ -29,6 +41,7 @@ import {
   unsupportedOperation,
   readHeader,
   safeJsonParse,
+  unverifiedFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -540,6 +553,67 @@ function parseWebhook(params: {
   return ok(statusWebhook(payload, payload.CallStatus));
 }
 
+// ------------------------------------------------------------ routing and status
+
+/**
+ * The routing key of an unverified webhook, read with `parseWebhook`'s own content-type
+ * rule: an incoming call's `To`, a status change's `CallSid`.
+ */
+function routeWebhook(params: {
+  readonly rawBody: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly endpoint: TelephonyWebhookKind;
+}): WebhookRouting | null {
+  const contentType = readHeader(params.headers, "Content-Type") ?? "";
+  const parsed = unverifiedFieldsSchema.safeParse(
+    contentType.includes("application/json")
+      ? safeJsonParse(params.rawBody)
+      : formParamsRecord(params.rawBody),
+  );
+  if (!parsed.success) return null;
+  const fields = parsed.data;
+
+  if (params.endpoint === "incoming") {
+    const dialled = firstPresentField(fields, ["To"]);
+    return dialled === undefined ? null : { kind: "number", dialled };
+  }
+  const providerCallId = firstPresentField(fields, ["CallSid"]);
+  return providerCallId === undefined ? null : { kind: "call", providerCallId };
+}
+
+/**
+ * Twilio's call statuses, keyed in normalised form.
+ *
+ * The generic labels beyond Twilio's documented `CallStatus` values (`early_media`,
+ * `hangup`, `declined`, `cancelled`, ...) date from the engine's first commit, written when
+ * Twilio and Plivo were the only carriers and shared one table. They stay here, and in
+ * Plivo's copy, so moving the table into the adapters changes no behavior.
+ */
+const twilioCallStatuses: ReadonlyMap<string, CallStatus> = new Map<string, CallStatus>([
+  ["queued", "queued"],
+  ["initiated", "initiated"],
+  ["ringing_initiated", "initiated"],
+  ["ringing", "ringing"],
+  ["early_media", "ringing"],
+  ["in_progress", "in_progress"],
+  ["answered", "in_progress"],
+  ["in_progress_answered", "in_progress"],
+  ["completed", "completed"],
+  ["hangup", "completed"],
+  ["no_answer", "no_answer"],
+  ["timeout", "no_answer"],
+  ["busy", "busy"],
+  ["rejected", "rejected"],
+  ["declined", "rejected"],
+  ["canceled", "canceled"],
+  ["cancelled", "canceled"],
+  ["failed", "failed"],
+]);
+
+function callStatus(providerStatus: string): CallStatus | null {
+  return callStatusFrom(twilioCallStatuses, providerStatus);
+}
+
 // ---------------------------------------------------------------- media frames
 
 /**
@@ -1026,6 +1100,8 @@ export const twilioAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
+  routeWebhook,
+  callStatus,
   authorizeRecording,
   answerIncoming: async (params) =>
     ok({

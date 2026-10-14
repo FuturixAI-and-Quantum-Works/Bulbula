@@ -6,11 +6,20 @@ import {
   sign,
   type KeyObject,
 } from "node:crypto";
-import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
+import {
+  appError,
+  audioProfileFor,
+  err,
+  ok,
+  type AudioProfile,
+  type CallStatus,
+  type Result,
+} from "@voxai/core";
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
 import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
+import type { TelephonyWebhookKind } from "./routes";
 import type {
   IncomingCallAnswer,
   MediaEvent,
@@ -20,14 +29,18 @@ import type {
   RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
+  WebhookRouting,
 } from "./types";
 import {
+  callStatusFrom,
   fetchParsed,
+  firstPresentField,
   isCredentialedRecordingHost,
   providerRequest,
   readHeader,
   safeJsonParse,
   signaturesMatch,
+  unverifiedFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -633,6 +646,51 @@ function parseWebhook(params: {
   });
 }
 
+// ------------------------------------------------------------ routing and status
+
+/**
+ * The routing key of an unverified webhook, read as JSON whatever the content type, as
+ * `parseWebhook` reads it: an incoming call's `to` in E.164, a status change's `uuid`, or
+ * the machine-detection event's `call_uuid`.
+ */
+function routeWebhook(params: {
+  readonly rawBody: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly endpoint: TelephonyWebhookKind;
+}): WebhookRouting | null {
+  const parsed = unverifiedFieldsSchema.safeParse(safeJsonParse(params.rawBody));
+  if (!parsed.success) return null;
+  const fields = parsed.data;
+
+  if (params.endpoint === "incoming") {
+    const dialled = firstPresentField(fields, ["to"]);
+    return dialled === undefined ? null : { kind: "number", dialled: vonageNumberToE164(dialled) };
+  }
+  const providerCallId = firstPresentField(fields, ["uuid", "call_uuid"]);
+  return providerCallId === undefined ? null : { kind: "call", providerCallId };
+}
+
+/**
+ * Vonage's documented call statuses, keyed in normalised form. `started` is its first event
+ * for a call it has created; `unanswered` is a call that rang out.
+ */
+const vonageCallStatuses: ReadonlyMap<string, CallStatus> = new Map<string, CallStatus>([
+  ["started", "initiated"],
+  ["ringing", "ringing"],
+  ["answered", "in_progress"],
+  ["completed", "completed"],
+  ["busy", "busy"],
+  ["cancelled", "canceled"],
+  ["unanswered", "no_answer"],
+  ["timeout", "no_answer"],
+  ["rejected", "rejected"],
+  ["failed", "failed"],
+]);
+
+function callStatus(providerStatus: string): CallStatus | null {
+  return callStatusFrom(vonageCallStatuses, providerStatus);
+}
+
 // ---------------------------------------------------------------- media frames
 
 /** The rate out of a websocket content type such as `audio/l16;rate=16000`. */
@@ -869,6 +927,8 @@ export const vonageAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
+  routeWebhook,
+  callStatus,
   authorizeRecording,
   answerIncoming,
   attachMediaSocket,

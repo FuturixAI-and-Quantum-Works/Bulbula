@@ -751,3 +751,143 @@ test("Telnyx setInboundUrl: a refused update is an Err", async (t) => {
   assert.ok(result !== undefined && !result.ok);
   assert.match(result.error.message, /422/);
 });
+
+// ---- routing and status
+
+/** Signs and parses a Telnyx body, then reads its routing key from the same request. */
+function parseAndRoute(rawBody: string, endpoint: "incoming" | "status") {
+  const timestamp = nowSeconds();
+  const headers = {
+    "telnyx-signature-ed25519": telnyxSignature(timestamp, rawBody),
+    "telnyx-timestamp": timestamp,
+    "content-type": "application/json",
+  };
+  const parsed = telnyxAdapter.parseWebhook({ rawBody, headers, credentials, url: webhookUrl });
+  assert.ok(parsed.ok, "the fixture verifies");
+  return {
+    event: parsed.value,
+    routing: telnyxAdapter.routeWebhook({ rawBody, headers, endpoint }),
+  };
+}
+
+test("Telnyx routing: a hangup routes by the call the verified event names", () => {
+  const { event, routing } = parseAndRoute(hangupBody, "status");
+  assert.deepEqual(routing, { kind: "call", providerCallId: event.providerCallId });
+});
+
+test("Telnyx routing: an incoming call routes by the number the verified event names", () => {
+  const incoming = parseInitiated("incoming");
+  assert.ok(incoming.ok && incoming.value.type === "incoming_call");
+  const rawBody = JSON.stringify({
+    data: {
+      event_type: "call.initiated",
+      payload: {
+        call_control_id: "v3:initiated",
+        from: "+14155551234",
+        to: "+14155555678",
+        direction: "incoming",
+        state: "parked",
+      },
+    },
+  });
+  const { event, routing } = parseAndRoute(rawBody, "incoming");
+  assert.deepEqual(event, incoming.value);
+  assert.deepEqual(routing, { kind: "number", dialled: incoming.value.to });
+});
+
+test("Telnyx routing: a body outside the envelope, or an empty id, routes nowhere", () => {
+  const headers = { "content-type": "application/json" };
+  for (const rawBody of [
+    JSON.stringify({ call_control_id: "v3:flat" }),
+    JSON.stringify({ data: { payload: { call_control_id: "" } } }),
+    "call_control_id=v3%3Aform",
+  ]) {
+    assert.equal(telnyxAdapter.routeWebhook({ rawBody, headers, endpoint: "status" }), null);
+  }
+  assert.equal(
+    telnyxAdapter.routeWebhook({
+      rawBody: JSON.stringify({ data: { payload: { from: "+14155551234" } } }),
+      headers,
+      endpoint: "incoming",
+    }),
+    null,
+  );
+});
+
+test("Telnyx callStatus: the words parseWebhook emits map onto call statuses", () => {
+  const expected = {
+    answered: "in_progress",
+    completed: "completed",
+    busy: "busy",
+    no_answer: "no_answer",
+    rejected: "rejected",
+    canceled: "canceled",
+  } as const;
+  for (const [status, callStatus] of Object.entries(expected)) {
+    assert.equal(telnyxAdapter.callStatus(status), callStatus, status);
+  }
+  assert.equal(telnyxAdapter.callStatus("No-Answer"), "no_answer");
+  assert.equal(telnyxAdapter.callStatus("call.initiated"), null);
+  assert.equal(telnyxAdapter.callStatus("machine"), null);
+});
+
+/**
+ * The call status one signed Telnyx event reaches, through the adapter's own parse and map.
+ *
+ * The two sides once each passed their own tests while every Telnyx status mapped to
+ * `null`: the parser passed `call.hangup` through raw and the table had no key for it. So
+ * these run signed events through both, and the seam between them is what is checked.
+ */
+function callStatusFor(data: { event_type: string; payload: Readonly<Record<string, string>> }) {
+  const result = parseSigned(data);
+  assert.ok(result.ok && result.value.type === "status");
+  return telnyxAdapter.callStatus(result.value.providerStatus);
+}
+
+test("Telnyx callStatus: a call.answered maps to in_progress", () => {
+  assert.equal(
+    callStatusFor({ event_type: "call.answered", payload: { call_control_id: "v3:call" } }),
+    "in_progress",
+  );
+});
+
+test("Telnyx callStatus: a call.hangup maps to the outcome its cause names", () => {
+  const cases = [
+    ["normal_clearing", "completed"],
+    ["user_busy", "busy"],
+    ["timeout", "no_answer"],
+    ["call_rejected", "rejected"],
+    ["originator_cancel", "canceled"],
+  ] as const;
+  for (const [cause, expected] of cases) {
+    assert.equal(
+      callStatusFor({
+        event_type: "call.hangup",
+        payload: { call_control_id: "v3:call", hangup_cause: cause },
+      }),
+      expected,
+      cause,
+    );
+  }
+});
+
+test("Telnyx callStatus: a call.hangup with no cause maps to completed", () => {
+  assert.equal(
+    callStatusFor({ event_type: "call.hangup", payload: { call_control_id: "v3:call" } }),
+    "completed",
+  );
+});
+
+test("Telnyx callStatus: an outgoing call.initiated and other events are still ignored", () => {
+  assert.equal(
+    callStatusFor({
+      event_type: "call.initiated",
+      payload: { call_control_id: "v3:call", direction: "outgoing" },
+    }),
+    null,
+  );
+  assert.equal(
+    callStatusFor({ event_type: "call.bridged", payload: { call_control_id: "v3:call" } }),
+    null,
+  );
+});

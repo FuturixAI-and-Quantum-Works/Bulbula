@@ -64,6 +64,23 @@ test("web: parseWebhook refuses rather than treating an unsigned request as trus
   assert.equal(result.error.code, "forbidden");
 });
 
+// ---- routing and status
+
+test("web: no webhook routes to a workspace, and no status maps", () => {
+  for (const endpoint of ["incoming", "status"] as const) {
+    assert.equal(
+      webAdapter.routeWebhook({
+        rawBody: JSON.stringify({ CallSid: "call-1", To: "+14155551234", to: "+14155551234" }),
+        headers: { "content-type": "application/json" },
+        endpoint,
+      }),
+      null,
+    );
+  }
+  assert.equal(webAdapter.callStatus("completed"), null);
+  assert.equal(webAdapter.callStatus("in-progress"), null);
+});
+
 test("web: no number methods are declared at all", () => {
   // Left off rather than present-and-failing, so the UI can tell there are no numbers here.
   assert.equal(webAdapter.listNumbers, undefined);

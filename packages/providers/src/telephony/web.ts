@@ -5,6 +5,7 @@ import {
   ok,
   webClientFrameSchema,
   type AudioProfile,
+  type CallStatus,
   type Result,
   type WebServerFrame,
 } from "@voxai/core";
@@ -17,6 +18,7 @@ import type {
   RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
+  WebhookRouting,
 } from "./types";
 import { decodeBase64Audio, encodeBase64Audio, safeJsonParse, type Draft } from "./wire";
 
@@ -215,6 +217,16 @@ function parseWebhook(): Result<TelephonyWebhook> {
   );
 }
 
+/** No webhook ever names a browser call, so none routes to a workspace. */
+function routeWebhook(): WebhookRouting | null {
+  return null;
+}
+
+/** Browser calls report no carrier status. */
+function callStatus(): CallStatus | null {
+  return null;
+}
+
 /** Browser calls have no carrier, so there is never a carrier recording to download. */
 function authorizeRecording(): Result<RecordingAuthorization> {
   return err(
@@ -320,6 +332,8 @@ export const webAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
+  routeWebhook,
+  callStatus,
   authorizeRecording,
   /**
    * The client is told where to connect when the call is created, so there is nothing to

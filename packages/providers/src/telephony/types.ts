@@ -1,5 +1,6 @@
-import type { AppError, AudioProfile, LiveCallEvent, Result } from "@voxai/core";
+import type { AppError, AudioProfile, CallStatus, LiveCallEvent, Result } from "@voxai/core";
 import type { AudioChunk, Credentials } from "../types";
+import type { TelephonyWebhookKind } from "./routes";
 
 /**
  * The telephony contract: placing calls, and the media stream once one connects.
@@ -148,8 +149,9 @@ export type TelephonyWebhook =
        * The carrier's status, in its own words where it reports one (Twilio's `no-answer`,
        * Vonage's `unanswered`). A carrier that tags events instead (Telnyx) or reports the
        * outcome on a different field (Exotel's `answered`) has its adapter emit the closest
-       * of those words. Mapping to our `CallStatus` belongs to the engine, which knows what
-       * state the call was already in.
+       * of those words. The adapter's own `callStatus` maps it onto our `CallStatus`; the
+       * engine then applies the transition rules, since it knows what state the call was
+       * already in.
        */
       readonly providerStatus: string;
       readonly durationSec?: number;
@@ -182,6 +184,15 @@ export type IncomingCallAnswer =
  */
 export type RecordingAuthorization =
   { readonly kind: "header"; readonly authorization: string } | { readonly kind: "anonymous" };
+
+/**
+ * Which workspace an unverified webhook concerns, read before its signature can be
+ * checked (the signature needs that workspace's secret). An incoming call names one of
+ * our numbers, in E.164; a status change names the carrier's call id.
+ */
+export type WebhookRouting =
+  | { readonly kind: "number"; readonly dialled: string }
+  | { readonly kind: "call"; readonly providerCallId: string };
 
 export type TelephonyAdapter = {
   readonly providerId: string;
@@ -259,6 +270,27 @@ export type TelephonyAdapter = {
     /** The exact public URL the provider posted to. Twilio signs it. */
     readonly url: string;
   }) => Result<TelephonyWebhook>;
+
+  /**
+   * Reads the routing key from an unverified webhook, the same way `parseWebhook` reads the
+   * verified one, so the two cannot disagree about which field or encoding counts.
+   *
+   * Nothing it returns is trusted: the engine uses it for one lookup, verifies the request
+   * with that workspace's credentials, and then checks the verified event names the same
+   * number or call. Null when the request carries no usable key.
+   */
+  readonly routeWebhook: (params: {
+    readonly rawBody: string;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly endpoint: TelephonyWebhookKind;
+  }) => WebhookRouting | null;
+
+  /**
+   * This carrier's status vocabulary mapped onto `CallStatus`, or null for a string that
+   * changes nothing (a progress event, or one the carrier added later). The engine still
+   * decides whether the call may move to that status.
+   */
+  readonly callStatus: (providerStatus: string) => CallStatus | null;
 
   /**
    * How the worker should authorize downloading `recordingUrl`.

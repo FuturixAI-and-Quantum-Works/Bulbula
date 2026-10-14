@@ -1,9 +1,18 @@
 import { verify } from "node:crypto";
-import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
+import {
+  appError,
+  audioProfileFor,
+  err,
+  ok,
+  type AudioProfile,
+  type CallStatus,
+  type Result,
+} from "@voxai/core";
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
 import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
+import type { TelephonyWebhookKind } from "./routes";
 import type {
   CarrierNumber,
   IncomingCallAnswer,
@@ -14,17 +23,21 @@ import type {
   RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
+  WebhookRouting,
 } from "./types";
 import {
+  callStatusFrom,
   decodeBase64Audio,
   encodeBase64Audio,
   fetchParsed,
+  firstPresentField,
   isCredentialedRecordingHost,
   maxListedNumbers,
   providerRequest,
   readHeader,
   safeJsonParse,
   unsupportedOperation,
+  unverifiedFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -600,6 +613,53 @@ function normaliseWebhook(event: TelnyxEvent): Result<TelephonyWebhook> {
   });
 }
 
+// ------------------------------------------------------------ routing and status
+
+/** Telnyx's envelope, as far as routing needs it. `parseWebhook` reads the whole of it. */
+const unverifiedEnvelopeSchema = z.object({
+  data: z.object({ payload: unverifiedFieldsSchema }),
+});
+
+/**
+ * The routing key of an unverified webhook, read from the JSON envelope's `data.payload` as
+ * `parseWebhook` reads it: an incoming call's `to`, a status change's `call_control_id`.
+ * Never `call_leg_id`: `placeCall` stores the call control id, so a leg id would match
+ * nothing.
+ */
+function routeWebhook(params: {
+  readonly rawBody: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly endpoint: TelephonyWebhookKind;
+}): WebhookRouting | null {
+  const envelope = unverifiedEnvelopeSchema.safeParse(safeJsonParse(params.rawBody));
+  if (!envelope.success) return null;
+  const fields = envelope.data.data.payload;
+
+  if (params.endpoint === "incoming") {
+    const dialled = firstPresentField(fields, ["to"]);
+    return dialled === undefined ? null : { kind: "number", dialled };
+  }
+  const providerCallId = firstPresentField(fields, ["call_control_id"]);
+  return providerCallId === undefined ? null : { kind: "call", providerCallId };
+}
+
+/**
+ * The status words `telnyxStatus` emits, keyed in normalised form. Every other event type,
+ * `call.initiated` included, changes nothing.
+ */
+const telnyxCallStatuses: ReadonlyMap<string, CallStatus> = new Map<string, CallStatus>([
+  ["answered", "in_progress"],
+  ["completed", "completed"],
+  ["busy", "busy"],
+  ["no_answer", "no_answer"],
+  ["rejected", "rejected"],
+  ["canceled", "canceled"],
+]);
+
+function callStatus(providerStatus: string): CallStatus | null {
+  return callStatusFrom(telnyxCallStatuses, providerStatus);
+}
+
 // ---------------------------------------------------------------- media frames
 
 /**
@@ -1049,6 +1109,8 @@ export const telnyxAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
+  routeWebhook,
+  callStatus,
   authorizeRecording,
   answerIncoming,
   attachMediaSocket,

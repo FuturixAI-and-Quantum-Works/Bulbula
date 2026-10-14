@@ -313,14 +313,19 @@ test("Plivo webhook: an answer webhook with bare numbers reports them in E.164",
 });
 
 test("Plivo webhook: routing and the verified event agree on the dialled number", () => {
-  // The engine routes by `toE164(To)` and then checks the verified event's `to` against
+  // The engine routes by `routeWebhook` and then checks the verified event's `to` against
   // it, so rewriting only one side would refuse every inbound call.
   for (const To of ["14155555678", "+14155555678"]) {
     const result = parseAnswer({ From: "14155551234", To });
 
     assert.ok(result.ok, To);
     assert.ok(result.value.type === "incoming_call", To);
-    assert.equal(plivoAdapter.toE164?.(To), result.value.to, To);
+    const routing = plivoAdapter.routeWebhook({
+      rawBody: formBody({ CallUUID: "33333333-3333-3333-3333-333333333333", To }),
+      headers: {},
+      endpoint: "incoming",
+    });
+    assert.deepEqual(routing, { kind: "number", dialled: result.value.to }, To);
   }
 });
 
@@ -751,4 +756,97 @@ test("Plivo setInboundUrl: a refused number update is an Err", async (t) => {
   });
   assert.ok(result !== undefined && !result.ok);
   assert.match(result.error.message, /404/);
+});
+
+// ---- routing and status
+
+/** Verifies a signed form webhook, then reads its routing key from the same request. */
+function parseAndRoute(params: Readonly<Record<string, string>>, endpoint: "incoming" | "status") {
+  const rawBody = formBody(params);
+  const headers = {
+    "X-Plivo-Signature-V3": referencePostSignature(webhookUrl, params, nonce),
+    "X-Plivo-Signature-V3-Nonce": nonce,
+  };
+  const parsed = plivoAdapter.parseWebhook({ rawBody, headers, credentials, url: webhookUrl });
+  assert.ok(parsed.ok, "the fixture verifies");
+  return {
+    event: parsed.value,
+    routing: plivoAdapter.routeWebhook({ rawBody, headers, endpoint }),
+  };
+}
+
+test("Plivo routing: a status callback routes by the call the verified event names", () => {
+  const { event, routing } = parseAndRoute(statusParams, "status");
+  assert.deepEqual(routing, { kind: "call", providerCallId: event.providerCallId });
+});
+
+test("Plivo routing: an answer webhook routes by the number the verified event names", () => {
+  const { event, routing } = parseAndRoute(
+    {
+      CallUUID: "22222222-2222-2222-2222-222222222222",
+      Event: "StartApp",
+      From: "+14155551234",
+      To: "+14155555678",
+    },
+    "incoming",
+  );
+  assert.ok(event.type === "incoming_call");
+  assert.deepEqual(routing, { kind: "number", dialled: event.to });
+});
+
+test("Plivo routing: the Record API callback routes by its call_uuid", () => {
+  const { event, routing } = parseAndRoute(
+    {
+      call_uuid: "live-uuid",
+      record_url: "https://media.plivo.com/recording.mp3",
+      recording_duration: "42",
+    },
+    "status",
+  );
+  assert.equal(event.type, "recording_ready");
+  assert.deepEqual(routing, { kind: "call", providerCallId: "live-uuid" });
+});
+
+test("Plivo routing: an empty or missing key routes nowhere", () => {
+  const headers = {};
+  assert.equal(
+    plivoAdapter.routeWebhook({ rawBody: "CallUUID=&call_uuid=", headers, endpoint: "status" }),
+    null,
+  );
+  assert.equal(
+    plivoAdapter.routeWebhook({ rawBody: "From=14155551234", headers, endpoint: "incoming" }),
+    null,
+  );
+});
+
+test("Plivo callStatus: every status in its table maps", () => {
+  const expected = {
+    queued: "queued",
+    initiated: "initiated",
+    ringing_initiated: "initiated",
+    ringing: "ringing",
+    early_media: "ringing",
+    in_progress: "in_progress",
+    answered: "in_progress",
+    in_progress_answered: "in_progress",
+    completed: "completed",
+    hangup: "completed",
+    no_answer: "no_answer",
+    timeout: "no_answer",
+    busy: "busy",
+    rejected: "rejected",
+    declined: "rejected",
+    canceled: "canceled",
+    cancelled: "canceled",
+    failed: "failed",
+  } as const;
+  for (const [status, callStatus] of Object.entries(expected)) {
+    assert.equal(plivoAdapter.callStatus(status), callStatus, status);
+  }
+});
+
+test("Plivo callStatus: spelling variants map the same, and an unknown word maps to null", () => {
+  assert.equal(plivoAdapter.callStatus("No-Answer"), "no_answer");
+  assert.equal(plivoAdapter.callStatus("in progress"), "in_progress");
+  assert.equal(plivoAdapter.callStatus("machine"), null);
 });

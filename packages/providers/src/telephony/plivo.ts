@@ -1,10 +1,18 @@
 import { createHmac } from "node:crypto";
-import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
+import {
+  appError,
+  audioProfileFor,
+  err,
+  ok,
+  type AudioProfile,
+  type CallStatus,
+  type Result,
+} from "@voxai/core";
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
 import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
-import { plivoTransferUrl } from "./routes";
+import { plivoTransferUrl, type TelephonyWebhookKind } from "./routes";
 import type {
   CarrierNumber,
   MediaEvent,
@@ -14,13 +22,16 @@ import type {
   RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
+  WebhookRouting,
 } from "./types";
 import {
   anySignatureMatches,
   basicAuthHeader,
+  callStatusFrom,
   decodeBase64Audio,
   encodeBase64Audio,
   fetchParsed,
+  firstPresentField,
   formParamsRecord,
   groupedFormParams,
   isCredentialedRecordingHost,
@@ -29,6 +40,7 @@ import {
   readHeader,
   safeJsonParse,
   unsupportedOperation,
+  unverifiedFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -699,6 +711,59 @@ function parseWebhook(params: {
   return ok(statusWebhook(payload, payload.CallStatus));
 }
 
+// ------------------------------------------------------------ routing and status
+
+/**
+ * The routing key of an unverified webhook, read from the form body as `parseWebhook` reads
+ * it: an incoming call's `To` in E.164, a status change's `CallUUID`, or the Record API
+ * callback's `call_uuid`.
+ */
+function routeWebhook(params: {
+  readonly rawBody: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly endpoint: TelephonyWebhookKind;
+}): WebhookRouting | null {
+  const parsed = unverifiedFieldsSchema.safeParse(formParamsRecord(params.rawBody));
+  if (!parsed.success) return null;
+  const fields = parsed.data;
+
+  if (params.endpoint === "incoming") {
+    const dialled = firstPresentField(fields, ["To"]);
+    return dialled === undefined ? null : { kind: "number", dialled: plivoNumberToE164(dialled) };
+  }
+  const providerCallId = firstPresentField(fields, ["CallUUID", "call_uuid"]);
+  return providerCallId === undefined ? null : { kind: "call", providerCallId };
+}
+
+/**
+ * Plivo's call statuses, keyed in normalised form. The same entries as Twilio's table, for
+ * the same reason: both came from the engine's first, shared table.
+ */
+const plivoCallStatuses: ReadonlyMap<string, CallStatus> = new Map<string, CallStatus>([
+  ["queued", "queued"],
+  ["initiated", "initiated"],
+  ["ringing_initiated", "initiated"],
+  ["ringing", "ringing"],
+  ["early_media", "ringing"],
+  ["in_progress", "in_progress"],
+  ["answered", "in_progress"],
+  ["in_progress_answered", "in_progress"],
+  ["completed", "completed"],
+  ["hangup", "completed"],
+  ["no_answer", "no_answer"],
+  ["timeout", "no_answer"],
+  ["busy", "busy"],
+  ["rejected", "rejected"],
+  ["declined", "rejected"],
+  ["canceled", "canceled"],
+  ["cancelled", "canceled"],
+  ["failed", "failed"],
+]);
+
+function callStatus(providerStatus: string): CallStatus | null {
+  return callStatusFrom(plivoCallStatuses, providerStatus);
+}
+
 // ---------------------------------------------------------------- media frames
 
 /**
@@ -1325,6 +1390,8 @@ export const plivoAdapter: TelephonyAdapter = {
   transferCall,
   startRecording,
   parseWebhook,
+  routeWebhook,
+  callStatus,
   toE164: plivoNumberToE164,
   authorizeRecording,
   answerIncoming: async (params) =>

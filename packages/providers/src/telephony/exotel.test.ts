@@ -329,3 +329,93 @@ test("Exotel chunking: whole 320-byte multiples of at least 3.2KB, padded on flu
   assert.equal(flushed.chunks[0]?.[200], 0, "padded with silence");
   assert.equal(flushed.rest.byteLength, 0);
 });
+
+// ---- routing and status
+
+test("Exotel routing: a terminal callback routes by the call the verified event names", () => {
+  const headers = { "content-type": "application/json" };
+  const parsed = exotelAdapter.parseWebhook({
+    rawBody: terminalCallback,
+    headers,
+    credentials,
+    url: statusUrl,
+  });
+  assert.ok(parsed.ok);
+  assert.deepEqual(
+    exotelAdapter.routeWebhook({ rawBody: terminalCallback, headers, endpoint: "status" }),
+    { kind: "call", providerCallId: parsed.value.providerCallId },
+  );
+});
+
+test("Exotel routing: an applet lookup routes by the number the verified event names", () => {
+  const query =
+    "CallSid=sid-in&CallFrom=09876543210&CallTo=08030752400&From=09876543210&To=08030752400&Direction=incoming";
+  const rawBody = `secret=${credentials.webhookSecret}&${query}`;
+  const parsed = exotelAdapter.parseWebhook({
+    rawBody,
+    headers: {},
+    credentials,
+    url: `https://engine.voxai.test/webhook/exotel/incoming?${rawBody}`,
+  });
+  assert.ok(parsed.ok && parsed.value.type === "incoming_call");
+  assert.deepEqual(exotelAdapter.routeWebhook({ rawBody, headers: {}, endpoint: "incoming" }), {
+    kind: "number",
+    dialled: parsed.value.to,
+  });
+});
+
+test("Exotel routing: CallTo stands in for a missing To, in E.164", () => {
+  assert.deepEqual(
+    exotelAdapter.routeWebhook({
+      rawBody: "CallSid=sid-in&CallFrom=09876543210&CallTo=08030752400",
+      headers: {},
+      endpoint: "incoming",
+    }),
+    { kind: "number", dialled: "+918030752400" },
+  );
+});
+
+test("Exotel routing: a lowercase to, an empty CallSid or no key routes nowhere", () => {
+  assert.equal(
+    exotelAdapter.routeWebhook({
+      rawBody: JSON.stringify({ CallSid: "sid-in", to: "08030752400" }),
+      headers: { "content-type": "application/json" },
+      endpoint: "incoming",
+    }),
+    null,
+  );
+  assert.equal(
+    exotelAdapter.routeWebhook({
+      rawBody: "CallSid=&Status=completed",
+      headers: {},
+      endpoint: "status",
+    }),
+    null,
+  );
+  assert.equal(
+    exotelAdapter.routeWebhook({ rawBody: "Status=completed", headers: {}, endpoint: "status" }),
+    null,
+  );
+});
+
+test("Exotel callStatus: every status in its table maps", () => {
+  const expected = {
+    answered: "in_progress",
+    in_progress: "in_progress",
+    ringing: "ringing",
+    completed: "completed",
+    busy: "busy",
+    no_answer: "no_answer",
+    failed: "failed",
+    canceled: "canceled",
+  } as const;
+  for (const [status, callStatus] of Object.entries(expected)) {
+    assert.equal(exotelAdapter.callStatus(status), callStatus, status);
+  }
+});
+
+test("Exotel callStatus: spelling variants map the same, and an unknown word maps to null", () => {
+  assert.equal(exotelAdapter.callStatus("No-Answer"), "no_answer");
+  assert.equal(exotelAdapter.callStatus("in progress"), "in_progress");
+  assert.equal(exotelAdapter.callStatus("machine"), null);
+});

@@ -12,8 +12,8 @@ import {
 } from "../../../lib/knowledge-mutations";
 
 /**
- * Knowledge base actions: thin adapters over `lib/knowledge-mutations`, which says why
- * sources stay `pending` and why only URL sources are accepted.
+ * Knowledge base actions: thin adapters over `lib/knowledge-mutations`, which says how
+ * sources are queued for indexing and why only URL sources are accepted.
  */
 
 export type KnowledgeActionResult = ActionResult<{ readonly status: "ok" }>;

@@ -1,14 +1,21 @@
 import { and, count, eq } from "drizzle-orm";
-import { allProviders, planEmbeddingChange, type EmbeddingConfig } from "@voxai/core";
-import { isUniqueViolation, schema, type DatabaseExecutor } from "@voxai/db";
+import {
+  allProviders,
+  knowledgeIngestKey,
+  planEmbeddingChange,
+  type EmbeddingConfig,
+} from "@voxai/core";
+import { enqueueJob, isUniqueViolation, schema, type DatabaseExecutor } from "@voxai/db";
 import type { ActionResult } from "./action-result";
 
 /**
  * Knowledge base mutations.
  *
- * Nothing in the web app enqueues `knowledge.ingest`, and the worker's scheduler does not
- * sweep for unqueued sources, so a source written here stays `pending`. The UI says
- * "Waiting to index" rather than faking progress.
+ * A source written here is queued for indexing (`knowledge.ingest`) in the same
+ * transaction that writes it, so it never waits on a job that was never queued. The
+ * worker's scheduler also re-queues any source still `pending`, which covers a job lost
+ * to a bug. Until the worker picks it up the UI says "Waiting to index" rather than
+ * faking progress.
  *
  * Only URL sources are accepted. A `file` source needs its bytes in object storage, which
  * only the worker's environment configures, so a row written here would point nowhere.
@@ -76,8 +83,11 @@ export async function createWorkspaceKnowledgeBase(
 }
 
 /**
- * Adds a URL source to a knowledge base. The row is written `pending`; see this file's
- * header.
+ * Adds a URL source to a knowledge base in the workspace and queues it for indexing.
+ *
+ * One transaction: the source row, the base going back to `pending` when it was `ready`,
+ * and the `knowledge.ingest` job. Either all three commit or none do, so a source is
+ * never left waiting on a job that was never queued.
  */
 export async function addWorkspaceUrlSource(
   db: DatabaseExecutor,
@@ -105,50 +115,64 @@ export async function addWorkspaceUrlSource(
     return { status: "error", message: "Only http and https pages can be added." };
   }
 
-  // Workspace-scoped, which is the ownership check: another tenant's base id is not
-  // found rather than being written to.
-  const baseRows = await db
-    .select({ id: schema.knowledgeBase.id })
-    .from(schema.knowledgeBase)
-    .where(
-      and(
-        eq(schema.knowledgeBase.id, knowledgeBaseId),
-        eq(schema.knowledgeBase.workspaceId, workspaceId),
-      ),
-    )
-    .limit(1);
+  return db.transaction(async (tx): Promise<KnowledgeMutationResult> => {
+    // Workspace-scoped, which is the ownership check: another tenant's base id is not
+    // found rather than being written to.
+    const baseRows = await tx
+      .select({ id: schema.knowledgeBase.id })
+      .from(schema.knowledgeBase)
+      .where(
+        and(
+          eq(schema.knowledgeBase.id, knowledgeBaseId),
+          eq(schema.knowledgeBase.workspaceId, workspaceId),
+        ),
+      )
+      .limit(1);
 
-  if (baseRows.length === 0) {
-    return { status: "error", message: "That knowledge base is not in this workspace." };
-  }
+    if (baseRows.length === 0) {
+      return { status: "error", message: "That knowledge base is not in this workspace." };
+    }
 
-  await db.insert(schema.knowledgeSource).values({
-    knowledgeBaseId,
-    kind: "url",
-    origin: parsedUrl.toString(),
-    status: "pending",
-  });
+    const [source] = await tx
+      .insert(schema.knowledgeSource)
+      .values({
+        knowledgeBaseId,
+        kind: "url",
+        origin: parsedUrl.toString(),
+        status: "pending",
+      })
+      .returning({ id: schema.knowledgeSource.id });
+    if (source === undefined) {
+      throw new Error(`Knowledge source insert returned no row for base ${knowledgeBaseId}`);
+    }
 
-  /*
-    The base goes back to `pending` too, when it was `ready`.
+    /*
+      The base goes back to `pending` too, when it was `ready`.
 
-    A base with a new unindexed source is not fully searchable, and leaving it `ready`
-    would tell the user the agent can quote from something it cannot see. `markBase` in
-    the ingester takes the same position from the other direction: a base is only `ready`
-    when no source is still pending or processing.
-  */
-  await db
-    .update(schema.knowledgeBase)
-    .set({ status: "pending", errorMessage: null })
-    .where(
-      and(
-        eq(schema.knowledgeBase.id, knowledgeBaseId),
-        eq(schema.knowledgeBase.workspaceId, workspaceId),
-        eq(schema.knowledgeBase.status, "ready"),
-      ),
+      A base with a new unindexed source is not fully searchable, and leaving it `ready`
+      would tell the user the agent can quote from something it cannot see. `markBase` in
+      the ingester takes the same position from the other direction: a base is only `ready`
+      when no source is still pending or processing.
+    */
+    await tx
+      .update(schema.knowledgeBase)
+      .set({ status: "pending", errorMessage: null })
+      .where(
+        and(
+          eq(schema.knowledgeBase.id, knowledgeBaseId),
+          eq(schema.knowledgeBase.workspaceId, workspaceId),
+          eq(schema.knowledgeBase.status, "ready"),
+        ),
+      );
+
+    await enqueueJob(
+      tx,
+      { kind: "knowledge.ingest", payload: { workspaceId, knowledgeBaseId, sourceId: source.id } },
+      { idempotencyKey: knowledgeIngestKey(source.id) },
     );
 
-  return { status: "ok" };
+    return { status: "ok" };
+  });
 }
 
 export type UpdateEmbeddingSettingsResult = ActionResult<
@@ -256,13 +280,27 @@ export async function updateWorkspaceEmbeddingSettings(
       return { status: "saved", isReindexing: false } as const;
     }
 
-    // `reembed`. The sources go back to `pending` and wait for the worker, with the
-    // same limitation adding a source has: see this file's header.
+    // `reembed`. The sources go back to `pending` and are queued for indexing again in
+    // this transaction, as adding a source is: see this file's header.
     const sources = await tx
       .update(schema.knowledgeSource)
       .set({ status: "pending", errorMessage: null, chunkCount: 0 })
       .where(eq(schema.knowledgeSource.knowledgeBaseId, knowledgeBaseId))
       .returning({ id: schema.knowledgeSource.id });
+
+    // The key deduplicates against a live job. If an ingest for a source is still
+    // running, the enqueue returns that job, which then hits the ingester's "embedding
+    // settings changed during ingest" guard and retries with the new model.
+    for (const source of sources) {
+      await enqueueJob(
+        tx,
+        {
+          kind: "knowledge.ingest",
+          payload: { workspaceId, knowledgeBaseId, sourceId: source.id },
+        },
+        { idempotencyKey: knowledgeIngestKey(source.id) },
+      );
+    }
 
     await tx
       .update(schema.knowledgeBase)

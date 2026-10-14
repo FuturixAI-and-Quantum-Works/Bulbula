@@ -10,6 +10,11 @@ import { findProvider, isRunnable, type AgentConfig, type ProviderKind } from "@
  *
  * Pure on purpose. The page loads the inputs and this decides, which keeps every rule
  * testable without a database.
+ *
+ * Builds on callability rather than replacing it. Whether the engine will start a call
+ * at all (not archived, saved at least once) is `agentCallability` in `@voxai/core`,
+ * which the engine and the campaign controls share. The blockers here are the extra
+ * checks a call needs to actually work: a voice, a prompt, connected providers, a number.
  */
 
 export type Blocker = {

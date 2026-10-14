@@ -1,5 +1,6 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
+  agentCallability,
   agentConfigSchema,
   appError,
   err,
@@ -148,43 +149,41 @@ export async function resolveCurrentVersion(params: {
   const db = getDb();
 
   const rows = await db
-    .select({ currentVersion: schema.agent.currentVersion })
+    .select({ currentVersion: schema.agent.currentVersion, archivedAt: schema.agent.archivedAt })
     .from(schema.agent)
     .where(
-      and(
-        eq(schema.agent.workspaceId, params.workspaceId),
-        eq(schema.agent.id, params.agentId),
-        // An archived agent must not take new calls. Archiving is the soft delete that
-        // exists so call history survives, and a call placed against one would be
-        // billed to a customer who believes the agent is gone.
-        isNull(schema.agent.archivedAt),
-      ),
+      and(eq(schema.agent.workspaceId, params.workspaceId), eq(schema.agent.id, params.agentId)),
     )
     .limit(1);
 
-  const row = rows[0];
-  if (row === undefined) {
-    return err(
-      appError("not_found", "This agent does not exist, or has been archived.", {
-        details: { agentId: params.agentId },
-        retryable: false,
-      }),
-    );
-  }
-
-  if (row.currentVersion === null) {
+  // The same predicate the dashboard uses to refuse a campaign, so the two cannot
+  // disagree about whether an agent may take a call.
+  const callability = agentCallability(rows[0]);
+  switch (callability.status) {
+    case "callable":
+      return ok(callability.version);
+    // An archived agent must not take new calls. Archiving is the soft delete that
+    // exists so call history survives, and a call placed against one would be billed
+    // to a customer who believes the agent is gone.
+    case "archived":
+    case "missing":
+      return err(
+        appError("not_found", "This agent does not exist, or has been archived.", {
+          details: { agentId: params.agentId },
+          retryable: false,
+        }),
+      );
     // Nullable because "an agent exists as a draft before its first save, and a draft
     // cannot be called."
-    return err(
-      appError(
-        "invalid_state",
-        "This agent has never been saved, so there is no configuration to run. Save it before placing a call.",
-        { details: { agentId: params.agentId }, retryable: false },
-      ),
-    );
+    case "draft":
+      return err(
+        appError(
+          "invalid_state",
+          "This agent has never been saved, so there is no configuration to run. Save it before placing a call.",
+          { details: { agentId: params.agentId }, retryable: false },
+        ),
+      );
   }
-
-  return ok(row.currentVersion);
 }
 
 /**

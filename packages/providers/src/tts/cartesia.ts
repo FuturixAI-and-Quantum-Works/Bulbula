@@ -14,6 +14,7 @@ import {
   socketOpen,
   type ProviderRequest,
 } from "../http";
+import { endpointProbe, type CredentialProbe, type RestEndpoint } from "../probe";
 import type {
   Credentials,
   SynthesisEvent,
@@ -49,14 +50,12 @@ const API_VERSION = "2026-08-14";
 /**
  * Cartesia's REST base URL and the headers every REST request carries.
  *
- * Exported for the credential probe in `verify.ts`, so the probe authenticates
+ * Shared by `listVoices` and the credential probe below, so the probe authenticates
  * exactly as `listVoices` does. The streaming socket cannot send headers and puts the
  * same key in its query instead; the probe must not, so this is the closest auth path
  * a probe may test.
  */
-export function cartesiaRestEndpoint(
-  credentials: Credentials,
-): Result<{ readonly baseUrl: string; readonly headers: Readonly<Record<string, string>> }> {
+export function cartesiaRestEndpoint(credentials: Credentials): Result<RestEndpoint> {
   const apiKey = requireCredential(credentials, PROVIDER_ID, "apiKey");
   if (!apiKey.ok) return apiKey;
   return ok({
@@ -64,6 +63,13 @@ export function cartesiaRestEndpoint(
     headers: { authorization: `Bearer ${apiKey.value}`, "Cartesia-Version": API_VERSION },
   });
 }
+
+/** Cartesia: the voice list, with the same headers `listVoices` sends. */
+export const cartesiaCredentialProbe: CredentialProbe = endpointProbe({
+  providerId: PROVIDER_ID,
+  endpoint: cartesiaRestEndpoint,
+  path: "/voices",
+});
 
 // -------------------------------------------------------------- wire schemas
 

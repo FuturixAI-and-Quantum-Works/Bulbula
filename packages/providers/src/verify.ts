@@ -10,7 +10,7 @@ import {
   type RunnableTelephonyProviderId,
   type RunnableTtsProviderId,
 } from "@voxai/core";
-import { azureCredentials } from "./azure-speech";
+import { azureSpeechCredentialProbe } from "./azure-speech";
 import { requireCredential } from "./http";
 import { anthropicCredentialProbe } from "./llm/anthropic";
 import { geminiCredentialProbe } from "./llm/gemini";
@@ -22,7 +22,7 @@ import {
 import { assemblyCredentialProbe } from "./stt/assembly";
 import { probeGoogleSpeech } from "./stt/google";
 import { exotelAccountUrl, exotelApiHost, exotelWebhookSecret } from "./telephony/exotel";
-import { cartesiaRestEndpoint } from "./tts/cartesia";
+import { cartesiaCredentialProbe } from "./tts/cartesia";
 import { deepgramCredentialProbe } from "./tts/deepgram";
 import { elevenLabsCredentialProbe } from "./tts/elevenlabs";
 import { googleSynthesizerAdapter } from "./tts/google";
@@ -83,40 +83,6 @@ function chatCompletionsProbe(provider: OpenAiCompatibleProvider): Probe {
 }
 
 const openAiProbe = chatCompletionsProbe(compatible.openai);
-
-/** Cartesia: the voice list, with the same headers `listVoices` sends. */
-const cartesiaProbe: Probe = async ({ credentials, signal }) => {
-  const endpoint = cartesiaRestEndpoint(credentials);
-  if (!endpoint.ok) return endpoint;
-
-  return probeRequest({
-    url: `${endpoint.value.baseUrl}/voices`,
-    headers: endpoint.value.headers,
-    providerId: "cartesia",
-    signal,
-  });
-};
-
-/**
- * Azure Speech, for both transcription and synthesis.
- *
- * The token endpoint is a `POST` with no body, which is Azure's design rather than
- * ours. It is free and region-scoped, so it also catches a valid key paired with the
- * wrong region — a misconfiguration that otherwise presents as calls failing in one
- * deployment and working in another.
- */
-const azureSpeechProbe: Probe = async ({ credentials, signal }) => {
-  const azure = azureCredentials(credentials);
-  if (!azure.ok) return azure;
-
-  return probeRequest({
-    url: `https://${azure.value.region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
-    method: "POST",
-    headers: { "Ocp-Apim-Subscription-Key": azure.value.apiKey },
-    providerId: "azure-speech",
-    signal,
-  });
-};
 
 /**
  * Sarvam, for transcription, the LLM and synthesis, which share one key.
@@ -265,7 +231,7 @@ const probes = {
     elevenlabs: elevenLabsCredentialProbe,
     gemini: geminiCredentialProbe("gemini"),
     assembly: assemblyCredentialProbe,
-    "azure-speech": azureSpeechProbe,
+    "azure-speech": azureSpeechCredentialProbe,
     sarvam: sarvamProbe,
     smallest: smallestCredentialProbe,
     google: ({ credentials }) => probeGoogleSpeech(credentials),
@@ -288,10 +254,10 @@ const probes = {
   },
   tts: {
     elevenlabs: elevenLabsCredentialProbe,
-    cartesia: cartesiaProbe,
+    cartesia: cartesiaCredentialProbe,
     deepgram: deepgramCredentialProbe,
     openai: openAiProbe,
-    "azure-speech": azureSpeechProbe,
+    "azure-speech": azureSpeechCredentialProbe,
     sarvam: sarvamProbe,
     smallest: smallestCredentialProbe,
     google: googleTextToSpeechProbe,

@@ -18,6 +18,7 @@ import {
   SpeechSynthesizer,
 } from "microsoft-cognitiveservices-speech-sdk";
 import { requireCredential } from "./http";
+import { probeRequest, type CredentialProbe } from "./probe";
 import type { Credentials } from "./types";
 
 /**
@@ -64,6 +65,27 @@ export function azureCredentials(credentials: Credentials): Result<AzureCredenti
   }
   return ok({ apiKey: apiKey.value, region: name });
 }
+
+/**
+ * Azure Speech, for both transcription and synthesis.
+ *
+ * The token endpoint is a `POST` with no body, which is Azure's design rather than
+ * ours. It is free and region-scoped, so it also catches a valid key paired with the
+ * wrong region — a misconfiguration that otherwise presents as calls failing in one
+ * deployment and working in another.
+ */
+export const azureSpeechCredentialProbe: CredentialProbe = async ({ credentials, signal }) => {
+  const azure = azureCredentials(credentials);
+  if (!azure.ok) return azure;
+
+  return probeRequest({
+    url: `https://${azure.value.region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
+    method: "POST",
+    headers: { "Ocp-Apim-Subscription-Key": azure.value.apiKey },
+    providerId: PROVIDER_ID,
+    signal,
+  });
+};
 
 // ------------------------------------------------------------------- errors
 

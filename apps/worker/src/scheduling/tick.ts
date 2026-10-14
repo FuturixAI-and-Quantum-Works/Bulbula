@@ -1,6 +1,7 @@
 import {
   callGuardrailsSchema,
   campaignRunKey,
+  knowledgeIngestKey,
   recordingFetchKey,
   retryConfigSchema,
   usageRollupKey,
@@ -29,8 +30,8 @@ import { sweepExpired } from "./sweep";
  * twice-harmful:
  *
  * - **Enqueueing** is deduplicated by a key derived from the work
- *   (`campaign-run:<id>`, `recording:<callId>`, `usage-rollup:<day>`), never from the
- *   clock. Two overlapping ticks that both notice the same due campaign produce one
+ *   (`campaign-run:<id>`, `recording:<callId>`, `kb-ingest:<sourceId>`,
+ *   `usage-rollup:<day>`), never from the clock. Two overlapping ticks that both notice the same due campaign produce one
  *   job. This is the property the idempotency test asserts directly.
  * - **Retry scheduling** is a conditional `UPDATE` that only matches a contact still
  *   in a state that needs scheduling, so the second tick's update matches nothing.
@@ -55,6 +56,7 @@ import { sweepExpired } from "./sweep";
 const MAX_CAMPAIGNS = 100;
 const MAX_RETRY_CONTACTS = 500;
 const MAX_RECORDINGS = 200;
+const MAX_KNOWLEDGE_SOURCES = 200;
 
 export type TickDependencies = {
   readonly queue: JobQueue;
@@ -70,6 +72,7 @@ export type TickSummary = {
   readonly retriesScheduled: number;
   readonly retriesExhausted: number;
   readonly recordingsEnqueued: number;
+  readonly knowledgeSourcesEnqueued: number;
   readonly sessionsSwept: number;
   readonly verificationsSwept: number;
   readonly rollupsEnqueued: number;
@@ -103,6 +106,11 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
   );
   failedSteps = recordings.failedSteps;
 
+  const knowledge = await step(logger, "enqueue_knowledge_ingests", failedSteps, () =>
+    enqueueKnowledgeIngests(dependencies),
+  );
+  failedSteps = knowledge.failedSteps;
+
   const swept = await step(logger, "sweep_expired", failedSteps, () =>
     sweepExpired({ logger, now }),
   );
@@ -119,6 +127,7 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
     retriesScheduled: retries.value?.scheduled ?? 0,
     retriesExhausted: retries.value?.exhausted ?? 0,
     recordingsEnqueued: recordings.value?.enqueued ?? 0,
+    knowledgeSourcesEnqueued: knowledge.value?.enqueued ?? 0,
     sessionsSwept: swept.value?.sessions ?? 0,
     verificationsSwept: swept.value?.verifications ?? 0,
     rollupsEnqueued: rollups.value?.enqueued ?? 0,
@@ -412,6 +421,46 @@ async function enqueueRecordings(params: {
     if (!result.deduplicated) enqueued += 1;
   }
 
+  return { enqueued };
+}
+
+/**
+ * Enqueues an ingest for every knowledge source still waiting to be indexed.
+ *
+ * The web app enqueues when it writes a source, in the same transaction. This is the
+ * reconciler behind it, like `enqueueRecordings`: a job lost to a bug, or a source
+ * written before the web app enqueued at all, is re-created here from the source's own
+ * status. Keyed on the source, so a source whose job is already queued deduplicates.
+ *
+ * Only `pending`. A source left `processing` by a crashed worker is retried by the job's
+ * own lease, which outlives the crash.
+ */
+async function enqueueKnowledgeIngests(params: {
+  readonly queue: JobQueue;
+}): Promise<{ readonly enqueued: number }> {
+  const db = getDb();
+  const pending = await db
+    .select({
+      sourceId: schema.knowledgeSource.id,
+      knowledgeBaseId: schema.knowledgeSource.knowledgeBaseId,
+      workspaceId: schema.knowledgeBase.workspaceId,
+    })
+    .from(schema.knowledgeSource)
+    .innerJoin(
+      schema.knowledgeBase,
+      eq(schema.knowledgeBase.id, schema.knowledgeSource.knowledgeBaseId),
+    )
+    .where(eq(schema.knowledgeSource.status, "pending"))
+    .limit(MAX_KNOWLEDGE_SOURCES);
+
+  let enqueued = 0;
+  for (const source of pending) {
+    const result = await params.queue.enqueue(
+      { kind: "knowledge.ingest", payload: source },
+      { idempotencyKey: knowledgeIngestKey(source.sourceId) },
+    );
+    if (!result.deduplicated) enqueued += 1;
+  }
   return { enqueued };
 }
 

@@ -79,13 +79,18 @@ services:
         do sleep 1; done && mc mb --ignore-existing "voxai/$$S3_BUCKET"
 
   # Applies pending migrations, then exits. Every app waits for it.
+  #
+  # Its own image name, though it builds the same target as `web`. Two services
+  # that build into one name race when `up --build` builds them in parallel, and
+  # the loser fails with "image already exists". The build cache makes the
+  # second build nearly free. The scheduler and worker below do the same.
   migrate:
     build: &web-build
       context: .
       target: web
       args:
         APP: web
-    image: voxai-web
+    image: voxai-migrate
     env_file: .env
     environment: *app-environment
     working_dir: /repo/packages/db
@@ -159,7 +164,7 @@ services:
   scheduler:
     <<: *app
     build: *worker-build
-    image: voxai-worker
+    image: voxai-scheduler
     environment: *app-environment
     command:
       [

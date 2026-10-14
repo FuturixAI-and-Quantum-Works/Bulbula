@@ -10,11 +10,11 @@ import {
   type JsonValue,
   type Result,
   type ToolInvocation,
+  type TurnLatency,
   type TurnRole,
 } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { z } from "zod";
-import { completeTurnLatency, type PartialTurnLatency } from "../conversation/latency.js";
 import { log, logError } from "../log.js";
 import { initialStatus, transitionFor, type CallEvent } from "./call-transitions.js";
 
@@ -51,7 +51,7 @@ export type TurnRecord = {
   readonly endMs: number;
   readonly interrupted: boolean;
   /** Present on agent turns, and only when all four stages were measured. */
-  readonly latency?: PartialTurnLatency;
+  readonly latency?: TurnLatency;
   readonly toolCalls?: readonly ToolInvocation[];
   readonly confidence?: number;
   readonly language?: string;
@@ -73,10 +73,7 @@ export type TurnRecord = {
 export async function appendTurn(turn: TurnRecord): Promise<void> {
   const db = getDb();
 
-  // Only a complete latency record is written. `transcriptTurnSchema` validates all four
-  // stages when `latency` is present, so a turn interrupted before the first token is
-  // persisted without latency rather than rejected — the text is what matters most.
-  const latency = turn.latency === undefined ? null : completeTurnLatency(turn.latency);
+  const latency = turn.latency ?? null;
 
   try {
     await db

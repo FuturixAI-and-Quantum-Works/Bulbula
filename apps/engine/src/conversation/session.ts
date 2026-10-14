@@ -1217,7 +1217,7 @@ class Session {
     // Only a complete latency record is attached: `transcriptTurnSchema` validates all four
     // stages when `latency` is present, so a turn interrupted before the first token is
     // persisted without it rather than rejected.
-    if (complete !== null) record.latency = latency;
+    if (complete !== null) record.latency = complete;
     if (params.toolCalls.length > 0) record.toolCalls = params.toolCalls;
     this.sequence += 1;
     await appendTurn(record);

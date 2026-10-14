@@ -1,6 +1,11 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { agentCallability, type CampaignStatus, type CreateCampaign } from "@voxai/core";
-import { schema, type DatabaseExecutor } from "@voxai/db";
+import {
+  agentCallability,
+  campaignRunKey,
+  type CampaignStatus,
+  type CreateCampaign,
+} from "@voxai/core";
+import { enqueueJob, schema, type DatabaseExecutor } from "@voxai/db";
 import type { ActionResult } from "./action-result";
 import { loadAgentLifecycleState } from "./agent-lifecycle";
 import { canTransition, deletableCampaignStatuses, statusUpdate } from "./campaign-status";
@@ -116,22 +121,35 @@ export async function changeCampaignStatus(
     }
   }
 
-  const updated = await db
-    .update(schema.campaign)
-    // Built by assignment rather than with conditional spreads. Only the timestamps
-    // this transition actually sets may appear: writing `startedAt: undefined` would
-    // have Drizzle omit it, but an explicit `null` would erase the real start time, and
-    // a spread hides which of those is happening. Assigning keys makes it explicit.
-    .set(statusUpdate({ next, from: campaign.status, now: params.now }))
-    .where(
-      and(
-        eq(schema.campaign.id, campaignId),
-        eq(schema.campaign.workspaceId, workspaceId),
-        // The conditional write. Two operators acting at once cannot both apply.
-        eq(schema.campaign.status, campaign.status),
-      ),
-    )
-    .returning({ id: schema.campaign.id });
+  const updated = await db.transaction(async (tx) => {
+    const written = await tx
+      .update(schema.campaign)
+      // Built by assignment rather than with conditional spreads. Only the timestamps
+      // this transition actually sets may appear: writing `startedAt: undefined` would
+      // have Drizzle omit it, but an explicit `null` would erase the real start time, and
+      // a spread hides which of those is happening. Assigning keys makes it explicit.
+      .set(statusUpdate({ next, from: campaign.status, now: params.now }))
+      .where(
+        and(
+          eq(schema.campaign.id, campaignId),
+          eq(schema.campaign.workspaceId, workspaceId),
+          // The conditional write. Two operators acting at once cannot both apply.
+          eq(schema.campaign.status, campaign.status),
+        ),
+      )
+      .returning({ id: schema.campaign.id });
+
+    // The scheduler would pick a running campaign up within five minutes anyway; queueing
+    // the run here removes that wait. Same key as the scheduler, so the two are one job.
+    if (next === "running" && written.length > 0) {
+      await enqueueJob(
+        tx,
+        { kind: "campaign.run", payload: { workspaceId, campaignId } },
+        { idempotencyKey: campaignRunKey(campaignId) },
+      );
+    }
+    return written;
+  });
 
   if (updated.length === 0) {
     return {
@@ -310,6 +328,16 @@ export async function createWorkspaceCampaign(
           variables: contact.variables,
           referenceId: contact.referenceId ?? null,
         })),
+      );
+    }
+
+    // The scheduler would pick a running campaign up within five minutes anyway; queueing
+    // the run here removes that wait. Same key as the scheduler, so the two are one job.
+    if (startNow) {
+      await enqueueJob(
+        tx,
+        { kind: "campaign.run", payload: { workspaceId, campaignId: row.id } },
+        { idempotencyKey: campaignRunKey(row.id) },
       );
     }
 

@@ -4,7 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { defaultAgentConfig, type CampaignStatus, type ContactStatus } from "@voxai/core";
 import { closeDb, schema, type Database } from "@voxai/db";
 import { prepareTestDatabase } from "@voxai/db/testing";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { appendAgentVersion, archiveWorkspaceAgent } from "./agent-lifecycle";
 import { changeCampaignStatus, createWorkspaceCampaign } from "./campaign-mutations";
@@ -187,6 +187,66 @@ describe(
 
       assert.deepEqual(await start(workspaceId, campaignId), { status: "ok" });
       assert.deepEqual(await campaignRow(campaignId), { status: "running", startedAt: now });
+    });
+
+    async function runJobsFor(campaignId: string) {
+      return db
+        .select({ id: schema.job.id, payload: schema.job.payload })
+        .from(schema.job)
+        .where(
+          and(
+            eq(schema.job.kind, "campaign.run"),
+            eq(schema.job.idempotencyKey, `campaign-run:${campaignId}`),
+          ),
+        );
+    }
+
+    it("queues one campaign run when a draft starts", async () => {
+      const workspaceId = await createWorkspace();
+      const agentId = await createAgent(workspaceId);
+      const campaignId = await createCampaign(workspaceId, agentId, "draft");
+
+      assert.deepEqual(await start(workspaceId, campaignId), { status: "ok" });
+
+      assert.equal((await campaignRow(campaignId))?.status, "running");
+      const jobs = await runJobsFor(campaignId);
+      assert.equal(jobs.length, 1);
+      assert.deepEqual(jobs[0]?.payload, { workspaceId, campaignId });
+    });
+
+    it("adds no second run when a started campaign is started again", async () => {
+      const workspaceId = await createWorkspace();
+      const agentId = await createAgent(workspaceId);
+      const campaignId = await createCampaign(workspaceId, agentId, "draft");
+      assert.deepEqual(await start(workspaceId, campaignId), { status: "ok" });
+
+      const again = await start(workspaceId, campaignId);
+
+      assert.equal(again.status, "error");
+      assert.equal((await runJobsFor(campaignId)).length, 1);
+    });
+
+    it("queues the run when a campaign is created to start now", async () => {
+      const workspaceId = await createWorkspace();
+      const agentId = await createAgent(workspaceId);
+
+      const result = await createWorkspaceCampaign(db, {
+        workspaceId,
+        userId,
+        campaign: {
+          agentId,
+          name: "Renewals",
+          fromNumberIds: [],
+          concurrency: 10,
+          contacts: [{ toNumber: "+14155550100", variables: {} }],
+        },
+        startNow: true,
+        now,
+      });
+
+      assert.equal(result.status, "created");
+      const campaignId = result.status === "created" ? result.campaignId : "";
+      assert.equal((await runJobsFor(campaignId)).length, 1);
     });
 
     it("lets only one of two concurrent transitions apply", async () => {

@@ -11,24 +11,26 @@ import {
   type RunnableTtsProviderId,
 } from "@voxai/core";
 import { azureSpeechCredentialProbe } from "./azure-speech";
-import { requireCredential } from "./http";
 import { anthropicCredentialProbe } from "./llm/anthropic";
 import { geminiCredentialProbe } from "./llm/gemini";
-import { probeRequest, type CredentialProbe as Probe } from "./probe";
 import {
   chatCompletionsCredentialProbe,
   openAiCompatibleProviders as compatible,
   sarvamCredentialProbe,
 } from "./llm/openai-compatible";
+import type { CredentialProbe as Probe } from "./probe";
 import { assemblyCredentialProbe } from "./stt/assembly";
 import { googleSpeechCredentialProbe } from "./stt/google";
-import { exotelAccountUrl, exotelApiHost, exotelWebhookSecret } from "./telephony/exotel";
+import { exotelCredentialProbe } from "./telephony/exotel";
+import { plivoCredentialProbe } from "./telephony/plivo";
+import { telnyxCredentialProbe } from "./telephony/telnyx";
+import { twilioCredentialProbe } from "./telephony/twilio";
+import { vonageCredentialProbe } from "./telephony/vonage";
 import { cartesiaCredentialProbe } from "./tts/cartesia";
 import { deepgramCredentialProbe } from "./tts/deepgram";
 import { elevenLabsCredentialProbe } from "./tts/elevenlabs";
 import { googleTextToSpeechCredentialProbe } from "./tts/google";
 import { smallestCredentialProbe } from "./tts/smallest";
-import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
 
 /**
@@ -56,113 +58,7 @@ import type { Credentials } from "./types";
 export type VerificationOutcome =
   { readonly status: "verified" } | { readonly status: "unsupported"; readonly reason: string };
 
-/**
- * HTTP Basic, for the telephony providers that use it.
- *
- * `Buffer` rather than `btoa`, which mangles anything outside Latin-1. An auth token
- * is ASCII today, but if that ever changes the failure mode here is a corrupted
- * header rather than an exception.
- */
-function basicAuth(username: string, password: string): string {
-  return `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
-}
-
 const openAiProbe = chatCompletionsCredentialProbe(compatible.openai);
-
-const twilioProbe: Probe = async ({ credentials, signal }) => {
-  const accountSid = requireCredential(credentials, "twilio", "accountSid");
-  if (!accountSid.ok) return accountSid;
-  const authToken = requireCredential(credentials, "twilio", "authToken");
-  if (!authToken.ok) return authToken;
-
-  return probeRequest({
-    // Fetching the account itself, which also proves the SID and the token belong
-    // together rather than merely both being well formed.
-    url: `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid.value)}.json`,
-    headers: { Authorization: basicAuth(accountSid.value, authToken.value) },
-    providerId: "twilio",
-    signal,
-  });
-};
-
-const plivoProbe: Probe = async ({ credentials, signal }) => {
-  const authId = requireCredential(credentials, "plivo", "authId");
-  if (!authId.ok) return authId;
-  const authToken = requireCredential(credentials, "plivo", "authToken");
-  if (!authToken.ok) return authToken;
-
-  return probeRequest({
-    url: `https://api.plivo.com/v1/Account/${encodeURIComponent(authId.value)}/`,
-    headers: { Authorization: basicAuth(authId.value, authToken.value) },
-    providerId: "plivo",
-    signal,
-  });
-};
-
-const telnyxProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "telnyx", "apiKey");
-  if (!apiKey.ok) return apiKey;
-
-  return probeRequest({
-    // `page[size]=1`, percent-encoded: Telnyx pages its collections and one row is
-    // enough to prove the key is accepted.
-    url: "https://api.telnyx.com/v2/phone_numbers?page%5Bsize%5D=1",
-    headers: { Authorization: `Bearer ${apiKey.value}` },
-    providerId: "telnyx",
-    signal,
-  });
-};
-
-/**
- * Exotel: one page of the account's call log, through the same v1 API and host checks the
- * adapter dials with, so a subdomain the adapter would refuse fails here too. The webhook
- * secret is required as well, since no call can be verified without it, though only we
- * can check it; it is checked with the adapter's own minimum length, so a secret the
- * adapter refuses never shows as verified.
- */
-const exotelProbe: Probe = async ({ credentials, signal }) => {
-  const accountSid = requireCredential(credentials, "exotel", "accountSid");
-  if (!accountSid.ok) return accountSid;
-  const apiKey = requireCredential(credentials, "exotel", "apiKey");
-  if (!apiKey.ok) return apiKey;
-  const apiToken = requireCredential(credentials, "exotel", "apiToken");
-  if (!apiToken.ok) return apiToken;
-  const subdomain = requireCredential(credentials, "exotel", "subdomain");
-  if (!subdomain.ok) return subdomain;
-  const webhookSecret = exotelWebhookSecret(credentials);
-  if (!webhookSecret.ok) return webhookSecret;
-  const host = exotelApiHost(subdomain.value);
-  if (!host.ok) return host;
-
-  return probeRequest({
-    url: exotelAccountUrl(
-      { host: host.value, accountSid: accountSid.value },
-      "Calls.json?PageSize=1",
-    ),
-    headers: { Authorization: basicAuth(apiKey.value, apiToken.value) },
-    providerId: "exotel",
-    signal,
-  });
-};
-
-/**
- * Vonage: one page of the application's calls, authenticated with a JWT signed by the
- * private key. That proves the key parses, belongs to the application, and is accepted.
- * The signature secret is required too, though only an incoming webhook can test it.
- */
-const vonageProbe: Probe = async ({ credentials, signal }) => {
-  const signatureSecret = requireCredential(credentials, "vonage", "signatureSecret");
-  if (!signatureSecret.ok) return signatureSecret;
-  const authorization = vonageAuthorization(credentials);
-  if (!authorization.ok) return authorization;
-
-  return probeRequest({
-    url: "https://api.nexmo.com/v1/calls?page_size=1",
-    headers: { Authorization: authorization.value },
-    providerId: "vonage",
-    signal,
-  });
-};
 
 /** A runnable provider's probe, or the reason it has none. */
 type ProbeEntry = Probe | { readonly unsupported: string };
@@ -214,11 +110,11 @@ const probes = {
     google: googleTextToSpeechCredentialProbe,
   },
   telephony: {
-    twilio: twilioProbe,
-    plivo: plivoProbe,
-    telnyx: telnyxProbe,
-    exotel: exotelProbe,
-    vonage: vonageProbe,
+    twilio: twilioCredentialProbe,
+    plivo: plivoCredentialProbe,
+    telnyx: telnyxCredentialProbe,
+    exotel: exotelCredentialProbe,
+    vonage: vonageCredentialProbe,
     web: {
       unsupported:
         "Browser calls use your VoxAI session rather than a provider key, so there is nothing to connect.",

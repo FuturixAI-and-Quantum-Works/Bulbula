@@ -2,6 +2,7 @@ import { createHash, createHmac } from "node:crypto";
 import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
+import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
 import type {
   CarrierNumber,
@@ -121,6 +122,22 @@ function writeHeaders(auth: TwilioAuth) {
 function accountPath(auth: TwilioAuth, suffix: string): string {
   return `${apiBase}/Accounts/${encodeURIComponent(auth.accountSid)}/${suffix}`;
 }
+
+/**
+ * Twilio's credential probe: fetches the account itself, which also proves the SID and
+ * the token belong together rather than merely both being well formed.
+ */
+export const twilioCredentialProbe: CredentialProbe = async ({ credentials, signal }) => {
+  const auth = readAuth(credentials);
+  if (!auth.ok) return auth;
+
+  return probeRequest({
+    url: `${apiBase}/Accounts/${encodeURIComponent(auth.value.accountSid)}.json`,
+    headers: readHeaders(auth.value),
+    providerId,
+    signal,
+  });
+};
 
 // ------------------------------------------------------------------------ twiml
 

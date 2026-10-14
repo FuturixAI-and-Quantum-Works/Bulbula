@@ -9,6 +9,7 @@ import {
 import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
+import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
 import type {
   IncomingCallAnswer,
@@ -152,7 +153,7 @@ export function vonageJwt(
   return `${header}.${claims}.${signature.toString("base64url")}`;
 }
 
-/** An `Authorization` header value carrying a freshly minted JWT. Exported for the probe. */
+/** An `Authorization` header value carrying a freshly minted JWT. */
 export function vonageAuthorization(credentials: Credentials): Result<string> {
   const auth = readAuth(credentials);
   if (!auth.ok) return auth;
@@ -185,6 +186,26 @@ function vonageJsonHeaders(credentials: Credentials): Result<Readonly<Record<str
   if (!authorization.ok) return authorization;
   return ok({ Authorization: authorization.value, "Content-Type": "application/json" });
 }
+
+/**
+ * Vonage's credential probe: one page of the application's calls, authenticated with a JWT
+ * signed by the private key. That proves the key parses, belongs to the application, and
+ * is accepted. The signature secret is required too, though only an incoming webhook can
+ * test it.
+ */
+export const vonageCredentialProbe: CredentialProbe = async ({ credentials, signal }) => {
+  const signatureSecret = requireCredential(credentials, providerId, "signatureSecret");
+  if (!signatureSecret.ok) return signatureSecret;
+  const authorization = vonageAuthorization(credentials);
+  if (!authorization.ok) return authorization;
+
+  return probeRequest({
+    url: `${apiBase}/v1/calls?page_size=1`,
+    headers: { Authorization: authorization.value },
+    providerId,
+    signal,
+  });
+};
 
 // ------------------------------------------------------------------- numbers
 

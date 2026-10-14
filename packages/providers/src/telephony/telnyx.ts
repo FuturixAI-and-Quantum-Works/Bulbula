@@ -2,6 +2,7 @@ import { verify } from "node:crypto";
 import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
+import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
 import type {
   CarrierNumber,
@@ -96,6 +97,11 @@ function readAuth(credentials: Credentials): Result<TelnyxAuth> {
   return ok({ apiKey: apiKey.value, connectionId: connectionId.value });
 }
 
+/** The `Authorization` value every Telnyx REST request carries. */
+function bearerAuthorization(apiKey: string): string {
+  return `Bearer ${apiKey}`;
+}
+
 /**
  * Telnyx's webhook recording URLs are pre-signed object-store links, and object stores
  * reject a request carrying a second auth mechanism, so only its own API host gets the key.
@@ -113,15 +119,32 @@ function authorizeRecording(params: {
   if (!credentialed.value) return ok({ kind: "anonymous" });
   const apiKey = requireCredential(params.credentials, providerId, "apiKey");
   if (!apiKey.ok) return apiKey;
-  return ok({ kind: "header", authorization: `Bearer ${apiKey.value}` });
+  return ok({ kind: "header", authorization: bearerAuthorization(apiKey.value) });
 }
 
 function jsonHeaders(apiKey: string) {
   return {
-    Authorization: `Bearer ${apiKey}`,
+    Authorization: bearerAuthorization(apiKey),
     "Content-Type": "application/json",
   };
 }
+
+/**
+ * Telnyx's credential probe: one page of the account's numbers. `page[size]=1`,
+ * percent-encoded, because Telnyx pages its collections and one row is enough to prove
+ * the key is accepted. Requires only the API key, not `readAuth`'s connection id.
+ */
+export const telnyxCredentialProbe: CredentialProbe = async ({ credentials, signal }) => {
+  const apiKey = requireCredential(credentials, providerId, "apiKey");
+  if (!apiKey.ok) return apiKey;
+
+  return probeRequest({
+    url: `${apiBase}/phone_numbers?page%5Bsize%5D=1`,
+    headers: { Authorization: bearerAuthorization(apiKey.value) },
+    providerId,
+    signal,
+  });
+};
 
 // -------------------------------------------------------------------- dialling
 

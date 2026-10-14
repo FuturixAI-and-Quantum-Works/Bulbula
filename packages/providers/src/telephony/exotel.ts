@@ -9,6 +9,7 @@ import {
 } from "@voxai/core";
 import { z } from "zod";
 import { requireCredential, socketMessages } from "../http";
+import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
 import type {
   IncomingCallAnswer,
@@ -167,7 +168,7 @@ export function exotelAccountUrl(auth: Pick<ExotelAuth, "host" | "accountSid">, 
 /**
  * The webhook secret, refused when shorter than `exotelWebhookSecretMinLength`.
  *
- * Exported for the credential probe, so a secret the adapter refuses is never reported
+ * Shared with the credential probe, so a secret the adapter refuses is never reported
  * as verified.
  */
 export function exotelWebhookSecret(credentials: Credentials): Result<string> {
@@ -192,6 +193,27 @@ export function exotelWebhookSecret(credentials: Credentials): Result<string> {
     ),
   );
 }
+
+/**
+ * Exotel's credential probe: one page of the account's call log, through the same v1 API
+ * and host checks the adapter dials with, so a subdomain the adapter would refuse fails
+ * here too. The webhook secret is required as well, since no call can be verified without
+ * it, though only we can check it; it is checked with the adapter's own minimum length, so
+ * a secret the adapter refuses never shows as verified.
+ */
+export const exotelCredentialProbe: CredentialProbe = async ({ credentials, signal }) => {
+  const auth = readAuth(credentials);
+  if (!auth.ok) return auth;
+  const webhookSecret = exotelWebhookSecret(credentials);
+  if (!webhookSecret.ok) return webhookSecret;
+
+  return probeRequest({
+    url: exotelAccountUrl(auth.value, "Calls.json?PageSize=1"),
+    headers: { Authorization: basicAuthHeader(auth.value.apiKey, auth.value.apiToken) },
+    providerId,
+    signal,
+  });
+};
 
 /** A URL with the webhook secret added to its query string. */
 function withSecret(url: string, secret: string): string {

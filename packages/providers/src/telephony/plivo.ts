@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { appError, audioProfileFor, err, ok, type AudioProfile, type Result } from "@voxai/core";
 import { z } from "zod";
 import { providerFetch, requireCredential, socketMessages } from "../http";
+import { probeRequest, type CredentialProbe } from "../probe";
 import type { AudioChunk, Credentials } from "../types";
 import { plivoTransferUrl } from "./routes";
 import type {
@@ -118,6 +119,19 @@ function jsonHeaders(auth: PlivoAuth) {
 function accountPath(auth: PlivoAuth, suffix: string): string {
   return `${apiBase}/${encodeURIComponent(auth.authId)}/${suffix}`;
 }
+
+/** Plivo's credential probe: fetches the account the auth id names, with its own token. */
+export const plivoCredentialProbe: CredentialProbe = async ({ credentials, signal }) => {
+  const auth = readAuth(credentials);
+  if (!auth.ok) return auth;
+
+  return probeRequest({
+    url: accountPath(auth.value, ""),
+    headers: { Authorization: basicAuthHeader(auth.value.authId, auth.value.authToken) },
+    providerId,
+    signal,
+  });
+};
 
 /**
  * Rejects an empty call uuid before it can reach a URL.

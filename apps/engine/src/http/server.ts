@@ -97,6 +97,9 @@ function sendJson(response: ServerResponse, status: number, body: ResponseBody):
   response.end(JSON.stringify(body));
 }
 
+/** What the routes need from the call manager: health reporting and starting a call. */
+export type EngineCalls = Pick<CallManager, "isDraining" | "activeCount" | "start">;
+
 export type EngineServer = {
   readonly server: Server;
   readonly listen: () => Promise<void>;
@@ -105,7 +108,7 @@ export type EngineServer = {
 
 export function createEngineServer(params: {
   readonly env: Env;
-  readonly calls: CallManager;
+  readonly calls: EngineCalls;
   /**
    * `setup` and `webhookStore` are required rather than defaulted, so this module never loads
    * the store at runtime and its routes can be tested against fakes.
@@ -180,7 +183,7 @@ export function createEngineServer(params: {
 /** Routes one request. */
 async function handleRequest(params: {
   readonly env: Env;
-  readonly calls: CallManager;
+  readonly calls: EngineCalls;
   readonly setup: CallSetup;
   readonly webhookStore: WebhookIntakeStore;
   readonly request: IncomingMessage;
@@ -262,7 +265,7 @@ async function readJson(request: IncomingMessage): Promise<Result<unknown>> {
  * and those calls are the ones that get cut off.
  */
 function handleHealth(params: {
-  readonly calls: CallManager;
+  readonly calls: EngineCalls;
   readonly response: ServerResponse;
 }): void {
   const { calls, response } = params;
@@ -509,7 +512,7 @@ async function handleCreateWebCall(params: {
  * verifying after would hand an attacker a live socket and tell them whether the call exists.
  */
 async function handleUpgrade(params: {
-  readonly calls: CallManager;
+  readonly calls: EngineCalls;
   readonly setup: CallSetup;
   readonly sockets: WebSocketServer;
   readonly request: IncomingMessage;

@@ -1,40 +1,32 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
-import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, mock, test, type TestContext } from "node:test";
 import { appError, err, ok } from "@voxai/core";
 import { z } from "zod";
-import type { resolveCurrentVersion } from "../store/agent.js";
 import type {
   applyProviderStatus,
   attachRecording,
   createInboundCall,
-  createOutboundCall,
   findCallWorkspace,
 } from "../store/call.js";
+import type { EngineCalls } from "./server.js";
 import type { WebhookIntakeStore } from "./webhook-intake.js";
 
 /**
- * The engine's HTTP handlers, driven over a real socket with the database stubbed out.
+ * Carrier webhooks, driven over a real socket with the database stubbed out.
  *
- * Two contracts are checked here, both against the real request handler rather than a parse
- * function, because both bugs they guard lived in the space between a sender and the handler:
- *
- * - `POST /calls` is called by the worker. The test sends the request through the worker's own
- *   engine client, so the two sides cannot pass their tests separately while disagreeing.
- * - `POST /webhook/:provider/*` is called by carriers. The test sends each provider's real wire
- *   format (Telnyx JSON, Twilio and Plivo form posts) and checks which lookup the body routed to.
+ * `POST /webhook/:provider/*` is called by carriers. The test sends each provider's real wire
+ * format (Telnyx JSON, Twilio and Plivo form posts) to the real request handler rather than a
+ * parse function, and checks which lookup the body routed to and what the carrier was answered.
+ * The worker's and the dashboard's contracts with the call routes are in `call-routes.test.ts`.
  */
 
 const workspaceId = "0b9d5a4e-2d0f-4b8e-9a51-6f1f0c3e8a11";
 const agentId = "6a2f3e1c-8b4d-4c7a-9e2b-1d3f5a7c9e0b";
-const campaignId = "c3d1b2a4-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 const callId = "9e8d7c6b-5a49-4382-a716-f5e4d3c2b1a0";
 
-type OutboundCallParams = Parameters<typeof createOutboundCall>[0];
 type CallLookupParams = Parameters<typeof findCallWorkspace>[0];
-type VersionParams = Parameters<typeof resolveCurrentVersion>[0];
 type StatusParams = Parameters<typeof applyProviderStatus>[0];
 type InboundCallParams = Parameters<typeof createInboundCall>[0];
 type RecordingParams = Parameters<typeof attachRecording>[0];
@@ -43,8 +35,6 @@ type RecordingParams = Parameters<typeof attachRecording>[0];
 type SeenCalls = {
   readonly findInboundAgent: string[];
   readonly findCallWorkspace: CallLookupParams[];
-  readonly resolveCurrentVersion: VersionParams[];
-  readonly createOutboundCall: OutboundCallParams[];
   readonly applyProviderStatus: StatusParams[];
   readonly createInboundCall: InboundCallParams[];
   readonly attachRecording: RecordingParams[];
@@ -53,8 +43,6 @@ type SeenCalls = {
 const seen: SeenCalls = {
   findInboundAgent: [],
   findCallWorkspace: [],
-  resolveCurrentVersion: [],
-  createOutboundCall: [],
   applyProviderStatus: [],
   createInboundCall: [],
   attachRecording: [],
@@ -149,36 +137,20 @@ const webhookStore: WebhookIntakeStore = {
 mock.module("../store/call.js", {
   namedExports: {
     findInboundAgent,
-    findCallWorkspace: unexpected("findCallWorkspace"),
-    createOutboundCall: async (params: OutboundCallParams) => {
-      seen.createOutboundCall.push(params);
-      // Reused, so the handler answers without asking a carrier to dial.
-      return ok({ callId, reused: true });
-    },
-    appendTurn: unexpected("appendTurn"),
-    // Reached only by a media upgrade whose token verified; no call exists in these tests.
-    loadCall: async () => err(appError("not_found", "No such call.", { retryable: false })),
+    createOutboundCall: unexpected("createOutboundCall"),
+    loadCall: unexpected("loadCall"),
     createInboundCall: async (params: InboundCallParams) => {
       seen.createInboundCall.push(params);
       return ok({ callId });
     },
     attachProviderCallId: unexpected("attachProviderCallId"),
-    applyProviderStatus: unexpected("applyProviderStatus"),
-    attachRecording: unexpected("attachRecording"),
-    recordLiveProviderCallId: unexpected("recordLiveProviderCallId"),
-    finaliseCall: unexpected("finaliseCall"),
-    failCall: unexpected("failCall"),
     createWebCall: unexpected("createWebCall"),
-    recordMediaConnected: unexpected("recordMediaConnected"),
   },
 });
 
 mock.module("../store/agent.js", {
   namedExports: {
-    resolveCurrentVersion: async (params: VersionParams) => {
-      seen.resolveCurrentVersion.push(params);
-      return ok(3);
-    },
+    resolveCurrentVersion: async () => ok(3),
     loadPinnedVersion: async () =>
       ok({ config: { telephonyProvider: "twilio", conversation: { maxDurationSec: 600 } } }),
   },
@@ -186,11 +158,8 @@ mock.module("../store/agent.js", {
 
 mock.module("@voxai/db", { namedExports: { getCredential } });
 
-const { CallManager } = await import("../calls/manager.js");
 const { createCallSetup } = await import("../calls/setup.js");
 const { createEngineServer } = await import("./server.js");
-const { createEngineClient } = await import("../../../worker/src/clients/engine-client.js");
-const { issueMediaToken } = await import("../secrets.js");
 
 const env = {
   NODE_ENV: "test",
@@ -205,11 +174,20 @@ const env = {
   OUTBOUND_ALLOW_PRIVATE_NETWORKS: false,
 } as const;
 
-const calls = new CallManager(env);
+/**
+ * No call ever starts here: every test ends at a webhook's answer. The real call setup still
+ * answers inbound calls, because that answer (TwiML, an NCCO, Telnyx commands) is the carrier
+ * contract under test; only its admission check is a stand-in.
+ */
+const calls: EngineCalls = {
+  isDraining: false,
+  activeCount: 0,
+  start: unexpected("start"),
+};
 const engine = createEngineServer({
   env,
   calls,
-  setup: createCallSetup({ env, calls }),
+  setup: createCallSetup({ env, calls: { admits: () => ok(undefined), has: () => false } }),
   webhookStore,
 });
 let baseUrl = "";
@@ -228,8 +206,6 @@ after(() => engine.close());
 beforeEach(() => {
   seen.findInboundAgent.length = 0;
   seen.findCallWorkspace.length = 0;
-  seen.resolveCurrentVersion.length = 0;
-  seen.createOutboundCall.length = 0;
   seen.applyProviderStatus.length = 0;
   seen.createInboundCall.length = 0;
   seen.attachRecording.length = 0;
@@ -237,32 +213,6 @@ beforeEach(() => {
   ourCallId = "";
   theirNumber = "";
   theirCallId = "";
-});
-
-// ------------------------------------------------------------ worker -> engine
-
-test("POST /calls accepts the request the worker's engine client sends", async () => {
-  const client = createEngineClient({ baseUrl });
-
-  const placed = await client.placeCall({
-    workspaceId,
-    agentId,
-    toNumber: "+14155550123",
-    fromNumber: "+14155550100",
-    variables: { name: "Ada" },
-    batchId: campaignId,
-    idempotencyKey: "campaign-call-key-0001",
-  });
-
-  assert.ok(placed.ok, `the engine accepted the worker's request: ${JSON.stringify(placed)}`);
-  assert.deepEqual(placed.value, { callId, reused: true });
-
-  assert.deepEqual(seen.resolveCurrentVersion, [{ workspaceId, agentId }]);
-  const created = seen.createOutboundCall[0];
-  assert.ok(created !== undefined, "the engine created the call row");
-  assert.equal(created.workspaceId, workspaceId);
-  assert.equal(created.idempotencyKey, "campaign-call-key-0001");
-  assert.equal(created.batchId, campaignId, "the campaign link reaches the call row");
 });
 
 // ----------------------------------------------------------- carrier webhooks
@@ -836,36 +786,4 @@ test("cross-tenant: another workspace's Exotel secret does not verify for this w
 
   assert.equal(response.status, 403, "the other workspace's secret does not verify here");
   assert.deepEqual(seen.createInboundCall, []);
-});
-
-// ---------------------------------------------------------------- media token
-
-/** The status an upgrade request is refused with. */
-function upgradeStatus(path: string): Promise<number | undefined> {
-  return new Promise((resolve, reject) => {
-    const upgrade = httpRequest(`${baseUrl}${path}`, {
-      headers: {
-        Connection: "Upgrade",
-        Upgrade: "websocket",
-        "Sec-WebSocket-Version": "13",
-        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-      },
-    });
-    upgrade.on("response", (response) => {
-      response.resume();
-      resolve(response.statusCode);
-    });
-    upgrade.on("error", reject);
-    upgrade.end();
-  });
-}
-
-test("a media token in the last path segment is verified like one in the query string", async () => {
-  const token = issueMediaToken({ masterKey: env.CREDENTIAL_ENCRYPTION_KEY, callId });
-
-  // Past the token check to the call lookup, which finds nothing in this test.
-  assert.equal(await upgradeStatus(`/media/${callId}/${token}`), 404);
-  assert.equal(await upgradeStatus(`/media/${callId}?token=${token}`), 404);
-  // A forged token stops at the check.
-  assert.equal(await upgradeStatus(`/media/${callId}/forged-token`), 403);
 });

@@ -279,7 +279,18 @@ export const smallestSynthesizerAdapter: SynthesizerAdapter = {
     const requestRate = smallestSampleRate(params.sampleRate);
     const authorization = `Bearer ${apiKey.value}`;
 
+    let closed = false;
+
+    const ended = () =>
+      err(
+        appError("provider_error", "The call ended before Smallest connected.", {
+          details: { provider: PROVIDER_ID },
+          retryable: false,
+        }),
+      );
+
     async function connect(): Promise<Result<Connection>> {
+      if (closed) return ended();
       const socket = openSocketWithHeaders(`${WS_URL}?timeout=${IDLE_TIMEOUT_SECONDS}`, {
         Authorization: authorization,
       });
@@ -287,15 +298,10 @@ export const smallestSynthesizerAdapter: SynthesizerAdapter = {
       const opened = await socketOpen(socket, PROVIDER_ID);
       if (!opened.ok) return opened;
       // `socketMessages` only hears an abort that happens after it subscribes, so a
-      // call that ended during the handshake closes the socket here.
-      if (params.signal.aborted) {
+      // session that ended during the handshake closes the socket here.
+      if (closed || params.signal.aborted) {
         socket.close();
-        return err(
-          appError("provider_error", "The call ended before Smallest connected.", {
-            details: { provider: PROVIDER_ID },
-            retryable: false,
-          }),
-        );
+        return ended();
       }
       return ok({ socket, frames: socketMessages(socket, params.signal) });
     }
@@ -310,7 +316,6 @@ export const smallestSynthesizerAdapter: SynthesizerAdapter = {
     let contextId = newContextId();
     let contextStarted = false;
     let charactersSinceDone = 0;
-    let closed = false;
 
     /** Wakes the event loop while it waits for a connection. */
     let wake: (() => void) | undefined;

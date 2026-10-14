@@ -214,6 +214,20 @@ test("speak: after the server closes the socket, the next utterance reconnects",
   assert.deepEqual(await take(session.events, 1), [{ type: "done", characterCount: 12 }]);
 });
 
+test("close: a speak racing it, or after it, leaves no socket open", async () => {
+  const { session, socket } = await openSession();
+  socket.serverClose(1006);
+  const racing = session.speak("Racing the hangup.");
+  await session.close();
+  await racing;
+  await session.speak("After the hangup.");
+  await settle();
+  assert.deepEqual(
+    FakeWebSocket.instances.map((instance) => instance.readyState),
+    FakeWebSocket.instances.map(() => FakeWebSocket.CLOSED),
+  );
+});
+
 test("open: no voice is refused before connecting", async () => {
   const result = await synthesizerFor("smallest")?.open({
     config: { ...config, voiceId: "" },

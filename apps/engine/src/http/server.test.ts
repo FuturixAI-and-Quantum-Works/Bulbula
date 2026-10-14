@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { z } from "zod";
 import { CallManager } from "../calls/manager.js";
+import { createCallSetup } from "../calls/setup.js";
 import { readEnv } from "../env.js";
 import { createEngineServer, type EngineServer } from "./server.js";
 
@@ -19,7 +20,8 @@ async function startEngine(source: NodeJS.ProcessEnv): Promise<{
   readonly origin: string;
 }> {
   const env = readEnv(source);
-  const engine = createEngineServer({ env, calls: new CallManager(env) });
+  const calls = new CallManager(env);
+  const engine = createEngineServer({ env, calls, setup: createCallSetup({ env, calls }) });
   await new Promise<void>((resolve) => engine.server.listen(0, "127.0.0.1", resolve));
   const { port } = z.object({ port: z.number() }).parse(engine.server.address());
   return { engine, origin: `http://127.0.0.1:${port}` };

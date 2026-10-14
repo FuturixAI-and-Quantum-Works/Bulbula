@@ -1,6 +1,7 @@
 import { closeDb } from "@voxai/db";
 import { z } from "zod";
 import { CallManager } from "./calls/manager.js";
+import { createCallSetup } from "./calls/setup.js";
 import { readEnv } from "./env.js";
 import { createEngineServer } from "./http/server.js";
 import { configureLogging, log } from "./log.js";
@@ -59,7 +60,8 @@ async function main(): Promise<void> {
   configureLogging(env.LOG_LEVEL);
 
   const calls = new CallManager(env);
-  const engine = createEngineServer({ env, calls });
+  const setup = createCallSetup({ env, calls });
+  const engine = createEngineServer({ env, calls, setup });
 
   log.info("The engine is starting.", {
     nodeEnv: env.NODE_ENV,

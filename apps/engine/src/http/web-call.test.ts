@@ -116,6 +116,7 @@ mock.module("@voxai/db", {
 });
 
 const { CallManager } = await import("../calls/manager.js");
+const { createCallSetup } = await import("../calls/setup.js");
 const { readEnv } = await import("../env.js");
 const { createEngineServer } = await import("./server.js");
 const { verifyMediaToken } = await import("../secrets.js");
@@ -131,7 +132,8 @@ const baseEnv = {
 
 async function listen(source: NodeJS.ProcessEnv) {
   const env = readEnv(source);
-  const engine = createEngineServer({ env, calls: new CallManager(env) });
+  const calls = new CallManager(env);
+  const engine = createEngineServer({ env, calls, setup: createCallSetup({ env, calls }) });
   await new Promise<void>((resolve) => engine.server.listen(0, "127.0.0.1", resolve));
   const { port } = z.object({ port: z.number() }).parse(engine.server.address());
   return { engine, env, origin: `http://127.0.0.1:${port}` };

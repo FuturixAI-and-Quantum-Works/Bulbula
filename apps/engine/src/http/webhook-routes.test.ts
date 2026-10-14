@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { implementedTelephonyAdapters, telephonyWebhookUrl } from "@voxai/providers";
 import { z } from "zod";
 import { CallManager } from "../calls/manager.js";
+import { createCallSetup } from "../calls/setup.js";
 import type { Env } from "../env.js";
 import { createEngineServer, type EngineServer } from "./server.js";
 
@@ -24,7 +25,8 @@ before(async () => {
     ENGINE_STUB_PROVIDERS: false,
     OUTBOUND_ALLOW_PRIVATE_NETWORKS: false,
   };
-  engine = createEngineServer({ env, calls: new CallManager(env) });
+  const calls = new CallManager(env);
+  engine = createEngineServer({ env, calls, setup: createCallSetup({ env, calls }) });
   await new Promise<void>((resolve) => engine.server.listen(0, "127.0.0.1", resolve));
   const { port } = z.object({ port: z.number() }).parse(engine.server.address());
   origin = `http://127.0.0.1:${port}`;

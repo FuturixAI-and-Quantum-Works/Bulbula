@@ -28,16 +28,11 @@ import { getCredential } from "@voxai/db";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 import { attachMedia, type CallManager } from "../calls/manager.js";
-import { providersForCall } from "../conversation/providers.js";
+import type { CallSetup } from "../calls/setup.js";
 import type { Env } from "../env.js";
 import { log, logError, redactUrl } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
-import {
-  isInternalCaller,
-  issueMediaToken,
-  verifyMediaToken,
-  WEB_CALL_TOKEN_TTL_MS,
-} from "../secrets.js";
+import { isInternalCaller, issueMediaToken, verifyMediaToken } from "../secrets.js";
 import { loadPinnedVersion, resolveCurrentVersion } from "../store/agent.js";
 import {
   applyProviderStatus,
@@ -45,7 +40,6 @@ import {
   attachRecording,
   createInboundCall,
   createOutboundCall,
-  createWebCall,
   findCallWorkspace,
   findInboundAgent,
   loadCall,
@@ -134,13 +128,15 @@ export type EngineServer = {
 export function createEngineServer(params: {
   readonly env: Env;
   readonly calls: CallManager;
+  /** Required rather than defaulted, so this module never loads the store at runtime. */
+  readonly setup: CallSetup;
 }): EngineServer {
-  const { env, calls } = params;
+  const { env, calls, setup } = params;
 
   const server = createServer((request, response) => {
     // Every handler returns a promise; nothing here awaits it, because a rejection must not
     // become an unhandled rejection and take the process down with every live call on it.
-    void handleRequest({ env, calls, request, response }).catch((cause: unknown) => {
+    void handleRequest({ env, calls, setup, request, response }).catch((cause: unknown) => {
       logError(
         "A request handler failed.",
         appError("internal", "The request could not be handled.", {
@@ -201,10 +197,11 @@ export function createEngineServer(params: {
 async function handleRequest(params: {
   readonly env: Env;
   readonly calls: CallManager;
+  readonly setup: CallSetup;
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
 }): Promise<void> {
-  const { env, calls, request, response } = params;
+  const { env, calls, setup, request, response } = params;
 
   // Parsed against a fixed base rather than the request's own host: only the path and query
   // are wanted here, and a forged `Host` must not influence routing.
@@ -252,7 +249,7 @@ async function handleRequest(params: {
       );
       return;
     }
-    await internalRoute({ env, calls, request, response });
+    await internalRoute({ env, calls, setup, request, response });
     return;
   }
 
@@ -547,6 +544,7 @@ async function answerIncomingCall(params: {
 async function handlePlaceCall(params: {
   readonly env: Env;
   readonly calls: CallManager;
+  readonly setup: CallSetup;
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
 }): Promise<void> {
@@ -705,23 +703,15 @@ async function handlePlaceCall(params: {
  * Creates a browser test call and hands back the URL its browser connects to.
  *
  * Internal: called by the dashboard's server, which holds `ENGINE_INTERNAL_TOKEN` and has
- * already checked the user may use this workspace. Everything that can fail is checked here,
- * before the browser connects, so a missing key reads as a message on the button the user
- * just pressed rather than a call that connects and drops.
+ * already checked the user may use this workspace. `CallSetup.createWebCall` checks
+ * everything that can fail before the browser connects.
  */
 async function handleCreateWebCall(params: {
-  readonly env: Env;
-  readonly calls: CallManager;
+  readonly setup: CallSetup;
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
 }): Promise<void> {
-  const { env, calls, request, response } = params;
-
-  const admitted = calls.admits();
-  if (!admitted.ok) {
-    sendError(response, admitted.error);
-    return;
-  }
+  const { setup, request, response } = params;
 
   const json = await readJson(request);
   if (!json.ok) {
@@ -740,67 +730,13 @@ async function handleCreateWebCall(params: {
     );
     return;
   }
-  const { workspaceId, agentId } = parsed.data;
 
-  if (env.WEB_APP_ORIGIN === undefined) {
-    sendError(
-      response,
-      appError("invalid_state", "Browser test calls need WEB_APP_ORIGIN set on the engine.", {
-        retryable: false,
-      }),
-    );
-    return;
-  }
-
-  const version = await resolveCurrentVersion({ workspaceId, agentId });
-  if (!version.ok) {
-    sendError(response, version.error);
-    return;
-  }
-
-  const agent = await loadPinnedVersion({ workspaceId, agentId, version: version.value });
-  if (!agent.ok) {
-    sendError(response, agent.error);
-    return;
-  }
-
-  // Resolved only to be checked: the call manager resolves them again when the browser
-  // connects, through the same function, so this cannot vouch for providers the call skips.
-  const providers = await providersForCall(env, { workspaceId, config: agent.value.config });
-  if (!providers.ok) {
-    sendError(response, providers.error);
-    return;
-  }
-
-  const now = Date.now();
-  const created = await createWebCall({
-    workspaceId,
-    agentId,
-    agentVersion: version.value,
-    limit: env.MAX_WEB_CALLS_PER_WORKSPACE,
-    // A test call still unconnected after its media URL expired can never connect.
-    staleBefore: new Date(now - WEB_CALL_TOKEN_TTL_MS),
-  });
+  const created = await setup.createWebCall(parsed.data);
   if (!created.ok) {
     sendError(response, created.error);
     return;
   }
-
-  const { callId } = created.value;
-  const token = issueMediaToken({
-    masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
-    callId,
-    now,
-    ttlMs: WEB_CALL_TOKEN_TTL_MS,
-  });
-
-  log.info("A browser test call was created.", { callId, agentId });
-
-  sendJson(response, 201, {
-    callId,
-    mediaUrl: mediaStreamUrl(env.PUBLIC_ENGINE_URL, callId, token),
-    expiresAt: now + WEB_CALL_TOKEN_TTL_MS,
-  });
+  sendJson(response, 201, created.value);
 }
 
 /**

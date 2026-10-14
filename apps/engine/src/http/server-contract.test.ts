@@ -171,6 +171,7 @@ mock.module("@voxai/db", {
 });
 
 const { CallManager } = await import("../calls/manager.js");
+const { createCallSetup } = await import("../calls/setup.js");
 const { createEngineServer } = await import("./server.js");
 const { createEngineClient } = await import("../../../worker/src/clients/engine-client.js");
 const { issueMediaToken } = await import("../secrets.js");
@@ -188,7 +189,8 @@ const env = {
   OUTBOUND_ALLOW_PRIVATE_NETWORKS: false,
 } as const;
 
-const engine = createEngineServer({ env, calls: new CallManager(env) });
+const calls = new CallManager(env);
+const engine = createEngineServer({ env, calls, setup: createCallSetup({ env, calls }) });
 let baseUrl = "";
 
 before(async () => {

@@ -185,6 +185,11 @@ export function createAzureSynthesizerAdapter(sdk: AzureSpeechSdk): SynthesizerA
 
       let pending = "";
       /**
+       * The last queued synthesis. The SDK synthesizer hands audio to one callback slot,
+       * so a second request started before the first settles loses its audio.
+       */
+      let tail: Promise<void> = Promise.resolve();
+      /**
        * Created on first use and discarded by `cancel`. The SDK has no way to stop one
        * synthesis, so cancelling closes the synthesizer and the next utterance opens
        * another.
@@ -284,7 +289,11 @@ export function createAzureSynthesizerAdapter(sdk: AzureSpeechSdk): SynthesizerA
           const text = pending.trim();
           pending = "";
           if (text === "" || isClosed) return;
-          await synthesise(text);
+          const queuedAt = generation;
+          // A cancel or close while this waited means the caller no longer wants it.
+          const run = tail.then(() => (queuedAt === generation ? synthesise(text) : undefined));
+          tail = run.catch(() => {});
+          await run;
         },
 
         async cancel(): Promise<void> {

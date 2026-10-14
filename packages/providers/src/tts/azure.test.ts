@@ -226,6 +226,59 @@ test("cancel closes the synthesizer, drops its late audio, and the next turn ope
   ]);
 });
 
+test("a flush started while another is synthesising waits its turn, so both are heard", async () => {
+  const { sdk, synthesizers } = fakeSdk();
+  const session = await openSession(sdk);
+  await session.speak("The reply.");
+  const reply = session.flush();
+  await settle();
+  await session.speak("Are you there?");
+  const prompt = session.flush();
+  await settle();
+
+  const synthesizer = synthesizers[0];
+  assert.ok(synthesizer);
+  assert.equal(synthesizer.ssml.length, 1, "the second waits for the first to finish");
+  synthesizer.deliver(new Uint8Array([1]));
+  synthesizer.settle({ kind: "completed" });
+  await reply;
+  await settle();
+
+  assert.equal(synthesizer.ssml.length, 2);
+  assert.match(synthesizer.ssml[1] ?? "", /Are you there\?/);
+  synthesizer.deliver(new Uint8Array([2]));
+  synthesizer.settle({ kind: "completed" });
+  await prompt;
+
+  assert.deepEqual(
+    (await take(session.events, 4)).map((event) =>
+      event.type === "audio" ? [...event.chunk.data] : event,
+    ),
+    [
+      [1],
+      { type: "done", characterCount: "The reply.".length },
+      [2],
+      { type: "done", characterCount: "Are you there?".length },
+    ],
+  );
+});
+
+test("cancel also drops a flush still waiting behind the one it interrupts", async () => {
+  const { sdk, synthesizers } = fakeSdk();
+  const session = await openSession(sdk);
+  await session.speak("First.");
+  const first = session.flush();
+  await settle();
+  await session.speak("Second.");
+  const second = session.flush();
+  await settle();
+
+  await session.cancel();
+  await Promise.all([first, second]);
+  assert.equal(synthesizers.length, 1, "no synthesizer is opened for the dropped flush");
+  assert.equal(synthesizers[0]?.ssml.length, 1);
+});
+
 test("a failed synthesis is reported as an error event", async () => {
   const { sdk, synthesizers } = fakeSdk();
   const session = await openSession(sdk);

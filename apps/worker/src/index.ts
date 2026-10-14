@@ -34,6 +34,13 @@ async function main(): Promise<void> {
 
   logger.info("worker starting", describeEnv(env));
 
+  if (env.OUTBOUND_ALLOW_PRIVATE_NETWORKS) {
+    logger.warn(
+      "OUTBOUND_ALLOW_PRIVATE_NETWORKS is on, so knowledge sources, webhooks and recording downloads can reach private and internal addresses.",
+      { nodeEnv: env.NODE_ENV },
+    );
+  }
+
   const queue = new PostgresJobQueue({
     db: getDb(),
     logger: logger.child({ component: "queue" }),

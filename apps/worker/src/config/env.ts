@@ -56,6 +56,17 @@ const envSchema = z.object({
    * pool defaults to five per process.
    */
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),
+
+  /**
+   * Lets knowledge sources, webhook endpoints and recording downloads reach private,
+   * loopback and link-local addresses. Off by default, because any workspace admin chooses
+   * those URLs and the worker can reach internal services and cloud metadata. Turn it on
+   * only on a self-hosted install whose sources live on a private network.
+   */
+  OUTBOUND_ALLOW_PRIVATE_NETWORKS: z
+    .enum(["0", "1", "false", "true"])
+    .default("0")
+    .transform((value) => value === "1" || value === "true"),
 });
 
 export type WorkerEnv = z.infer<typeof envSchema>;
@@ -126,5 +137,6 @@ export function describeEnv(env: WorkerEnv) {
     hasEngineToken: env.ENGINE_INTERNAL_TOKEN !== undefined,
     hasStorage: hasStorageConfig(env),
     hasWebhookSecret: env.WEBHOOK_SIGNING_SECRET !== undefined,
+    allowsPrivateNetworks: env.OUTBOUND_ALLOW_PRIVATE_NETWORKS,
   } satisfies Readonly<Record<string, string | number | boolean>>;
 }

@@ -22,6 +22,7 @@ before(async () => {
     MAX_CONCURRENT_CALLS: 200,
     MAX_WEB_CALLS_PER_WORKSPACE: 2,
     ENGINE_STUB_PROVIDERS: false,
+    OUTBOUND_ALLOW_PRIVATE_NETWORKS: false,
   };
   engine = createEngineServer({ env, calls: new CallManager(env) });
   await new Promise<void>((resolve) => engine.server.listen(0, "127.0.0.1", resolve));

@@ -81,6 +81,13 @@ async function main(): Promise<void> {
     );
   }
 
+  if (env.OUTBOUND_ALLOW_PRIVATE_NETWORKS) {
+    log.warn(
+      "OUTBOUND_ALLOW_PRIVATE_NETWORKS is on, so agent HTTP tools can reach private and internal addresses.",
+      { nodeEnv: env.NODE_ENV },
+    );
+  }
+
   if (env.WEB_APP_ORIGIN === undefined) {
     log.warn("WEB_APP_ORIGIN is unset, so browser test calls are refused.", {
       nodeEnv: env.NODE_ENV,

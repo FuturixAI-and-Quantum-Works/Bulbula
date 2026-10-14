@@ -186,6 +186,7 @@ const env = {
   MAX_CONCURRENT_CALLS: 10,
   MAX_WEB_CALLS_PER_WORKSPACE: 2,
   ENGINE_STUB_PROVIDERS: false,
+  OUTBOUND_ALLOW_PRIVATE_NETWORKS: false,
 } as const;
 
 const engine = createEngineServer({ env, calls: new CallManager(env) });

@@ -111,6 +111,17 @@ const envSchema = z.object({
     .enum(["0", "1", "false", "true"])
     .default("0")
     .transform((value) => value === "1" || value === "true"),
+
+  /**
+   * Lets agent HTTP tools reach private, loopback and link-local addresses. Off by
+   * default, because any workspace admin writes a tool's URL, a model's arguments can fill
+   * it, and the engine can reach internal services and cloud metadata. Turn it on only on
+   * a self-hosted install whose tools call services on a private network.
+   */
+  OUTBOUND_ALLOW_PRIVATE_NETWORKS: z
+    .enum(["0", "1", "false", "true"])
+    .default("0")
+    .transform((value) => value === "1" || value === "true"),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -4,6 +4,7 @@ import { cartesiaSynthesizerAdapter } from "./cartesia";
 import { deepgramSynthesizerAdapter } from "./deepgram";
 import { elevenLabsSynthesizerAdapter } from "./elevenlabs";
 import { openAiSynthesizerAdapter } from "./openai";
+import { sarvamSynthesizerAdapter } from "./sarvam";
 
 /**
  * The synthesizer adapters, by provider id.
@@ -24,6 +25,7 @@ export const synthesizerAdapters = {
   cartesia: cartesiaSynthesizerAdapter,
   openai: openAiSynthesizerAdapter,
   deepgram: deepgramSynthesizerAdapter,
+  sarvam: sarvamSynthesizerAdapter,
 } satisfies Readonly<Record<RunnableTtsProviderId, SynthesizerAdapter>>;
 
 export type ImplementedTtsProviderId = keyof typeof synthesizerAdapters;

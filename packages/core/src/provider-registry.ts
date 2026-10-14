@@ -614,7 +614,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "sarvam",
     name: "Sarvam",
-    runnable: false,
+    runnable: true,
     streaming: true,
     speedControl: true,
     voiceCloning: false,

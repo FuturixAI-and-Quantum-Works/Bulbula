@@ -22,8 +22,8 @@ import type { WorkspaceOption } from "../../components/WorkspaceSwitcher";
  *
  * Note what this is not: an authorization boundary for data. A layout does not
  * re-run on every request in a client-side navigation, so a query that needs to
- * know which workspace it is scoped to must still say so itself. That is what
- * `assertWorkspaceOwns` is for.
+ * know which workspace it is scoped to must still say so itself: every query scopes by
+ * the workspace in its own `where`.
  */
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {

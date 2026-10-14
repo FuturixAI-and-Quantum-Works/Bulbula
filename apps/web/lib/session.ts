@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
 import { hasRole } from "./action-access";
 import { getAuth } from "./auth";
@@ -164,71 +164,4 @@ export async function requireWorkspace(returnTo?: string): Promise<{
  */
 export function canAdminister(role: string): boolean {
   return hasRole(role, "admin");
-}
-
-/**
- * Asserts that a record belongs to the active workspace.
- *
- * The last line of defence behind the query filters. An id arriving from a URL
- * is user input, and a query that fetches by id alone returns another
- * workspace's row perfectly happily.
- */
-export async function assertWorkspaceOwns(
-  workspaceId: string,
-  table: "agent" | "call" | "campaign" | "phoneNumber" | "knowledgeBase",
-  recordId: string,
-): Promise<boolean> {
-  const db = getDb();
-
-  // A switch rather than a dynamic table lookup, so the compiler checks that
-  // each branch names a real table with a real workspace column.
-  switch (table) {
-    case "agent": {
-      const rows = await db
-        .select({ id: schema.agent.id })
-        .from(schema.agent)
-        .where(and(eq(schema.agent.id, recordId), eq(schema.agent.workspaceId, workspaceId)))
-        .limit(1);
-      return rows.length > 0;
-    }
-    case "call": {
-      const rows = await db
-        .select({ id: schema.call.id })
-        .from(schema.call)
-        .where(and(eq(schema.call.id, recordId), eq(schema.call.workspaceId, workspaceId)))
-        .limit(1);
-      return rows.length > 0;
-    }
-    case "campaign": {
-      const rows = await db
-        .select({ id: schema.campaign.id })
-        .from(schema.campaign)
-        .where(and(eq(schema.campaign.id, recordId), eq(schema.campaign.workspaceId, workspaceId)))
-        .limit(1);
-      return rows.length > 0;
-    }
-    case "phoneNumber": {
-      const rows = await db
-        .select({ id: schema.phoneNumber.id })
-        .from(schema.phoneNumber)
-        .where(
-          and(eq(schema.phoneNumber.id, recordId), eq(schema.phoneNumber.workspaceId, workspaceId)),
-        )
-        .limit(1);
-      return rows.length > 0;
-    }
-    case "knowledgeBase": {
-      const rows = await db
-        .select({ id: schema.knowledgeBase.id })
-        .from(schema.knowledgeBase)
-        .where(
-          and(
-            eq(schema.knowledgeBase.id, recordId),
-            eq(schema.knowledgeBase.workspaceId, workspaceId),
-          ),
-        )
-        .limit(1);
-      return rows.length > 0;
-    }
-  }
 }

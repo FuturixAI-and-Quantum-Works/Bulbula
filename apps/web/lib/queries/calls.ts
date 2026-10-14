@@ -30,8 +30,8 @@ import { callRanges, rangeStart } from "../date-range";
  * The detail query composes the workspace filter *and* the id into one `and()`,
  * which means there is no code path that fetches a call and then decides whether
  * the caller may see it — the row either belongs to this workspace or it does not
- * exist. `assertWorkspaceOwns` in `session.ts` remains the second line of defence
- * for callers that need a bare ownership check.
+ * exist. Every query in the dashboard scopes by the workspace in its own `where` the
+ * same way; there is no separate ownership check to fall back on.
  *
  * ## Why these are functions rather than inline queries in the pages
  *

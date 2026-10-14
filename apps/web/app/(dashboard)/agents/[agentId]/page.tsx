@@ -13,7 +13,7 @@ import {
   listPhoneNumbers,
   listTools,
 } from "../../../../lib/agent-queries";
-import { assertWorkspaceOwns, requireWorkspace } from "../../../../lib/session";
+import { requireWorkspace } from "../../../../lib/session";
 
 export const metadata: Metadata = { title: "Agent" };
 
@@ -23,18 +23,14 @@ export const metadata: Metadata = { title: "Agent" };
  * The ownership check is the load-bearing part of this file. `agentId` arrives from
  * the URL, which is user input, and a query that fetches by id alone happily
  * returns another workspace's agent — including its prompt and its phone number.
- * `assertWorkspaceOwns` is the check that stops that, and `notFound()` rather than a
+ * Every query below scopes by the workspace in its own `where`, so `getAgentDetail`
+ * returns null for another workspace's agent, and `notFound()` rather than a
  * "forbidden" page is the right response: telling someone the id exists but is not
  * theirs confirms another workspace has it.
  */
 export default async function AgentBuilderPage({ params }: PageProps<"/agents/[agentId]">) {
   const { agentId } = await params;
   const { workspace } = await requireWorkspace(`/agents/${agentId}`);
-
-  const owned = await assertWorkspaceOwns(workspace.id, "agent", agentId);
-  if (!owned) {
-    notFound();
-  }
 
   const [agent, versions, tools, knowledgeBases, numbers, credentials] = await Promise.all([
     getAgentDetail(workspace.id, agentId),
@@ -47,7 +43,7 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
     listCredentials({ workspaceId: workspace.id }),
   ]);
 
-  // Archived agents pass the ownership check but are retired, so they 404 too.
+  // Null for an agent that is missing, archived, or in another workspace: all 404.
   if (agent === null) {
     notFound();
   }

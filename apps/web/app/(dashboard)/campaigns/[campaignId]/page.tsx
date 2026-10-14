@@ -134,8 +134,8 @@ export default async function CampaignDetailPage({
   /*
     The campaign, its agent, and the agent's pinned config in one query, scoped to the
     workspace. That scope is the ownership check: another tenant's campaign id finds
-    nothing and falls through to `notFound`, so there is no separate
-    `assertWorkspaceOwns` round trip.
+    nothing and falls through to `notFound`, so there is no separate ownership
+    round trip: every query scopes by the workspace in its own `where`.
 
     Left join on the pinned version, like the campaign runner: an agent with no saved
     version cannot place calls, and the campaign must still be readable so the page can

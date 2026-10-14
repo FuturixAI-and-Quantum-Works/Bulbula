@@ -220,8 +220,8 @@ export type AgentDetail = {
  *
  * Scoped by workspace *and* id in a single `where`, so an id belonging to another
  * workspace returns nothing rather than returning a row the caller then has to
- * remember to check. The page still calls `assertWorkspaceOwns` before this, and
- * the redundancy is deliberate: this function is safe on its own.
+ * remember to check. This is the agent page's ownership check: every query scopes by
+ * the workspace in its own `where`, and a null here becomes a 404.
  */
 export async function getAgentDetail(
   workspaceId: string,

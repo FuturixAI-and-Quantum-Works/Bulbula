@@ -240,6 +240,9 @@ export function createGoogleSynthesizerAdapter(connect: ConnectSynthesizer): Syn
       return ok({
         async speak(text: string): Promise<void> {
           if (text === "" || channel.isClosed) return;
+          // An unflushed utterance whose call Google already ended, such as a stale turn
+          // left open until the idle timeout, cannot take more text.
+          if (current !== undefined && !live.has(current)) current = undefined;
           current ??= begin();
           current.characterCount += text.length;
           current.stream.write({ input: { text } });
@@ -252,6 +255,7 @@ export function createGoogleSynthesizerAdapter(connect: ConnectSynthesizer): Syn
 
         async cancel(): Promise<void> {
           cancelAll();
+          channel.clear();
         },
 
         events: channel.events,

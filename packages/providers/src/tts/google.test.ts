@@ -213,6 +213,55 @@ test("cancel abandons the call, drops its late audio, and the next utterance sti
   await session.close();
 });
 
+test("text after an unflushed utterance's call ended opens a new call rather than writing to the dead one", async () => {
+  const { streams, session, events } = await openSession();
+  await session.speak("A stale turn, never flushed.");
+  const stale = call(streams, 0);
+  stale.fail({ code: 4, details: "Stream idle for too long." });
+  await settle();
+
+  await session.speak("The next reply.");
+  await session.flush();
+  assert.equal(streams.length, 2, "the next reply gets its own call");
+  const next = call(streams, 1);
+  assert.deepEqual(next.requests.slice(1), [{ input: { text: "The next reply." } }]);
+  next.respond(audio(5));
+  next.complete();
+  await settle();
+  assert.deepEqual(labels(events), ["error:provider_timeout", "audio:5", "done:15"]);
+  await session.close();
+});
+
+test("cancel drops audio already queued for the consumer", async () => {
+  const fake = fakeConnection();
+  const opened = await createGoogleSynthesizerAdapter(fake.connect).open({
+    config,
+    credentials,
+    encoding: "mulaw",
+    sampleRate: 8000,
+    signal: new AbortController().signal,
+  });
+  assert.ok(opened.ok);
+  const session = opened.value;
+  await session.speak("Interrupted.");
+  await session.flush();
+  call(fake.streams, 0).respond(audio(1));
+  call(fake.streams, 0).respond(audio(2));
+  await settle();
+
+  await session.cancel();
+  await session.speak("After.");
+  await session.flush();
+  call(fake.streams, 1).respond(audio(9));
+  call(fake.streams, 1).complete();
+  await settle();
+
+  const iterator = session.events[Symbol.asyncIterator]();
+  const first = await iterator.next();
+  assert.deepEqual(labels(first.done === true ? [] : [first.value]), ["audio:9"]);
+  await session.close();
+});
+
 test("a failed call becomes an error event", async () => {
   const { streams, session, events } = await openSession();
   await session.speak("Hi.");

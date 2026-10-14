@@ -263,6 +263,10 @@ export function eventChannel<Event>() {
       isClosed = true;
       notify();
     },
+    /** Drops the events the consumer has not read yet. */
+    clear(): void {
+      queue.length = 0;
+    },
     get isClosed(): boolean {
       return isClosed;
     },

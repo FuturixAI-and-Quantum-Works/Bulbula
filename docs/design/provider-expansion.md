@@ -62,10 +62,28 @@ Each item names the assumption the adapter makes today.
 
 ### Azure
 
-- [ ] ASR accepts 8 kHz PCM through the SDK's push stream, or the adapter must upsample to
-      16 kHz.
+- [ ] ASR accepts 8 kHz PCM through the SDK's push stream. The adapter upsamples to 16 kHz
+      today, which is the rate Microsoft documents. Pushing 8 kHz would halve the bytes sent.
 - [ ] Time to first audio from the SDK's synthesizer on a phone call, since it synthesises one
       utterance at a time.
+- [ ] The SDK's `speakAsync` with a text-streaming `SpeechSynthesisRequest` (in preview in
+      1.52) starts speaking before the sentence is complete. If it works, it removes the
+      per-utterance wait above.
+- [ ] A bad key or region fails after `open` succeeds. The SDK reports it as a `canceled`
+      event once recognition starts, so the call gets an error event rather than a refused
+      session.
+- [ ] `endpointingMs` becomes Azure's segmentation silence timeout, clamped to 100 to 5000 ms.
+      At the 200 ms default, check that Azure does not split one sentence into many finals.
+- [ ] `finish` closes the push stream and waits up to five seconds for the session to stop
+      before stopping recognition. Check that the last phrase of a call arrives.
+- [ ] Continuous language identification across the hints. The SDK moves to the v2 endpoint
+      for it. Check its latency and how often it reports `Unknown`.
+- [ ] Barge-in closes the synthesizer, because the SDK has no way to stop one synthesis. The
+      next turn opens a new connection. Measure what that adds to the next reply.
+- [ ] The SSML carries `xmlns="http://www.w3.org/2001/10/synthesis"`, as Microsoft's
+      examples do. Check whether Azure needs it.
+- [ ] The voice list keeps voices whose `VoiceType` starts with `Neural` and whose `Status` is
+      `GA` or `Preview`. Check that the HD voices pass this filter.
 
 ### Google
 

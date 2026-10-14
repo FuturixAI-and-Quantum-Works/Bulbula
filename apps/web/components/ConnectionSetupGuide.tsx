@@ -1,3 +1,4 @@
+import type { ProviderId } from "@voxai/core";
 import { Card, Heading, Stack, Text } from "@voxai/ui";
 
 /**
@@ -60,7 +61,7 @@ const GUIDES = [
       "Copy the signature secret from API Settings. VoxAI uses it to check that webhooks really come from Vonage.",
     ],
   },
-] as const satisfies readonly (Guide & { readonly providerId: string })[];
+] as const satisfies readonly (Guide & { readonly providerId: ProviderId })[];
 
 export type ConnectionSetupGuideProps = {
   /** The provider's catalogue id. A provider with no guide renders nothing. */

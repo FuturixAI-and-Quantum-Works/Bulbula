@@ -13,6 +13,7 @@ import {
   PROVIDER_ID,
   azureCredentials,
   azureError,
+  azureLocale,
   azureSpeechSdk,
   type AzureOutputFormat,
   type AzureSpeechSdk,
@@ -89,8 +90,8 @@ function voiceLocale(voiceId: string): string | undefined {
 /**
  * The SSML for one utterance.
  *
- * `xml:lang` is required by Azure. The agent's language comes first, then the locale
- * in the voice's name.
+ * `xml:lang` is required by Azure. The agent's language as an Azure locale comes first,
+ * then the locale in the voice's name.
  */
 export function buildSsml(params: {
   readonly text: string;
@@ -98,7 +99,8 @@ export function buildSsml(params: {
   readonly speed: number;
   readonly language: LanguageTag | undefined;
 }): string {
-  const language = params.language ?? voiceLocale(params.voiceId) ?? "en-US";
+  const agentLocale = params.language === undefined ? undefined : azureLocale(params.language);
+  const language = agentLocale ?? voiceLocale(params.voiceId) ?? "en-US";
   // A multiplier of the voice's own rate, inside the 0.5–2 the config allows.
   const rate = Math.min(2, Math.max(0.5, params.speed));
   return (

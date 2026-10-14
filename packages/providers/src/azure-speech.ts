@@ -130,6 +130,44 @@ export function azureError(failure: AzureFailure, details: string): AppError {
   }
 }
 
+// ------------------------------------------------------------------- locale
+
+/** The locale Azure is given for a tag that names a language and no region. */
+const DEFAULT_LOCALES: ReadonlyMap<string, string> = new Map([
+  ["en", "en-US"],
+  ["hi", "hi-IN"],
+  ["bn", "bn-IN"],
+  ["gu", "gu-IN"],
+  ["kn", "kn-IN"],
+  ["ml", "ml-IN"],
+  ["mr", "mr-IN"],
+  ["or", "or-IN"],
+  ["pa", "pa-IN"],
+  ["ta", "ta-IN"],
+  ["te", "te-IN"],
+  ["es", "es-ES"],
+  ["fr", "fr-FR"],
+  ["de", "de-DE"],
+  ["pt", "pt-BR"],
+  ["it", "it-IT"],
+  ["ja", "ja-JP"],
+  ["ko", "ko-KR"],
+  ["zh", "zh-CN"],
+  ["ar", "ar-SA"],
+]);
+
+/**
+ * A BCP 47 tag as the `ll-RR` locale Azure requires, or undefined when the tag has no
+ * two-letter region and its language has no default here. Azure cancels a recognizer
+ * given a bare `hi` with BadRequest, which ends transcription for the call.
+ */
+export function azureLocale(tag: string): string | undefined {
+  const [language = "", ...subtags] = tag.toLowerCase().split("-");
+  const region = subtags.find((subtag) => /^[a-z]{2}$/.test(subtag));
+  if (region !== undefined) return `${language}-${region.toUpperCase()}`;
+  return DEFAULT_LOCALES.get(language);
+}
+
 // --------------------------------------------------------------- recognizer
 
 export type AzureRecognitionLanguage =

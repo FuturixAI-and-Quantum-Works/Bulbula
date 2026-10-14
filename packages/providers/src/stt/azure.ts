@@ -5,6 +5,7 @@ import {
   TICKS_PER_MS,
   azureCredentials,
   azureError,
+  azureLocale,
   azureSpeechSdk,
   type AzureRecognitionLanguage,
   type AzureRecognizerEvent,
@@ -42,14 +43,13 @@ const DEFAULT_LANGUAGE = "en-US";
  * Which language Azure listens for.
  *
  * A configured language plus hints becomes detection across all of them, since the
- * hints are the languages a caller may switch to.
+ * hints are the languages a caller may switch to. A tag with no Azure locale is left
+ * out rather than failing the call.
  */
 export function recognitionLanguage(config: TranscriberConfig): AzureRecognitionLanguage {
+  const tags = [...(config.language === undefined ? [] : [config.language]), ...config.languageHints];
   const candidates = [
-    ...new Set([
-      ...(config.language === undefined ? [] : [config.language]),
-      ...config.languageHints,
-    ]),
+    ...new Set(tags.flatMap((tag) => azureLocale(tag) ?? [])),
   ].slice(0, MAX_DETECTED_LANGUAGES);
 
   const [only] = candidates;

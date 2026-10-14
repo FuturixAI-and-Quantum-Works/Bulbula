@@ -125,6 +125,22 @@ test("the language is fixed, detected among the hints, or English by default", (
   assert.equal(detected.kind === "detect" ? detected.candidates.length : 0, 10);
 });
 
+test("bare language tags become Azure locales, and one with no locale is dropped", () => {
+  assert.deepEqual(recognitionLanguage({ ...config, language: "hi" }), {
+    kind: "fixed",
+    language: "hi-IN",
+  });
+  assert.deepEqual(
+    recognitionLanguage({ ...config, language: "hi", languageHints: ["hi-IN", "xx", "es"] }),
+    { kind: "detect", candidates: ["hi-IN", "es-ES"] },
+  );
+  const { language: _omitted, ...withoutLanguage } = config;
+  assert.deepEqual(recognitionLanguage({ ...withoutLanguage, languageHints: ["xx"] }), {
+    kind: "fixed",
+    language: "en-US",
+  });
+});
+
 test("μ-law from the phone leg reaches Azure as 16 kHz linear16", async () => {
   const { sdk, recognizers } = fakeSdk();
   const session = await openSession(sdk);

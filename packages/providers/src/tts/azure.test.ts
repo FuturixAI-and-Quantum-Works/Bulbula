@@ -127,6 +127,13 @@ test("SSML clamps the rate and falls back to the voice's locale, then en-US", ()
   assert.match(fast, /rate="2"/);
 });
 
+test("SSML gives a bare language its locale, and falls back to the voice's for one with none", () => {
+  const bare = buildSsml({ text: "a", voiceId: "custom", speed: 1, language: "hi" });
+  assert.match(bare, /xml:lang="hi-IN"/);
+  const unknown = buildSsml({ text: "a", voiceId: "ta-IN-PallaviNeural", speed: 1, language: "xx" });
+  assert.match(unknown, /xml:lang="ta-IN"/);
+});
+
 test("the output format matches the leg, or falls back to 16 kHz PCM", () => {
   assert.equal(azureOutputFormat("mulaw", 8000).format, "Raw8Khz8BitMonoMULaw");
   assert.equal(azureOutputFormat("linear16", 8000).format, "Raw8Khz16BitMonoPcm");

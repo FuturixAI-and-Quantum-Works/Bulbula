@@ -1,5 +1,6 @@
 import type { RunnableTtsProviderId } from "@voxai/core";
 import type { SynthesizerAdapter } from "../types";
+import { azureSynthesizerAdapter } from "./azure";
 import { cartesiaSynthesizerAdapter } from "./cartesia";
 import { deepgramSynthesizerAdapter } from "./deepgram";
 import { elevenLabsSynthesizerAdapter } from "./elevenlabs";
@@ -24,6 +25,7 @@ export const synthesizerAdapters = {
   cartesia: cartesiaSynthesizerAdapter,
   openai: openAiSynthesizerAdapter,
   deepgram: deepgramSynthesizerAdapter,
+  "azure-speech": azureSynthesizerAdapter,
 } satisfies Readonly<Record<RunnableTtsProviderId, SynthesizerAdapter>>;
 
 export type ImplementedTtsProviderId = keyof typeof synthesizerAdapters;

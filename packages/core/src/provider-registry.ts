@@ -577,7 +577,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "azure-speech",
     name: "Azure Speech",
-    runnable: false,
+    runnable: true,
     streaming: true,
     speedControl: true,
     voiceCloning: false,

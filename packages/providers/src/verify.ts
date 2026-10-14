@@ -12,6 +12,7 @@ import {
 } from "@voxai/core";
 import { azureCredentials } from "./azure-speech";
 import { requireCredential } from "./http";
+import { anthropicCredentialProbe } from "./llm/anthropic";
 import { geminiCredentialProbe } from "./llm/gemini";
 import { endpointProbe, probeRequest, type CredentialProbe as Probe } from "./probe";
 import {
@@ -80,23 +81,6 @@ function chatCompletionsProbe(provider: OpenAiCompatibleProvider): Probe {
 }
 
 const openAiProbe = chatCompletionsProbe(compatible.openai);
-
-const anthropicProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "anthropic", "apiKey");
-  if (!apiKey.ok) return apiKey;
-
-  return probeRequest({
-    url: "https://api.anthropic.com/v1/models",
-    headers: {
-      "x-api-key": apiKey.value,
-      // Required on every Anthropic request. Without it the API answers 400, and the
-      // probe would report a bad key for a good one.
-      "anthropic-version": "2023-06-01",
-    },
-    providerId: "anthropic",
-    signal,
-  });
-};
 
 /** Cartesia: the voice list, with the same headers `listVoices` sends. */
 const cartesiaProbe: Probe = async ({ credentials, signal }) => {
@@ -312,7 +296,7 @@ const probes = {
     google: ({ credentials }) => probeGoogleSpeech(credentials),
   },
   llm: {
-    anthropic: anthropicProbe,
+    anthropic: anthropicCredentialProbe,
     google: geminiCredentialProbe("google"),
     openai: openAiProbe,
     groq: chatCompletionsProbe(compatible.groq),

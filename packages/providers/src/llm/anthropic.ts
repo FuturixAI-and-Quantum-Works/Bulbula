@@ -1,5 +1,13 @@
-import { appError, jsonValueSchema, type JsonValue, type LlmConfig } from "@voxai/core";
+import {
+  appError,
+  jsonValueSchema,
+  ok,
+  type JsonValue,
+  type LlmConfig,
+  type Result,
+} from "@voxai/core";
 import { requireCredential } from "../http";
+import { endpointProbe, type CredentialProbe, type RestEndpoint } from "../probe";
 import { openEventStream, schemaError, sseLines } from "../sse";
 import type {
   Credentials,
@@ -39,6 +47,30 @@ const BASE_URL = "https://api.anthropic.com/v1";
  * something to pick up silently.
  */
 const API_VERSION = "2023-06-01";
+
+/**
+ * Anthropic's REST base URL and the headers that authenticate against it.
+ *
+ * The one implementation of Anthropic's auth, shared by the streaming request and the
+ * credential probe, so the probe cannot send a different key header or API version.
+ */
+export function anthropicRestEndpoint(credentials: Credentials): Result<RestEndpoint> {
+  const apiKey = requireCredential(credentials, PROVIDER_ID, "apiKey");
+  if (!apiKey.ok) return apiKey;
+  return ok({
+    baseUrl: BASE_URL,
+    // `anthropic-version` is required on every request. Without it the API answers
+    // 400, and the probe would report a bad key for a good one.
+    headers: { "x-api-key": apiKey.value, "anthropic-version": API_VERSION },
+  });
+}
+
+/** Anthropic: the model list, which is free and needs the key. */
+export const anthropicCredentialProbe: CredentialProbe = endpointProbe({
+  providerId: PROVIDER_ID,
+  endpoint: anthropicRestEndpoint,
+  path: "/models",
+});
 
 // -------------------------------------------------------------- wire schemas
 
@@ -564,9 +596,9 @@ export const anthropicLlmAdapter: LlmAdapter = {
     readonly signal: AbortSignal;
   }): AsyncIterable<LlmEvent> {
     return (async function* stream(): AsyncIterable<LlmEvent> {
-      const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-      if (!apiKey.ok) {
-        yield { type: "error", error: apiKey.error };
+      const endpoint = anthropicRestEndpoint(params.credentials);
+      if (!endpoint.ok) {
+        yield { type: "error", error: endpoint.error };
         return;
       }
 
@@ -580,12 +612,8 @@ export const anthropicLlmAdapter: LlmAdapter = {
             });
 
       yield* streamMessages({
-        url: `${BASE_URL}/messages`,
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": apiKey.value,
-          "anthropic-version": API_VERSION,
-        },
+        url: `${endpoint.value.baseUrl}/messages`,
+        headers: { "content-type": "application/json", ...endpoint.value.headers },
         body,
         signal: params.signal,
       });

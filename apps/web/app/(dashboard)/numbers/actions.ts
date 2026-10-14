@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { z } from "zod";
-import { e164Schema, findProvider, telephonyProviderIdSchema } from "@voxai/core";
+import { e164Schema, findProvider, isBindableAgent, telephonyProviderIdSchema } from "@voxai/core";
 import { getCredential, getDb, schema } from "@voxai/db";
 import { telephonyFor, type CarrierNumber, type TelephonyAdapter } from "@voxai/providers";
+import { loadAgentLifecycleState, pointNumberAtAgent } from "../../../lib/agent-lifecycle";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 import { engineWebhookUrl } from "../../../lib/number-routes";
 import {
@@ -120,18 +121,9 @@ function availability(
 /** Null when the agent is a live agent of this workspace, else the message to show. */
 async function agentProblem(workspaceId: string, agentId: string | null): Promise<string | null> {
   if (agentId === null) return null;
-  const rows = await getDb()
-    .select({ id: schema.agent.id })
-    .from(schema.agent)
-    .where(
-      and(
-        eq(schema.agent.id, agentId),
-        eq(schema.agent.workspaceId, workspaceId),
-        isNull(schema.agent.archivedAt),
-      ),
-    )
-    .limit(1);
-  return rows.length === 0 ? "That agent is not available in this workspace." : null;
+  return isBindableAgent(await loadAgentLifecycleState(getDb(), { workspaceId, agentId }))
+    ? null
+    : "That agent is not available in this workspace.";
 }
 
 /** The fields a number takes from wherever it was added. */
@@ -555,28 +547,22 @@ export async function setInboundAgent(input: {
     return { status: "error", message: "Only an owner or admin can change routing." };
   }
 
-  // The agent check is the one that matters: without it a crafted request could point
-  // this workspace's number at another tenant's agent, routing a real caller into a
-  // stranger's prompt.
-  const agentMessage = await agentProblem(workspace.id, input.agentId);
-  if (agentMessage !== null) return { status: "error", message: agentMessage };
+  // The module's agent check is the one that matters: without it a crafted request could
+  // point this workspace's number at another tenant's agent, routing a real caller into
+  // a stranger's prompt.
+  const result = await pointNumberAtAgent(getDb(), {
+    workspaceId: workspace.id,
+    numberId: input.numberId,
+    agentId: input.agentId,
+  });
 
-  const updated = await getDb()
-    .update(schema.phoneNumber)
-    .set({ inboundAgentId: input.agentId })
-    .where(
-      and(
-        eq(schema.phoneNumber.id, input.numberId),
-        eq(schema.phoneNumber.workspaceId, workspace.id),
-        isNull(schema.phoneNumber.releasedAt),
-      ),
-    )
-    .returning({ id: schema.phoneNumber.id });
-
-  if (updated.length === 0) {
-    return { status: "error", message: "That number is not available in this workspace." };
+  switch (result.status) {
+    case "agent_unavailable":
+      return { status: "error", message: "That agent is not available in this workspace." };
+    case "number_unavailable":
+      return { status: "error", message: "That number is not available in this workspace." };
+    case "bound":
+      revalidatePath("/numbers");
+      return { status: "ok" };
   }
-
-  revalidatePath("/numbers");
-  return { status: "ok" };
 }

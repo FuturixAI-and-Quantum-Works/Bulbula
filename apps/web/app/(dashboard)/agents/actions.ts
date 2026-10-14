@@ -1,10 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, like } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { z } from "zod";
 import { runnableAgentConfigSchema, type AgentConfig } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
+import {
+  appendAgentVersion,
+  archiveWorkspaceAgent,
+  revertAgentVersion,
+  setAgentNumber,
+} from "../../../lib/agent-lifecycle";
 import { assertWorkspaceOwns, requireWorkspace } from "../../../lib/session";
 
 /**
@@ -352,37 +358,10 @@ export async function duplicateAgent(agentId: string): Promise<CreateAgentResult
 export async function archiveAgent(agentId: string): Promise<AgentMutationResult> {
   const { workspace } = await requireWorkspace("/agents");
 
-  if (!(await assertWorkspaceOwns(workspace.id, "agent", agentId))) {
+  const result = await archiveWorkspaceAgent(getDb(), { workspaceId: workspace.id, agentId });
+  if (result.status === "missing") {
     return { status: "error", message: "That agent no longer exists." };
   }
-
-  const db = getDb();
-
-  await db.transaction(async (tx) => {
-    await tx
-      .update(schema.agent)
-      .set({ archivedAt: new Date(), currentVersion: null })
-      .where(and(eq(schema.agent.id, agentId), eq(schema.agent.workspaceId, workspace.id)));
-
-    /*
-      Unbind the number.
-
-      Without this the agent is archived and still the inbound target, so calls to
-      that number reach an agent whose `currentVersion` is now null and die at
-      setup — a number that rings and fails rather than one that is free to
-      reassign. Scoped to the workspace as well as the agent, like every other
-      write here.
-    */
-    await tx
-      .update(schema.phoneNumber)
-      .set({ inboundAgentId: null })
-      .where(
-        and(
-          eq(schema.phoneNumber.inboundAgentId, agentId),
-          eq(schema.phoneNumber.workspaceId, workspace.id),
-        ),
-      );
-  });
 
   revalidatePath("/agents");
   return { status: "ok" };
@@ -402,10 +381,6 @@ export async function archiveAgent(agentId: string): Promise<AgentMutationResult
 export async function saveAgent(agentId: string, input: SaveAgentInput): Promise<SaveAgentResult> {
   const { user, workspace } = await requireWorkspace(`/agents/${agentId}`);
 
-  if (!(await assertWorkspaceOwns(workspace.id, "agent", agentId))) {
-    return { status: "error", message: "That agent no longer exists." };
-  }
-
   // Parsed at the boundary, so everything below works with an already-correct
   // `AgentConfig` rather than whatever the client sent.
   const parsed = saveAgentSchema.safeParse(input);
@@ -424,65 +399,29 @@ export async function saveAgent(agentId: string, input: SaveAgentInput): Promise
   const payload = parsed.data;
   const config: AgentConfig = payload.config;
 
-  const db = getDb();
-
   try {
-    const version = await db.transaction(async (tx) => {
-      /*
-        Serialise concurrent saves of this one agent.
-
-        `for update` on the agent row rather than on the version table, because the
-        thing being protected is "the next number for this agent" and the agent row
-        is the only object every save of it touches. Workspace-scoped in the same
-        statement, so a locked row is always one this workspace owns.
-      */
-      const locked = await tx
-        .select({ id: schema.agent.id })
-        .from(schema.agent)
-        .where(and(eq(schema.agent.id, agentId), eq(schema.agent.workspaceId, workspace.id)))
-        .limit(1)
-        .for("update");
-
-      if (locked[0] === undefined) {
-        throw new Error("agent disappeared mid-save");
-      }
-
-      const latest = await tx
-        .select({ version: schema.agentVersion.version })
-        .from(schema.agentVersion)
-        .where(eq(schema.agentVersion.agentId, agentId))
-        .orderBy(desc(schema.agentVersion.version))
-        .limit(1);
-
-      const nextVersion = (latest[0]?.version ?? 0) + 1;
-
-      await tx.insert(schema.agentVersion).values({
-        agentId,
-        workspaceId: workspace.id,
-        version: nextVersion,
-        config,
-        systemPrompt: payload.systemPrompt,
-        changeNote: payload.changeNote,
-        createdBy: user.id,
-      });
-
-      await tx
-        .update(schema.agent)
-        .set({
-          name: payload.name,
-          description: payload.description,
-          // Repointed only now, so a call starting mid-save pins the previous
-          // version rather than a half-written one.
-          currentVersion: nextVersion,
-        })
-        .where(and(eq(schema.agent.id, agentId), eq(schema.agent.workspaceId, workspace.id)));
-
-      return nextVersion;
+    const result = await appendAgentVersion(getDb(), {
+      workspaceId: workspace.id,
+      agentId,
+      userId: user.id,
+      snapshot: { config, systemPrompt: payload.systemPrompt, localizedPrompts: null },
+      changeNote: payload.changeNote,
+      identity: { name: payload.name, description: payload.description },
     });
 
-    revalidatePath("/agents");
-    revalidatePath(`/agents/${agentId}`);
-    return { status: "saved", version };
+    switch (result.status) {
+      case "missing":
+        return { status: "error", message: "That agent no longer exists." };
+      case "archived":
+        return {
+          status: "error",
+          message: "This agent has been archived, so it cannot be saved.",
+        };
+      case "saved":
+        revalidatePath("/agents");
+        revalidatePath(`/agents/${agentId}`);
+        return { status: "saved", version: result.version };
+    }
   } catch (cause) {
     if (cause instanceof Error && isDuplicateName(cause)) {
       return {
@@ -510,84 +449,30 @@ export async function revertAgentToVersion(
 ): Promise<SaveAgentResult> {
   const { user, workspace } = await requireWorkspace(`/agents/${agentId}`);
 
-  if (!(await assertWorkspaceOwns(workspace.id, "agent", agentId))) {
-    return { status: "error", message: "That agent no longer exists." };
-  }
-
-  const db = getDb();
-
-  const sourceRows = await db
-    .select({
-      config: schema.agentVersion.config,
-      systemPrompt: schema.agentVersion.systemPrompt,
-      localizedPrompts: schema.agentVersion.localizedPrompts,
-    })
-    .from(schema.agentVersion)
-    .where(
-      and(
-        eq(schema.agentVersion.agentId, agentId),
-        eq(schema.agentVersion.workspaceId, workspace.id),
-        eq(schema.agentVersion.version, version),
-      ),
-    )
-    .limit(1);
-
-  const source = sourceRows[0];
-  if (source === undefined) {
-    return { status: "error", message: `Version ${version} does not exist.` };
-  }
-
-  const runnable = runnableAgentConfigSchema.safeParse(source.config);
-  if (!runnable.success) {
-    return {
-      status: "error",
-      message: runnable.error.issues[0]?.message ?? `Version ${version} cannot be restored.`,
-    };
-  }
-
-  const nextVersion = await db.transaction(async (tx) => {
-    const locked = await tx
-      .select({ id: schema.agent.id })
-      .from(schema.agent)
-      .where(and(eq(schema.agent.id, agentId), eq(schema.agent.workspaceId, workspace.id)))
-      .limit(1)
-      .for("update");
-
-    if (locked[0] === undefined) {
-      throw new Error("agent disappeared mid-revert");
-    }
-
-    const latest = await tx
-      .select({ version: schema.agentVersion.version })
-      .from(schema.agentVersion)
-      .where(eq(schema.agentVersion.agentId, agentId))
-      .orderBy(desc(schema.agentVersion.version))
-      .limit(1);
-
-    const created = (latest[0]?.version ?? 0) + 1;
-
-    await tx.insert(schema.agentVersion).values({
-      agentId,
-      workspaceId: workspace.id,
-      version: created,
-      config: source.config,
-      systemPrompt: source.systemPrompt,
-      localizedPrompts: source.localizedPrompts,
-      changeNote: `Reverted to version ${version}`,
-      createdBy: user.id,
-    });
-
-    await tx
-      .update(schema.agent)
-      .set({ currentVersion: created })
-      .where(and(eq(schema.agent.id, agentId), eq(schema.agent.workspaceId, workspace.id)));
-
-    return created;
+  const result = await revertAgentVersion(getDb(), {
+    workspaceId: workspace.id,
+    agentId,
+    userId: user.id,
+    version,
   });
 
-  revalidatePath(`/agents/${agentId}`);
-  revalidatePath("/agents");
-  return { status: "saved", version: nextVersion };
+  switch (result.status) {
+    case "missing":
+      return { status: "error", message: "That agent no longer exists." };
+    case "archived":
+      return {
+        status: "error",
+        message: "This agent has been archived, so it cannot be restored.",
+      };
+    case "version_missing":
+      return { status: "error", message: `Version ${version} does not exist.` };
+    case "not_runnable":
+      return { status: "error", message: result.message };
+    case "saved":
+      revalidatePath(`/agents/${agentId}`);
+      revalidatePath("/agents");
+      return { status: "saved", version: result.version };
+  }
 }
 
 /**
@@ -604,46 +489,20 @@ export async function setInboundNumber(
 ): Promise<AgentMutationResult> {
   const { workspace } = await requireWorkspace(`/agents/${agentId}`);
 
-  if (!(await assertWorkspaceOwns(workspace.id, "agent", agentId))) {
-    return { status: "error", message: "That agent no longer exists." };
-  }
-
-  if (
-    phoneNumberId !== null &&
-    !(await assertWorkspaceOwns(workspace.id, "phoneNumber", phoneNumberId))
-  ) {
-    return { status: "error", message: "That number is not in this workspace." };
-  }
-
-  const db = getDb();
-
-  await db.transaction(async (tx) => {
-    // Release whatever this agent held, so a rebind does not leave two numbers
-    // pointing at it.
-    await tx
-      .update(schema.phoneNumber)
-      .set({ inboundAgentId: null })
-      .where(
-        and(
-          eq(schema.phoneNumber.inboundAgentId, agentId),
-          eq(schema.phoneNumber.workspaceId, workspace.id),
-        ),
-      );
-
-    if (phoneNumberId !== null) {
-      await tx
-        .update(schema.phoneNumber)
-        .set({ inboundAgentId: agentId })
-        .where(
-          and(
-            eq(schema.phoneNumber.id, phoneNumberId),
-            eq(schema.phoneNumber.workspaceId, workspace.id),
-          ),
-        );
-    }
+  const result = await setAgentNumber(getDb(), {
+    workspaceId: workspace.id,
+    agentId,
+    numberId: phoneNumberId,
   });
 
-  revalidatePath(`/agents/${agentId}`);
-  revalidatePath("/agents");
-  return { status: "ok" };
+  switch (result.status) {
+    case "agent_unavailable":
+      return { status: "error", message: "That agent no longer exists." };
+    case "number_unavailable":
+      return { status: "error", message: "That number is not in this workspace." };
+    case "bound":
+      revalidatePath(`/agents/${agentId}`);
+      revalidatePath("/agents");
+      return { status: "ok" };
+  }
 }

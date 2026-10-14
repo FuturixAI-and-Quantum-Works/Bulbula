@@ -58,6 +58,9 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
   const { env, queue, logger } = dependencies;
   const now = dependencies.now ?? (() => new Date());
 
+  // Whether the jobs that fetch a tenant-supplied URL may reach private networks.
+  const outbound = { allowsPrivateNetworks: env.OUTBOUND_ALLOW_PRIVATE_NETWORKS };
+
   const engine = createEngineClient({
     baseUrl: env.ENGINE_INTERNAL_URL,
     token: env.ENGINE_INTERNAL_TOKEN,
@@ -106,6 +109,7 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
     createKnowledgeIngestHandler({
       logger,
       storage,
+      outbound,
       // A client per workspace, so one tenant's key is never used to embed another
       // tenant's documents. Constructed per job rather than cached across them, which
       // is what makes that guarantee structural.
@@ -121,6 +125,7 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
       logger,
       signingSecret: env.WEBHOOK_SIGNING_SECRET,
       now,
+      outbound,
     }),
   );
 

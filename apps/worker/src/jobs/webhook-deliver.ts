@@ -1,4 +1,10 @@
 import { getDb, schema } from "@voxai/db";
+import {
+  guardedFetch,
+  type GuardedRequest,
+  type OutboundPolicy,
+  type ResolveHost,
+} from "@voxai/providers";
 import { and, eq } from "drizzle-orm";
 import { webhookDeliveryKey } from "../idempotency";
 import { type Logger } from "../observability/logger";
@@ -39,10 +45,25 @@ import { deliveryHeaders } from "../webhook/signature";
  * string is both signed and sent. Serialising twice — once to sign, once to send —
  * produces two different byte sequences whenever key order differs, and the customer's
  * verification then fails intermittently in a way that is very hard to attribute.
+ *
+ * ## Where a delivery may go
+ *
+ * The endpoint URL is a workspace admin's choice, so the POST goes through the guarded
+ * fetch, which refuses private, loopback and link-local addresses. Deliveries do not
+ * follow redirects, so an endpoint cannot bounce a signed payload to an internal host, and
+ * a 3xx dead-letters like any other 4xx-class rejection.
  */
 
 /** Ceiling on one delivery attempt. A customer's endpoint is not our latency budget. */
 const DELIVERY_TIMEOUT_MS = 15_000;
+
+/** Only the status is read, so a large reply is refused rather than downloaded. */
+const WEBHOOK_RESPONSE_MAX_BYTES = 64 * 1024;
+
+/** A mutable `GuardedRequest`, so the test seam can be left genuinely absent. */
+type GuardedRequestDraft = {
+  -readonly [Key in keyof GuardedRequest]: GuardedRequest[Key];
+};
 
 export type WebhookDeliverDependencies = {
   readonly logger: Logger;
@@ -52,7 +73,9 @@ export type WebhookDeliverDependencies = {
    */
   readonly signingSecret: string | undefined;
   readonly now: () => Date;
-  readonly fetchImpl?: typeof fetch;
+  readonly outbound: OutboundPolicy;
+  /** Injected by tests; production uses DNS. */
+  readonly resolveHost?: ResolveHost;
 };
 
 export function createWebhookDeliverHandler(
@@ -89,9 +112,6 @@ export function createWebhookDeliverHandler(
     } catch {
       return { status: "dead_letter", reason: "endpoint is not a valid URL" };
     }
-    if (target.protocol !== "https:" && target.protocol !== "http:") {
-      return { status: "dead_letter", reason: "endpoint protocol is not http(s)" };
-    }
 
     const body = await buildPayload({ workspaceId, callId, event });
     if (body === null) {
@@ -112,24 +132,28 @@ export function createWebhookDeliverHandler(
       event,
     });
 
-    const timeout = AbortSignal.timeout(DELIVERY_TIMEOUT_MS);
-    let response: Response;
-    try {
-      response = await (dependencies.fetchImpl ?? fetch)(target, {
-        method: "POST",
-        headers,
-        body: serialised,
-        signal: timeout,
-      });
-    } catch {
-      // The host, not the URL, and certainly not the headers — one of which is a valid
-      // authentication token for this exact body.
-      logger.warn("webhook delivery failed to connect", {
-        host: target.host,
-        timedOut: timeout.aborted,
-      });
-      return { status: "retry", reason: timeout.aborted ? "timed out" : "connection failed" };
+    const request: GuardedRequestDraft = {
+      url: endpointUrl,
+      method: "POST",
+      headers,
+      body: serialised,
+      timeoutMs: DELIVERY_TIMEOUT_MS,
+      maxBytes: WEBHOOK_RESPONSE_MAX_BYTES,
+      maxRedirects: 0,
+      policy: dependencies.outbound,
+    };
+    if (dependencies.resolveHost !== undefined) request.resolveHost = dependencies.resolveHost;
+
+    const delivery = await guardedFetch(request);
+    if (!delivery.ok) {
+      // The host and the code, not the URL, and certainly not the headers — one of which
+      // is a valid authentication token for this exact body.
+      logger.warn("webhook delivery failed", { host: target.host, code: delivery.error.code });
+      return delivery.error.retryable
+        ? { status: "retry", reason: delivery.error.code }
+        : { status: "dead_letter", reason: delivery.error.code };
     }
+    const response = delivery.value;
 
     if (response.ok) {
       logger.info("webhook delivered", { host: target.host, status: response.status });

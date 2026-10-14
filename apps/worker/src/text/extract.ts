@@ -23,7 +23,7 @@ import { appError, err, ok, type Result } from "@voxai/core";
  */
 
 /** Hard ceiling on a source, before extraction. */
-const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
+export const MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 
 /**
  * Ceiling on extracted text.

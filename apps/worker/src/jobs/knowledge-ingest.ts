@@ -9,13 +9,19 @@ import {
   type Result,
 } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
+import {
+  guardedFetch,
+  type GuardedRequest,
+  type OutboundPolicy,
+  type ResolveHost,
+} from "@voxai/providers";
 import { and, eq, inArray } from "drizzle-orm";
 import type { EmbeddingClient } from "../clients/embedding-client";
 import type { StorageClient } from "../clients/storage-client";
 import { errorFields, thrownFields, type Logger } from "../observability/logger";
 import type { DeliveredJob, JobOutcome, JobPayload } from "../queue/types";
 import { chunkText } from "../text/chunking";
-import { extractText } from "../text/extract";
+import { extractText, MAX_SOURCE_BYTES } from "../text/extract";
 
 /**
  * Knowledge base ingestion: fetch a source, extract text, chunk it, embed it, store it.
@@ -49,7 +55,9 @@ export type KnowledgeIngestDependencies = {
   }) => EmbeddingClient;
   /** Absent when object storage is unconfigured; file sources then fail cleanly. */
   readonly storage: StorageClient | null;
-  readonly fetchImpl?: typeof fetch;
+  readonly outbound: OutboundPolicy;
+  /** Injected by tests; production uses DNS. */
+  readonly resolveHost?: ResolveHost;
 };
 
 /** Ceiling on fetching a URL source. Generous: some documentation sites are slow. */
@@ -113,13 +121,17 @@ export function createKnowledgeIngestHandler(
     await markBase({ knowledgeBaseId, workspaceId, status: "processing", errorMessage: null });
 
     // --- fetch ------------------------------------------------------------
-    const fetched = await fetchSource({
+    const sourceParams: FetchSourceParamsDraft = {
       kind: source.sourceKind,
       origin: source.origin,
       storageKey: source.storageKey,
       storage: dependencies.storage,
-      fetchImpl: dependencies.fetchImpl ?? fetch,
-    });
+      outbound: dependencies.outbound,
+    };
+    if (dependencies.resolveHost !== undefined) {
+      sourceParams.resolveHost = dependencies.resolveHost;
+    }
+    const fetched = await fetchSource(sourceParams);
 
     if (!fetched.ok) {
       const retryable = fetched.error.retryable;
@@ -386,16 +398,27 @@ type ChunkMetadataDraft = {
   -readonly [Key in keyof ChunkMetadata]: ChunkMetadata[Key];
 };
 
-/**
- * Fetches a source's bytes, from the web or from object storage.
- */
-async function fetchSource(params: {
+export type FetchSourceParams = {
   readonly kind: string;
   readonly origin: string;
   readonly storageKey: string | null;
   readonly storage: StorageClient | null;
-  readonly fetchImpl: typeof fetch;
-}): Promise<Result<{ readonly bytes: Uint8Array; readonly contentType: string | null }>> {
+  readonly outbound: OutboundPolicy;
+  /** Injected by tests; production uses DNS. */
+  readonly resolveHost?: ResolveHost;
+};
+
+/** A mutable `FetchSourceParams`, so `resolveHost` can be left genuinely absent. */
+type FetchSourceParamsDraft = {
+  -readonly [Key in keyof FetchSourceParams]: FetchSourceParams[Key];
+};
+
+export type FetchedSource = { readonly bytes: Uint8Array; readonly contentType: string | null };
+
+/**
+ * Fetches a source's bytes, from the web or from object storage.
+ */
+export async function fetchSource(params: FetchSourceParams): Promise<Result<FetchedSource>> {
   if (params.kind === "file") {
     if (params.storage === null) {
       return err(
@@ -417,64 +440,48 @@ async function fetchSource(params: {
     return params.storage.get(params.storageKey);
   }
 
-  // A URL source. `http`/`https` only — a `file://` or `gopher://` origin from a
-  // customer-supplied field would otherwise let this read the worker's own disk, which
-  // is a server-side request forgery with our credentials attached.
-  let url: URL;
-  try {
-    url = new URL(params.origin);
-  } catch {
-    return err(
-      appError("invalid_input", `"${params.origin}" is not a valid URL.`, { retryable: false }),
-    );
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return err(
-      appError("invalid_input", "Only http and https sources can be indexed.", {
-        details: { protocol: url.protocol },
-        retryable: false,
-      }),
-    );
-  }
+  // A URL source, which a workspace admin chose. The guarded fetch refuses anything but
+  // http and https (a `file://` origin would otherwise read the worker's own disk) and,
+  // on every redirect hop, any host that resolves to a private, loopback or link-local
+  // address, so a source cannot read internal services or cloud metadata. It also caps
+  // the body at the extraction limit while streaming, rather than after the whole thing
+  // is in memory.
+  const request: GuardedRequestDraft = {
+    url: params.origin,
+    headers: { accept: "text/html,text/plain,text/markdown,application/json;q=0.9,*/*;q=0.5" },
+    timeoutMs: FETCH_TIMEOUT_MS,
+    maxBytes: MAX_SOURCE_BYTES,
+    maxRedirects: 5,
+    policy: params.outbound,
+  };
+  if (params.resolveHost !== undefined) request.resolveHost = params.resolveHost;
 
-  const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
-  let response: Response;
-  try {
-    response = await params.fetchImpl(url, {
-      signal: timeout,
-      headers: { accept: "text/html,text/plain,text/markdown,application/json;q=0.9,*/*;q=0.5" },
-    });
-  } catch (cause) {
-    const timedOut = timeout.aborted;
-    return err(
-      appError(
-        timedOut ? "provider_timeout" : "provider_error",
-        timedOut
-          ? `${url.host} did not respond within ${FETCH_TIMEOUT_MS}ms.`
-          : `Could not reach ${url.host}.`,
-        // The host, not the full URL: a URL can carry a token in its query string.
-        { details: { host: url.host }, retryable: true, cause },
-      ),
-    );
-  }
+  // Its errors are returned unchanged: their messages are written for the customer and
+  // name only the host, never the full URL or a resolved address.
+  const response = await guardedFetch(request);
+  if (!response.ok) return response;
 
-  if (!response.ok) {
-    const retryable =
-      response.status === 429 || (response.status >= 500 && response.status !== 501);
+  const { host, status } = response.value;
+  if (!response.value.ok) {
+    const retryable = status === 429 || (status >= 500 && status !== 501);
     return err(
-      appError("provider_error", `${url.host} returned ${response.status}.`, {
-        details: { host: url.host, status: response.status },
+      appError("provider_error", `${host} returned ${status}.`, {
+        details: { host, status },
         retryable,
       }),
     );
   }
 
-  const buffer = await response.arrayBuffer();
   return ok({
-    bytes: new Uint8Array(buffer),
-    contentType: response.headers.get("content-type"),
+    bytes: response.value.bytes,
+    contentType: response.value.headers.get("content-type"),
   });
 }
+
+/** A mutable `GuardedRequest`, so the test seam can be left genuinely absent. */
+type GuardedRequestDraft = {
+  -readonly [Key in keyof GuardedRequest]: GuardedRequest[Key];
+};
 
 /** Updates one source's status. */
 async function markSource(params: {

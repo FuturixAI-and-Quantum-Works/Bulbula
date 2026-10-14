@@ -451,7 +451,7 @@ async function handleWebhook(params: {
       workspaceId,
       providerCallId: event.providerCallId,
       telephonyProvider: provider,
-      providerStatus: event.providerStatus,
+      status: adapter.callStatus(event.providerStatus),
     };
     if (event.durationSec !== undefined) update.durationSec = event.durationSec;
     if (event.recordingUrl !== undefined) update.recordingUrl = event.recordingUrl;

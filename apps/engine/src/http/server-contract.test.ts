@@ -361,7 +361,7 @@ test("a Telnyx outbound call.initiated is a status change, not a call to answer"
       workspaceId,
       providerCallId: ourCallId,
       telephonyProvider: "telnyx",
-      providerStatus: "call.initiated",
+      status: null,
     },
   ]);
   assert.deepEqual(commands, [], "nothing is answered");
@@ -450,7 +450,7 @@ test("a Telnyx hangup reaches the store as the call's outcome", async () => {
       workspaceId,
       providerCallId: ourCallId,
       telephonyProvider: "telnyx",
-      providerStatus: "busy",
+      status: "busy",
     },
   ]);
 });
@@ -612,7 +612,7 @@ test("an Exotel JSON status callback routes by CallSid and records the outcome",
       workspaceId,
       providerCallId: ourCallId,
       telephonyProvider: "exotel",
-      providerStatus: "no-answer",
+      status: "no_answer",
       durationSec: 0,
     },
   ]);
@@ -707,7 +707,7 @@ test("a Vonage event routes by uuid and records the status", async () => {
       workspaceId,
       providerCallId: ourCallId,
       telephonyProvider: "vonage",
-      providerStatus: "completed",
+      status: "completed",
       durationSec: 42,
     },
   ]);

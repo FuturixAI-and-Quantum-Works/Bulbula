@@ -586,7 +586,8 @@ export async function applyProviderStatus(params: {
   readonly workspaceId: string;
   readonly providerCallId: string;
   readonly telephonyProvider: string;
-  readonly providerStatus: string;
+  /** Already mapped by the carrier's adapter; null changes nothing. */
+  readonly status: CallStatus | null;
   readonly durationSec?: number;
   readonly recordingUrl?: string;
 }): Promise<Result<{ readonly callId: string; readonly status: CallStatus }>> {
@@ -622,7 +623,7 @@ export async function applyProviderStatus(params: {
     );
   }
 
-  const mapped = mapProviderStatus(params.providerStatus);
+  const mapped = params.status;
   if (mapped === null) {
     // An unrecognised status is not an error: carriers add them, and the ones we do not
     // map are progress updates that change nothing about how the call is handled.

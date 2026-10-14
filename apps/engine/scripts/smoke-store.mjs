@@ -315,7 +315,7 @@ try {
     workspaceId: otherWorkspace,
     providerCallId,
     telephonyProvider: "twilio",
-    providerStatus: "completed",
+    status: "completed",
   });
   check("a webhook verified by another workspace does not match", !otherTenant.ok);
 
@@ -323,7 +323,7 @@ try {
     workspaceId: workspace.id,
     providerCallId,
     telephonyProvider: "twilio",
-    providerStatus: "no-answer",
+    status: "no_answer",
   });
   check("a carrier status maps onto our own", answered.ok && answered.value.status === "no_answer");
 
@@ -333,7 +333,7 @@ try {
     workspaceId: workspace.id,
     providerCallId,
     telephonyProvider: "twilio",
-    providerStatus: "completed",
+    status: "completed",
     durationSec: 42,
   });
   check("a terminal status is not overwritten", later.ok && later.value.status === "no_answer");
@@ -350,7 +350,7 @@ try {
     workspaceId: workspace.id,
     providerCallId,
     telephonyProvider: "plivo",
-    providerStatus: "completed",
+    status: "completed",
   });
   check("a webhook from a different provider does not match", !wrongProvider.ok);
 

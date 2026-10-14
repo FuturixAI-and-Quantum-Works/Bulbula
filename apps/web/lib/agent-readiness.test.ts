@@ -65,11 +65,11 @@ describe("agentBlockers for a draft", () => {
     const blockers = agentBlockers({
       agentId: AGENT,
       saved: null,
-      // Sarvam is in the catalogue without an adapter.
+      // Rime is in the catalogue without an adapter.
       connections: [
         connect("stt", "assembly"),
         connect("llm", "anthropic"),
-        connect("tts", "sarvam"),
+        connect("tts", "rime"),
         connect("telephony", "twilio"),
       ],
       hasNumber: true,

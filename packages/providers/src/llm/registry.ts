@@ -1,4 +1,5 @@
 import type { RunnableLlmProviderId } from "@voxai/core";
+import { ownEntry } from "../lookup";
 import type { LlmAdapter } from "../types";
 import { anthropicLlmAdapter } from "./anthropic";
 import { geminiLlmAdapter } from "./gemini";
@@ -35,9 +36,5 @@ export type ImplementedLlmProviderId = keyof typeof llmAdapters;
 
 /** Looks up a language model, or undefined when the provider has no adapter. */
 export function llmFor(providerId: string): LlmAdapter | undefined {
-  if (!Object.hasOwn(llmAdapters, providerId)) return undefined;
-  // SAFETY: the guard above established that `providerId` is one of this map's own
-  // keys, which is exactly what `ImplementedLlmProviderId` enumerates. The
-  // assertion narrows the index type; it does not assume a value is present.
-  return llmAdapters[providerId as ImplementedLlmProviderId];
+  return ownEntry(llmAdapters, providerId);
 }

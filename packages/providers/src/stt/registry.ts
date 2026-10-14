@@ -1,4 +1,5 @@
 import type { RunnableSttProviderId } from "@voxai/core";
+import { ownEntry } from "../lookup";
 import type { TranscriberAdapter } from "../types";
 import { assemblyTranscriberAdapter } from "./assembly";
 import { azureTranscriberAdapter } from "./azure";
@@ -45,9 +46,5 @@ export type ImplementedSttProviderId = keyof typeof transcriberAdapters;
  * as a configuration error rather than a crash.
  */
 export function transcriberFor(providerId: string): TranscriberAdapter | undefined {
-  if (!Object.hasOwn(transcriberAdapters, providerId)) return undefined;
-  // SAFETY: the guard above established that `providerId` is one of this map's own
-  // keys, which is exactly what `ImplementedSttProviderId` enumerates. The
-  // assertion narrows the index type; it does not assume a value is present.
-  return transcriberAdapters[providerId as ImplementedSttProviderId];
+  return ownEntry(transcriberAdapters, providerId);
 }

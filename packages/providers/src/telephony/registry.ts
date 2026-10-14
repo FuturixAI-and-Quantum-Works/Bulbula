@@ -1,4 +1,5 @@
 import type { RunnableTelephonyProviderId } from "@voxai/core";
+import { ownEntry } from "../lookup";
 import { exotelAdapter } from "./exotel";
 import { plivoAdapter } from "./plivo";
 import { telnyxAdapter } from "./telnyx";
@@ -43,11 +44,7 @@ export type ImplementedTelephonyProviderId = keyof typeof telephonyAdapters;
  * a configuration error rather than crash a worker mid-call.
  */
 export function telephonyFor(providerId: string): TelephonyAdapter | undefined {
-  if (!Object.hasOwn(telephonyAdapters, providerId)) return undefined;
-  // SAFETY: the guard above established that `providerId` is one of this map's own
-  // keys, which is exactly what `ImplementedTelephonyProviderId` enumerates. The
-  // assertion narrows the index type; it does not assume a value is present.
-  return telephonyAdapters[providerId as ImplementedTelephonyProviderId];
+  return ownEntry(telephonyAdapters, providerId);
 }
 
 export const implementedTelephonyAdapters: readonly TelephonyAdapter[] =

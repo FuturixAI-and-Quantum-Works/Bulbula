@@ -1,4 +1,5 @@
 import type { RunnableTtsProviderId } from "@voxai/core";
+import { ownEntry } from "../lookup";
 import type { SynthesizerAdapter } from "../types";
 import { azureSynthesizerAdapter } from "./azure";
 import { cartesiaSynthesizerAdapter } from "./cartesia";
@@ -38,9 +39,5 @@ export type ImplementedTtsProviderId = keyof typeof synthesizerAdapters;
 
 /** Looks up a synthesizer, or undefined when the provider has no adapter. */
 export function synthesizerFor(providerId: string): SynthesizerAdapter | undefined {
-  if (!Object.hasOwn(synthesizerAdapters, providerId)) return undefined;
-  // SAFETY: the guard above established that `providerId` is one of this map's own
-  // keys, which is exactly what `ImplementedTtsProviderId` enumerates. The
-  // assertion narrows the index type; it does not assume a value is present.
-  return synthesizerAdapters[providerId as ImplementedTtsProviderId];
+  return ownEntry(synthesizerAdapters, providerId);
 }

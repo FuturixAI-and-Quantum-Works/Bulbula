@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { providerKinds, providers } from "@voxai/core";
-import { llmAdapters } from "./llm/registry";
-import { transcriberAdapters } from "./stt/registry";
-import { telephonyAdapters } from "./telephony/registry";
-import { synthesizerAdapters } from "./tts/registry";
+import { llmAdapters, llmFor } from "./llm/registry";
+import { transcriberAdapters, transcriberFor } from "./stt/registry";
+import { telephonyAdapters, telephonyFor } from "./telephony/registry";
+import { synthesizerAdapters, synthesizerFor } from "./tts/registry";
 
 const adapterMaps = {
   stt: transcriberAdapters,
@@ -22,3 +22,17 @@ for (const kind of providerKinds) {
     assert.deepEqual(runnable, Object.keys(adapterMaps[kind]).toSorted());
   });
 }
+
+test("each adapter lookup returns the map's entry for an own key and undefined otherwise", () => {
+  assert.equal(transcriberFor("deepgram"), transcriberAdapters.deepgram);
+  assert.equal(llmFor("anthropic"), llmAdapters.anthropic);
+  assert.equal(synthesizerFor("elevenlabs"), synthesizerAdapters.elevenlabs);
+  assert.equal(telephonyFor("twilio"), telephonyAdapters.twilio);
+
+  // `toString` is inherited by every object literal, so a plain `in` check or an
+  // unguarded index would hand back a function instead of undefined.
+  for (const lookup of [transcriberFor, llmFor, synthesizerFor, telephonyFor]) {
+    assert.equal(lookup("toString"), undefined);
+    assert.equal(lookup("not-a-provider"), undefined);
+  }
+});

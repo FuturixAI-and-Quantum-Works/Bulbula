@@ -1,9 +1,46 @@
+import { appError, type AudioProfile } from "@voxai/core";
+import type { MediaSession, SynthesizerSession, TranscriptEvent } from "@voxai/providers";
+import { log, logError } from "../log.js";
+import { toAudioProfile } from "./audio-format.js";
+import {
+  initialBargeInState,
+  reduceBargeIn,
+  speakDelayMs,
+  type BargeInConfig,
+  type BargeInEffect,
+  type BargeInState,
+} from "./barge-in.js";
+import { mark, type LatencyMarks } from "./latency.js";
+
 /**
  * The agent's voice on a live call: what it says, and the turn an interruption abandons.
  *
  * Session starts turns here, and the model and tools hold the turn's own signal, so an
  * interruption stops them at the provider.
  */
+
+/** A greeting is told apart only because `discardPreWelcomeUtterance` treats it differently. */
+export type UtteranceKind = "welcome" | "speaking";
+
+/** What the transcriber reports about the caller, minus its errors. */
+export type CallerSpeech = Exclude<TranscriptEvent, { type: "error" }>;
+
+export type AgentVoiceParams = {
+  readonly callId: string;
+  /** The output half of the call's media session. */
+  readonly media: Pick<MediaSession, "writeAudio" | "clear" | "mark">;
+  /** The media leg's format; synthesised audio is converted to it. */
+  readonly mediaAudio: AudioProfile;
+  readonly bargeIn: BargeInConfig;
+  /** The session clock: milliseconds since the media stream's `start` frame. */
+  readonly now: () => number;
+  /** True once the call has ended; the pump stops forwarding. */
+  readonly isCallOver: () => boolean;
+  /** Runs a provider call that has no error channel, logging rather than throwing. */
+  readonly safely: (what: string, run: () => Promise<void>) => Promise<void>;
+  /** The agent became audible after silence. Session counts `agentInterruptedUser` here. */
+  readonly onAgentStarted: (kind: UtteranceKind) => void;
+};
 
 /**
  * A turn's abort controller and generation number.
@@ -25,10 +62,71 @@ export type VoiceTurn = {
   /** Given to the model and to tools, so an interruption stops them at the provider. */
   readonly signal: AbortSignal;
   readonly isStale: () => boolean;
+  /** The model's first token arrived: the agent is now talking. */
+  readonly startSpeaking: () => void;
+  readonly speak: (text: string) => Promise<void>;
+  /** End of the utterance, so the provider synthesises what it holds. */
+  readonly finish: () => Promise<void>;
+  /** Adds this turn's first-audio instants, when the pump has seen any. */
+  readonly withFirstAudio: (marks: LatencyMarks) => LatencyMarks;
 };
 
 export class AgentVoice {
+  private readonly params: AgentVoiceParams;
+
+  private bargeIn: BargeInState = initialBargeInState();
+  private synthesizer: SynthesizerSession | null = null;
+
   private turn: Turn = { generation: 0, controller: new AbortController() };
+  /**
+   * Whether audio from the current turn may still be forwarded.
+   *
+   * Set false by the barge-in `stop_forwarding` effect, which must take effect before the
+   * provider's buffer is cleared — a chunk written after a clear lands in the freshly
+   * emptied buffer and plays over the caller.
+   */
+  private isForwarding = false;
+  /** Numbers marks so each name is unique; an old echo can never pass for the newest. */
+  private markSequence = 0;
+  /**
+   * The newest mark written with no agent audio queued after it, or null.
+   *
+   * When the carrier echoes this mark, the caller has heard everything the agent queued,
+   * and only then is the agent no longer audible. Ending the phase any earlier, when
+   * generation finishes, leaves the tail of a reply impossible to interrupt; never ending
+   * it after a fixed line makes the caller's next reply count as an interruption.
+   */
+  private drainMark: string | null = null;
+  /**
+   * Set when the agent starts an utterance, cleared by its first forwarded chunk.
+   *
+   * While set, an echoed mark belongs to audio from before this utterance, so it must not
+   * end an utterance that has not made a sound yet.
+   */
+  private isAwaitingAudio = false;
+
+  /**
+   * When a turn's first synthesised audio arrived and when it reached the caller.
+   *
+   * Recorded by the synthesis pump, which is the only place that sees audio, and read when
+   * the turn is recorded. Keyed by generation so the greeting's audio, or an abandoned
+   * turn's, is never credited to the turn that follows it.
+   */
+  private firstAudio: {
+    readonly generation: number;
+    readonly receivedAtMs: number;
+    readonly sentAtMs: number;
+  } | null = null;
+
+  constructor(params: AgentVoiceParams) {
+    this.params = params;
+  }
+
+  /** Hands over the opened synthesizer session and starts forwarding what it produces. */
+  start(synthesizer: SynthesizerSession): void {
+    this.synthesizer = synthesizer;
+    void this.pump();
+  }
 
   /** Starts a new turn, invalidating anything still in flight from the last one. */
   beginTurn(): VoiceTurn {
@@ -40,7 +138,138 @@ export class AgentVoice {
       generation,
       signal: controller.signal,
       isStale: () => this.turn.generation !== generation,
+      startSpeaking: () => {
+        this.beginSpeaking("speaking");
+      },
+      speak: (text) =>
+        this.params.safely("send text to the synthesizer", async () => {
+          await this.synthesizer?.speak(text);
+        }),
+      finish: () =>
+        this.params.safely("flush the synthesizer", async () => {
+          await this.synthesizer?.flush();
+        }),
+      withFirstAudio: (marks) => this.withFirstAudio(marks, generation),
     };
+  }
+
+  /**
+   * Speaks a fixed line, outside a model turn.
+   *
+   * Used for the greeting, the are-you-there prompt, farewells, and `preCallMessage`. Goes
+   * through the same synthesizer session so a barge-in cancels it identically.
+   */
+  async say(text: string, kind: UtteranceKind): Promise<void> {
+    if (text.trim() === "" || this.synthesizer === null) return;
+
+    this.beginSpeaking(kind);
+    await this.params.safely("speak", async () => {
+      await this.synthesizer?.speak(text);
+      await this.synthesizer?.flush();
+    });
+  }
+
+  /**
+   * Folds one transcriber event into barge-in, and interrupts the agent if it says to.
+   *
+   * The reducer state, the generation bump and `stop_forwarding` all happen before the
+   * first await, so a caller that does not await this still sees them take effect at once.
+   */
+  async hearCaller(event: CallerSpeech): Promise<void> {
+    // Caller-audio time, not the session clock; see the note on `BargeInEvent`.
+    const atMs = event.timestampMs;
+
+    const decision = reduceBargeIn(
+      this.params.bargeIn,
+      this.bargeIn,
+      event.type === "speech_started"
+        ? { type: "speech_started", atMs }
+        : event.type === "partial"
+          ? { type: "partial", text: event.text, atMs }
+          : event.type === "final"
+            ? { type: "final", text: event.text, atMs }
+            : // A `turn_end` is not a barge-in signal: it means the caller *stopped*. Fed
+              // through as a no-op event so the reducer stays the only thing that decides.
+              { type: "partial", text: "", atMs },
+    );
+
+    this.bargeIn = decision.state;
+    if (!decision.interrupted) return;
+
+    log.debug("The caller interrupted the agent.", { callId: this.params.callId });
+    await this.interrupt(decision.effects);
+  }
+
+  /** The carrier echoed a mark: the caller has heard everything queued before it. */
+  markReached(name: string): void {
+    log.debug("The caller finished hearing queued audio.", {
+      callId: this.params.callId,
+      mark: name,
+    });
+    if (name !== this.drainMark || this.isAwaitingAudio) return;
+    this.drainMark = null;
+    this.endSpeaking();
+  }
+
+  /** Whether the caller may still hear the agent: its newest audio has not been echoed. */
+  isAudible(): boolean {
+    return this.bargeIn.phase !== "idle";
+  }
+
+  /** How long the interruption backoff holds the agent before it may speak again. */
+  speakDelayMs(): number {
+    return speakDelayMs(this.bargeIn, this.params.now());
+  }
+
+  /** Interruptions this call, for `userInterruptedAgent`. */
+  interruptionCount(): number {
+    return this.bargeIn.interruptionCount;
+  }
+
+  /** Aborts the current turn and closes the synthesizer. */
+  async close(): Promise<void> {
+    this.turn.controller.abort();
+    await this.params.safely("close the synthesizer", async () => {
+      await this.synthesizer?.close();
+    });
+  }
+
+  /**
+   * Applies barge-in effects in the order the reducer returned them.
+   *
+   * The order is load-bearing and explained in `barge-in.ts`. This method must not reorder
+   * them, batch them, or run them concurrently — `Promise.all` here would let a queued
+   * audio write land after the clear.
+   */
+  private async interrupt(effects: readonly BargeInEffect[]): Promise<void> {
+    // The generation bump happens first and synchronously, before any await. That is what
+    // stops a synthesis chunk already in flight from being written to the caller after the
+    // interruption: every write checks its generation.
+    this.abandonTurn();
+    // The interruption already set the phase to idle, and the clear below flushes every
+    // pending mark back. Forgetting them here means those echoes change nothing.
+    this.drainMark = null;
+    this.isAwaitingAudio = false;
+
+    for (const effect of effects) {
+      switch (effect) {
+        case "stop_forwarding":
+          this.isForwarding = false;
+          break;
+
+        case "clear_playback":
+          // eslint-disable-next-line no-await-in-loop -- the sequence *is* the semantics
+          await this.params.safely("clear buffered audio", () => this.params.media.clear());
+          break;
+
+        case "cancel_synthesis":
+          // eslint-disable-next-line no-await-in-loop -- see above
+          await this.params.safely("cancel synthesis", async () => {
+            await this.synthesizer?.cancel();
+          });
+          break;
+      }
+    }
   }
 
   /**
@@ -49,22 +278,108 @@ export class AgentVoice {
    * Bumps the generation *before* aborting, and both synchronously. An `AbortSignal` stops
    * new work but cannot un-schedule an already-resolved microtask, so the generation check
    * is what actually prevents a stale chunk reaching the caller.
-   *
-   * Temporary: private once Step 3 moves barge-in here.
    */
-  abandonTurn(): void {
+  private abandonTurn(): void {
     const controller = this.turn.controller;
     this.turn = { generation: this.turn.generation + 1, controller: new AbortController() };
     controller.abort();
   }
 
-  /** Temporary: private once Step 3 moves barge-in here. */
-  currentGeneration(): number {
-    return this.turn.generation;
+  private beginSpeaking(kind: UtteranceKind): void {
+    if (this.bargeIn.phase === "idle") this.params.onAgentStarted(kind);
+    this.isForwarding = true;
+    this.isAwaitingAudio = true;
+    const decision = reduceBargeIn(this.params.bargeIn, this.bargeIn, {
+      type: kind === "welcome" ? "welcome_started" : "agent_started",
+      atMs: this.params.now(),
+    });
+    this.bargeIn = decision.state;
   }
 
-  /** Aborts the current turn, so nothing the model or a tool is doing outlives the call. */
-  async close(): Promise<void> {
-    this.turn.controller.abort();
+  private endSpeaking(): void {
+    const decision = reduceBargeIn(this.params.bargeIn, this.bargeIn, {
+      type: "agent_stopped",
+      atMs: this.params.now(),
+    });
+    this.bargeIn = decision.state;
+  }
+
+  /**
+   * Adds the synthesis pump's first-audio instants for this turn, when it has seen any.
+   *
+   * Absent when the turn ends before its first chunk is forwarded, which leaves the latency
+   * incomplete and therefore unrecorded rather than wrong.
+   */
+  private withFirstAudio(marks: LatencyMarks, generation: number): LatencyMarks {
+    const firstAudio = this.firstAudio;
+    if (firstAudio?.generation !== generation) return marks;
+    return mark(
+      mark(marks, "firstAudioAtMs", firstAudio.receivedAtMs),
+      "firstAudioSentAtMs",
+      firstAudio.sentAtMs,
+    );
+  }
+
+  /**
+   * Consumes synthesised audio and forwards it to the caller.
+   *
+   * The forwarding check is what makes barge-in audible rather than theoretical: a chunk
+   * that arrives after the interruption is dropped here rather than written into a buffer
+   * that was just cleared.
+   */
+  private async pump(): Promise<void> {
+    const synthesizer = this.synthesizer;
+    if (synthesizer === null) return;
+
+    try {
+      for await (const event of synthesizer.events) {
+        if (this.params.isCallOver()) break;
+
+        if (event.type === "error") {
+          logError("The synthesizer reported an error.", event.error, {
+            callId: this.params.callId,
+          });
+          continue;
+        }
+
+        if (event.type === "done") {
+          // A marker behind the audio just queued, so `mark_reached` tells us when the
+          // caller has actually heard it. Named before it is sent, because a carrier echoes
+          // a mark at once when nothing is queued.
+          this.markSequence += 1;
+          const name = `utterance-${this.markSequence}`;
+          this.drainMark = name;
+          await this.params.safely("mark the end of an utterance", () =>
+            this.params.media.mark(name),
+          );
+          continue;
+        }
+
+        if (!this.isForwarding) continue;
+
+        // Before the write is awaited: an echo that arrives during the write is for audio
+        // queued ahead of this chunk, and must not end the utterance this chunk belongs to.
+        this.drainMark = null;
+        this.isAwaitingAudio = false;
+
+        const generation = this.turn.generation;
+        const receivedAtMs = this.params.now();
+        await this.params.safely("write audio to the caller", () =>
+          this.params.media.writeAudio(toAudioProfile(event.chunk, this.params.mediaAudio)),
+        );
+        if (this.firstAudio?.generation !== generation) {
+          this.firstAudio = { generation, receivedAtMs, sentAtMs: this.params.now() };
+        }
+      }
+    } catch (cause) {
+      logError(
+        "The synthesizer stream failed.",
+        appError("provider_error", "The synthesizer stream ended unexpectedly.", {
+          details: { callId: this.params.callId },
+          retryable: false,
+          cause,
+        }),
+      );
+    }
   }
 }

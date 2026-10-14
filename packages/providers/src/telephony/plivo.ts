@@ -659,8 +659,8 @@ function parseWebhook(params: {
     return ok({
       type: "incoming_call",
       providerCallId: payload.CallUUID,
-      from: payload.From,
-      to: payload.To,
+      from: plivoNumberToE164(payload.From),
+      to: plivoNumberToE164(payload.To),
     });
   }
 
@@ -669,8 +669,8 @@ function parseWebhook(params: {
       return ok({
         type: "incoming_call",
         providerCallId: payload.CallUUID,
-        from: payload.From,
-        to: payload.To,
+        from: plivoNumberToE164(payload.From),
+        to: plivoNumberToE164(payload.To),
       });
     }
     return err(
@@ -1037,6 +1037,15 @@ function attachMediaSocket(params: {
   nothing about unassigning one, so VoxAI does not guess at it.
 */
 
+/**
+ * A Plivo number as E.164. Plivo writes numbers without the `+` (its Number API does, see
+ * `listNumbers`); a value that is not all digits, such as a SIP URI, is returned as it
+ * came, and a number that already has its `+` is unchanged.
+ */
+export function plivoNumberToE164(carrierNumber: string): string {
+  return /^\d{7,15}$/.test(carrierNumber) ? `+${carrierNumber}` : carrierNumber;
+}
+
 /** Plivo's maximum page size on both list endpoints. */
 const plivoPageSize = 20;
 
@@ -1302,6 +1311,7 @@ export const plivoAdapter: TelephonyAdapter = {
   transferCall,
   startRecording,
   parseWebhook,
+  toE164: plivoNumberToE164,
   authorizeRecording,
   answerIncoming: async (params) =>
     ok({

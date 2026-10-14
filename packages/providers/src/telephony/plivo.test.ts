@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { ignoredFrame, parsePlivoFrame, plivoAdapter, plivoV3Signature } from "./plivo";
+import {
+  ignoredFrame,
+  parsePlivoFrame,
+  plivoAdapter,
+  plivoNumberToE164,
+  plivoV3Signature,
+} from "./plivo";
 import { scriptFetch } from "../testing/fake-fetch";
 import { encodeBase64Audio } from "./wire";
 import type { MediaEvent } from "./types";
@@ -269,6 +275,53 @@ test("Plivo webhook: an answer webhook is an incoming call", () => {
   assert.ok(result.ok);
   assert.ok(result.value.type === "incoming_call");
   assert.equal(result.value.from, "+14155551234");
+});
+
+test("Plivo numbers: bare digits become E.164", () => {
+  assert.equal(plivoNumberToE164("12025550131"), "+12025550131");
+  assert.equal(plivoNumberToE164("+12025550131"), "+12025550131");
+  assert.equal(plivoNumberToE164("sip:alice@example.com"), "sip:alice@example.com");
+});
+
+/** Signs and parses a Plivo answer webhook for these numbers. */
+function parseAnswer(numbers: { readonly From: string; readonly To: string }) {
+  const params = {
+    CallUUID: "33333333-3333-3333-3333-333333333333",
+    Event: "StartApp",
+    ...numbers,
+  };
+  return plivoAdapter.parseWebhook({
+    rawBody: formBody(params),
+    headers: {
+      "X-Plivo-Signature-V3": referencePostSignature(webhookUrl, params, nonce),
+      "X-Plivo-Signature-V3-Nonce": nonce,
+    },
+    credentials,
+    url: webhookUrl,
+  });
+}
+
+test("Plivo webhook: an answer webhook with bare numbers reports them in E.164", () => {
+  // Stored numbers carry a `+`, so a bare `To` matched no workspace and every inbound
+  // call was refused.
+  const result = parseAnswer({ From: "14155551234", To: "14155555678" });
+
+  assert.ok(result.ok);
+  assert.ok(result.value.type === "incoming_call");
+  assert.equal(result.value.to, "+14155555678");
+  assert.equal(result.value.from, "+14155551234");
+});
+
+test("Plivo webhook: routing and the verified event agree on the dialled number", () => {
+  // The engine routes by `toE164(To)` and then checks the verified event's `to` against
+  // it, so rewriting only one side would refuse every inbound call.
+  for (const To of ["14155555678", "+14155555678"]) {
+    const result = parseAnswer({ From: "14155551234", To });
+
+    assert.ok(result.ok, To);
+    assert.ok(result.value.type === "incoming_call", To);
+    assert.equal(plivoAdapter.toE164?.(To), result.value.to, To);
+  }
 });
 
 test("Plivo webhook: no error carries the signature or the token", () => {

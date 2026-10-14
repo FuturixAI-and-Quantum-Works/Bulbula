@@ -525,7 +525,7 @@ test("a Twilio status callback for an outbound call routes by CallSid", async ()
   ]);
 });
 
-test("a Plivo inbound call still routes by its form-encoded To", async () => {
+test("a Plivo inbound call with a bare To is looked up in E.164", async () => {
   const response = await postForm("/webhook/plivo/incoming", {
     CallUUID: "e4a1b2c3-d4e5-4f60-8a9b-0c1d2e3f4a5b",
     From: "14155550123",
@@ -534,7 +534,7 @@ test("a Plivo inbound call still routes by its form-encoded To", async () => {
   });
   await response.body?.cancel();
 
-  assert.deepEqual(seen.findInboundAgent, ["12025550131"]);
+  assert.deepEqual(seen.findInboundAgent, ["+12025550131"]);
 });
 
 // --------------------------------------------------------------------- Exotel

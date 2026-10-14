@@ -37,7 +37,7 @@ import {
   readHeader,
   safeJsonParse,
   unsupportedOperation,
-  unverifiedFieldsSchema,
+  routingFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -617,7 +617,7 @@ function normaliseWebhook(event: TelnyxEvent): Result<TelephonyWebhook> {
 
 /** Telnyx's envelope, as far as routing needs it. `parseWebhook` reads the whole of it. */
 const unverifiedEnvelopeSchema = z.object({
-  data: z.object({ payload: unverifiedFieldsSchema }),
+  data: z.object({ payload: routingFieldsSchema }),
 });
 
 /**

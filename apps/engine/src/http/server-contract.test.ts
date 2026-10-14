@@ -145,7 +145,6 @@ mock.module("../store/call.js", {
       return ok({ callId });
     },
     recordLiveProviderCallId: unexpected("recordLiveProviderCallId"),
-    mapProviderStatus: unexpected("mapProviderStatus"),
     finaliseCall: unexpected("finaliseCall"),
     failCall: unexpected("failCall"),
     createWebCall: unexpected("createWebCall"),

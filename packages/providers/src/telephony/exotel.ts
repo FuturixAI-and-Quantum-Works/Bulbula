@@ -37,7 +37,7 @@ import {
   readHeader,
   safeJsonParse,
   signaturesMatch,
-  unverifiedFieldsSchema,
+  routingFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -519,7 +519,7 @@ function routeWebhook(params: {
   readonly headers: Readonly<Record<string, string>>;
   readonly endpoint: TelephonyWebhookKind;
 }): WebhookRouting | null {
-  const parsed = unverifiedFieldsSchema.safeParse(
+  const parsed = routingFieldsSchema.safeParse(
     callbackFields(params.rawBody, readHeader(params.headers, "content-type")),
   );
   if (!parsed.success) return null;
@@ -867,7 +867,6 @@ export const exotelAdapter: TelephonyAdapter = {
   providerId,
   audio: exotelAudio,
   placeCall,
-  toE164: exotelNumberToE164,
   endCall: () => unsupportedCallControl("end"),
   transferCall: () => unsupportedCallControl("transfer"),
   parseWebhook,

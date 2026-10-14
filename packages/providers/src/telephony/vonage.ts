@@ -40,7 +40,7 @@ import {
   readHeader,
   safeJsonParse,
   signaturesMatch,
-  unverifiedFieldsSchema,
+  routingFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -658,7 +658,7 @@ function routeWebhook(params: {
   readonly headers: Readonly<Record<string, string>>;
   readonly endpoint: TelephonyWebhookKind;
 }): WebhookRouting | null {
-  const parsed = unverifiedFieldsSchema.safeParse(safeJsonParse(params.rawBody));
+  const parsed = routingFieldsSchema.safeParse(safeJsonParse(params.rawBody));
   if (!parsed.success) return null;
   const fields = parsed.data;
 
@@ -923,7 +923,6 @@ export const vonageAdapter: TelephonyAdapter = {
   providerId,
   audio: vonageAudio,
   placeCall,
-  toE164: vonageNumberToE164,
   endCall,
   transferCall,
   parseWebhook,

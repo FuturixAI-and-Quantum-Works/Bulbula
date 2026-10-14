@@ -77,7 +77,6 @@ mock.module("../store/call.js", {
     attachProviderCallId: unexpected("attachProviderCallId"),
     recordLiveProviderCallId: unexpected("recordLiveProviderCallId"),
     attachRecording: unexpected("attachRecording"),
-    mapProviderStatus: unexpected("mapProviderStatus"),
     createInboundCall: unexpected("createInboundCall"),
     createOutboundCall: unexpected("createOutboundCall"),
     findCallWorkspace: unexpected("findCallWorkspace"),

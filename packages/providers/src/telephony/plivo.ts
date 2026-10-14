@@ -40,7 +40,7 @@ import {
   readHeader,
   safeJsonParse,
   unsupportedOperation,
-  unverifiedFieldsSchema,
+  routingFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -723,7 +723,7 @@ function routeWebhook(params: {
   readonly headers: Readonly<Record<string, string>>;
   readonly endpoint: TelephonyWebhookKind;
 }): WebhookRouting | null {
-  const parsed = unverifiedFieldsSchema.safeParse(formParamsRecord(params.rawBody));
+  const parsed = routingFieldsSchema.safeParse(formParamsRecord(params.rawBody));
   if (!parsed.success) return null;
   const fields = parsed.data;
 
@@ -1392,7 +1392,6 @@ export const plivoAdapter: TelephonyAdapter = {
   parseWebhook,
   routeWebhook,
   callStatus,
-  toE164: plivoNumberToE164,
   authorizeRecording,
   answerIncoming: async (params) =>
     ok({

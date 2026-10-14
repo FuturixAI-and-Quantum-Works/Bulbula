@@ -144,7 +144,7 @@ const nonEmptyTextSchema = z.string().min(1);
  * nested object) and empty strings are dropped, so a blank field is never taken for an
  * identifier. Fails on anything that is not an object, such as text that was not JSON.
  */
-export const unverifiedFieldsSchema = z
+export const routingFieldsSchema = z
   .record(z.string(), z.unknown())
   .transform((record): ReadonlyMap<string, string> => {
     const fields = new Map<string, string>();
@@ -155,7 +155,7 @@ export const unverifiedFieldsSchema = z
     return fields;
   });
 
-/** The first of `names` present in an unverified body's fields (see `unverifiedFieldsSchema`). */
+/** The first of `names` present in an unverified body's fields (see `routingFieldsSchema`). */
 export function firstPresentField(
   fields: ReadonlyMap<string, string>,
   names: readonly string[],

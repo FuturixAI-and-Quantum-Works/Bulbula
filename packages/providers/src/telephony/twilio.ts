@@ -41,7 +41,7 @@ import {
   unsupportedOperation,
   readHeader,
   safeJsonParse,
-  unverifiedFieldsSchema,
+  routingFieldsSchema,
   type Draft,
 } from "./wire";
 
@@ -565,7 +565,7 @@ function routeWebhook(params: {
   readonly endpoint: TelephonyWebhookKind;
 }): WebhookRouting | null {
   const contentType = readHeader(params.headers, "Content-Type") ?? "";
-  const parsed = unverifiedFieldsSchema.safeParse(
+  const parsed = routingFieldsSchema.safeParse(
     contentType.includes("application/json")
       ? safeJsonParse(params.rawBody)
       : formParamsRecord(params.rawBody),

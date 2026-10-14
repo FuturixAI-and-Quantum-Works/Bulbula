@@ -569,10 +569,9 @@ export async function attachRecording(params: {
 /**
  * Applies a carrier status change.
  *
- * The mapping from the provider's own string lives here rather than in the adapter,
- * because `TelephonyWebhook` documents it that way: "Mapping to our `CallStatus` belongs
- * to the engine, which knows what state the call was already in — a 'completed' after a
- * 'failed' means something different than after a 'ringing'."
+ * The mapping from the carrier's own status words to `CallStatus` lives in each carrier's
+ * adapter (`callStatus`), which knows its own vocabulary. The store keeps the rules about
+ * which transitions a call may make, because it knows what state the call was already in.
  *
  * A terminal status is never overwritten, which is the load-bearing rule. Carriers send
  * `completed` after `no-answer` on the same call, and letting the later one win would
@@ -680,56 +679,6 @@ function terminalExtras(params: {
   if (params.durationSec !== undefined) updates.durationSec = params.durationSec;
   if (params.recordingUrl !== undefined) updates.recordingUrl = params.recordingUrl;
   return Object.keys(updates).length === 0 ? null : updates;
-}
-
-/**
- * Maps carrier status strings onto `CallStatus`.
- *
- * Lowercased and with separators normalised, because the same state is spelled
- * `no-answer` by Twilio, `no_answer` by Plivo, and `NO_ANSWER` by others. Returns null
- * for anything unrecognised rather than guessing: `failed` would be the tempting default
- * and is wrong, since `retryableCallStatuses` deliberately excludes `failed` and a
- * misfiled status would stop a campaign retrying a call it should.
- */
-export function mapProviderStatus(providerStatus: string): CallStatus | null {
-  const normalised = providerStatus.toLowerCase().replace(/[\s-]+/g, "_");
-
-  switch (normalised) {
-    case "queued":
-      return "queued";
-    case "initiated":
-    case "ringing_initiated":
-    // Vonage's first event for a call it has created.
-    case "started":
-      return "initiated";
-    case "ringing":
-    case "early_media":
-      return "ringing";
-    case "in_progress":
-    case "answered":
-    case "in_progress_answered":
-      return "in_progress";
-    case "completed":
-    case "hangup":
-      return "completed";
-    case "no_answer":
-    case "timeout":
-    // Vonage's spelling, for a call that rang out.
-    case "unanswered":
-      return "no_answer";
-    case "busy":
-      return "busy";
-    case "rejected":
-    case "declined":
-      return "rejected";
-    case "canceled":
-    case "cancelled":
-      return "canceled";
-    case "failed":
-      return "failed";
-    default:
-      return null;
-  }
 }
 
 /**

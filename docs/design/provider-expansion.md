@@ -7,11 +7,11 @@ the question is listed under [Test after implementation](#test-after-implementat
 
 ## Scope
 
-| Service | Added                                   |
-| ------- | --------------------------------------- |
-| ASR     | Sarvam, Smallest, Azure Speech, Google  |
-| LLM     | Sarvam                                  |
-| TTS     | Sarvam, Smallest, Azure Speech, Google  |
+| Service | Added                                  |
+| ------- | -------------------------------------- |
+| ASR     | Sarvam, Smallest, Azure Speech, Google |
+| LLM     | Sarvam                                 |
+| TTS     | Sarvam, Smallest, Azure Speech, Google |
 
 Credentials are stored one row per provider id, whatever the service. One Sarvam key covers
 ASR, LLM and TTS, and one Azure Speech key and region covers ASR and TTS.
@@ -48,8 +48,34 @@ Each item names the assumption the adapter makes today.
       beta and closes with code 4000 when access is denied.
 - [ ] `/v1/chat/completions` streams in OpenAI's SSE shape and returns tool calls in OpenAI's
       shape. Sarvam only describes its v2 endpoint as OpenAI-compatible.
-- [ ] The cheapest request that proves a key is valid. Sarvam documents no list or account
-      endpoint.
+- [ ] A one-token chat completion (`max_tokens: 1` on `sarvam-105b-conversations`) answers 200
+      for a good key and 401 or 403 for a bad one. Sarvam documents no list or account
+      endpoint, so the probe uses this, and it bills a few tokens.
+- [ ] The chat stream reports usage without `stream_options`. The adapter does not send the
+      field, because Sarvam's reference does not list it. Without usage a turn is costed at
+      zero.
+- [ ] Sarvam's default `reasoning_effort` is `medium`, and the adapter does not send the field
+      for Sarvam models. Measure time to first token on `sarvam-105b-conversations`.
+- [ ] One TTS `final` event arrives per `flush`, not per synthesised chunk. The `done` event
+      counts the characters sent since the previous `final`.
+- [ ] Bulbul joins `text` fragments verbatim, so a word split across two LLM deltas is read as
+      one word. The adapter sends fragments unchanged.
+- [ ] `speech_sample_rate` is accepted as a string (`"8000"`), as the reference shows it.
+- [ ] Raw `linear16` arrives without a WAV header. The adapter refuses audio whose
+      `content_type` names a compressed codec, and plays anything else as raw PCM.
+- [ ] The v2 speakers (`anushka`, `manisha`, `vidya`, `arya`, `abhilash`, `karun`, `hitesh`)
+      still work. The current docs list v3 and v4-flash speakers but no longer list v2.
+- [ ] Saaras accepts `silence_duration_ms` down to our `endpointingMs` minimum of 50, and
+      `prefix_padding_ms` up to our maximum of 1000. The adapter passes both through.
+- [ ] Whether `vad.speech_end` arrives before or after the utterance's `transcript.final`. The
+      reference does not say. The adapter emits `turn_end` only after the final, in either
+      order.
+- [ ] How long Saaras waits before its 1008 inactivity close. The adapter sends no `ping`,
+      because a telephony leg sends audio continuously, silence included.
+- [ ] The format of Saaras's `keyterms` parameter. The reference only calls it a string, so the
+      transcriber's keywords are not sent yet.
+- [ ] Odia is `od-IN` on Bulbul and `or-IN` on Saaras, per each reference. Each adapter maps
+      the BCP 47 `or` to its own code.
 
 ### Smallest
 

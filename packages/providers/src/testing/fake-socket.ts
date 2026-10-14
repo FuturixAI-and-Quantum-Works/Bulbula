@@ -68,6 +68,14 @@ export class FakeWebSocket {
     this.dispatch("close", { data: undefined });
   }
 
+  /** The provider closing the socket, with the close code and reason a `CloseEvent` carries. */
+  serverClose(code: number, reason = ""): void {
+    if (this.readyState === FakeWebSocket.CLOSED) return;
+    this.readyState = FakeWebSocket.CLOSED;
+    const event = { data: undefined, code, reason };
+    this.dispatch("close", event);
+  }
+
   /** Delivers a provider frame: a string as text, bytes as an `ArrayBuffer`. */
   receive(data: string | Uint8Array): void {
     this.dispatch("message", {

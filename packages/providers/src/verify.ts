@@ -287,6 +287,36 @@ const azureSpeechProbe: Probe = async ({ credentials, signal }) => {
   });
 };
 
+/**
+ * Sarvam, for transcription, the LLM and synthesis, which share one key.
+ *
+ * The one probe here that is not a free `GET`. Sarvam documents no list, account or
+ * token endpoint, so the cheapest request that makes it authenticate the key is a chat
+ * completion capped at one token.
+ */
+const sarvamProbe: Probe = async ({ credentials, signal }) => {
+  const endpoint = compatible.sarvam.endpoint(credentials);
+  if (!endpoint.ok) return endpoint;
+
+  const request: ProviderRequestDraft = {
+    url: `${endpoint.value.baseUrl}${compatible.sarvam.verifyPath}`,
+    method: "POST",
+    headers: { ...endpoint.value.headers, "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "sarvam-105b-conversations",
+      messages: [{ role: "user", content: "Hi" }],
+      max_tokens: 1,
+    }),
+    providerId: "sarvam",
+    timeoutMs: PROBE_TIMEOUT_MS,
+  };
+  if (signal !== undefined) request.signal = signal;
+
+  const response = await providerFetch(request);
+  if (!response.ok) return response;
+  return ok(undefined);
+};
+
 const twilioProbe: Probe = async ({ credentials, signal }) => {
   const accountSid = requireCredential(credentials, "twilio", "accountSid");
   if (!accountSid.ok) return accountSid;
@@ -397,6 +427,7 @@ const probes = {
     gemini: geminiProbe("gemini"),
     assembly: assemblyProbe,
     "azure-speech": azureSpeechProbe,
+    sarvam: sarvamProbe,
   },
   llm: {
     anthropic: anthropicProbe,
@@ -410,6 +441,7 @@ const probes = {
     cerebras: chatCompletionsProbe(compatible.cerebras),
     xai: chatCompletionsProbe(compatible.xai),
     mistral: chatCompletionsProbe(compatible.mistral),
+    sarvam: sarvamProbe,
     "azure-openai": chatCompletionsProbe(compatible["azure-openai"]),
     custom: chatCompletionsProbe(compatible.custom),
   },
@@ -419,6 +451,7 @@ const probes = {
     deepgram: deepgramProbe,
     openai: openAiProbe,
     "azure-speech": azureSpeechProbe,
+    sarvam: sarvamProbe,
   },
   telephony: {
     twilio: twilioProbe,

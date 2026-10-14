@@ -860,6 +860,17 @@ export type RunnableLlmProviderId = RunnableIdOf<typeof llmProviders>;
 export type RunnableTtsProviderId = RunnableIdOf<typeof ttsProviders>;
 export type RunnableTelephonyProviderId = RunnableIdOf<typeof telephonyProviders>;
 
+/** Every provider id in the catalogue, of any kind. */
+export type ProviderId = SttProviderId | LlmProviderId | TtsProviderId | TelephonyProviderId;
+
+/** The runnable ids of each kind, for a table keyed by kind and then by id. */
+export type RunnableProviderIds = {
+  readonly stt: RunnableSttProviderId;
+  readonly llm: RunnableLlmProviderId;
+  readonly tts: RunnableTtsProviderId;
+  readonly telephony: RunnableTelephonyProviderId;
+};
+
 /**
  * The audio profile for a telephony provider.
  *

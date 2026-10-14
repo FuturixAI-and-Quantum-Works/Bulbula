@@ -22,6 +22,7 @@ import {
 } from "@voxai/providers";
 import { log, logError } from "../log.js";
 import { appendTurn, type TurnRecord } from "../store/call.js";
+import { AgentVoice, type VoiceTurn } from "./agent-voice.js";
 import { toAudioProfile } from "./audio-format.js";
 import {
   initialBargeInState,
@@ -184,20 +185,6 @@ export type SessionParams = {
 };
 
 /**
- * A turn's abort controller and generation number.
- *
- * The generation number is what makes cancellation reliable. An `AbortSignal` stops new
- * work but cannot un-schedule a microtask that has already resolved, so a synthesis chunk
- * can arrive *after* the abort and still be written to the caller. Every write checks its
- * generation against the current one, which turns that race into a dropped chunk instead of
- * the agent talking over an interruption.
- */
-type Turn = {
-  readonly generation: number;
-  readonly controller: AbortController;
-};
-
-/**
  * Mutable drafts, so optional fields can be assigned one at a time.
  *
  * The only way to leave a property genuinely absent under `exactOptionalPropertyTypes`,
@@ -280,7 +267,7 @@ class Session {
   private transcriber: TranscriberSession | null = null;
   private synthesizer: SynthesizerSession | null = null;
 
-  private turn: Turn = { generation: 0, controller: new AbortController() };
+  private readonly voice = new AgentVoice();
   /**
    * Whether audio from the current turn may still be forwarded.
    *
@@ -763,7 +750,7 @@ class Session {
     // The generation bump happens first and synchronously, before any await. That is what
     // stops a synthesis chunk already in flight from being written to the caller after the
     // interruption: every write checks its generation.
-    this.abandonTurn();
+    this.voice.abandonTurn();
     // The interruption already set the phase to idle, and the clear below flushes every
     // pending mark back. Forgetting them here means those echoes change nothing.
     this.drainMark = null;
@@ -930,7 +917,7 @@ class Session {
       if (this.hangup !== null) return;
     }
 
-    const generation = this.beginTurn();
+    const turn = this.voice.beginTurn();
     let marks = mark(noMarks(), "speechEndedAtMs", speechEndedAtMs);
     marks = mark(marks, "transcriptAtMs", this.nowMs());
 
@@ -944,13 +931,13 @@ class Session {
     // Bounded rather than looped freely, because a model that keeps calling tools would
     // hold the caller in silence indefinitely.
     for (let pass = 0; pass < 2; pass += 1) {
-      if (this.isStale(generation) || this.hangup !== null) return;
+      if (turn.isStale() || this.hangup !== null) return;
 
       marks = mark(marks, "llmRequestedAtMs", this.nowMs());
 
       // eslint-disable-next-line no-await-in-loop -- pass two answers with pass one's results
       const generated = await this.generate({
-        generation,
+        turn,
         tools: toolsForModel,
         marks,
         alreadySpoken: spokenText,
@@ -973,14 +960,14 @@ class Session {
       });
 
       // eslint-disable-next-line no-await-in-loop -- pass two depends on pass one's results
-      const executed = await this.runTools(generated.toolCalls, generation);
+      const executed = await this.runTools(generated.toolCalls, turn);
       invocations.push(...executed.invocations);
-      if (executed.stop || this.isStale(generation) || this.hangup !== null) {
+      if (executed.stop || turn.isStale() || this.hangup !== null) {
         // eslint-disable-next-line no-await-in-loop -- the turn ends here; nothing follows
         await this.recordAgentTurn({
           text: spokenText,
           startedAtMs,
-          marks: this.withFirstAudio(marks, generation),
+          marks: this.withFirstAudio(marks, turn.generation),
           interrupted: false,
           toolCalls: invocations,
           alreadyInHistory: true,
@@ -989,11 +976,11 @@ class Session {
       }
     }
 
-    const interrupted = this.isStale(generation);
+    const interrupted = turn.isStale();
     await this.recordAgentTurn({
       text: spokenText,
       startedAtMs,
-      marks: this.withFirstAudio(marks, generation),
+      marks: this.withFirstAudio(marks, turn.generation),
       interrupted,
       toolCalls: invocations,
       alreadyInHistory: requestedTools,
@@ -1009,7 +996,7 @@ class Session {
    * conversational and obviously robotic."
    */
   private async generate(params: {
-    readonly generation: number;
+    readonly turn: VoiceTurn;
     readonly tools: readonly ReturnType<typeof toolDefinition>[];
     readonly marks: LatencyMarks;
     readonly alreadySpoken: string;
@@ -1039,7 +1026,7 @@ class Session {
       config: config.llm,
       credentials: providers.llm.credentials,
       messages,
-      signal: this.turn.controller.signal,
+      signal: params.turn.signal,
     };
     if (params.tools.length > 0) request.tools = params.tools;
 
@@ -1047,7 +1034,7 @@ class Session {
 
     try {
       for await (const event of stream) {
-        if (this.isStale(params.generation) || this.hangup !== null) return null;
+        if (params.turn.isStale() || this.hangup !== null) return null;
 
         switch (event.type) {
           case "text_delta": {
@@ -1111,7 +1098,7 @@ class Session {
     // An adapter may end its stream quietly when the turn's signal aborts, rather than
     // yielding anything the loop above could check. Recording that as a finished reply
     // would write an empty agent turn after the call ended.
-    if (this.isStale(params.generation) || this.hangup !== null) return null;
+    if (params.turn.isStale() || this.hangup !== null) return null;
 
     if (buffered !== "") {
       await this.safely("send trailing text to the synthesizer", async () => {
@@ -1131,12 +1118,12 @@ class Session {
   /** Runs the tools a model asked for, in order. */
   private async runTools(
     calls: readonly RequestedToolCall[],
-    generation: number,
+    turn: VoiceTurn,
   ): Promise<ToolRunResult> {
     const invocations: RecordedInvocation[] = [];
 
     for (const call of calls) {
-      if (this.isStale(generation) || this.hangup !== null) return { invocations, stop: true };
+      if (turn.isStale() || this.hangup !== null) return { invocations, stop: true };
 
       const tool = this.tools.find((candidate) => candidate.name === call.name);
       if (tool === undefined) {
@@ -1176,7 +1163,7 @@ class Session {
         config: this.params.config,
         variables: this.params.variables,
         fetch: this.params.fetch ?? defaultFetch,
-        signal: this.turn.controller.signal,
+        signal: turn.signal,
       });
 
       invocations.push(execution.invocation);
@@ -1467,7 +1454,7 @@ class Session {
         this.drainMark = null;
         this.isAwaitingAudio = false;
 
-        const generation = this.turn.generation;
+        const generation = this.voice.currentGeneration();
         const receivedAtMs = this.nowMs();
         await this.safely("write audio to the caller", () =>
           this.params.media.writeAudio(toAudioProfile(event.chunk, this.params.mediaAudio)),
@@ -1486,33 +1473,6 @@ class Session {
         }),
       );
     }
-  }
-
-  // ------------------------------------------------------------- turn state
-
-  /** Starts a new turn, invalidating anything still in flight from the last one. */
-  private beginTurn(): number {
-    this.turn.controller.abort();
-    const generation = this.turn.generation + 1;
-    this.turn = { generation, controller: new AbortController() };
-    return generation;
-  }
-
-  /**
-   * Abandons the current turn.
-   *
-   * Bumps the generation *before* aborting, and both synchronously. An `AbortSignal` stops
-   * new work but cannot un-schedule an already-resolved microtask, so the generation check
-   * is what actually prevents a stale chunk reaching the caller.
-   */
-  private abandonTurn(): void {
-    const controller = this.turn.controller;
-    this.turn = { generation: this.turn.generation + 1, controller: new AbortController() };
-    controller.abort();
-  }
-
-  private isStale(generation: number): boolean {
-    return this.turn.generation !== generation;
   }
 
   // ---------------------------------------------------------------- stopping
@@ -1570,8 +1530,8 @@ class Session {
    * a call that has ended, and an open socket still costs money.
    */
   private async teardown(): Promise<void> {
-    this.turn.controller.abort();
     this.clearTimers();
+    await this.voice.close();
 
     await this.safely("close the synthesizer", async () => {
       await this.synthesizer?.close();

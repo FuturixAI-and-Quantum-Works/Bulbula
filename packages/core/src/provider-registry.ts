@@ -560,7 +560,7 @@ export const ttsProviders = [
     kind: "tts",
     id: "google",
     name: "Google Text-to-Speech",
-    runnable: false,
+    runnable: true,
     streaming: true,
     speedControl: true,
     voiceCloning: false,

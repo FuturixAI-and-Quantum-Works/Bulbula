@@ -13,6 +13,7 @@ import {
 } from "./llm/openai-compatible";
 import { probeGoogleSpeech } from "./stt/google";
 import { exotelAccountUrl, exotelApiHost } from "./telephony/exotel";
+import { googleSynthesizerAdapter } from "./tts/google";
 import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
 
@@ -44,7 +45,7 @@ import type { Credentials } from "./types";
  *
  * A missing probe reports `unsupported` rather than guessing. Two kinds of provider
  * land there: ones whose authentication needs machinery a health check should not
- * carry (Polly's SigV4 signing, Google's service-account JWT exchange), and ones
+ * carry (Polly's SigV4 signing), and ones
  * with nothing to call at all (a SIP trunk is negotiated at dial time; a browser
  * call has no credential). Inventing a plausible endpoint for those would put a red
  * cross next to a key that works, which is worse than admitting we cannot check.
@@ -288,6 +289,15 @@ const azureSpeechProbe: Probe = async ({ credentials, signal }) => {
   });
 };
 
+/**
+ * Listing voices is free and needs the account's Text-to-Speech access. The gRPC call
+ * takes a timeout rather than a signal.
+ */
+const googleTextToSpeechProbe: Probe = async ({ credentials }) => {
+  const voices = await googleSynthesizerAdapter.listVoices({ credentials });
+  return voices.ok ? ok(undefined) : voices;
+};
+
 const twilioProbe: Probe = async ({ credentials, signal }) => {
   const accountSid = requireCredential(credentials, "twilio", "accountSid");
   if (!accountSid.ok) return accountSid;
@@ -421,6 +431,7 @@ const probes = {
     deepgram: deepgramProbe,
     openai: openAiProbe,
     "azure-speech": azureSpeechProbe,
+    google: googleTextToSpeechProbe,
   },
   telephony: {
     twilio: twilioProbe,
@@ -442,8 +453,6 @@ const probes = {
  * not read as "we forgot".
  */
 const unsupportedReasons = {
-  google:
-    "Testing a service account key needs a signed token exchange VoxAI does not do yet. The key is stored and will be used on the next call.",
   polly:
     "Amazon requires request signing that VoxAI does not perform outside a call. The credentials are stored and will be used on the next call.",
   sip: "A SIP trunk is negotiated when a call is dialled, so there is nothing to test in advance.",

@@ -133,6 +133,9 @@ export default async function KnowledgeBaseDetailPage({
       ? knowledgeBackendName(backend.value)
       : null;
   const canAddSources = mayAdminister && backend.ok && disconnectedStoreName === null;
+  // Removing a source also deletes its remote copy, which needs the store's key. Without
+  // it the removal job fails and the copy outlives the row.
+  const canRemoveSources = mayAdminister && disconnectedStoreName === null;
 
   const emptyDescription = !backend.ok
     ? "Pages cannot be added to this base. Recreate it with valid storage settings."
@@ -272,7 +275,7 @@ export default async function KnowledgeBaseDetailPage({
                   <TableHeaderCell>Source</TableHeaderCell>
                   <TableHeaderCell>Status</TableHeaderCell>
                   <TableHeaderCell align="end">Passages</TableHeaderCell>
-                  {mayAdminister ? (
+                  {canRemoveSources ? (
                     <TableHeaderCell align="end">
                       <VisuallyHidden>Actions</VisuallyHidden>
                     </TableHeaderCell>
@@ -325,7 +328,7 @@ export default async function KnowledgeBaseDetailPage({
                         </Text>
                       </TableCell>
 
-                      {mayAdminister ? (
+                      {canRemoveSources ? (
                         <TableCell align="end" nowrap>
                           <DeleteSourceButton
                             knowledgeBaseId={base.id}

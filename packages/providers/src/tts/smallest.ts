@@ -16,6 +16,7 @@ import {
   socketOpen,
   type ProviderRequest,
 } from "../http";
+import { endpointProbe, type CredentialProbe, type RestEndpoint } from "../probe";
 import { primaryLanguage } from "../stt/events";
 import type {
   Credentials,
@@ -208,14 +209,33 @@ export function mapVoices(responses: readonly SmallestVoicesResponse[]): readonl
 /** A `ProviderRequest` under construction, so `signal` can be left absent. */
 type ProviderRequestDraft = { -readonly [Key in keyof ProviderRequest]: ProviderRequest[Key] };
 
+/**
+ * Smallest's REST base URL and the header that authenticates against it.
+ *
+ * The one implementation of Smallest's REST auth, shared by `listVoices` and the
+ * credential probe.
+ */
+export function smallestRestEndpoint(credentials: Credentials): Result<RestEndpoint> {
+  const apiKey = requireCredential(credentials, PROVIDER_ID, "apiKey");
+  if (!apiKey.ok) return apiKey;
+  return ok({ baseUrl: REST_BASE, headers: { Authorization: `Bearer ${apiKey.value}` } });
+}
+
+/** Smallest, for both Pulse and Lightning: the voice list is free and needs the key. */
+export const smallestCredentialProbe: CredentialProbe = endpointProbe({
+  providerId: PROVIDER_ID,
+  endpoint: smallestRestEndpoint,
+  path: `/${VOICE_POOLS[0]}/get_voices`,
+});
+
 async function fetchVoicePool(params: {
   readonly pool: (typeof VOICE_POOLS)[number];
-  readonly apiKey: string;
+  readonly endpoint: RestEndpoint;
   readonly signal: AbortSignal | undefined;
 }): Promise<Result<SmallestVoicesResponse>> {
   const request: ProviderRequestDraft = {
-    url: `${REST_BASE}/${params.pool}/get_voices`,
-    headers: { Authorization: `Bearer ${params.apiKey}` },
+    url: `${params.endpoint.baseUrl}/${params.pool}/get_voices`,
+    headers: params.endpoint.headers,
     providerId: PROVIDER_ID,
   };
   if (params.signal !== undefined) request.signal = params.signal;
@@ -497,12 +517,12 @@ export const smallestSynthesizerAdapter: SynthesizerAdapter = {
     readonly credentials: Credentials;
     readonly signal?: AbortSignal;
   }): Promise<Result<readonly Voice[]>> {
-    const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-    if (!apiKey.ok) return apiKey;
+    const endpoint = smallestRestEndpoint(params.credentials);
+    if (!endpoint.ok) return endpoint;
 
     const results = await Promise.all(
       VOICE_POOLS.map((pool) =>
-        fetchVoicePool({ pool, apiKey: apiKey.value, signal: params.signal }),
+        fetchVoicePool({ pool, endpoint: endpoint.value, signal: params.signal }),
       ),
     );
     const listed = results.flatMap((result) => (result.ok ? [result.value] : []));

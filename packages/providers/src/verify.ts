@@ -26,6 +26,7 @@ import { cartesiaRestEndpoint } from "./tts/cartesia";
 import { deepgramCredentialProbe } from "./tts/deepgram";
 import { elevenLabsCredentialProbe } from "./tts/elevenlabs";
 import { googleSynthesizerAdapter } from "./tts/google";
+import { smallestCredentialProbe } from "./tts/smallest";
 import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
 
@@ -138,19 +139,6 @@ const sarvamProbe: Probe = async ({ credentials, signal }) => {
       max_tokens: 1,
     }),
     providerId: "sarvam",
-    signal,
-  });
-};
-
-/** Smallest, for both Pulse and Lightning: the voice list is free and needs the key. */
-const smallestProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "smallest", "apiKey");
-  if (!apiKey.ok) return apiKey;
-
-  return probeRequest({
-    url: "https://api.smallest.ai/waves/v1/lightning-v3.1/get_voices",
-    headers: { Authorization: `Bearer ${apiKey.value}` },
-    providerId: "smallest",
     signal,
   });
 };
@@ -279,7 +267,7 @@ const probes = {
     assembly: assemblyCredentialProbe,
     "azure-speech": azureSpeechProbe,
     sarvam: sarvamProbe,
-    smallest: smallestProbe,
+    smallest: smallestCredentialProbe,
     google: ({ credentials }) => probeGoogleSpeech(credentials),
   },
   llm: {
@@ -305,7 +293,7 @@ const probes = {
     openai: openAiProbe,
     "azure-speech": azureSpeechProbe,
     sarvam: sarvamProbe,
-    smallest: smallestProbe,
+    smallest: smallestCredentialProbe,
     google: googleTextToSpeechProbe,
   },
   telephony: {

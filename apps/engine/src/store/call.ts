@@ -1,9 +1,10 @@
-import { and, count, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 import {
   appError,
   err,
   isTerminalStatus,
   ok,
+  type CallDirection,
   type CallStatus,
   type HangupReason,
   type JsonValue,
@@ -15,6 +16,7 @@ import { getDb, schema } from "@voxai/db";
 import { z } from "zod";
 import { completeTurnLatency, type PartialTurnLatency } from "../conversation/latency.js";
 import { log, logError } from "../log.js";
+import { initialStatus, transitionFor, type CallEvent } from "./call-transitions.js";
 
 /**
  * Reading and writing the call row and its transcript.
@@ -132,6 +134,50 @@ function toJsonArray(invocations: readonly ToolInvocation[]): JsonValue[] {
   // with `jsonValueSchema` here would walk every tool result on every turn to prove what
   // the source schema already established.
   return JSON.parse(JSON.stringify(invocations)) as JsonValue[];
+}
+
+/** The columns a status transition writes. */
+type TransitionColumns = {
+  status?: SQL<CallStatus>;
+  startedAt?: SQL<Date | null>;
+  endedAt?: SQL<Date | null>;
+};
+
+/** `status IN (<from>)` for an event, or null when the event changes no status. */
+function canTransition(event: CallEvent): SQL | null {
+  const transition = transitionFor(event);
+  return transition === null ? null : inArray(schema.call.status, [...transition.from]);
+}
+
+/**
+ * The `set` columns a transition writes, each guarded by `CASE WHEN status IN (<from>)`
+ * so the row's status at write time decides, not a value read earlier. Empty when the
+ * event changes no status.
+ *
+ * Guarded in `SET` rather than only in `WHERE` so a statement can still write its other
+ * columns when the status stays. It is still safe under concurrency: under Postgres READ
+ * COMMITTED, an `UPDATE` that waited on a row lock re-evaluates both its `WHERE` and its
+ * `SET` expressions against the row the other transaction committed, so a concurrent writer
+ * cannot slip past a terminal status.
+ *
+ * `now` is app time, as every other timestamp the engine writes is.
+ */
+function transitionColumns(event: CallEvent, now: Date): TransitionColumns {
+  const transition = transitionFor(event);
+  if (transition === null) return {};
+  const guard = inArray(schema.call.status, [...transition.from]);
+  const at = sql.param(now, schema.call.startedAt);
+
+  const columns: TransitionColumns = {
+    status: sql<CallStatus>`case when ${guard} then ${transition.to} else ${schema.call.status} end`,
+  };
+  if (transition.to === "in_progress") {
+    columns.startedAt = sql<Date | null>`case when ${guard} then coalesce(${schema.call.startedAt}, ${at}) else ${schema.call.startedAt} end`;
+  }
+  if (isTerminalStatus(transition.to)) {
+    columns.endedAt = sql<Date | null>`case when ${guard} then coalesce(${schema.call.endedAt}, ${at}) else ${schema.call.endedAt} end`;
+  }
+  return columns;
 }
 
 /** What the engine knows about a call it is running. */
@@ -307,7 +353,7 @@ export async function createInboundCall(params: {
       direction: "inbound",
       // `in_progress` immediately: for an inbound call the carrier has already connected
       // the caller, so there is no ringing state to report and audio is about to flow.
-      status: "in_progress",
+      status: initialStatus("inbound"),
       telephonyProvider: params.telephonyProvider,
       providerCallId: params.providerCallId,
       fromNumber: params.fromNumber,
@@ -365,7 +411,7 @@ export async function createOutboundCall(params: {
       direction: "outbound",
       // Queued rather than initiated: "queued means our worker has it, initiated means
       // the carrier accepted it", and the carrier has not been asked yet.
-      status: "queued",
+      status: initialStatus("outbound"),
       telephonyProvider: params.telephonyProvider,
       fromNumber: params.fromNumber,
       toNumber: params.toNumber,
@@ -413,20 +459,17 @@ export async function createWebCall(params: {
       eq(schema.call.direction, "web"),
     );
 
+    const abandoned: CallEvent = { kind: "web_abandoned" };
+    const isAbandonable = canTransition(abandoned);
+    if (isAbandonable === null) throw new Error("web_abandoned must have a transition");
+
     await tx
       .update(schema.call)
       .set({
-        status: "canceled",
-        endedAt: new Date(),
+        ...transitionColumns(abandoned, new Date()),
         errorMessage: "The browser never connected to this test call.",
       })
-      .where(
-        and(
-          ofThisWorkspace,
-          eq(schema.call.status, "queued"),
-          lt(schema.call.createdAt, params.staleBefore),
-        ),
-      );
+      .where(and(ofThisWorkspace, isAbandonable, lt(schema.call.createdAt, params.staleBefore)));
 
     const [running] = await tx
       .select({ count: count() })
@@ -457,7 +500,7 @@ export async function createWebCall(params: {
         agentId: params.agentId,
         agentVersion: params.agentVersion,
         direction: "web",
-        status: "queued",
+        status: initialStatus("web"),
         telephonyProvider: "web",
         fromNumber: null,
         toNumber: null,
@@ -474,29 +517,63 @@ export async function createWebCall(params: {
 }
 
 /**
- * Moves a queued call to `in_progress` as its media connects.
+ * Records that a call's media stream connected, and returns the call's status afterwards.
+ * A browser call starts here; a carrier call's status is the carrier's to report.
  *
- * Conditional on `queued`, so it can only ever start a call once, and never revives one that
- * was cancelled while the browser was still connecting.
+ * A browser call moves only from `queued`, so it can only ever start once, and one cancelled
+ * while the browser was still connecting stays cancelled. The caller learns that from the
+ * returned status rather than running a conversation on a finished call.
  */
-export async function markCallStarted(params: {
+export async function recordMediaConnected(params: {
   readonly callId: string;
   readonly workspaceId: string;
-}): Promise<void> {
+  readonly direction: CallDirection;
+  /** The status the caller loaded, returned unchanged when the event changes nothing. */
+  readonly status: CallStatus;
+}): Promise<Result<{ readonly status: CallStatus }>> {
+  const event: CallEvent = { kind: "media_connected", direction: params.direction };
+  const isConnectable = canTransition(event);
+  if (isConnectable === null) return ok({ status: params.status });
+
   const db = getDb();
-  await db
+  const ofThisCall = and(
+    eq(schema.call.id, params.callId),
+    eq(schema.call.workspaceId, params.workspaceId),
+  );
+
+  const moved = await db
     .update(schema.call)
-    .set({ status: "in_progress", startedAt: new Date() })
-    .where(
-      and(
-        eq(schema.call.id, params.callId),
-        eq(schema.call.workspaceId, params.workspaceId),
-        eq(schema.call.status, "queued"),
-      ),
-    );
+    .set(transitionColumns(event, new Date()))
+    .where(and(ofThisCall, isConnectable))
+    .returning({ status: schema.call.status });
+  const movedRow = moved[0];
+  if (movedRow !== undefined) return ok({ status: movedRow.status });
+
+  // Not in a status this event leaves: already started, or moved underneath us, most often
+  // a browser call swept as abandoned. Its status now is the answer.
+  const current = await db
+    .select({ status: schema.call.status })
+    .from(schema.call)
+    .where(ofThisCall)
+    .limit(1);
+  const currentRow = current[0];
+  if (currentRow !== undefined) return ok({ status: currentRow.status });
+
+  return err(
+    appError("not_found", "This call does not exist.", {
+      details: { callId: params.callId },
+      retryable: false,
+    }),
+  );
 }
 
-/** Records the carrier's own call id, once it has accepted the call. */
+/**
+ * Records the carrier's own call id, once it has accepted the call.
+ *
+ * The id is stored whatever the status, because status webhooks match on it. The status
+ * moves to `initiated` only from `queued`: a call already further along, or already
+ * finished, keeps the status it has.
+ */
 export async function attachProviderCallId(params: {
   readonly callId: string;
   readonly workspaceId: string;
@@ -505,7 +582,10 @@ export async function attachProviderCallId(params: {
   const db = getDb();
   await db
     .update(schema.call)
-    .set({ providerCallId: params.providerCallId, status: "initiated" })
+    .set({
+      providerCallId: params.providerCallId,
+      ...transitionColumns({ kind: "carrier_accepted" }, new Date()),
+    })
     .where(and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)));
 }
 
@@ -569,9 +649,8 @@ export async function attachRecording(params: {
 /**
  * Applies a carrier status change.
  *
- * The mapping from the carrier's own status words to `CallStatus` lives in each carrier's
- * adapter (`callStatus`), which knows its own vocabulary. The store keeps the rules about
- * which transitions a call may make, because it knows what state the call was already in.
+ * The carrier's adapter normalises its own status words to a `CallStatus`; the record
+ * decides, through `call-transitions.ts`, whether the call may move there.
  *
  * A terminal status is never overwritten, which is the load-bearing rule. Carriers send
  * `completed` after `no-answer` on the same call, and letting the later one win would
@@ -591,94 +670,63 @@ export async function applyProviderStatus(params: {
   readonly recordingUrl?: string;
 }): Promise<Result<{ readonly callId: string; readonly status: CallStatus }>> {
   const db = getDb();
-
-  const rows = await db
-    .select({
-      id: schema.call.id,
-      workspaceId: schema.call.workspaceId,
-      status: schema.call.status,
-      startedAt: schema.call.startedAt,
-    })
-    .from(schema.call)
-    .where(
-      and(
-        eq(schema.call.providerCallId, params.providerCallId),
-        // Scoped by provider as well as id: two carriers can mint the same id string, and
-        // matching on the id alone would let one carrier's webhook update another's call.
-        eq(schema.call.telephonyProvider, params.telephonyProvider),
-        // And by workspace, for the same reason across tenants.
-        eq(schema.call.workspaceId, params.workspaceId),
-      ),
-    )
-    .limit(1);
-
-  const row = rows[0];
-  if (row === undefined) {
-    return err(
+  const notFound = () =>
+    err(
       appError("not_found", "No call matches this provider call id.", {
         details: { provider: params.telephonyProvider },
         retryable: false,
       }),
     );
-  }
 
-  const mapped = params.status;
-  if (mapped === null) {
+  if (params.status === null) {
     // An unrecognised status is not an error: carriers add them, and the ones we do not
     // map are progress updates that change nothing about how the call is handled.
-    return ok({ callId: row.id, status: row.status });
+    const rows = await db
+      .select({ id: schema.call.id, status: schema.call.status })
+      .from(schema.call)
+      .where(matchesCarrierCall(params))
+      .limit(1);
+    const row = rows[0];
+    return row === undefined ? notFound() : ok({ callId: row.id, status: row.status });
   }
 
-  if (isTerminalStatus(row.status)) {
-    // Already finished. A later `completed` after a `no_answer` must not promote the call
-    // to answered — the duration and recording are still worth taking, since they arrive
-    // on the final webhook.
-    const updates = terminalExtras(params);
-    if (updates !== null) {
-      await db
-        .update(schema.call)
-        .set(updates)
-        .where(and(eq(schema.call.id, row.id), eq(schema.call.workspaceId, row.workspaceId)));
-    }
-    return ok({ callId: row.id, status: row.status });
-  }
-
-  // Assigned one field at a time rather than spread conditionally. Each of these is
-  // genuinely absent on most webhooks — a `ringing` carries no duration — and an explicit
-  // `undefined` in a Drizzle `set` writes SQL NULL, which would erase a duration a
-  // previous webhook already recorded.
-  const updates: CallStatusUpdate = { status: mapped };
-  if (mapped === "in_progress" && row.startedAt === null) updates.startedAt = new Date();
-  if (isTerminalStatus(mapped)) updates.endedAt = new Date();
+  // One statement, so the status the row has when it is written decides. A terminal call
+  // keeps its status — a later `completed` after a `no_answer` must not promote the call to
+  // answered — but the duration and recording are still worth taking, since they arrive on
+  // the final webhook. Assigned one field at a time rather than spread conditionally: each
+  // is genuinely absent on most webhooks — a `ringing` carries no duration — and an explicit
+  // `undefined` in a Drizzle `set` writes SQL NULL, which would erase a duration a previous
+  // webhook already recorded.
+  const updates: TransitionColumns & { durationSec?: number; recordingUrl?: string } =
+    transitionColumns({ kind: "carrier_reported", status: params.status }, new Date());
   if (params.durationSec !== undefined) updates.durationSec = params.durationSec;
   if (params.recordingUrl !== undefined) updates.recordingUrl = params.recordingUrl;
 
-  await db
+  const rows = await db
     .update(schema.call)
     .set(updates)
-    .where(and(eq(schema.call.id, row.id), eq(schema.call.workspaceId, row.workspaceId)));
+    .where(matchesCarrierCall(params))
+    .returning({ id: schema.call.id, status: schema.call.status });
 
-  return ok({ callId: row.id, status: mapped });
+  const row = rows[0];
+  return row === undefined ? notFound() : ok({ callId: row.id, status: row.status });
 }
 
-/** The columns a status webhook may write. */
-type CallStatusUpdate = {
-  status?: CallStatus;
-  startedAt?: Date;
-  endedAt?: Date;
-  durationSec?: number;
-  recordingUrl?: string;
-};
-
-/** The fields still worth taking from a webhook for an already-terminal call. */
-function terminalExtras(params: {
-  readonly durationSec?: number;
-  readonly recordingUrl?: string;
-}): CallStatusUpdate | null {
-  const updates: CallStatusUpdate = {};
-  if (params.durationSec !== undefined) updates.durationSec = params.durationSec;
-  if (params.recordingUrl !== undefined) updates.recordingUrl = params.recordingUrl;
-  return Object.keys(updates).length === 0 ? null : updates;
+/**
+ * The call a carrier webhook names, scoped by provider as well as id: two carriers can mint
+ * the same id string, and matching on the id alone would let one carrier's webhook update
+ * another's call. And by workspace, for the same reason across tenants.
+ */
+function matchesCarrierCall(params: {
+  readonly workspaceId: string;
+  readonly providerCallId: string;
+  readonly telephonyProvider: string;
+}): SQL | undefined {
+  return and(
+    eq(schema.call.providerCallId, params.providerCallId),
+    eq(schema.call.telephonyProvider, params.telephonyProvider),
+    eq(schema.call.workspaceId, params.workspaceId),
+  );
 }
 
 /**
@@ -687,6 +735,10 @@ function terminalExtras(params: {
  * One statement rather than several. This runs during shutdown as well as on an ordinary
  * hangup, and a multi-statement finalise can be interrupted between writes, leaving a
  * call marked `completed` with half its quality metrics missing.
+ *
+ * Every metric is written, but the status only on a call not already finished, and an
+ * existing `endedAt` is kept: a carrier's `no_answer` or `completed` that arrived first
+ * stands.
  */
 export async function finaliseCall(params: {
   readonly callId: string;
@@ -710,9 +762,8 @@ export async function finaliseCall(params: {
     await db
       .update(schema.call)
       .set({
-        status: params.status,
+        ...transitionColumns({ kind: "session_ended", status: params.status }, new Date()),
         hangupReason: params.hangupReason,
-        endedAt: new Date(),
         durationSec: Math.max(0, Math.round(params.durationSec)),
         turnCount: params.turnCount,
         userInterruptedAgent: params.userInterruptedAgent,
@@ -743,22 +794,31 @@ export async function finaliseCall(params: {
   }
 }
 
-/** Marks a call failed before it ever connected. */
+/** Marks a call failed before it ever connected. A call already finished is left alone. */
 export async function failCall(params: {
   readonly callId: string;
   readonly workspaceId: string;
   readonly message: string;
 }): Promise<void> {
   const db = getDb();
+  const failed: CallEvent = { kind: "failed_before_session" };
+  const isFailable = canTransition(failed);
+  if (isFailable === null) throw new Error("failed_before_session must have a transition");
+
   await db
     .update(schema.call)
     .set({
-      status: "failed",
+      ...transitionColumns(failed, new Date()),
       hangupReason: "provider_failure",
-      endedAt: new Date(),
       // Written for a user rather than a log, per the column's own comment. Truncated to
       // the schema's ceiling.
       errorMessage: params.message.slice(0, 2000),
     })
-    .where(and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)));
+    .where(
+      and(
+        eq(schema.call.id, params.callId),
+        eq(schema.call.workspaceId, params.workspaceId),
+        isFailable,
+      ),
+    );
 }

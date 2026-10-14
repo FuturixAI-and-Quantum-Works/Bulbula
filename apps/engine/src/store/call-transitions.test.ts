@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { callDirections, callStatuses, terminalCallStatuses, type CallStatus } from "@voxai/core";
-import {
-  initialStatus,
-  nextStatus,
-  openCallStatuses,
-  type CallEvent,
-  type SessionEndStatus,
-} from "./call-transitions.js";
+import { initialStatus, nextStatus, openCallStatuses, type CallEvent } from "./call-transitions.js";
 
-const sessionEndStatuses: readonly SessionEndStatus[] = ["completed", "failed", "disconnected"];
+/** The outcomes a session reports: every `stop(...)` in session.ts. */
+const sessionEndStatuses: readonly CallStatus[] = ["completed", "failed", "disconnected"];
 
 /** One of every event the record accepts, with every payload it can carry. */
 const everyEvent: readonly CallEvent[] = [

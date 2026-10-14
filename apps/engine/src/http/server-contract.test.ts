@@ -148,7 +148,7 @@ mock.module("../store/call.js", {
     finaliseCall: unexpected("finaliseCall"),
     failCall: unexpected("failCall"),
     createWebCall: unexpected("createWebCall"),
-    markCallStarted: unexpected("markCallStarted"),
+    recordMediaConnected: unexpected("recordMediaConnected"),
   },
 });
 

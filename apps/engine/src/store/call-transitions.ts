@@ -25,17 +25,20 @@ export const openCallStatuses: readonly CallStatus[] = callStatuses.filter(
   (status) => !isTerminalStatus(status),
 );
 
-/** How a conversation the engine ran can end. Matches every `stop(...)` in session.ts. */
-export type SessionEndStatus = "completed" | "failed" | "disconnected";
-
-/** Something that happened to a call. The record, not the caller, decides what it means. */
+/**
+ * Something that happened to a call. The record, not the caller, decides what it means.
+ *
+ * `session_ended` carries the session's outcome, which in practice is `completed`, `failed`
+ * or `disconnected` (every `stop(...)` in session.ts). It is typed `CallStatus` because the
+ * session types its outcome that way, and narrowing it there is a change to session.ts.
+ */
 export type CallEvent =
   | { readonly kind: "media_connected"; readonly direction: CallDirection }
   | { readonly kind: "carrier_accepted" }
   | { readonly kind: "carrier_reported"; readonly status: CallStatus }
   | { readonly kind: "web_abandoned" }
   | { readonly kind: "failed_before_session" }
-  | { readonly kind: "session_ended"; readonly status: SessionEndStatus };
+  | { readonly kind: "session_ended"; readonly status: CallStatus };
 
 export type Transition = { readonly from: readonly CallStatus[]; readonly to: CallStatus };
 

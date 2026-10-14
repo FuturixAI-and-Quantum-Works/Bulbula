@@ -1,4 +1,4 @@
-import { appError, audioProfileFor, err, ok, type Result } from "@voxai/core";
+import { appError, audioProfileFor, err, isTerminalStatus, ok, type Result } from "@voxai/core";
 import { getCredential } from "@voxai/db";
 import { telephonyFor, telephonyWebhookUrl, type MediaSession } from "@voxai/providers";
 import { providersForCall } from "../conversation/providers.js";
@@ -11,8 +11,8 @@ import {
   failCall,
   finaliseCall,
   loadCall,
-  markCallStarted,
   recordLiveProviderCallId,
+  recordMediaConnected,
   type CallRow,
 } from "../store/call.js";
 
@@ -218,10 +218,19 @@ export class CallManager {
         return;
       }
 
-      // A carrier call is already `in_progress` or moved there by its status webhook. A
-      // browser call has no carrier, so its media connecting is the moment it starts.
-      if (call.value.direction === "web") {
-        await markCallStarted({ callId, workspaceId: call.value.workspaceId });
+      const connected = await recordMediaConnected({
+        callId,
+        workspaceId: call.value.workspaceId,
+        direction: call.value.direction,
+        status: call.value.status,
+      });
+      if (!connected.ok || isTerminalStatus(connected.value.status)) {
+        // Cancelled between the upgrade's check and now, most often a browser test call
+        // swept as abandoned. Running it would hold a conversation on a call the record
+        // already calls finished.
+        log.warn("A media stream connected to a call that has already ended.", { callId });
+        await media.close();
+        return;
       }
 
       log.info("A call started.", {

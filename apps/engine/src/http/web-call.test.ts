@@ -67,7 +67,7 @@ mock.module("../store/call.js", {
       return webCallResult;
     },
     loadCall: async () => ok(callRow),
-    markCallStarted: unexpected("markCallStarted"),
+    recordMediaConnected: unexpected("recordMediaConnected"),
     failCall: async (params: { readonly message: string }) => {
       failedCallMessages.push(params.message);
     },

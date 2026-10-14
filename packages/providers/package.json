@@ -14,7 +14,10 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@google-cloud/speech": "8.1.1",
+    "@google-cloud/text-to-speech": "7.1.1",
     "@voxai/core": "workspace:*",
+    "microsoft-cognitiveservices-speech-sdk": "1.52.0",
     "zod": "4.4.3"
   },
   "devDependencies": {

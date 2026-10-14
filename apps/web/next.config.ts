@@ -12,6 +12,15 @@ const nextConfig: NextConfig = {
 
   typedRoutes: true,
 
+  // Reached through `@voxai/providers` in server actions, and Next bundles them
+  // otherwise. They are Node SDKs built on gRPC and dynamic requires, which run as
+  // published only when Node loads them itself.
+  serverExternalPackages: [
+    "@google-cloud/speech",
+    "@google-cloud/text-to-speech",
+    "microsoft-cognitiveservices-speech-sdk",
+  ],
+
   // Providers became Connections and left Settings for the top level of the nav.
   // Permanent, so bookmarks, the docs written against the old path, and the
   // `next` parameter of a sign-in redirect all keep working.

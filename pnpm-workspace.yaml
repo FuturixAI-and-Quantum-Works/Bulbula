@@ -12,6 +12,9 @@ allowBuilds:
   # letting them build would compile a native SQLite driver for nothing.
   "@prisma/client": false
   better-sqlite3: false
+  # Pulled in by the Google Cloud clients. Its postinstall only prints a warning
+  # about version ranges and builds nothing.
+  protobufjs: false
 
 minimumReleaseAgeExclude:
   - "@turbo/darwin-64@2.10.12"

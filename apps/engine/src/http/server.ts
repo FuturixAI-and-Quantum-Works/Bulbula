@@ -23,7 +23,6 @@ import {
   plivoTransferXml,
   telephonyFor,
   telephonyWebhookUrl,
-  type TelephonyWebhook,
 } from "@voxai/providers";
 import { getCredential } from "@voxai/db";
 import { WebSocketServer } from "ws";
@@ -52,6 +51,7 @@ import {
   loadCall,
 } from "../store/call.js";
 import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
+import { receiveWebhook, type WebhookIntakeStore } from "./webhook-intake.js";
 
 /**
  * The engine's HTTP and WebSocket surface.
@@ -117,18 +117,6 @@ function sendJson(response: ServerResponse, status: number, body: ResponseBody):
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
 }
-
-/**
- * A carrier status change, as a mutable draft.
- *
- * Taken off `applyProviderStatus`'s own signature rather than restated, so a new field cannot
- * be silently dropped here.
- */
-type StatusUpdate = {
-  -readonly [Key in keyof Parameters<typeof applyProviderStatus>[0]]: Parameters<
-    typeof applyProviderStatus
-  >[0][Key];
-};
 
 /** An outbound call request, as a mutable draft. */
 type OutboundCallDraft = {
@@ -305,11 +293,10 @@ function handleHealth(params: {
 }
 
 /**
- * Handles a carrier webhook.
+ * Handles a carrier webhook: HTTP in and out only.
  *
- * The signature is verified before anything in the body is acted on, by the adapter. That
- * ordering is the adapter's own contract: "an unverified webhook is indistinguishable from an
- * attacker's POST, and these endpoints have to be public for the provider to reach them."
+ * Routing, verification and dispatch are `receiveWebhook`'s, written once against the adapter
+ * interface; this turns the request into its inputs and its outcome into a response.
  */
 async function handleWebhook(params: {
   readonly env: Env;
@@ -339,157 +326,54 @@ async function handleWebhook(params: {
     return;
   }
 
-  // The credentials are needed to verify the signature, and the workspace is not known until
-  // the body is parsed — which cannot happen before verification. The way out is the dialled
-  // number: for an incoming call it identifies the workspace, and it is in the body. So the
-  // body is read *without* trusting it, purely to find which workspace's auth token to
-  // verify against, and nothing from it is acted on until the signature checks out.
-  const routing = routeFromRawBody({
-    rawBody: rawBody.value,
-    contentType: request.method === "GET" ? undefined : request.headers["content-type"],
-    kind,
-    toE164: adapter.toE164 ?? ((dialled) => dialled),
-  });
-  if (routing === null) {
-    sendError(
-      response,
-      appError("invalid_input", "This webhook does not identify a call or a number.", {
-        details: { provider },
-        retryable: false,
-      }),
-    );
-    return;
-  }
-
-  const credentials = await credentialsForWebhook({ provider, routing });
-  if (!credentials.ok) {
-    // Reported as `forbidden` rather than `credential_missing`: an unauthenticated caller
-    // must not learn whether a number is ours or whether we hold keys for it.
-    sendError(
-      response,
-      appError("forbidden", "This webhook could not be verified.", {
-        details: { provider },
-        retryable: false,
-      }),
-    );
-    return;
-  }
-
-  const parsed = adapter.parseWebhook({
+  const outcome = await receiveWebhook({
+    adapter,
+    endpoint: kind,
     rawBody: rawBody.value,
     headers: flattenHeaders(request),
-    credentials: credentials.value.credentials,
     // The public URL, because Twilio signs it. See `publicUrlFor` for why this comes from
     // configuration rather than the socket.
     url: publicUrlFor(env.PUBLIC_ENGINE_URL, request),
+    store: webhookStore,
   });
 
-  if (!parsed.ok) {
-    // Never logged with the signature or body. `logError` cannot reach `cause`, which is
-    // where the Zod error over the payload lives.
-    logError("A webhook was rejected.", parsed.error, { provider });
-    sendError(response, parsed.error);
+  if (!outcome.ok) {
+    sendError(response, outcome.error);
     return;
   }
 
-  const event = parsed.value;
-  const workspaceId = credentials.value.workspaceId;
-
-  // The workspace was chosen from fields read before verification, by a parser that is not
-  // the adapter's. The two can disagree about which field counts (`To` or `to` or `CallTo`,
-  // `CallSid` or `uuid`) and about the content type, and a request signed with one tenant's
-  // secret must not be able to act on another tenant. So the verified event has to name the
-  // same number or call the routing did, and everything after this is scoped to the
-  // workspace whose secret verified it.
-  if (!eventMatchesRouting(event, routing)) {
-    logError(
-      "A webhook was rejected.",
-      appError(
-        "forbidden",
-        "The verified webhook names a different number or call than it was routed by.",
-        { details: { provider }, retryable: false },
-      ),
-      { provider },
-    );
-    sendError(
-      response,
-      appError("forbidden", "This webhook could not be verified.", {
-        details: { provider },
-        retryable: false,
-      }),
-    );
-    return;
-  }
-
-  if (event.type === "incoming_call") {
-    if (kind !== "incoming") {
-      sendError(
-        response,
-        appError("invalid_input", "This looks like an incoming call on the status endpoint.", {
-          retryable: false,
-        }),
-      );
-      return;
-    }
-    await answerIncomingCall({
-      env,
-      calls,
-      response,
-      provider,
-      event,
-      workspaceId,
-      credentials: credentials.value.credentials,
-    });
-    return;
-  }
-
-  if (event.type === "status") {
-    // Assigned rather than spread conditionally: a `ringing` carries no duration, and an
-    // explicit `undefined` in a Drizzle `set` writes SQL NULL — which would erase a duration
-    // an earlier webhook already recorded.
-    const update: StatusUpdate = {
-      workspaceId,
-      providerCallId: event.providerCallId,
-      telephonyProvider: provider,
-      status: adapter.callStatus(event.providerStatus),
-    };
-    if (event.durationSec !== undefined) update.durationSec = event.durationSec;
-    if (event.recordingUrl !== undefined) update.recordingUrl = event.recordingUrl;
-
-    const applied = await applyProviderStatus(update);
-
-    if (!applied.ok) {
-      // A status for a call we do not know is answered 200 rather than 404. Carriers retry
-      // failed webhooks, and a call placed by another instance — or already reaped — is not
-      // something a retry will fix.
-      log.debug("A status webhook did not match a call.", { provider });
+  switch (outcome.value.kind) {
+    case "acknowledged":
       sendJson(response, 200, { ok: true });
       return;
-    }
-
-    log.info("A call's status changed.", {
-      provider,
-      callId: applied.value.callId,
-      status: applied.value.status,
-    });
-    sendJson(response, 200, { ok: true });
-    return;
+    case "answer_incoming":
+      await answerIncomingCall({
+        env,
+        calls,
+        response,
+        provider,
+        event: outcome.value.event,
+        workspaceId: outcome.value.workspaceId,
+        credentials: outcome.value.credentials,
+      });
+      return;
   }
-
-  // `recording_ready`. Only the URL is stored here: the worker's reconciler fetches every
-  // ended call that has one, which keeps the download off a request the carrier waits on.
-  const attached = await attachRecording({
-    workspaceId,
-    providerCallId: event.providerCallId,
-    telephonyProvider: provider,
-    recordingUrl: event.recordingUrl,
-  });
-  if (!attached.ok) {
-    // Answered 200 for the same reason as an unmatched status: a retry will not find it.
-    log.debug("A recording webhook did not match a call.", { provider });
-  }
-  sendJson(response, 200, { ok: true });
 }
+
+/** The webhook intake's store, backed by the real database. */
+const webhookStore: WebhookIntakeStore = {
+  workspaceForNumber: async (dialled) => {
+    const routed = await findInboundAgent(dialled);
+    return routed.ok ? ok(routed.value.workspaceId) : err(routed.error);
+  },
+  workspaceForCall: async (params) => {
+    const call = await findCallWorkspace(params);
+    return call.ok ? ok(call.value.workspaceId) : err(call.error);
+  },
+  credentialsFor: getCredential,
+  applyProviderStatus,
+  attachRecording,
+};
 
 /**
  * Serves the `<Dial>` a Plivo transfer redirects the caller's leg to.
@@ -516,182 +400,16 @@ function handlePlivoTransfer(url: URL, response: ServerResponse): void {
 
 const transferModeSchema = z.enum(transferModes);
 
-/** What a raw webhook body says about which workspace it concerns. */
-type WebhookRouting =
-  | { readonly kind: "number"; readonly dialled: string }
-  | { readonly kind: "call"; readonly providerCallId: string };
-
-/**
- * Whether the verified event names the number or call the unverified routing chose.
- *
- * An incoming call must be for exactly the dialled number that picked the workspace. A
- * status routed by call id must be about that call. A status that arrived on the incoming
- * endpoint was routed by number and has no call id to compare; it is still confined to the
- * verifying workspace, because `applyProviderStatus` is scoped to it.
- */
-function eventMatchesRouting(event: TelephonyWebhook, routing: WebhookRouting): boolean {
-  if (event.type === "incoming_call") {
-    return routing.kind === "number" && routing.dialled === event.to;
-  }
-  return routing.kind === "number" || routing.providerCallId === event.providerCallId;
-}
-
-/**
- * Finds the workspace-identifying field in an unverified body.
- *
- * A deliberate, narrow exception to "parse at the boundary, then trust": the signature cannot
- * be checked without the workspace's auth token, and the workspace cannot be found without
- * reading the body. So one field is read from an untrusted body — and used for nothing but a
- * database lookup, whose failure is reported identically to a bad signature.
- *
- * The endpoint decides which field to read. An incoming call names one of our numbers in its
- * `to`. A status change routes by call id, because on an outbound call `to` is the person we
- * dialled, and looking that up finds no workspace.
- */
-function routeFromRawBody(params: {
-  readonly rawBody: string;
-  readonly contentType: string | undefined;
-  readonly kind: "incoming" | "status";
-  /** The adapter's rewrite of a carrier-formatted number, since stored numbers are E.164. */
-  readonly toE164: (carrierNumber: string) => string;
-}): WebhookRouting | null {
-  const fields = unverifiedFields(params.rawBody, params.contentType);
-
-  if (params.kind === "incoming") {
-    // Twilio, Plivo and Exotel use `To`, Telnyx and Vonage `to`. Exotel's applet request may
-    // spell it `CallTo`.
-    const dialled = fields.get("To") ?? fields.get("to") ?? fields.get("CallTo");
-    return dialled === undefined ? null : { kind: "number", dialled: params.toE164(dialled) };
-  }
-
-  // Twilio and Exotel use `CallSid`, Plivo `CallUUID`, Vonage `uuid`. Telnyx's is
-  // `call_control_id` because that is what `placeCall` stores; its `call_leg_id` would never
-  // match. Vonage's machine-detection event names the call `call_uuid`.
-  const providerCallId =
-    fields.get("CallSid") ??
-    fields.get("CallUUID") ??
-    fields.get("call_control_id") ??
-    fields.get("uuid") ??
-    fields.get("call_uuid");
-  return providerCallId === undefined ? null : { kind: "call", providerCallId };
-}
-
-/**
- * Telnyx's JSON envelope, as far as routing needs it. The adapter parses the whole of it, after
- * verification.
- */
-const telnyxEnvelopeSchema = z.object({
-  data: z.object({ payload: z.record(z.string(), z.unknown()) }),
-});
-
-/** A flat JSON object, which is how Vonage and Exotel post. */
-const jsonObjectSchema = z.record(z.string(), z.unknown());
-
-const nonEmptyStringSchema = z.string().min(1);
-
 /**
  * The webhook's parameters as text: the body for a POST, the query string for a GET.
  *
  * A GET carries its parameters in the URL and nothing in the body, so the query string is
- * handed on in the body's place. Every route below reads it as a form, which is the encoding
- * a query string already has.
+ * handed on in the body's place. The adapter reads it as a form, which is the encoding a
+ * query string already has.
  */
 async function webhookPayload(request: IncomingMessage): Promise<Result<string>> {
   if (request.method !== "GET") return readBody(request);
   return ok(new URL(request.url ?? "/", "http://engine.internal").search.replace(/^\?/, ""));
-}
-
-/**
- * The top-level string fields of an unverified body, read according to its content type.
- *
- * Twilio and Plivo post form data. Telnyx posts JSON and nests the call under `data.payload`;
- * Vonage and Exotel post flat JSON. Reading every body as a form found nothing in a Telnyx
- * webhook, so none of them reached a workspace. Empty values are dropped, so a blank field is
- * not mistaken for an identifier.
- */
-function unverifiedFields(
-  rawBody: string,
-  contentType: string | undefined,
-): ReadonlyMap<string, string> {
-  const mediaType = contentType?.split(";")[0]?.trim().toLowerCase();
-  let entries: Iterable<readonly [string, unknown]>;
-
-  if (mediaType === "application/json") {
-    let json: unknown;
-    try {
-      json = JSON.parse(rawBody);
-    } catch {
-      return new Map();
-    }
-    const envelope = telnyxEnvelopeSchema.safeParse(json);
-    const flat = jsonObjectSchema.safeParse(json);
-    if (envelope.success) entries = Object.entries(envelope.data.data.payload);
-    else if (flat.success) entries = Object.entries(flat.data);
-    else return new Map();
-  } else {
-    entries = new URLSearchParams(rawBody);
-  }
-
-  const fields = new Map<string, string>();
-  for (const [name, value] of entries) {
-    const text = nonEmptyStringSchema.safeParse(value);
-    if (text.success) fields.set(name, text.data);
-  }
-  return fields;
-}
-
-/** A workspace and the provider credentials to verify its webhook against. */
-type WebhookCredentials = {
-  readonly workspaceId: string;
-  readonly credentials: Readonly<Record<string, string>>;
-};
-
-/**
- * Finds the workspace a webhook concerns, and its credentials.
- *
- * Two routes to a workspace, because the two webhook kinds carry different identifiers. An
- * inbound call names one of our numbers, which is unique platform-wide and therefore *is* the
- * tenant identifier. A status callback names the carrier's call id, which we stored when the
- * call was placed.
- */
-async function credentialsForWebhook(params: {
-  readonly provider: string;
-  readonly routing: WebhookRouting;
-}): Promise<Result<WebhookCredentials>> {
-  const workspaceId = await workspaceForRouting(params.provider, params.routing);
-  if (!workspaceId.ok) return workspaceId;
-
-  const credentials = await getCredential({
-    workspaceId: workspaceId.value,
-    provider: params.provider,
-  });
-  if (!credentials.ok) return credentials;
-
-  return ok({ workspaceId: workspaceId.value, credentials: credentials.value });
-}
-
-/** Resolves the workspace from whichever identifier the body carried. */
-async function workspaceForRouting(
-  provider: string,
-  routing: WebhookRouting,
-): Promise<Result<string>> {
-  if (routing.kind === "number") {
-    const routed = await findInboundAgent(routing.dialled);
-    return routed.ok ? ok(routed.value.workspaceId) : err(routed.error);
-  }
-
-  const call = await findCallWorkspace({
-    providerCallId: routing.providerCallId,
-    telephonyProvider: provider,
-  });
-  return call.ok
-    ? ok(call.value.workspaceId)
-    : err(
-        appError("not_found", "This webhook does not resolve to a workspace.", {
-          details: { provider },
-          retryable: false,
-        }),
-      );
 }
 
 /**

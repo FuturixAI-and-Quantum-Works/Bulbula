@@ -22,7 +22,6 @@ import {
   plivoTransferPath,
   plivoTransferXml,
   telephonyFor,
-  telephonyWebhookUrl,
 } from "@voxai/providers";
 import { getCredential } from "@voxai/db";
 import { WebSocketServer } from "ws";
@@ -33,13 +32,11 @@ import type { Env } from "../env.js";
 import { log, logError, redactUrl } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
 import { isInternalCaller, issueMediaToken, verifyMediaToken } from "../secrets.js";
-import { loadPinnedVersion, resolveCurrentVersion } from "../store/agent.js";
+import { resolveCurrentVersion } from "../store/agent.js";
 import {
   applyProviderStatus,
-  attachProviderCallId,
   attachRecording,
   createInboundCall,
-  createOutboundCall,
   findCallWorkspace,
   findInboundAgent,
   loadCall,
@@ -111,13 +108,6 @@ function sendJson(response: ServerResponse, status: number, body: ResponseBody):
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
 }
-
-/** An outbound call request, as a mutable draft. */
-type OutboundCallDraft = {
-  -readonly [Key in keyof Parameters<typeof createOutboundCall>[0]]: Parameters<
-    typeof createOutboundCall
-  >[0][Key];
-};
 
 export type EngineServer = {
   readonly server: Server;
@@ -249,7 +239,7 @@ async function handleRequest(params: {
       );
       return;
     }
-    await internalRoute({ env, calls, setup, request, response });
+    await internalRoute({ setup, request, response });
     return;
   }
 
@@ -542,19 +532,11 @@ async function answerIncomingCall(params: {
  * present `ENGINE_INTERNAL_TOKEN` before this runs.
  */
 async function handlePlaceCall(params: {
-  readonly env: Env;
-  readonly calls: CallManager;
   readonly setup: CallSetup;
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
 }): Promise<void> {
-  const { env, calls, request, response } = params;
-
-  const admitted = calls.admits();
-  if (!admitted.ok) {
-    sendError(response, admitted.error);
-    return;
-  }
+  const { setup, request, response } = params;
 
   const json = await readJson(request);
   if (!json.ok) {
@@ -574,129 +556,13 @@ async function handlePlaceCall(params: {
     return;
   }
 
-  const body = parsed.data;
-
-  const version = await resolveCurrentVersion({
-    workspaceId: body.workspaceId,
-    agentId: body.agentId,
-  });
-  if (!version.ok) {
-    sendError(response, version.error);
-    return;
-  }
-
-  const agent = await loadPinnedVersion({
-    workspaceId: body.workspaceId,
-    agentId: body.agentId,
-    version: version.value,
-  });
-  if (!agent.ok) {
-    sendError(response, agent.error);
-    return;
-  }
-
-  const provider = agent.value.config.telephonyProvider;
-  const adapter = telephonyFor(provider);
-  if (adapter === undefined) {
-    sendError(
-      response,
-      appError("invalid_state", `VoxAI has no telephony adapter for ${provider}.`, {
-        details: { provider },
-        retryable: false,
-      }),
-    );
-    return;
-  }
-
-  const fromNumber = body.fromNumber;
-  if (fromNumber === undefined) {
-    // Resolving the agent's bound number needs a `phone_number` lookup by agent, which
-    // nothing in the store layer offers yet. Reported plainly rather than guessed at: dialling
-    // from the wrong number is worse than refusing.
-    sendError(
-      response,
-      appError(
-        "invalid_input",
-        "This call needs a fromNumber. Resolving the agent's bound number is not implemented yet.",
-        { retryable: false },
-      ),
-    );
-    return;
-  }
-
-  const credentials = await getCredential({ workspaceId: body.workspaceId, provider });
-  if (!credentials.ok) {
-    sendError(response, credentials.error);
-    return;
-  }
-
-  // Assigned rather than spread conditionally: the idempotency column is unique-indexed
-  // `where idempotency_key is not null`, so an explicit `undefined` becoming a NULL is the
-  // difference between "no key" and a key that collides with every other keyless call.
-  const draft: OutboundCallDraft = {
-    workspaceId: body.workspaceId,
-    agentId: body.agentId,
-    agentVersion: version.value,
-    telephonyProvider: provider,
-    fromNumber,
-    toNumber: body.toNumber,
-    variables: body.variables,
-  };
-  if (body.idempotencyKey !== undefined) draft.idempotencyKey = body.idempotencyKey;
-  if (body.batchId !== undefined) draft.batchId = body.batchId;
-
-  const created = await createOutboundCall(draft);
-  if (!created.ok) {
-    sendError(response, created.error);
-    return;
-  }
-
-  if (created.value.reused) {
-    // The idempotency path: "a retried request with the same key returns the original call
-    // rather than dialling the recipient twice, which is the kind of bug that gets an account
-    // reported."
-    sendJson(response, 200, { callId: created.value.callId, reused: true });
-    return;
-  }
-
-  const token = issueMediaToken({
-    masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
-    callId: created.value.callId,
-  });
-
-  const placed = await adapter.placeCall({
-    to: body.toNumber,
-    from: fromNumber,
-    credentials: credentials.value,
-    streamUrl: mediaStreamUrl(env.PUBLIC_ENGINE_URL, created.value.callId, token),
-    statusCallbackUrl: telephonyWebhookUrl(env.PUBLIC_ENGINE_URL, provider, "status"),
-    // The provider enforces its own ceiling as a backstop, "so a bug in our engine must not
-    // be able to hold a line open indefinitely."
-    maxDurationSec: agent.value.config.conversation.maxDurationSec,
-    record: agent.value.config.conversation.recordCalls,
-  });
-
+  const placed = await setup.placeOutbound(parsed.data);
   if (!placed.ok) {
-    logError("An outbound call could not be placed.", placed.error, {
-      callId: created.value.callId,
-    });
     sendError(response, placed.error);
     return;
   }
-
-  await attachProviderCallId({
-    callId: created.value.callId,
-    workspaceId: body.workspaceId,
-    providerCallId: placed.value.providerCallId,
-  });
-
-  log.info("An outbound call was placed.", {
-    callId: created.value.callId,
-    provider,
-    agentId: body.agentId,
-  });
-
-  sendJson(response, 201, { callId: created.value.callId, reused: false });
+  // 200 for a retried request answered with the original call, 201 for a new one.
+  sendJson(response, placed.value.reused ? 200 : 201, placed.value);
 }
 
 /**

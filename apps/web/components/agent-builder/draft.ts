@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defaultAgentConfig, jsonValueSchema, type AgentConfig, type JsonValue } from "@voxai/core";
-import type { FieldErrors } from "../../lib/action-result";
+import type { FieldErrors, FormActionResult } from "../../lib/action-result";
 import type { AgentDetail } from "../../lib/agent-queries";
 
 /**
@@ -147,4 +147,176 @@ export function changedPaths(initial: AgentDraft, current: AgentDraft): string[]
   return [...paths].filter(
     (path) => (before.get(path) ?? "undefined") !== (after.get(path) ?? "undefined"),
   );
+}
+
+// ------------------------------------------------------------------ sections
+
+export const SECTION_IDS = [
+  "general",
+  "prompt",
+  "model",
+  "voice",
+  "transcriber",
+  "conversation",
+  "tools",
+  "telephony",
+  "versions",
+] as const;
+
+export type SectionId = (typeof SECTION_IDS)[number];
+
+/** Narrows a rail value back to a section, so no cast is needed on the way in. */
+export function toSectionId(value: string): SectionId | undefined {
+  return SECTION_IDS.find((id) => id === value);
+}
+
+/**
+ * Which section a dotted path belongs to. The first match wins, so the more specific
+ * prefix is listed before the one it sits inside: the prompt suffix is stored under
+ * `config.llm` and belongs on the Prompt section, not the Model one.
+ */
+export const SECTION_FOR_PREFIX = [
+  { prefix: "name", section: "general" },
+  { prefix: "description", section: "general" },
+  { prefix: "systemPrompt", section: "prompt" },
+  { prefix: "config.llm.systemPromptSuffix", section: "prompt" },
+  { prefix: "config.llm", section: "model" },
+  { prefix: "config.synthesizer", section: "voice" },
+  { prefix: "config.transcriber", section: "transcriber" },
+  { prefix: "config.conversation", section: "conversation" },
+  { prefix: "config.toolIds", section: "tools" },
+  { prefix: "config.knowledgeBaseIds", section: "tools" },
+  { prefix: "config.telephonyProvider", section: "telephony" },
+  { prefix: "config.guardrails", section: "telephony" },
+  { prefix: "config.primaryLanguage", section: "telephony" },
+  { prefix: "config.additionalLanguages", section: "telephony" },
+] as const satisfies readonly { prefix: string; section: SectionId }[];
+
+export function sectionForPath(path: string): SectionId | undefined {
+  return SECTION_FOR_PREFIX.find(
+    (entry) => path === entry.prefix || path.startsWith(`${entry.prefix}.`),
+  )?.section;
+}
+
+/** Counts paths per section. */
+export function countBySection(paths: Iterable<string>): Map<SectionId, number> {
+  const counts = new Map<SectionId, number>();
+  for (const path of paths) {
+    const section = sectionForPath(path);
+    if (section !== undefined) {
+      counts.set(section, (counts.get(section) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+// -------------------------------------------------------------------- saving
+
+const NO_ERRORS: FieldErrors = {};
+
+/** A failed save, with the draft it failed for, so edits can clear their own errors. */
+export type SaveFailure = {
+  readonly draft: AgentDraft;
+  readonly message: string;
+  readonly fieldErrors: FieldErrors;
+};
+
+export type StandingErrors = {
+  readonly fieldErrors: FieldErrors;
+  readonly message: string | null;
+};
+
+/**
+ * The errors still standing: those from the last refused save whose field has not
+ * been edited since. A fixed field stops being red the moment it is touched, rather
+ * than staying red until a second save proves what the user already knows.
+ */
+export function standingErrors(failure: SaveFailure | null, draft: AgentDraft): StandingErrors {
+  if (failure === null) {
+    return { fieldErrors: NO_ERRORS, message: null };
+  }
+  const edited = new Set(changedPaths(failure.draft, draft));
+  const fieldErrors: FieldErrors = Object.fromEntries(
+    Object.entries(failure.fieldErrors).filter(([path]) => !edited.has(path)),
+  );
+  const count = Object.keys(fieldErrors).length;
+
+  // A refusal with no field errors is the server's own message, such as a lost
+  // connection. It stands until the next edit.
+  if (Object.keys(failure.fieldErrors).length === 0) {
+    return { fieldErrors, message: edited.size === 0 ? failure.message : null };
+  }
+  if (count === 0) {
+    return { fieldErrors, message: null };
+  }
+  // One error is stated outright, since "one field needs attention" makes the user go
+  // and find which; several are counted.
+  const [onlyMessage] = Object.values(fieldErrors);
+  return {
+    fieldErrors,
+    message:
+      count === 1 && onlyMessage !== undefined
+        ? onlyMessage
+        : `${count} fields need attention before this can be saved.`,
+  };
+}
+
+/** What the builder does with a save's result. */
+export type SaveOutcome =
+  /** Refused with field errors; `section` holds the first of them, when it maps to one. */
+  | {
+      readonly kind: "invalid";
+      readonly failure: SaveFailure;
+      readonly section: SectionId | undefined;
+    }
+  /** Refused with only a message, such as an archived agent. */
+  | { readonly kind: "error"; readonly failure: SaveFailure }
+  /** Saved; `nextDraft` is both the new baseline and the draft to keep editing. */
+  | { readonly kind: "saved"; readonly version: number; readonly nextDraft: AgentDraft };
+
+export function interpretSaveResult(
+  result: FormActionResult<{ status: "saved"; version: number }>,
+  draft: AgentDraft,
+): SaveOutcome {
+  if (result.status === "invalid") {
+    /*
+      Move to the section holding the first error.
+
+      A user who presses Save and sees a message about a field in a section they are
+      not looking at has to hunt for it. The marks on the rail say where the rest
+      are.
+    */
+    const firstPath = Object.keys(result.fieldErrors)[0];
+    return {
+      kind: "invalid",
+      failure: { draft, message: result.message, fieldErrors: result.fieldErrors },
+      section: firstPath === undefined ? undefined : sectionForPath(firstPath),
+    };
+  }
+
+  if (result.status === "error") {
+    return { kind: "error", failure: { draft, message: result.message, fieldErrors: {} } };
+  }
+
+  // The change note is per-save, so it clears rather than persisting into the next
+  // version's note.
+  return { kind: "saved", version: result.version, nextDraft: { ...draft, changeNote: "" } };
+}
+
+/**
+ * Whether to adopt the server's draft when the live version moves.
+ *
+ * `unchanged`: the version has not moved. `track`: it moved under a dirty draft, so only
+ * the loaded version is updated and the edits are kept — they were typed after the save
+ * that moved it, and dropping them is the data loss the unsaved-changes guard exists to
+ * prevent. `adopt`: it moved under a clean draft, such as after a restore, whose config
+ * only arrives through the refreshed props.
+ */
+export function versionAdoption(
+  liveVersion: number | null,
+  loadedVersion: number | null,
+  isDraftDirty: boolean,
+): "unchanged" | "track" | "adopt" {
+  if (liveVersion === loadedVersion) return "unchanged";
+  return isDraftDirty ? "track" : "adopt";
 }

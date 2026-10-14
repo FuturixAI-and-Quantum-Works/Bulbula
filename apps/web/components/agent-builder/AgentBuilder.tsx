@@ -54,7 +54,6 @@ import {
   setInboundNumber,
   type SaveAgentResult,
 } from "../../app/(dashboard)/agents/actions";
-import type { FieldErrors } from "../../lib/action-result";
 import type {
   AgentVersionSummary,
   KnowledgeBaseOption,
@@ -62,7 +61,19 @@ import type {
   ToolOption,
 } from "../../lib/agent-queries";
 import { ConversationTab } from "./ConversationTab";
-import { changedPaths, errorLookup, isDirty, type AgentDraft } from "./draft";
+import {
+  changedPaths,
+  countBySection,
+  errorLookup,
+  interpretSaveResult,
+  isDirty,
+  standingErrors,
+  toSectionId,
+  versionAdoption,
+  type AgentDraft,
+  type SaveFailure,
+  type SectionId,
+} from "./draft";
 import { ModelTab } from "./ModelTab";
 import { ProviderConnectionsProvider } from "./ProviderConnectionNote";
 import { PromptTab } from "./PromptTab";
@@ -122,65 +133,6 @@ export type AgentBuilderProps = {
   connectedProviders: readonly string[];
 };
 
-const SECTION_IDS = [
-  "general",
-  "prompt",
-  "model",
-  "voice",
-  "transcriber",
-  "conversation",
-  "tools",
-  "telephony",
-  "versions",
-] as const;
-
-type SectionId = (typeof SECTION_IDS)[number];
-
-/** Narrows a rail value back to a section, so no cast is needed on the way in. */
-function toSectionId(value: string): SectionId | undefined {
-  return SECTION_IDS.find((id) => id === value);
-}
-
-/**
- * Which section a dotted path belongs to. The first match wins, so the more specific
- * prefix is listed before the one it sits inside: the prompt suffix is stored under
- * `config.llm` and belongs on the Prompt section, not the Model one.
- */
-const SECTION_FOR_PREFIX = [
-  { prefix: "name", section: "general" },
-  { prefix: "description", section: "general" },
-  { prefix: "systemPrompt", section: "prompt" },
-  { prefix: "config.llm.systemPromptSuffix", section: "prompt" },
-  { prefix: "config.llm", section: "model" },
-  { prefix: "config.synthesizer", section: "voice" },
-  { prefix: "config.transcriber", section: "transcriber" },
-  { prefix: "config.conversation", section: "conversation" },
-  { prefix: "config.toolIds", section: "tools" },
-  { prefix: "config.knowledgeBaseIds", section: "tools" },
-  { prefix: "config.telephonyProvider", section: "telephony" },
-  { prefix: "config.guardrails", section: "telephony" },
-  { prefix: "config.primaryLanguage", section: "telephony" },
-  { prefix: "config.additionalLanguages", section: "telephony" },
-] as const satisfies readonly { prefix: string; section: SectionId }[];
-
-function sectionForPath(path: string): SectionId | undefined {
-  return SECTION_FOR_PREFIX.find(
-    (entry) => path === entry.prefix || path.startsWith(`${entry.prefix}.`),
-  )?.section;
-}
-
-/** Counts paths per section. */
-function countBySection(paths: Iterable<string>): Map<SectionId, number> {
-  const counts = new Map<SectionId, number>();
-  for (const path of paths) {
-    const section = sectionForPath(path);
-    if (section !== undefined) {
-      counts.set(section, (counts.get(section) ?? 0) + 1);
-    }
-  }
-  return counts;
-}
-
 /**
  * A store that never changes, for `useSyncExternalStore` to tell server from client.
  *
@@ -190,15 +142,6 @@ function countBySection(paths: Iterable<string>): Map<SectionId, number> {
 function subscribeToNothing(): () => void {
   return () => {};
 }
-
-const NO_ERRORS: FieldErrors = {};
-
-/** A failed save, with the draft it failed for, so edits can clear their own errors. */
-type SaveFailure = {
-  readonly draft: AgentDraft;
-  readonly message: string;
-  readonly fieldErrors: FieldErrors;
-};
 
 export function AgentBuilder({
   agentId,
@@ -268,9 +211,10 @@ export function AgentBuilder({
     loss the unsaved-changes guard exists to prevent.
   */
   const [loadedVersion, setLoadedVersion] = useState(liveVersion);
-  if (liveVersion !== loadedVersion) {
+  const adoption = versionAdoption(liveVersion, loadedVersion, dirty);
+  if (adoption !== "unchanged") {
     setLoadedVersion(liveVersion);
-    if (!dirty) {
+    if (adoption === "adopt") {
       setSavedDraft(initialDraft);
       setDraft(initialDraft);
     }
@@ -383,35 +327,7 @@ export function AgentBuilder({
    * been edited since. A fixed field stops being red the moment it is touched, rather
    * than staying red until a second save proves what the user already knows.
    */
-  const standing = useMemo(() => {
-    if (failure === null) {
-      return { fieldErrors: NO_ERRORS, message: null };
-    }
-    const edited = new Set(changedPaths(failure.draft, draft));
-    const fieldErrors: FieldErrors = Object.fromEntries(
-      Object.entries(failure.fieldErrors).filter(([path]) => !edited.has(path)),
-    );
-    const count = Object.keys(fieldErrors).length;
-
-    // A refusal with no field errors is the server's own message, such as a lost
-    // connection. It stands until the next edit.
-    if (Object.keys(failure.fieldErrors).length === 0) {
-      return { fieldErrors, message: edited.size === 0 ? failure.message : null };
-    }
-    if (count === 0) {
-      return { fieldErrors, message: null };
-    }
-    // One error is stated outright, since "one field needs attention" makes the user go
-    // and find which; several are counted.
-    const [onlyMessage] = Object.values(fieldErrors);
-    return {
-      fieldErrors,
-      message:
-        count === 1 && onlyMessage !== undefined
-          ? onlyMessage
-          : `${count} fields need attention before this can be saved.`,
-    };
-  }, [failure, draft]);
+  const standing = useMemo(() => standingErrors(failure, draft), [failure, draft]);
 
   const fieldErrors = standing.fieldErrors;
   const errorFor = (path: string): string | undefined => fieldErrors[path];
@@ -450,38 +366,26 @@ export function AgentBuilder({
       setIsSaving(false);
     }
 
-    if (result.status === "invalid") {
-      setFailure({ draft, message: result.message, fieldErrors: result.fieldErrors });
-
-      /*
-        Move to the section holding the first error.
-
-        A user who presses Save and sees a message about a field in a section they are
-        not looking at has to hunt for it. The marks on the rail say where the rest
-        are.
-      */
-      const firstPath = Object.keys(result.fieldErrors)[0];
-      const target = firstPath === undefined ? undefined : sectionForPath(firstPath);
-      if (target !== undefined) {
-        setActiveSection(target);
-      }
-      return;
+    const outcome = interpretSaveResult(result, draft);
+    switch (outcome.kind) {
+      case "invalid":
+        setFailure(outcome.failure);
+        // Move to the section holding the first error, so the user does not hunt for it.
+        if (outcome.section !== undefined) {
+          setActiveSection(outcome.section);
+        }
+        return;
+      case "error":
+        setFailure(outcome.failure);
+        return;
+      case "saved":
+        setDraft(outcome.nextDraft);
+        setSavedDraft(outcome.nextDraft);
+        toast.success(`Saved as version ${outcome.version}`, {
+          description: "New calls will use this configuration.",
+        });
+        router.refresh();
     }
-
-    if (result.status === "error") {
-      setFailure({ draft, message: result.message, fieldErrors: {} });
-      return;
-    }
-
-    // The change note is per-save, so it clears rather than persisting into the next
-    // version's note.
-    const nextDraft = { ...draft, changeNote: "" };
-    setDraft(nextDraft);
-    setSavedDraft(nextDraft);
-    toast.success(`Saved as version ${result.version}`, {
-      description: "New calls will use this configuration.",
-    });
-    router.refresh();
   }
 
   function handleDiscard(): void {

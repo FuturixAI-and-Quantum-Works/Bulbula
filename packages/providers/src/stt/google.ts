@@ -91,9 +91,7 @@ export function buildConfigRequest(params: {
   readonly sampleRate: number;
 }): StreamingRecognizeRequest {
   const { config } = params;
-  const languageCodes = [
-    ...new Set([config.language ?? "en-US", ...config.languageHints]),
-  ];
+  const languageCodes = [...new Set([config.language ?? "en-US", ...config.languageHints])];
 
   return {
     recognizer: recognizerName(params.projectId, speechLocation(config.model)),
@@ -185,7 +183,10 @@ const connectRecognizer: ConnectRecognizer = (account, location) => {
     // `streamingRecognize` helper sends no `recognizer`, which v2 requires.
     openStream: () => fromCancellableStream(client["_streamingRecognize"]()),
     async listRecognizers(parent) {
-      await client.listRecognizers({ parent, pageSize: 1 }, { autoPaginate: false, timeout: 6_000 });
+      await client.listRecognizers(
+        { parent, pageSize: 1 },
+        { autoPaginate: false, timeout: 6_000 },
+      );
     },
     close: () => client.close(),
   };
@@ -318,7 +319,11 @@ export function createGoogleTranscriberAdapter(connect: ConnectRecognizer): Tran
           ) {
             leg = rotate(leg);
           }
-          send(leg, chunk.data, durationMsForBytes(chunk.data.length, chunk.encoding, chunk.sampleRate));
+          send(
+            leg,
+            chunk.data,
+            durationMsForBytes(chunk.data.length, chunk.encoding, chunk.sampleRate),
+          );
         },
 
         async finish(): Promise<void> {
@@ -355,7 +360,10 @@ function interpret(leg: Leg, response: RecognizeResponse): readonly TranscriptEv
 
   if (isSpeechEvent(response.speechEventType, "SPEECH_ACTIVITY_BEGIN")) {
     leg.isMidUtterance = true;
-    events.push({ type: "speech_started", timestampMs: at(durationToMs(response.speechEventOffset)) });
+    events.push({
+      type: "speech_started",
+      timestampMs: at(durationToMs(response.speechEventOffset)),
+    });
   }
 
   let interim = "";

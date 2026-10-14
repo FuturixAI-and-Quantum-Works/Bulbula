@@ -58,7 +58,8 @@ function fakeConnection() {
       },
       async listRecognizers(parent) {
         listedParent = parent;
-        if (listFailure !== undefined) throw Object.assign(new Error(listFailure.details), listFailure);
+        if (listFailure !== undefined)
+          throw Object.assign(new Error(listFailure.details), listFailure);
       },
       async close() {},
     };
@@ -169,11 +170,22 @@ test("linear16 is LINEAR16, and the language and its hints become the language c
 
 test("Chirp models use their regional recognizer, and v1 model names map to v2", () => {
   const recognizerFor = (model: string) =>
-    buildConfigRequest({ config: { ...config, model }, projectId: "p", encoding: "mulaw", sampleRate: 8000 });
+    buildConfigRequest({
+      config: { ...config, model },
+      projectId: "p",
+      encoding: "mulaw",
+      sampleRate: 8000,
+    });
   assert.equal(recognizerFor("chirp_3").recognizer, "projects/p/locations/us/recognizers/_");
-  assert.equal(recognizerFor("chirp_2").recognizer, "projects/p/locations/us-central1/recognizers/_");
+  assert.equal(
+    recognizerFor("chirp_2").recognizer,
+    "projects/p/locations/us-central1/recognizers/_",
+  );
   assert.equal(recognizerFor("latest_long").streamingConfig?.config?.model, "long");
-  assert.equal(recognizerFor("latest_short").recognizer, "projects/p/locations/global/recognizers/_");
+  assert.equal(
+    recognizerFor("latest_short").recognizer,
+    "projects/p/locations/global/recognizers/_",
+  );
 });
 
 test("a session connects to the model's location", async () => {
@@ -213,13 +225,22 @@ test("audio is split at 15,360 bytes per request", () => {
   const requests = audioRequests(new Uint8Array(40_000));
   assert.deepEqual(
     requests.map((request) => (request.audio instanceof Uint8Array ? request.audio.length : 0)),
-    [MAX_AUDIO_BYTES_PER_REQUEST, MAX_AUDIO_BYTES_PER_REQUEST, 40_000 - 2 * MAX_AUDIO_BYTES_PER_REQUEST],
+    [
+      MAX_AUDIO_BYTES_PER_REQUEST,
+      MAX_AUDIO_BYTES_PER_REQUEST,
+      40_000 - 2 * MAX_AUDIO_BYTES_PER_REQUEST,
+    ],
   );
 });
 
 test("written audio follows the config request, split to the limit", async () => {
   const { streams, session } = await openSession();
-  await session.write({ data: new Uint8Array(20_000), encoding: "mulaw", sampleRate: 8000, timestampMs: 0 });
+  await session.write({
+    data: new Uint8Array(20_000),
+    encoding: "mulaw",
+    sampleRate: 8000,
+    timestampMs: 0,
+  });
   const requests = stream(streams, 0).requests;
   assert.ok(requests[0]?.streamingConfig, "config goes first");
   assert.deepEqual(
@@ -236,11 +257,19 @@ test("activity, interim and final responses map onto transcript events", async (
   const call = stream(streams, 0);
   await writeSeconds(session, 0, 3);
 
-  call.respond({ speechEventType: "SPEECH_ACTIVITY_BEGIN", speechEventOffset: seconds(0.4), results: [] });
+  call.respond({
+    speechEventType: "SPEECH_ACTIVITY_BEGIN",
+    speechEventOffset: seconds(0.4),
+    results: [],
+  });
   call.respond({
     speechEventType: "SPEECH_EVENT_TYPE_UNSPECIFIED",
     results: [
-      { alternatives: [{ transcript: "hello", confidence: 0 }], isFinal: false, resultEndOffset: seconds(1) },
+      {
+        alternatives: [{ transcript: "hello", confidence: 0 }],
+        isFinal: false,
+        resultEndOffset: seconds(1),
+      },
       { alternatives: [{ transcript: " there" }], isFinal: false, resultEndOffset: seconds(1.2) },
     ],
   });
@@ -256,7 +285,9 @@ test("activity, interim and final responses map onto transcript events", async (
   });
   call.respond({ speechEventType: "SPEECH_ACTIVITY_END", speechEventOffset: seconds(1.6) });
   call.respond({
-    results: [{ alternatives: [{ transcript: "Bye." }], isFinal: true, resultEndOffset: seconds(2.5) }],
+    results: [
+      { alternatives: [{ transcript: "Bye." }], isFinal: true, resultEndOffset: seconds(2.5) },
+    ],
   });
   await settle();
 
@@ -282,7 +313,9 @@ test("finish half-closes the call and the events end once Google does", async ()
   await session.finish();
   assert.equal(call.isEnded(), true);
   call.respond({
-    results: [{ alternatives: [{ transcript: "last words" }], isFinal: true, resultEndOffset: seconds(1) }],
+    results: [
+      { alternatives: [{ transcript: "last words" }], isFinal: true, resultEndOffset: seconds(1) },
+    ],
   });
   call.complete();
   await drained;
@@ -319,7 +352,11 @@ test("between utterances, the call rotates at 4.5 minutes and replays only unfin
   await writeSeconds(session, 0, rotateAtSecond);
   first.respond({
     results: [
-      { alternatives: [{ transcript: "Earlier speech." }], isFinal: true, resultEndOffset: seconds(rotateAtSecond - 2) },
+      {
+        alternatives: [{ transcript: "Earlier speech." }],
+        isFinal: true,
+        resultEndOffset: seconds(rotateAtSecond - 2),
+      },
     ],
   });
   await settle();
@@ -336,7 +373,13 @@ test("between utterances, the call rotates at 4.5 minutes and replays only unfin
   );
 
   second.respond({
-    results: [{ alternatives: [{ transcript: "Later speech." }], isFinal: true, resultEndOffset: seconds(2.5) }],
+    results: [
+      {
+        alternatives: [{ transcript: "Later speech." }],
+        isFinal: true,
+        resultEndOffset: seconds(2.5),
+      },
+    ],
   });
   await settle();
   const finals = events.filter((event) => event.type === "final");
@@ -358,7 +401,11 @@ test("mid-utterance, rotation waits for the hard limit and replays at most the t
   assert.equal(streams.length, 1, "an utterance in progress holds the rotation");
 
   const forceAtSecond = FORCE_ROTATE_AFTER_MS / 1000;
-  await writeSeconds(session, ROTATE_AFTER_MS / 1000 + 5, forceAtSecond - ROTATE_AFTER_MS / 1000 - 5 + 1);
+  await writeSeconds(
+    session,
+    ROTATE_AFTER_MS / 1000 + 5,
+    forceAtSecond - ROTATE_AFTER_MS / 1000 - 5 + 1,
+  );
   assert.equal(streams.length, 2, "the hard limit rotates regardless");
   const replayed = audioSeconds(stream(streams, 1).requests);
   const tailSeconds = TAIL_LIMIT_MS / 1000;
@@ -372,7 +419,9 @@ test("late responses from a rotated call are dropped", async () => {
   await writeSeconds(session, 0, ROTATE_AFTER_MS / 1000 + 1);
   assert.equal(streams.length, 2);
   stream(streams, 0).respond({
-    results: [{ alternatives: [{ transcript: "stale" }], isFinal: true, resultEndOffset: seconds(1) }],
+    results: [
+      { alternatives: [{ transcript: "stale" }], isFinal: true, resultEndOffset: seconds(1) },
+    ],
   });
   await settle();
   assert.deepEqual(events, []);

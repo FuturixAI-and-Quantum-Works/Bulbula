@@ -233,9 +233,23 @@ export const sttProviders = [
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],
+    docsUrl: "https://dashboard.sarvam.ai",
     // Indian-language specialist. Worth offering separately from the general
     // providers because it materially outperforms them on Indic speech.
-    models: ["saarika:v2.5", "saaras:v2.5", "saaras:v3", "saaras:v4"],
+    models: ["saaras:v3-realtime", "saaras:v4"],
+  },
+  {
+    kind: "stt",
+    id: "smallest",
+    name: "Smallest",
+    runnable: false,
+    streaming: true,
+    autoDetectLanguage: false,
+    credentials: [apiKeyField],
+    docsUrl: "https://app.smallest.ai",
+    // `pulse` is multilingual. `pulse-2` is English-only and detects the end of a
+    // turn itself.
+    models: ["pulse", "pulse-2"],
   },
   {
     kind: "stt",
@@ -375,6 +389,16 @@ export const llmProviders = [
     credentials: [apiKeyField],
     docsUrl: "https://platform.deepseek.com/api_keys",
     models: ["deepseek-flash", "deepseek-v4-pro"],
+  },
+  {
+    kind: "llm",
+    id: "sarvam",
+    name: "Sarvam",
+    runnable: false,
+    tools: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://dashboard.sarvam.ai",
+    models: ["sarvam-105b", "sarvam-105b-conversations"],
   },
   {
     kind: "llm",
@@ -546,7 +570,8 @@ export const ttsProviders = [
         hint: "A service account with the Text-to-Speech role.",
       },
     ],
-    models: ["chirp-3-hd", "neural2", "studio"],
+    // Only Chirp 3 HD voices support streaming synthesis.
+    models: ["chirp-3-hd"],
   },
   {
     kind: "tts",
@@ -594,7 +619,8 @@ export const ttsProviders = [
     speedControl: true,
     voiceCloning: false,
     credentials: [apiKeyField],
-    models: ["bulbul:v3", "bulbul:v2"],
+    docsUrl: "https://dashboard.sarvam.ai",
+    models: ["bulbul:v3", "bulbul:v4-flash", "bulbul:v2"],
   },
   {
     kind: "tts",
@@ -605,6 +631,7 @@ export const ttsProviders = [
     speedControl: true,
     voiceCloning: true,
     credentials: [apiKeyField],
+    docsUrl: "https://app.smallest.ai",
     models: ["lightning_v3.1_pro", "lightning_v3.1"],
   },
 ] as const satisfies readonly TtsProvider[];

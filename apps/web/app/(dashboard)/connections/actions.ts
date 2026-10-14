@@ -164,13 +164,16 @@ function collectFields(
     time someone edited the region beside it.
 
     **One row holds everything a provider id needs.** The unique index is on
-    (workspace, provider) with no kind, while six ids serve more than one kind. For
+    (workspace, provider) with no kind, while several ids serve more than one kind. For
     `openai` that is harmless, since all three kinds want the same `apiKey`. For
     `google` it is not: Speech-to-Text needs `serviceAccountJson` and `projectId`,
     Gemini needs an `apiKey`, and a plain replace would mean connecting Gemini
     silently broke transcription. Merging keeps the row a superset, so each kind finds
     the fields it requires. Ids whose kinds need different secrets get separate
     ids instead, as `azure-speech` and `azure-openai` do.
+    `packages/core/src/provider-registry.test.ts` checks that kinds sharing an id
+    declare the same field with the same `secret`, `multiline`, `optional` and
+    `minLength`.
   */
   const fields: Record<string, string> = {};
   // Copied in rather than spread into the initialiser. An accumulator declared empty

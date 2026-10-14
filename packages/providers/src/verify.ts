@@ -171,7 +171,7 @@ const GENERIC_UNSUPPORTED_REASON =
 const probeByKindAndId: ReadonlyMap<string, Probe> = new Map(
   providerKinds.flatMap((kind) =>
     Object.entries(probes[kind]).flatMap(([id, entry]): readonly (readonly [string, Probe])[] =>
-      typeof entry === "function" ? [[`${kind}:${id}`, entry]] : [],
+      "unsupported" in entry ? [] : [[`${kind}:${id}`, entry]],
     ),
   ),
 );
@@ -180,7 +180,7 @@ const reasonByProviderId: ReadonlyMap<string, string> = new Map([
   ...Object.entries(unsupportedReasons),
   ...providerKinds.flatMap((kind) =>
     Object.entries(probes[kind]).flatMap(([id, entry]): readonly (readonly [string, string])[] =>
-      typeof entry === "function" ? [] : [[id, entry.unsupported]],
+      "unsupported" in entry ? [[id, entry.unsupported]] : [],
     ),
   ),
 ]);

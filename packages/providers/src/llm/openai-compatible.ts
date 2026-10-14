@@ -147,7 +147,9 @@ export const openAiCompatibleProviders = {
  * out unauthenticated, which makes it a reachability check: it passes when the server
  * answers its models list, and fails when the server is down or wants a key.
  */
-export function chatCompletionsCredentialProbe(provider: OpenAiCompatibleProvider): CredentialProbe {
+export function chatCompletionsCredentialProbe(
+  provider: OpenAiCompatibleProvider,
+): CredentialProbe {
   return endpointProbe({
     providerId: provider.providerId,
     endpoint: provider.endpoint,

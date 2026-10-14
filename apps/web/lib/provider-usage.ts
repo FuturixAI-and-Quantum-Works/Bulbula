@@ -19,7 +19,7 @@ type ConfiguredProviders = {
   readonly telephonyProvider: AgentConfig["telephonyProvider"];
 };
 
-/** The key `ProviderUsage.agentCounts` is looked up by. */
+/** The key both maps in `ProviderUsage` are looked up by. */
 export function usageKey(kind: ProviderKind, providerId: string): string {
   return `${kind}:${providerId}`;
 }
@@ -27,9 +27,38 @@ export function usageKey(kind: ProviderKind, providerId: string): string {
 export type ProviderUsage = {
   /** Live agents naming each provider, keyed by `usageKey`. Absent means none. */
   readonly agentCounts: ReadonlyMap<string, number>;
-  /** Knowledge bases embedding with each provider's key, keyed by provider id. */
+  /**
+   * Knowledge bases leaning on each provider, keyed by `usageKey`: under `llm` for the
+   * key a built-in base embeds with, under `knowledge` for the store a hosted base lives in.
+   */
   readonly knowledgeBaseCounts: ReadonlyMap<string, number>;
 };
+
+type KnowledgeBaseProviders = {
+  readonly backend: string;
+  readonly embeddingCredentialProvider: string | null;
+};
+
+/**
+ * Counts each knowledge base once, against the provider it cannot work without. A hosted
+ * base's embedding columns are leftovers it never reads, so they do not count: they
+ * would make disconnecting an unused key look like it breaks something.
+ */
+export function tallyKnowledgeBaseUsage(
+  bases: readonly KnowledgeBaseProviders[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const base of bases) {
+    const key =
+      base.backend !== "builtin"
+        ? usageKey("knowledge", base.backend)
+        : base.embeddingCredentialProvider === null
+          ? null
+          : usageKey("llm", base.embeddingCredentialProvider);
+    if (key !== null) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
 
 /**
  * Counts one agent per slot it names.
@@ -79,18 +108,15 @@ export async function getProviderUsage(workspaceId: string): Promise<ProviderUsa
     );
 
   const bases = await db
-    .select({ provider: schema.knowledgeBase.embeddingCredentialProvider })
+    .select({
+      backend: schema.knowledgeBase.backend,
+      embeddingCredentialProvider: schema.knowledgeBase.embeddingCredentialProvider,
+    })
     .from(schema.knowledgeBase)
     .where(eq(schema.knowledgeBase.workspaceId, workspaceId));
 
-  const knowledgeBaseCounts = new Map<string, number>();
-  for (const base of bases) {
-    if (base.provider === null) continue;
-    knowledgeBaseCounts.set(base.provider, (knowledgeBaseCounts.get(base.provider) ?? 0) + 1);
-  }
-
   return {
     agentCounts: tallyAgentUsage(live.map((row) => row.config)),
-    knowledgeBaseCounts,
+    knowledgeBaseCounts: tallyKnowledgeBaseUsage(bases),
   };
 }

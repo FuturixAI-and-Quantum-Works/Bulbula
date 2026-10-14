@@ -74,22 +74,41 @@ describe("matchesQuery", () => {
 });
 
 describe("usageSummary", () => {
+  const llm = { kind: "llm", knowledgeBaseCount: 0 } as const;
+  const store = { kind: "knowledge", agentCount: 0 } as const;
+
   it("counts agents on a connected provider", () => {
-    const summary = usageSummary({ isConnected: true, agentCount: 3, knowledgeBaseCount: 0 });
+    const summary = usageSummary({ ...llm, isConnected: true, agentCount: 3 });
     assert.deepEqual(summary, { text: "Used by 3 agents", isWarning: false });
   });
 
   it("warns when agents need a provider that is not connected", () => {
-    const summary = usageSummary({ isConnected: false, agentCount: 1, knowledgeBaseCount: 0 });
+    const summary = usageSummary({ ...llm, isConnected: false, agentCount: 1 });
     assert.deepEqual(summary, { text: "Needed by 1 agent", isWarning: true });
   });
 
   it("says a connected provider is idle, and stays quiet for an unused unconnected one", () => {
     assert.equal(
-      usageSummary({ isConnected: true, agentCount: 0, knowledgeBaseCount: 0 })?.text,
+      usageSummary({ ...llm, isConnected: true, agentCount: 0 })?.text,
       "Not used by any agent yet",
     );
-    assert.equal(usageSummary({ isConnected: false, agentCount: 0, knowledgeBaseCount: 0 }), null);
+    assert.equal(usageSummary({ ...llm, isConnected: false, agentCount: 0 }), null);
+  });
+
+  it("counts the knowledge bases a store holds instead of agents", () => {
+    assert.deepEqual(usageSummary({ ...store, isConnected: true, knowledgeBaseCount: 2 }), {
+      text: "2 knowledge bases stored here",
+      isWarning: false,
+    });
+    assert.deepEqual(usageSummary({ ...store, isConnected: false, knowledgeBaseCount: 1 }), {
+      text: "1 knowledge base stored here",
+      isWarning: true,
+    });
+    assert.equal(
+      usageSummary({ ...store, isConnected: true, knowledgeBaseCount: 0 })?.text,
+      "No knowledge base stored here yet",
+    );
+    assert.equal(usageSummary({ ...store, isConnected: false, knowledgeBaseCount: 0 }), null);
   });
 });
 

@@ -1,0 +1,68 @@
+import {
+  findProvider,
+  knowledgeProviders,
+  type KnowledgeBackend,
+  type KnowledgeBackendId,
+  type Provider,
+} from "@voxai/core";
+
+/**
+ * What the dashboard says about where a knowledge base is stored, as plain data for the
+ * create dialog and the detail page.
+ */
+
+/** The name of the built-in store, wherever the dashboard shows it. */
+export const BUILTIN_BACKEND_NAME = "VoxAI (built in)";
+
+/** A backend as the create dialog offers it. */
+export type KnowledgeBackendOption = {
+  readonly id: KnowledgeBackendId;
+  readonly name: string;
+  /**
+   * Whether it can be chosen now: always for the built-in store, and for a hosted one
+   * only once the workspace has connected its provider.
+   */
+  readonly isAvailable: boolean;
+};
+
+/** Every backend, built-in first, marked with whether this workspace can choose it. */
+export function knowledgeBackendOptions(
+  connectedProviderIds: ReadonlySet<string>,
+): readonly KnowledgeBackendOption[] {
+  return [
+    { id: "builtin", name: BUILTIN_BACKEND_NAME, isAvailable: true },
+    ...knowledgeProviders
+      .filter((provider) => provider.runnable)
+      .map((provider): KnowledgeBackendOption => ({
+        id: provider.id,
+        name: provider.name,
+        isAvailable: connectedProviderIds.has(provider.id),
+      })),
+  ];
+}
+
+/** The store's name, for "Stored in …". */
+export function knowledgeBackendName(backend: KnowledgeBackend): string {
+  if (backend.provider === "builtin") return BUILTIN_BACKEND_NAME;
+  return findProvider("knowledge", backend.provider)?.name ?? backend.provider;
+}
+
+/**
+ * Whether a base's embedding settings mean anything. Only the built-in store embeds with
+ * them; a hosted backend embeds with its own model.
+ */
+export function usesEmbeddingSettings(backend: KnowledgeBackend): boolean {
+  return backend.provider === "builtin";
+}
+
+/**
+ * Whether a provider's stored credential can authenticate an embeddings request: it has
+ * an `apiKey` field, the one the worker sends, and it is not a knowledge store. A
+ * Supermemory or Mem0 key has the field but authenticates nothing at an embeddings
+ * endpoint.
+ */
+export function canAuthenticateEmbeddings(provider: Provider): boolean {
+  return (
+    provider.kind !== "knowledge" && provider.credentials.some((field) => field.key === "apiKey")
+  );
+}

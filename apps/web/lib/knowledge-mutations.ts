@@ -1,12 +1,21 @@
 import { and, count, eq } from "drizzle-orm";
 import {
   allProviders,
+  knowledgeBackendColumns,
   knowledgeIngestKey,
+  knowledgeRemoveKey,
+  parseKnowledgeBackend,
   planEmbeddingChange,
   type EmbeddingConfig,
+  type KnowledgeBackend,
 } from "@voxai/core";
 import { enqueueJob, isUniqueViolation, schema, type DatabaseExecutor } from "@voxai/db";
 import type { ActionResult } from "./action-result";
+import {
+  canAuthenticateEmbeddings,
+  knowledgeBackendName,
+  usesEmbeddingSettings,
+} from "./knowledge-backends";
 
 /**
  * Knowledge base mutations.
@@ -35,6 +44,10 @@ export type KnowledgeMutationResult = ActionResult<{ readonly status: "ok" }>;
  * A plain insert, with `knowledge_base_workspace_name_key` deciding whether the name is
  * free. Looking the name up first would let two concurrent creates both pass the check
  * and the second fail on the index as a server error.
+ *
+ * A hosted backend is refused until its provider is connected, so the first source added
+ * is not dead-lettered for want of a credential. Disconnecting later is still possible;
+ * the worker reports that per source.
  */
 export async function createWorkspaceKnowledgeBase(
   db: DatabaseExecutor,
@@ -42,9 +55,10 @@ export async function createWorkspaceKnowledgeBase(
     readonly workspaceId: string;
     readonly name: string;
     readonly description: string | undefined;
+    readonly backend: KnowledgeBackend;
   },
 ): Promise<ActionResult<{ readonly status: "created"; readonly knowledgeBaseId: string }>> {
-  const { workspaceId } = params;
+  const { workspaceId, backend } = params;
 
   const name = params.name.trim();
   if (name === "") {
@@ -56,6 +70,25 @@ export async function createWorkspaceKnowledgeBase(
 
   const description = params.description?.trim();
 
+  if (backend.provider !== "builtin") {
+    const credentialRows = await db
+      .select({ id: schema.providerCredential.id })
+      .from(schema.providerCredential)
+      .where(
+        and(
+          eq(schema.providerCredential.workspaceId, workspaceId),
+          eq(schema.providerCredential.provider, backend.provider),
+        ),
+      )
+      .limit(1);
+    if (credentialRows.length === 0) {
+      return {
+        status: "error",
+        message: `Connect ${knowledgeBackendName(backend)} on the Connections page first.`,
+      };
+    }
+  }
+
   try {
     const inserted = await db
       .insert(schema.knowledgeBase)
@@ -63,6 +96,7 @@ export async function createWorkspaceKnowledgeBase(
         workspaceId,
         name,
         description: description === undefined || description === "" ? null : description,
+        ...knowledgeBackendColumns(backend),
       })
       .returning({ id: schema.knowledgeBase.id });
 
@@ -182,14 +216,8 @@ export type UpdateEmbeddingSettingsResult = ActionResult<
   | { readonly status: "confirmation_required"; readonly chunkCount: number }
 >;
 
-/**
- * Providers whose stored credential can authenticate an embeddings request: every
- * catalogued provider with an `apiKey` field, since that is the field the worker reads.
- */
 const embeddingCredentialProviders = new Set(
-  allProviders
-    .filter((provider) => provider.credentials.some((field) => field.key === "apiKey"))
-    .map((provider) => provider.id),
+  allProviders.filter(canAuthenticateEmbeddings).map((provider) => provider.id),
 );
 
 /**
@@ -233,6 +261,8 @@ export async function updateWorkspaceEmbeddingSettings(
         model: schema.knowledgeBase.embeddingModel,
         dimensions: schema.knowledgeBase.embeddingDimensions,
         credentialProvider: schema.knowledgeBase.embeddingCredentialProvider,
+        backend: schema.knowledgeBase.backend,
+        backendSettings: schema.knowledgeBase.backendSettings,
       })
       .from(schema.knowledgeBase)
       .where(
@@ -243,9 +273,20 @@ export async function updateWorkspaceEmbeddingSettings(
       )
       .for("update");
 
-    const current = baseRows[0];
-    if (current === undefined) {
+    const row = baseRows[0];
+    if (row === undefined) {
       return { status: "error", message: "That knowledge base is not in this workspace." } as const;
+    }
+    const { backend, backendSettings, ...current } = row;
+    const parsedBackend = parseKnowledgeBackend({ backend, backendSettings });
+    if (!parsedBackend.ok) {
+      return { status: "error", message: parsedBackend.error.message } as const;
+    }
+    if (!usesEmbeddingSettings(parsedBackend.value)) {
+      return {
+        status: "error",
+        message: `${knowledgeBackendName(parsedBackend.value)} embeds this knowledge base with its own model.`,
+      } as const;
     }
 
     const chunkRows = await tx
@@ -323,39 +364,57 @@ export async function updateWorkspaceEmbeddingSettings(
  * The chunks go by cascade — `knowledge_chunk.sourceId` is declared
  * `onDelete: "cascade"` — which is what makes this safe: a source removed without its
  * chunks would leave the agent still quoting from a document the user believes is gone.
+ *
+ * A hosted backend holds its own copy, which no cascade reaches, so a `knowledge.remove`
+ * job is queued in the same transaction as the delete.
  */
 export async function deleteWorkspaceSource(
   db: DatabaseExecutor,
   params: KnowledgeBaseScope & { readonly sourceId: string },
 ): Promise<KnowledgeMutationResult> {
-  /*
-    Ownership proved through the join rather than by two queries.
+  const { workspaceId, knowledgeBaseId, sourceId } = params;
 
-    The source is addressed by an id from the client, so the delete has to be predicated
-    on a base that belongs to this workspace — otherwise a crafted source id would
-    delete another tenant's document.
-  */
-  const owned = await db
-    .select({ id: schema.knowledgeSource.id })
-    .from(schema.knowledgeSource)
-    .innerJoin(
-      schema.knowledgeBase,
-      eq(schema.knowledgeBase.id, schema.knowledgeSource.knowledgeBaseId),
-    )
-    .where(
-      and(
-        eq(schema.knowledgeSource.id, params.sourceId),
-        eq(schema.knowledgeSource.knowledgeBaseId, params.knowledgeBaseId),
-        eq(schema.knowledgeBase.workspaceId, params.workspaceId),
-      ),
-    )
-    .limit(1);
+  return db.transaction(async (tx): Promise<KnowledgeMutationResult> => {
+    /*
+      Ownership proved through the join rather than by two queries.
 
-  if (owned.length === 0) {
-    return { status: "error", message: "That source is not in this workspace." };
-  }
+      The source is addressed by an id from the client, so the delete has to be
+      predicated on a base that belongs to this workspace — otherwise a crafted source id
+      would delete another tenant's document.
+    */
+    const owned = await tx
+      .select({ backend: schema.knowledgeBase.backend })
+      .from(schema.knowledgeSource)
+      .innerJoin(
+        schema.knowledgeBase,
+        eq(schema.knowledgeBase.id, schema.knowledgeSource.knowledgeBaseId),
+      )
+      .where(
+        and(
+          eq(schema.knowledgeSource.id, sourceId),
+          eq(schema.knowledgeSource.knowledgeBaseId, knowledgeBaseId),
+          eq(schema.knowledgeBase.workspaceId, workspaceId),
+        ),
+      )
+      .limit(1);
 
-  await db.delete(schema.knowledgeSource).where(eq(schema.knowledgeSource.id, params.sourceId));
+    const row = owned[0];
+    if (row === undefined) {
+      return { status: "error", message: "That source is not in this workspace." };
+    }
 
-  return { status: "ok" };
+    await tx.delete(schema.knowledgeSource).where(eq(schema.knowledgeSource.id, sourceId));
+
+    // Keyed on the backend column alone, not its parsed settings: a base whose settings
+    // no longer parse still had its copy stored somewhere, and the worker reports that.
+    if (row.backend !== "builtin") {
+      await enqueueJob(
+        tx,
+        { kind: "knowledge.remove", payload: { workspaceId, knowledgeBaseId, sourceId } },
+        { idempotencyKey: knowledgeRemoveKey(sourceId) },
+      );
+    }
+
+    return { status: "ok" };
+  });
 }

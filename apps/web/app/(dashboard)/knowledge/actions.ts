@@ -1,6 +1,6 @@
 "use server";
 
-import { embeddingConfigSchema } from "@voxai/core";
+import { embeddingConfigSchema, knowledgeBackendSchema } from "@voxai/core";
 import { runAction } from "../../../lib/action";
 import { actionError, firstIssue, type ActionResult } from "../../../lib/action-result";
 import {
@@ -25,21 +25,35 @@ export type CreateKnowledgeBaseResult = ActionResult<{
 
 export type { UpdateEmbeddingSettingsResult } from "../../../lib/knowledge-mutations";
 
-/** Creates an empty knowledge base for sources to be added to. */
+/**
+ * Creates an empty knowledge base for sources to be added to.
+ *
+ * `backend` is a `KnowledgeBackend` (see `@voxai/core`), parsed here because it arrives
+ * from the client. Left out, the base is stored built in.
+ */
 export async function createKnowledgeBase(input: {
   readonly name: string;
   readonly description?: string;
+  readonly backend?: unknown;
 }): Promise<CreateKnowledgeBaseResult> {
   return runAction(
     {
       role: "admin",
       denied: { status: "error", message: "Only an owner or admin can create a knowledge base." },
     },
-    async (context) => {
+    async (context): Promise<CreateKnowledgeBaseResult> => {
+      const backend = knowledgeBackendSchema.safeParse(input.backend ?? { provider: "builtin" });
+      if (!backend.success) {
+        return actionError(
+          firstIssue(backend.error.issues, { fallback: "Check the storage settings." }).message,
+        );
+      }
+
       const result = await createWorkspaceKnowledgeBase(context.db, {
         workspaceId: context.workspace.id,
         name: input.name,
         description: input.description,
+        backend: backend.data,
       });
       if (result.status === "created") context.revalidate("/knowledge");
       return result;

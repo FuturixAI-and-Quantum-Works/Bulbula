@@ -246,8 +246,21 @@ export function pluralize(count: number, noun: string): string {
  * rather than a count, because those agents cannot take a call until it is connected.
  */
 export function usageSummary(
-  item: Pick<ConnectionItem, "isConnected" | "agentCount" | "knowledgeBaseCount">,
+  item: Pick<ConnectionItem, "kind" | "isConnected" | "agentCount" | "knowledgeBaseCount">,
 ): { readonly text: string; readonly isWarning: boolean } | null {
+  // No agent names a knowledge store; bases live in it.
+  if (item.kind === "knowledge") {
+    if (item.knowledgeBaseCount > 0) {
+      return {
+        text: `${pluralize(item.knowledgeBaseCount, "knowledge base")} stored here`,
+        isWarning: !item.isConnected,
+      };
+    }
+    return item.isConnected
+      ? { text: "No knowledge base stored here yet", isWarning: false }
+      : null;
+  }
+
   const parts: string[] = [];
   if (item.agentCount > 0) {
     parts.push(

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { tallyAgentUsage, usageKey } from "./provider-usage";
+import { tallyAgentUsage, tallyKnowledgeBaseUsage, usageKey } from "./provider-usage";
 
 const config = (llm: string, stt: string, tts: string, carrier: string) =>
   ({
@@ -33,5 +33,26 @@ describe("tallyAgentUsage", () => {
 
   it("returns nothing for no agents", () => {
     assert.equal(tallyAgentUsage([]).size, 0);
+  });
+});
+
+describe("tallyKnowledgeBaseUsage", () => {
+  it("counts a built-in base under its embedding key and a hosted base under its store only", () => {
+    const counts = tallyKnowledgeBaseUsage([
+      { backend: "builtin", embeddingCredentialProvider: "openai" },
+      { backend: "builtin", embeddingCredentialProvider: null },
+      { backend: "supermemory", embeddingCredentialProvider: null },
+      // A hosted base never embeds, whatever its leftover embedding columns say.
+      { backend: "mem0", embeddingCredentialProvider: "openai" },
+    ]);
+
+    assert.deepEqual(
+      counts,
+      new Map([
+        [usageKey("llm", "openai"), 1],
+        [usageKey("knowledge", "supermemory"), 1],
+        [usageKey("knowledge", "mem0"), 1],
+      ]),
+    );
   });
 });

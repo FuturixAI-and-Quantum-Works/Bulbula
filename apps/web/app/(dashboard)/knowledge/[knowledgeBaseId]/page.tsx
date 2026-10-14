@@ -48,6 +48,7 @@ import {
   type EmbeddingCredentialOption,
 } from "../../../../components/EmbeddingSettingsForm";
 import { KnowledgeSearchNotice } from "../../../../components/KnowledgeSearchNotice";
+import { canAuthenticateEmbeddings } from "../../../../lib/knowledge-backends";
 
 export const metadata: Metadata = { title: "Knowledge base" };
 
@@ -104,8 +105,7 @@ export default async function KnowledgeBaseDetailPage({
   const presentation = knowledgeBasePresentation[state];
   const mayAdminister = canAdminister(workspace.role);
 
-  // Connected providers whose credential has an API key, which is the field the
-  // worker sends. Only read for an admin, who is the only one shown the form.
+  // Only read for an admin, who is the only one shown the form.
   const credentialOptions: EmbeddingCredentialOption[] = [];
   if (mayAdminister) {
     const connected = new Set(
@@ -116,7 +116,7 @@ export default async function KnowledgeBaseDetailPage({
       if (
         connected.has(provider.id) &&
         !named.has(provider.id) &&
-        provider.credentials.some((field) => field.key === "apiKey")
+        canAuthenticateEmbeddings(provider)
       ) {
         named.set(provider.id, provider.name);
       }

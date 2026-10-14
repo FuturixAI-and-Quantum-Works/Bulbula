@@ -64,9 +64,7 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
         isTestable,
         untestableReason: isTestable ? null : verificationUnavailableReason(provider.id),
         agentCount: usage.agentCounts.get(usageKey(kind, provider.id)) ?? 0,
-        // Counted on the model row only: a base embeds through a key, not through a
-        // layer, and showing it three times for OpenAI would triple-count it.
-        knowledgeBaseCount: kind === "llm" ? (usage.knowledgeBaseCounts.get(provider.id) ?? 0) : 0,
+        knowledgeBaseCount: usage.knowledgeBaseCounts.get(usageKey(kind, provider.id)) ?? 0,
         alsoCovers: otherKindsServedBy(kind, provider.id),
       };
     }),

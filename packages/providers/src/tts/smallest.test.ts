@@ -160,7 +160,7 @@ test("events: a sample split across chunks is rejoined on an untouched linear16 
   await settle();
   assert.deepEqual(
     (await take(session.events, 2)).map((event) =>
-      event.type === "audio" ? [...event.chunk.data] : event,
+      event.type === "audio" ? Array.from(event.chunk.data) : event,
     ),
     [
       [0xe8, 0x03],

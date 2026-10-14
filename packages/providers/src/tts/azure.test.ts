@@ -288,7 +288,7 @@ test("a flush started while another is synthesising waits its turn, so both are 
 
   assert.deepEqual(
     (await take(session.events, 4)).map((event) =>
-      event.type === "audio" ? [...event.chunk.data] : event,
+      event.type === "audio" ? Array.from(event.chunk.data) : event,
     ),
     [
       [1],

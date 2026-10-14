@@ -205,7 +205,7 @@ test("events: Sarvam closing the socket on its own is an error, and the next spe
   await settle();
   assert.deepEqual(
     (await take(session.events, 2)).map((event) =>
-      event.type === "audio" ? [...event.chunk.data] : event,
+      event.type === "audio" ? Array.from(event.chunk.data) : event,
     ),
     [[4, 4], { type: "done", characterCount: 5 }],
   );
@@ -229,7 +229,7 @@ test("events: a failed reconnect is reported, and the next speak tries again", a
   retry.receive(audioFrame([5, 5]));
   await settle();
   const [audio] = await take(session.events, 1);
-  assert.deepEqual(audio?.type === "audio" ? [...audio.chunk.data] : audio, [5, 5]);
+  assert.deepEqual(audio?.type === "audio" ? Array.from(audio.chunk.data) : audio, [5, 5]);
 });
 
 test("close: the stream ends with no error", async () => {
@@ -272,7 +272,7 @@ test("events: a linear16 sample split across chunks is rejoined on an untouched 
   await settle();
   assert.deepEqual(
     (await take(session.events, 2)).map((event) =>
-      event.type === "audio" ? [...event.chunk.data] : event,
+      event.type === "audio" ? Array.from(event.chunk.data) : event,
     ),
     [
       [0xe8, 0x03],

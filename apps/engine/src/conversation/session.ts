@@ -437,6 +437,7 @@ class Session {
       credentials: params.providers.synthesizer.credentials,
       encoding: params.mediaAudio.encoding,
       sampleRate: params.mediaAudio.sampleRate,
+      language: params.config.primaryLanguage,
       signal: params.signal,
     });
 

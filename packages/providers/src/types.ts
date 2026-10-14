@@ -2,6 +2,7 @@ import type {
   AppError,
   AudioEncoding,
   JsonValue,
+  LanguageTag,
   LlmConfig,
   Result,
   SynthesizerConfig,
@@ -317,6 +318,11 @@ export type SynthesizerAdapter = {
     /** Format the telephony leg needs, so the provider transcodes rather than us. */
     readonly encoding: AudioEncoding;
     readonly sampleRate: number;
+    /**
+     * The agent's primary language. Some providers refuse to synthesise without a
+     * language code, and others pronounce better with one than by guessing from text.
+     */
+    readonly language?: LanguageTag;
     readonly signal: AbortSignal;
   }) => Promise<Result<SynthesizerSession>>;
   /**

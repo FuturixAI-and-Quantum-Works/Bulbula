@@ -104,6 +104,7 @@ function fakeCall(params: {
   const timeline: string[] = [];
   const requests: ModelRequest[] = [];
   const transfers: TransferRequest[] = [];
+  const synthesizerLanguages: (string | undefined)[] = [];
   let hangups = 0;
   let reply = 0;
 
@@ -160,8 +161,9 @@ function fakeCall(params: {
         adapter: {
           providerId: "elevenlabs",
           listVoices: async () => ok([]),
-          open: async () =>
-            ok({
+          open: async ({ language }) => {
+            synthesizerLanguages.push(language);
+            return ok({
               speak: async (text: string) => {
                 timeline.push(`say: ${text}`);
               },
@@ -169,7 +171,8 @@ function fakeCall(params: {
               cancel: async () => {},
               events: synthesis,
               close: async () => synthesis.close(),
-            }),
+            });
+          },
         },
       },
     },
@@ -199,6 +202,7 @@ function fakeCall(params: {
     timeline,
     requests,
     transfers,
+    synthesizerLanguages,
     hangups: () => hangups,
     /** The caller says something and stops talking. */
     say(text: string) {
@@ -253,6 +257,18 @@ test("the model is offered end_call and the carrier gets exactly one hangup afte
     ["say: Goodbye!", "hangup"],
     "the farewell plays before the hangup",
   );
+});
+
+test("the synthesizer is opened in the agent's primary language", async () => {
+  const call = fakeCall({
+    config: { ...withConversation({}), primaryLanguage: "hi-IN" },
+    replies: [[toolCall("end_call", { reason: "resolved" }), done]],
+  });
+
+  call.say("Bas, dhanyavaad.");
+  await call.outcome;
+
+  assert.deepEqual(call.synthesizerLanguages, ["hi-IN"]);
 });
 
 test("an agent that may not hang up is not offered end_call", async () => {

@@ -11,7 +11,6 @@ import {
   type TransferConfig,
 } from "@voxai/core";
 import {
-  convertAudio,
   durationMsForBytes,
   type AudioChunk,
   type LlmAdapter,
@@ -23,6 +22,7 @@ import {
 } from "@voxai/providers";
 import { log, logError } from "../log.js";
 import { appendTurn, type TurnRecord } from "../store/call.js";
+import { toAudioProfile } from "./audio-format.js";
 import {
   initialBargeInState,
   reduceBargeIn,
@@ -654,7 +654,7 @@ class Session {
     );
 
     try {
-      await transcriber.write(this.toTelephonyFormat(chunk, this.params.mediaAudio));
+      await transcriber.write(toAudioProfile(chunk, this.params.mediaAudio));
     } catch (cause) {
       // A transcriber that has gone away must not take the call down with it. The caller is
       // still on the line, and the agent can still speak.
@@ -668,26 +668,6 @@ class Session {
       );
       this.transcriber = null;
     }
-  }
-
-  /**
-   * Transcodes a chunk if its format differs from the target.
-   *
-   * `convertAudio` returns the input untouched when the formats already match, so this is
-   * free on the common path — Twilio streams μ-law and Deepgram is told to expect μ-law.
-   */
-  private toTelephonyFormat(chunk: AudioChunk, to: AudioProfile): AudioChunk {
-    if (chunk.encoding === to.encoding && chunk.sampleRate === to.sampleRate) return chunk;
-    return {
-      data: convertAudio({
-        data: chunk.data,
-        from: { encoding: chunk.encoding, sampleRate: chunk.sampleRate },
-        to,
-      }),
-      encoding: to.encoding,
-      sampleRate: to.sampleRate,
-      timestampMs: chunk.timestampMs,
-    };
   }
 
   private clearSilenceTimers(): void {
@@ -1490,7 +1470,7 @@ class Session {
         const generation = this.turn.generation;
         const receivedAtMs = this.nowMs();
         await this.safely("write audio to the caller", () =>
-          this.params.media.writeAudio(this.toTelephonyFormat(event.chunk, this.params.mediaAudio)),
+          this.params.media.writeAudio(toAudioProfile(event.chunk, this.params.mediaAudio)),
         );
         if (this.firstAudio?.generation !== generation) {
           this.firstAudio = { generation, receivedAtMs, sentAtMs: this.nowMs() };

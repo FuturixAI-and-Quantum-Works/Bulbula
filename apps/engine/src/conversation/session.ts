@@ -748,6 +748,7 @@ class Session {
   }
 
   private applyBargeIn(event: Exclude<TranscriptEvent, { type: "error" }>): void {
+    // Caller-audio time, not the session clock; see the note on `BargeInEvent`.
     const atMs = event.timestampMs;
 
     const decision = reduceBargeIn(

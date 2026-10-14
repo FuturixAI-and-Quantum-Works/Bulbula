@@ -64,6 +64,15 @@ export type BargeInConfig = {
  */
 export type AgentPhase = "idle" | "welcome" | "speaking";
 
+/**
+ * What the reducer reacts to.
+ *
+ * The `atMs` values come from two clocks. Caller events carry the transcriber's
+ * `timestampMs`: milliseconds of caller audio since the media stream opened. Agent events
+ * carry the session clock, which starts at the same `start` frame. Carriers stream caller
+ * audio continuously, so the two advance together, and the transcriber's reading trails by
+ * its recognition lag. The reducer never compares the two except through `speakableAtMs`.
+ */
 export type BargeInEvent =
   /** The agent's greeting started playing. */
   | { readonly type: "welcome_started"; readonly atMs: number }
@@ -226,6 +235,10 @@ function interrupt(config: BargeInConfig, state: BargeInState, atMs: number): Ba
  *
  * Returns 0 when it may speak now. A duration rather than a boolean so the caller can
  * `await` it instead of polling, and so a test can assert the backoff exactly.
+ *
+ * `speakableAtMs` is in caller-audio time and `nowMs` in session time, so the backoff is
+ * measured from when the caller spoke, which shortens it by the transcriber's lag. That is
+ * intended: the backoff runs from the interruption.
  */
 export function speakDelayMs(state: BargeInState, nowMs: number): number {
   return Math.max(0, state.speakableAtMs - nowMs);

@@ -1,4 +1,6 @@
+import { appError, err, ok, type Result } from "@voxai/core";
 import { getCredential, getDb, schema } from "@voxai/db";
+import { telephonyFor, type Credentials } from "@voxai/providers";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { StorageClient } from "../clients/storage-client";
 import { recordingStorageKey } from "../idempotency";
@@ -102,29 +104,42 @@ export function createRecordingFetchHandler(
     }
 
     // --- authenticate ------------------------------------------------------
-    // Most carriers put recordings behind the same credentials as their API, so the
-    // download needs the workspace's own key. Read through `getCredential`, the only
-    // sanctioned path; the value is used to build one header and never logged.
-    const headers: Record<string, string> = {};
+    // Read through `getCredential`, the only sanctioned path; the value is used to build
+    // one header and never logged. A credential that cannot be read is not fatal here:
+    // a pre-signed recording URL still downloads with none, and the carrier's adapter
+    // reports `credential_missing` for a URL that does need one.
+    let credentials: Credentials = {};
     const credential = await getCredential({ workspaceId, provider: call.provider });
     if (credential.ok) {
-      const authHeader = basicAuthFor(call.provider, credential.value);
-      if (authHeader !== null) {
-        headers.authorization = authHeader;
-      }
+      credentials = credential.value;
     } else if (credential.error.code !== "credential_missing") {
       logger.warn("could not read the telephony credential", errorFields(credential.error));
     }
-    // A missing credential is not fatal here: some providers issue pre-signed
-    // recording URLs that need no auth at all, and the download itself will report a
-    // 401 if this one did not.
+
+    // The carrier's adapter decides which recording URLs take the account's credentials
+    // and in which scheme, so a new carrier needs no change here.
+    const headers = recordingRequestHeaders({
+      provider: call.provider,
+      credentials,
+      recordingUrl,
+    });
+    if (!headers.ok) {
+      // The error, never the URL: see `safeHost` for why the URL stays out of logs.
+      logger.warn("could not authorize the recording download", errorFields(headers.error));
+      return headers.error.retryable
+        ? { status: "retry", reason: "recording authorization failed" }
+        : {
+            status: "dead_letter",
+            reason: `recording authorization failed: ${headers.error.code}`,
+          };
+    }
 
     // --- download ----------------------------------------------------------
     const timeout = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
     let response: Response;
     try {
       response = await (dependencies.fetchImpl ?? fetch)(recordingUrl, {
-        headers,
+        headers: headers.value,
         signal: timeout,
       });
     } catch (cause) {
@@ -225,26 +240,36 @@ export function createRecordingFetchHandler(
 }
 
 /**
- * The `Authorization` header for a provider's recording endpoint.
+ * The headers for downloading one recording, decided by the carrier's adapter.
  *
- * Only the two telephony providers in the registry, both of which use HTTP basic auth
- * over their account identifier and token. Returns `null` for anything else rather
- * than guessing a scheme — a wrong header is indistinguishable from no header at the
- * server, and guessing would mask a provider that needs something different.
- *
- * The credential values are used to build the header and are never returned, logged,
- * or put in an error.
+ * The credential values go into one header and are never returned elsewhere, logged, or
+ * put in an error.
  */
-function basicAuthFor(provider: string, fields: Readonly<Record<string, string>>): string | null {
-  const pair =
-    provider === "twilio"
-      ? { user: fields.accountSid, secret: fields.authToken }
-      : provider === "plivo"
-        ? { user: fields.authId, secret: fields.authToken }
-        : null;
-
-  if (pair === null || pair.user === undefined || pair.secret === undefined) return null;
-  return `Basic ${Buffer.from(`${pair.user}:${pair.secret}`).toString("base64")}`;
+export function recordingRequestHeaders(params: {
+  readonly provider: string;
+  readonly credentials: Credentials;
+  readonly recordingUrl: string;
+}): Result<Readonly<Record<string, string>>> {
+  const adapter = telephonyFor(params.provider);
+  if (adapter === undefined) {
+    return err(
+      appError("invalid_state", `VoxAI has no telephony adapter for ${params.provider}.`, {
+        details: { provider: params.provider },
+        retryable: false,
+      }),
+    );
+  }
+  const authorization = adapter.authorizeRecording({
+    recordingUrl: params.recordingUrl,
+    credentials: params.credentials,
+  });
+  if (!authorization.ok) return authorization;
+  switch (authorization.value.kind) {
+    case "header":
+      return ok({ authorization: authorization.value.authorization });
+    case "anonymous":
+      return ok({});
+  }
 }
 
 /**

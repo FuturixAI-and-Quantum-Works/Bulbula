@@ -14,6 +14,7 @@ import {
   socketOpen,
   type ProviderRequest,
 } from "../http";
+import { endpointProbe, type CredentialProbe, type RestEndpoint } from "../probe";
 import type {
   Credentials,
   SynthesisEvent,
@@ -57,6 +58,36 @@ const REST_BASE = "https://api.deepgram.com";
 const MAX_SPEAK_CHARS = 2000;
 
 const AURA_RATES: ReadonlySet<number> = new Set([8000, 16000, 24000, 32000, 48000]);
+
+/**
+ * Deepgram's REST base URL and the header that authenticates against it.
+ *
+ * The one implementation of Deepgram's REST auth, shared by `listVoices` and the
+ * credential probe. The streaming sockets authenticate with a subprotocol instead.
+ */
+export function deepgramRestEndpoint(credentials: Credentials): Result<RestEndpoint> {
+  const apiKey = requireCredential(credentials, PROVIDER_ID, "apiKey");
+  if (!apiKey.ok) return apiKey;
+  return ok({
+    baseUrl: REST_BASE,
+    // Deepgram's own scheme name, not `Bearer`. It answers 401 to a bearer token
+    // carrying a perfectly valid key.
+    headers: { Authorization: `Token ${apiKey.value}` },
+  });
+}
+
+/**
+ * Deepgram, for both transcription and Aura synthesis.
+ *
+ * One probe for both kinds because a Deepgram key is one key: the registry lists the
+ * provider under `stt` and `tts`, but the credential and the account behind it are
+ * the same. `/v1/projects` is the cheapest thing that key can reach.
+ */
+export const deepgramCredentialProbe: CredentialProbe = endpointProbe({
+  providerId: PROVIDER_ID,
+  endpoint: deepgramRestEndpoint,
+  path: "/v1/projects",
+});
 
 // ------------------------------------------------------------ socket url
 
@@ -361,12 +392,12 @@ export const deepgramSynthesizerAdapter: SynthesizerAdapter = {
     readonly credentials: Credentials;
     readonly signal?: AbortSignal;
   }): Promise<Result<readonly Voice[]>> {
-    const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-    if (!apiKey.ok) return apiKey;
+    const endpoint = deepgramRestEndpoint(params.credentials);
+    if (!endpoint.ok) return endpoint;
 
     const request: ProviderRequestDraft = {
-      url: `${REST_BASE}/v1/models`,
-      headers: { Authorization: `Token ${apiKey.value}` },
+      url: `${endpoint.value.baseUrl}/v1/models`,
+      headers: endpoint.value.headers,
       providerId: PROVIDER_ID,
     };
     if (params.signal !== undefined) request.signal = params.signal;

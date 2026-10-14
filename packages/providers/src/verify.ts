@@ -20,6 +20,7 @@ import {
 import { probeGoogleSpeech } from "./stt/google";
 import { exotelAccountUrl, exotelApiHost, exotelWebhookSecret } from "./telephony/exotel";
 import { cartesiaRestEndpoint } from "./tts/cartesia";
+import { deepgramCredentialProbe } from "./tts/deepgram";
 import { googleSynthesizerAdapter } from "./tts/google";
 import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
@@ -77,27 +78,6 @@ function chatCompletionsProbe(provider: OpenAiCompatibleProvider): Probe {
 }
 
 const openAiProbe = chatCompletionsProbe(compatible.openai);
-
-/**
- * Deepgram, for both transcription and Aura synthesis.
- *
- * One probe for both kinds because a Deepgram key is one key: the registry lists the
- * provider under `stt` and `tts`, but the credential and the account behind it are
- * the same. `/v1/projects` is the cheapest thing that key can reach.
- */
-const deepgramProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "deepgram", "apiKey");
-  if (!apiKey.ok) return apiKey;
-
-  return probeRequest({
-    url: "https://api.deepgram.com/v1/projects",
-    // Deepgram's own scheme name, not `Bearer`. It answers 401 to a bearer token
-    // carrying a perfectly valid key.
-    headers: { Authorization: `Token ${apiKey.value}` },
-    providerId: "deepgram",
-    signal,
-  });
-};
 
 const elevenLabsProbe: Probe = async ({ credentials, signal }) => {
   const apiKey = requireCredential(credentials, "elevenlabs", "apiKey");
@@ -351,7 +331,7 @@ type ProbeEntry = Probe | { readonly unsupported: string };
  */
 const probes = {
   stt: {
-    deepgram: deepgramProbe,
+    deepgram: deepgramCredentialProbe,
     openai: openAiProbe,
     elevenlabs: elevenLabsProbe,
     gemini: geminiProbe("gemini"),
@@ -380,7 +360,7 @@ const probes = {
   tts: {
     elevenlabs: elevenLabsProbe,
     cartesia: cartesiaProbe,
-    deepgram: deepgramProbe,
+    deepgram: deepgramCredentialProbe,
     openai: openAiProbe,
     "azure-speech": azureSpeechProbe,
     sarvam: sarvamProbe,

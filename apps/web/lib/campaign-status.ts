@@ -151,3 +151,41 @@ export function canTransition(from: CampaignStatus, next: CampaignStatus): boole
   const allowed: readonly CampaignStatus[] = allowedCampaignTransitions[from];
   return allowed.includes(next);
 }
+
+/**
+ * The columns one status transition writes.
+ *
+ * A named contract rather than conditional spreads inside `.set()`, because which
+ * timestamps a transition touches is the substance of the transition and a spread hides
+ * it. The two rules it encodes:
+ *
+ * - `startedAt` is written only on a *first* start. Resuming a paused campaign must not
+ *   overwrite when it actually began, or the campaign's own duration becomes a lie.
+ * - `completedAt` is written when a campaign is stopped for good, since that is when it
+ *   stopped — the worker writes it on natural completion by its own path.
+ *
+ * A key that is absent is left alone by Drizzle, which is what makes this safe; an
+ * explicit `null` would erase a real value.
+ */
+export type CampaignStatusUpdate = {
+  status: CampaignStatus;
+  startedAt?: Date;
+  completedAt?: Date;
+};
+
+export function statusUpdate(params: {
+  readonly next: CampaignStatus;
+  readonly from: CampaignStatus;
+  readonly now: Date;
+}): CampaignStatusUpdate {
+  const update: CampaignStatusUpdate = { status: params.next };
+
+  if (params.next === "running" && params.from !== "paused") {
+    update.startedAt = params.now;
+  }
+  if (params.next === "aborted") {
+    update.completedAt = params.now;
+  }
+
+  return update;
+}

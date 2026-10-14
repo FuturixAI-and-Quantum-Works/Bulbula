@@ -4,6 +4,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Client } from "pg";
 import { z } from "zod";
 import { getDb, type Database } from "./client";
+import { isUniqueViolation } from "./errors";
 
 /**
  * A migrated database of a package's own, for its DB-backed tests.
@@ -47,8 +48,14 @@ export async function prepareTestDatabase(suffix: string): Promise<Database | nu
         // An identifier cannot be a bound parameter; `name` matched the pattern above.
         await admin.query(`create database "${name}"`);
       } catch (cause) {
+        // Two test files creating it at once: the loser gets 42P04, or 23505 on
+        // pg_database's own name index when both passed the existence check together.
         const parsed = driverErrorSchema.safeParse(cause);
-        if (!parsed.success || parsed.data.code !== DUPLICATE_DATABASE) {
+        const isDuplicate =
+          parsed.success &&
+          (parsed.data.code === DUPLICATE_DATABASE ||
+            isUniqueViolation(cause, "pg_database_datname_index"));
+        if (!isDuplicate) {
           throw new Error(`Could not create test database ${name}`, { cause });
         }
       }

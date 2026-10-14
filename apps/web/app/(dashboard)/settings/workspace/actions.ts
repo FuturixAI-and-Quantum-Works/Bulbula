@@ -2,13 +2,13 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { isValidTimezone } from "@voxai/core";
-import { getDb, schema } from "@voxai/db";
+import { schema } from "@voxai/db";
+import { runAction } from "../../../../lib/action";
+import { actionError, firstIssue, type ActionResult } from "../../../../lib/action-result";
 import { getAuth } from "../../../../lib/auth";
-import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import { canonicalTimezone } from "../../../../lib/timezones";
 
 /**
@@ -25,81 +25,34 @@ import { canonicalTimezone } from "../../../../lib/timezones";
  *
  * ## Authorization
  *
- * Every action re-reads the session and re-checks the role, because a server action is a
- * public endpoint whichever component calls it. Hiding a button is presentation; these
- * checks are the boundary.
+ * Every action runs in `runAction`, which re-reads the session and re-checks the role,
+ * because a server action is a public endpoint whichever component calls it. Hiding a
+ * button is presentation; these checks are the boundary.
  */
 
-export type WorkspaceActionResult =
-  | { readonly status: "saved" }
-  | { readonly status: "error"; readonly message: string; readonly field?: string };
+export type WorkspaceActionResult = ActionResult<{ readonly status: "saved" }>;
 
-/**
- * The failure branch both result types share.
- *
- * One named type rather than two identical inline shapes, so a single builder can serve
- * every action here: it is assignable to the error member of `WorkspaceActionResult` and
- * of `InviteResult` alike. Mutable so `field` can be left genuinely absent rather than
- * assigned `undefined` — different types under `exactOptionalPropertyTypes` — without the
- * conditional empty-object spread that hides the omission behind an empty object.
- */
-type ActionError = {
-  status: "error";
-  message: string;
-  field?: string;
-};
+export type InviteResult = ActionResult<{
+  readonly status: "invited";
+  /**
+   * The invitation's id, which is what an accept link is built from.
+   *
+   * Returned because nothing emails it. See `inviteMember` below: this deployment
+   * configures no `sendInvitationEmail`, so an invitation that is not shown here is
+   * an invitation nobody can act on.
+   */
+  readonly invitationId: string;
+  readonly email: string;
+  /** When the link stops working, so the UI can say so beside it. */
+  readonly expiresAt: Date;
+}>;
 
-/**
- * The first validation problem, as a message and the field it belongs to.
- *
- * Zod reports a path of `PropertyKey` segments, and only the fields a form actually
- * renders can be marked. So the caller passes the names it knows and this matches against
- * them by identity — which also means a schema growing a nested field cannot silently
- * produce a `field` no input carries. `find` compares with `===`, so no runtime `typeof`
- * check is needed to establish that the segment is one of them.
- */
-function firstIssue<Field extends string>(
-  error: z.ZodError,
-  fields: readonly Field[],
-  fallback: string,
-) {
-  const issue = error.issues[0];
-  const [segment] = issue?.path ?? [];
-  return {
-    message: issue?.message ?? fallback,
-    field: fields.find((candidate) => candidate === segment),
-  };
-}
-
-/**
- * Builds the failure result, attaching `field` only when there is one.
- *
- * Two statements rather than a spread, which is what the omission actually is.
- */
-function invalidInput(message: string, field: string | undefined): ActionError {
-  const result: ActionError = { status: "error", message };
-  if (field !== undefined) {
-    result.field = field;
-  }
-  return result;
-}
-
-export type InviteResult =
-  | {
-      readonly status: "invited";
-      /**
-       * The invitation's id, which is what an accept link is built from.
-       *
-       * Returned because nothing emails it. See `inviteMember` below: this deployment
-       * configures no `sendInvitationEmail`, so an invitation that is not shown here is
-       * an invitation nobody can act on.
-       */
-      readonly invitationId: string;
-      readonly email: string;
-      /** When the link stops working, so the UI can say so beside it. */
-      readonly expiresAt: Date;
-    }
-  | { readonly status: "error"; readonly message: string; readonly field?: string };
+/** The access every action here except deleting the workspace requires. */
+const adminOnly = {
+  role: "admin",
+  returnTo: "/settings/workspace",
+  denied: { status: "error", message: "Only an owner or admin can change this." },
+} as const;
 
 /**
  * A workspace name.
@@ -170,22 +123,6 @@ const inviteSchema = z.object({
 });
 
 /**
- * Confirms the caller may administer this workspace.
- *
- * Returns the workspace rather than a boolean, so a caller cannot accidentally use the
- * check without the scoped data it authorises.
- */
-async function requireAdmin() {
-  const { user, workspace } = await requireWorkspace("/settings/workspace");
-
-  if (!canAdminister(workspace.role)) {
-    return { ok: false as const, message: "Only an owner or admin can change this." };
-  }
-
-  return { ok: true as const, user, workspace };
-}
-
-/**
  * Renames the workspace and sets its timezone.
  *
  * Written to both systems, in a deliberate order: Better Auth first, because it owns the
@@ -198,81 +135,78 @@ export async function updateWorkspaceDetails(input: {
   slug: string;
   timezone: string;
 }): Promise<WorkspaceActionResult> {
-  const authorized = await requireAdmin();
-  if (!authorized.ok) {
-    return { status: "error", message: authorized.message };
-  }
+  return runAction(adminOnly, async (context): Promise<WorkspaceActionResult> => {
+    const { db, workspace } = context;
 
-  const parsed = detailsSchema.safeParse(input);
-  if (!parsed.success) {
-    const issue = firstIssue(
-      parsed.error,
-      ["name", "slug", "timezone"],
-      "Check the values and try again.",
-    );
-    return invalidInput(issue.message, issue.field);
-  }
+    const parsed = detailsSchema.safeParse(input);
+    if (!parsed.success) {
+      const issue = firstIssue(parsed.error.issues, {
+        fields: ["name", "slug", "timezone"],
+        fallback: "Check the values and try again.",
+      });
+      return actionError(issue.message, issue.field);
+    }
 
-  const { name, slug, timezone } = parsed.data;
-  const db = getDb();
+    const { name, slug, timezone } = parsed.data;
 
-  /*
-    The slug's uniqueness, checked before either write.
+    /*
+      The slug's uniqueness, checked before either write.
 
-    Our own table carries the unique index that would throw, and the check excludes this
-    workspace's own row so re-saving an unchanged slug is not a conflict with itself.
-    This is a check followed by a write, so a simultaneous rename could still collide —
-    the index is what actually prevents the duplicate, and this only turns the common
-    case into a readable message instead of a 500.
-  */
-  const conflicting = await db
-    .select({ id: schema.workspace.id })
-    .from(schema.workspace)
-    .where(and(eq(schema.workspace.slug, slug), ne(schema.workspace.id, authorized.workspace.id)))
-    .limit(1);
+      Our own table carries the unique index that would throw, and the check excludes this
+      workspace's own row so re-saving an unchanged slug is not a conflict with itself.
+      This is a check followed by a write, so a simultaneous rename could still collide —
+      the index is what actually prevents the duplicate, and this only turns the common
+      case into a readable message instead of a 500.
+    */
+    const conflicting = await db
+      .select({ id: schema.workspace.id })
+      .from(schema.workspace)
+      .where(and(eq(schema.workspace.slug, slug), ne(schema.workspace.id, workspace.id)))
+      .limit(1);
 
-  if (conflicting.length > 0) {
-    return {
-      status: "error",
-      message: "Another workspace already uses that URL. Pick a different one.",
-      field: "slug",
-    };
-  }
+    if (conflicting.length > 0) {
+      return {
+        status: "error",
+        message: "Another workspace already uses that URL. Pick a different one.",
+        field: "slug",
+      };
+    }
 
-  const auth = getAuth();
-  const requestHeaders = await headers();
+    const auth = getAuth();
+    const requestHeaders = await headers();
 
-  try {
-    await auth.api.updateOrganization({
-      headers: requestHeaders,
-      body: {
-        organizationId: authorized.workspace.organizationId,
-        data: { name, slug },
-      },
-    });
-  } catch (cause) {
-    // Rethrown with context rather than swallowed: the user gets a message, and the
-    // original stays reachable in the logs or a failing rename is undiagnosable.
-    throw new Error(`Failed to update organization for workspace "${authorized.workspace.id}"`, {
-      cause,
-    });
-  }
+    try {
+      await auth.api.updateOrganization({
+        headers: requestHeaders,
+        body: {
+          organizationId: workspace.organizationId,
+          data: { name, slug },
+        },
+      });
+    } catch (cause) {
+      // Rethrown with context rather than swallowed: the user gets a message, and the
+      // original stays reachable in the logs or a failing rename is undiagnosable.
+      throw new Error(`Failed to update organization for workspace "${workspace.id}"`, {
+        cause,
+      });
+    }
 
-  await db
-    .update(schema.workspace)
-    .set({ name, slug, timezone })
-    .where(eq(schema.workspace.id, authorized.workspace.id));
+    await db
+      .update(schema.workspace)
+      .set({ name, slug, timezone })
+      .where(eq(schema.workspace.id, workspace.id));
 
-  /*
-    The layout as well as this page.
+    /*
+      The layout as well as this page.
 
-    The workspace name is in the sidebar's switcher, which the dashboard layout renders.
-    Revalidating only this route would leave the old name in the chrome next to the new
-    one in the form, which reads as the save having failed.
-  */
-  revalidatePath("/settings/workspace");
-  revalidatePath("/", "layout");
-  return { status: "saved" };
+      The workspace name is in the sidebar's switcher, which the dashboard layout renders.
+      Revalidating only this route would leave the old name in the chrome next to the new
+      one in the form, which reads as the save having failed.
+    */
+    context.revalidate("/settings/workspace");
+    context.revalidate("/", "layout");
+    return { status: "saved" };
+  });
 }
 
 /**
@@ -285,112 +219,106 @@ export async function updateWorkspaceDetails(input: {
  * kind that surfaces a week later as "they never got it".
  */
 export async function inviteMember(input: { email: string; role: string }): Promise<InviteResult> {
-  const authorized = await requireAdmin();
-  if (!authorized.ok) {
-    return { status: "error", message: authorized.message };
-  }
-
-  const parsed = inviteSchema.safeParse(input);
-  if (!parsed.success) {
-    const issue = firstIssue(parsed.error, ["email", "role"], "Enter a valid email address.");
-    // `ActionError` is assignable to this union's error member too, which is why the
-    // builder is shared rather than duplicated per result type.
-    return invalidInput(issue.message, issue.field);
-  }
-
-  const auth = getAuth();
-
-  try {
-    /*
-      `createInvitation`, not `inviteMember`.
-
-      The route is `/organization/invite-member` and the client method is
-      `inviteMember`, but the server-side handle Better Auth exposes on `auth.api` is
-      named after the internal endpoint. Reaching for the client name here typechecks as
-      a missing property rather than failing at runtime, which is the good outcome, but
-      it costs a detour through the plugin's source to discover.
-    */
-    const invitation = await auth.api.createInvitation({
-      headers: await headers(),
-      body: {
-        email: parsed.data.email,
-        role: parsed.data.role,
-        organizationId: authorized.workspace.organizationId,
-      },
-    });
-
-    if (invitation === null) {
-      return { status: "error", message: "Could not create the invitation. Try again." };
+  return runAction(adminOnly, async (context): Promise<InviteResult> => {
+    const parsed = inviteSchema.safeParse(input);
+    if (!parsed.success) {
+      const issue = firstIssue(parsed.error.issues, {
+        fields: ["email", "role"],
+        fallback: "Enter a valid email address.",
+      });
+      return actionError(issue.message, issue.field);
     }
 
-    revalidatePath("/settings/workspace");
-    return {
-      status: "invited",
-      invitationId: invitation.id,
-      email: parsed.data.email,
-      expiresAt: invitation.expiresAt,
-    };
-  } catch (cause) {
-    /*
-      The plugin's own refusals are the expected failures here — already a member,
-      already invited, membership limit reached — and each is something the user can act
-      on. Its message is surfaced rather than replaced, since it names which of those
-      happened, and it contains no secret.
-    */
-    const message =
-      cause instanceof Error
-        ? cause.message
-        : "Could not invite that address. They may already be a member.";
-    return { status: "error", message };
-  }
+    const auth = getAuth();
+
+    try {
+      /*
+        `createInvitation`, not `inviteMember`.
+
+        The route is `/organization/invite-member` and the client method is
+        `inviteMember`, but the server-side handle Better Auth exposes on `auth.api` is
+        named after the internal endpoint. Reaching for the client name here typechecks as
+        a missing property rather than failing at runtime, which is the good outcome, but
+        it costs a detour through the plugin's source to discover.
+      */
+      const invitation = await auth.api.createInvitation({
+        headers: await headers(),
+        body: {
+          email: parsed.data.email,
+          role: parsed.data.role,
+          organizationId: context.workspace.organizationId,
+        },
+      });
+
+      if (invitation === null) {
+        return { status: "error", message: "Could not create the invitation. Try again." };
+      }
+
+      context.revalidate("/settings/workspace");
+      return {
+        status: "invited",
+        invitationId: invitation.id,
+        email: parsed.data.email,
+        expiresAt: invitation.expiresAt,
+      };
+    } catch (cause) {
+      /*
+        The plugin's own refusals are the expected failures here — already a member,
+        already invited, membership limit reached — and each is something the user can act
+        on. Its message is surfaced rather than replaced, since it names which of those
+        happened, and it contains no secret.
+      */
+      const message =
+        cause instanceof Error
+          ? cause.message
+          : "Could not invite that address. They may already be a member.";
+      return { status: "error", message };
+    }
+  });
 }
 
 /** Withdraws a pending invitation. */
 export async function cancelInvitation(input: {
   invitationId: string;
 }): Promise<WorkspaceActionResult> {
-  const authorized = await requireAdmin();
-  if (!authorized.ok) {
-    return { status: "error", message: authorized.message };
-  }
+  return runAction(adminOnly, async (context): Promise<WorkspaceActionResult> => {
+    const parsed = z.object({ invitationId: z.string().min(1).max(128) }).safeParse(input);
+    if (!parsed.success) {
+      return { status: "error", message: "That invitation is not one we recognise." };
+    }
 
-  const parsed = z.object({ invitationId: z.string().min(1).max(128) }).safeParse(input);
-  if (!parsed.success) {
-    return { status: "error", message: "That invitation is not one we recognise." };
-  }
+    /*
+      Ownership, checked before asking Better Auth to cancel.
 
-  /*
-    Ownership, checked before asking Better Auth to cancel.
+      An invitation id arriving from a browser is user input, and the plugin authorises by
+      the caller's role in the invitation's *own* organization — so an admin of workspace A
+      passing an id from workspace B is the case to rule out. Scoping the lookup by our
+      organization id is what does it.
+    */
+    const owned = await context.db
+      .select({ id: schema.invitation.id })
+      .from(schema.invitation)
+      .where(
+        and(
+          eq(schema.invitation.id, parsed.data.invitationId),
+          eq(schema.invitation.organizationId, context.workspace.organizationId),
+        ),
+      )
+      .limit(1);
 
-    An invitation id arriving from a browser is user input, and the plugin authorises by
-    the caller's role in the invitation's *own* organization — so an admin of workspace A
-    passing an id from workspace B is the case to rule out. Scoping the lookup by our
-    organization id is what does it.
-  */
-  const db = getDb();
-  const owned = await db
-    .select({ id: schema.invitation.id })
-    .from(schema.invitation)
-    .where(
-      and(
-        eq(schema.invitation.id, parsed.data.invitationId),
-        eq(schema.invitation.organizationId, authorized.workspace.organizationId),
-      ),
-    )
-    .limit(1);
+    if (owned.length === 0) {
+      return { status: "error", message: "That invitation is not part of this workspace." };
+    }
 
-  if (owned.length === 0) {
-    return { status: "error", message: "That invitation is not part of this workspace." };
-  }
+    const auth = getAuth();
+    await auth.api.cancelInvitation({
+      headers: await headers(),
+      body: { invitationId: parsed.data.invitationId },
+    });
 
-  const auth = getAuth();
-  await auth.api.cancelInvitation({
-    headers: await headers(),
-    body: { invitationId: parsed.data.invitationId },
+    context.revalidate("/settings/workspace");
+    return { status: "saved" };
   });
-
-  revalidatePath("/settings/workspace");
-  return { status: "saved" };
 }
 
 /**
@@ -401,61 +329,57 @@ export async function cancelInvitation(input: {
  * guard that stops a workspace being left with nobody who can administer it.
  */
 export async function removeMember(input: { memberId: string }): Promise<WorkspaceActionResult> {
-  const authorized = await requireAdmin();
-  if (!authorized.ok) {
-    return { status: "error", message: authorized.message };
-  }
+  return runAction(adminOnly, async (context): Promise<WorkspaceActionResult> => {
+    const parsed = z.object({ memberId: z.string().min(1).max(128) }).safeParse(input);
+    if (!parsed.success) {
+      return { status: "error", message: "That member is not one we recognise." };
+    }
 
-  const parsed = z.object({ memberId: z.string().min(1).max(128) }).safeParse(input);
-  if (!parsed.success) {
-    return { status: "error", message: "That member is not one we recognise." };
-  }
+    const rows = await context.db
+      .select({ userId: schema.member.userId, role: schema.member.role })
+      .from(schema.member)
+      .where(
+        and(
+          eq(schema.member.id, parsed.data.memberId),
+          eq(schema.member.organizationId, context.workspace.organizationId),
+        ),
+      )
+      .limit(1);
 
-  const db = getDb();
-  const rows = await db
-    .select({ userId: schema.member.userId, role: schema.member.role })
-    .from(schema.member)
-    .where(
-      and(
-        eq(schema.member.id, parsed.data.memberId),
-        eq(schema.member.organizationId, authorized.workspace.organizationId),
-      ),
-    )
-    .limit(1);
+    const member = rows[0];
+    if (member === undefined) {
+      return { status: "error", message: "That person is not a member of this workspace." };
+    }
 
-  const member = rows[0];
-  if (member === undefined) {
-    return { status: "error", message: "That person is not a member of this workspace." };
-  }
+    if (member.userId === context.user.id) {
+      return {
+        status: "error",
+        // Removing yourself is a different action with a different consequence: you lose
+        // access to everything here. It belongs behind its own control, not behind the
+        // button next to everyone else's name.
+        message: "You cannot remove yourself. Ask another owner or admin to do it.",
+      };
+    }
 
-  if (member.userId === authorized.user.id) {
-    return {
-      status: "error",
-      // Removing yourself is a different action with a different consequence: you lose
-      // access to everything here. It belongs behind its own control, not behind the
-      // button next to everyone else's name.
-      message: "You cannot remove yourself. Ask another owner or admin to do it.",
-    };
-  }
+    const auth = getAuth();
 
-  const auth = getAuth();
+    try {
+      await auth.api.removeMember({
+        headers: await headers(),
+        body: {
+          memberIdOrEmail: parsed.data.memberId,
+          organizationId: context.workspace.organizationId,
+        },
+      });
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : "Could not remove that member. Try again.";
+      return { status: "error", message };
+    }
 
-  try {
-    await auth.api.removeMember({
-      headers: await headers(),
-      body: {
-        memberIdOrEmail: parsed.data.memberId,
-        organizationId: authorized.workspace.organizationId,
-      },
-    });
-  } catch (cause) {
-    const message =
-      cause instanceof Error ? cause.message : "Could not remove that member. Try again.";
-    return { status: "error", message };
-  }
-
-  revalidatePath("/settings/workspace");
-  return { status: "saved" };
+    context.revalidate("/settings/workspace");
+    return { status: "saved" };
+  });
 }
 
 /** Changes a member's role between admin and member. */
@@ -463,61 +387,57 @@ export async function updateMemberRole(input: {
   memberId: string;
   role: string;
 }): Promise<WorkspaceActionResult> {
-  const authorized = await requireAdmin();
-  if (!authorized.ok) {
-    return { status: "error", message: authorized.message };
-  }
+  return runAction(adminOnly, async (context): Promise<WorkspaceActionResult> => {
+    const parsed = z
+      .object({ memberId: z.string().min(1).max(128), role: roleSchema })
+      .safeParse(input);
+    if (!parsed.success) {
+      return { status: "error", message: "Pick either admin or member." };
+    }
 
-  const parsed = z
-    .object({ memberId: z.string().min(1).max(128), role: roleSchema })
-    .safeParse(input);
-  if (!parsed.success) {
-    return { status: "error", message: "Pick either admin or member." };
-  }
+    const rows = await context.db
+      .select({ role: schema.member.role })
+      .from(schema.member)
+      .where(
+        and(
+          eq(schema.member.id, parsed.data.memberId),
+          eq(schema.member.organizationId, context.workspace.organizationId),
+        ),
+      )
+      .limit(1);
 
-  const db = getDb();
-  const rows = await db
-    .select({ role: schema.member.role })
-    .from(schema.member)
-    .where(
-      and(
-        eq(schema.member.id, parsed.data.memberId),
-        eq(schema.member.organizationId, authorized.workspace.organizationId),
-      ),
-    )
-    .limit(1);
+    const member = rows[0];
+    if (member === undefined) {
+      return { status: "error", message: "That person is not a member of this workspace." };
+    }
 
-  const member = rows[0];
-  if (member === undefined) {
-    return { status: "error", message: "That person is not a member of this workspace." };
-  }
+    if (member.role === "owner") {
+      return {
+        status: "error",
+        message: "An owner's role cannot be changed here. Transfer ownership first.",
+      };
+    }
 
-  if (member.role === "owner") {
-    return {
-      status: "error",
-      message: "An owner's role cannot be changed here. Transfer ownership first.",
-    };
-  }
+    const auth = getAuth();
 
-  const auth = getAuth();
+    try {
+      await auth.api.updateMemberRole({
+        headers: await headers(),
+        body: {
+          memberId: parsed.data.memberId,
+          role: parsed.data.role,
+          organizationId: context.workspace.organizationId,
+        },
+      });
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : "Could not change that role. Try again.";
+      return { status: "error", message };
+    }
 
-  try {
-    await auth.api.updateMemberRole({
-      headers: await headers(),
-      body: {
-        memberId: parsed.data.memberId,
-        role: parsed.data.role,
-        organizationId: authorized.workspace.organizationId,
-      },
-    });
-  } catch (cause) {
-    const message =
-      cause instanceof Error ? cause.message : "Could not change that role. Try again.";
-    return { status: "error", message };
-  }
-
-  revalidatePath("/settings/workspace");
-  return { status: "saved" };
+    context.revalidate("/settings/workspace");
+    return { status: "saved" };
+  });
 }
 
 /**
@@ -534,51 +454,59 @@ export async function updateMemberRole(input: {
  * ## Owner only
  *
  * An admin can invite and remove people; only an owner can destroy the workspace. This is
- * the one place `canAdminister` is deliberately not the check.
+ * the one action here that requires `owner` rather than `admin`.
  */
 export async function deleteWorkspace(input: {
   confirmation: string;
 }): Promise<WorkspaceActionResult> {
-  const { workspace } = await requireWorkspace("/settings/workspace");
+  return runAction(
+    {
+      role: "owner",
+      returnTo: "/settings/workspace",
+      denied: { status: "error", message: "Only the workspace owner can delete it." },
+    },
+    async (context): Promise<WorkspaceActionResult> => {
+      const { workspace } = context;
 
-  if (workspace.role !== "owner") {
-    return { status: "error", message: "Only the workspace owner can delete it." };
-  }
+      /*
+        The typed confirmation, re-checked here.
 
-  /*
-    The typed confirmation, re-checked here.
+        The client requires it before enabling the button, and that is a convenience rather
+        than a control: this action is reachable directly. Compared after trimming, because a
+        name pasted with a trailing space is the same name, and case-sensitively, because
+        this is the deliberate friction that makes the deletion intentional.
+      */
+      if (input.confirmation.trim() !== workspace.name) {
+        return {
+          status: "error",
+          message: "The name did not match, so nothing was deleted.",
+          field: "confirmation",
+        };
+      }
 
-    The client requires it before enabling the button, and that is a convenience rather
-    than a control: this action is reachable directly. Compared after trimming, because a
-    name pasted with a trailing space is the same name, and case-sensitively, because
-    this is the deliberate friction that makes the deletion intentional.
-  */
-  if (input.confirmation.trim() !== workspace.name) {
-    return {
-      status: "error",
-      message: "The name did not match, so nothing was deleted.",
-      field: "confirmation",
-    };
-  }
+      const auth = getAuth();
 
-  const auth = getAuth();
+      try {
+        await auth.api.deleteOrganization({
+          headers: await headers(),
+          body: { organizationId: workspace.organizationId },
+        });
+      } catch (cause) {
+        throw new Error(`Failed to delete organization for workspace "${workspace.id}"`, {
+          cause,
+        });
+      }
 
-  try {
-    await auth.api.deleteOrganization({
-      headers: await headers(),
-      body: { organizationId: workspace.organizationId },
-    });
-  } catch (cause) {
-    throw new Error(`Failed to delete organization for workspace "${workspace.id}"`, { cause });
-  }
+      /*
+        Onboarding, not the overview.
 
-  /*
-    Onboarding, not the overview.
-
-    The session's active organization now points at something that no longer exists, so
-    `requireWorkspace` would redirect to onboarding from wherever we sent them. Going
-    there directly skips a bounce through a page that cannot render.
-  */
-  revalidatePath("/", "layout");
-  redirect("/onboarding");
+        The session's active organization now points at something that no longer exists, so
+        `requireWorkspace` would redirect to onboarding from wherever we sent them. Going
+        there directly skips a bounce through a page that cannot render. The layout's
+        revalidation is queued first; the shell flushes it as the redirect unwinds.
+      */
+      context.revalidate("/", "layout");
+      redirect("/onboarding");
+    },
+  );
 }

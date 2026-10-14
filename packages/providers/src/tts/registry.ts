@@ -4,6 +4,7 @@ import { azureSynthesizerAdapter } from "./azure";
 import { cartesiaSynthesizerAdapter } from "./cartesia";
 import { deepgramSynthesizerAdapter } from "./deepgram";
 import { elevenLabsSynthesizerAdapter } from "./elevenlabs";
+import { googleSynthesizerAdapter } from "./google";
 import { openAiSynthesizerAdapter } from "./openai";
 import { sarvamSynthesizerAdapter } from "./sarvam";
 import { smallestSynthesizerAdapter } from "./smallest";
@@ -30,6 +31,7 @@ export const synthesizerAdapters = {
   "azure-speech": azureSynthesizerAdapter,
   sarvam: sarvamSynthesizerAdapter,
   smallest: smallestSynthesizerAdapter,
+  google: googleSynthesizerAdapter,
 } satisfies Readonly<Record<RunnableTtsProviderId, SynthesizerAdapter>>;
 
 export type ImplementedTtsProviderId = keyof typeof synthesizerAdapters;

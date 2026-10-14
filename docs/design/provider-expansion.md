@@ -133,7 +133,27 @@ Each item names the assumption the adapter makes today.
 ### Google
 
 - [ ] Streaming recognition and Chirp 3 HD streaming synthesis accept 8 kHz `MULAW`.
-- [ ] Reconnecting the recognition stream before its five-minute limit loses no speech.
+- [ ] Reconnecting the recognition stream before its five-minute limit loses no speech. The
+      adapter rotates at 4.5 minutes between utterances, or at 4 minutes 45 seconds mid-utterance,
+      and replays up to 15 seconds of audio not yet covered by a final result.
+- [ ] Sending the replayed audio faster than real time is accepted on the new stream.
+- [ ] `chirp_2` streams from `us-central1` and `chirp_3` from `us`, each through its regional
+      endpoint (`<location>-speech.googleapis.com`). Google's language table shows `chirp_3`
+      under `us` and does not show `chirp_2` under `us`.
+- [ ] `chirp_3` returns interim results when streaming. Google's own sample turns them off.
+- [ ] Several `languageCodes` (the agent's language plus its hints) are accepted by each model.
+      Some v2 models take only one.
+- [ ] The client decodes `speechEventType` and `ssmlGender` as enum names and `Duration.seconds`
+      as a string, as google-gax's loader options say. The adapters also accept numbers for the
+      speech event, but a numeric gender would be dropped.
+- [ ] Chirp 3 HD streaming synthesis honours `speakingRate`, and `PCM` comes back without a WAV
+      header. The adapter strips one from the first chunk if it appears.
+- [ ] The voice's locale (`en-US-Chirp3-HD-Charon` is `en-US`) is preferred over the agent's
+      language, on the assumption that Google refuses a Chirp voice under another locale.
+- [ ] Keywords are not sent. v2 takes them as an inline phrase set under `adaptation`, and it is
+      unclear which models accept adaptation while streaming.
+- [ ] Listing recognizers in `global` is enough to prove a service account works in the regional
+      locations the Chirp models use.
 
 ### Every new provider
 

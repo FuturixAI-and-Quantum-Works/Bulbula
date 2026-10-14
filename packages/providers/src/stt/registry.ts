@@ -5,6 +5,7 @@ import { azureTranscriberAdapter } from "./azure";
 import { deepgramTranscriberAdapter } from "./deepgram";
 import { elevenLabsTranscriberAdapter } from "./elevenlabs";
 import { geminiTranscriberAdapter } from "./gemini";
+import { googleTranscriberAdapter } from "./google";
 import { openAiTranscriberAdapter } from "./openai";
 import { sarvamTranscriberAdapter } from "./sarvam";
 import { smallestTranscriberAdapter } from "./smallest";
@@ -31,6 +32,7 @@ export const transcriberAdapters = {
   "azure-speech": azureTranscriberAdapter,
   sarvam: sarvamTranscriberAdapter,
   smallest: smallestTranscriberAdapter,
+  google: googleTranscriberAdapter,
 } satisfies Readonly<Record<RunnableSttProviderId, TranscriberAdapter>>;
 
 export type ImplementedSttProviderId = keyof typeof transcriberAdapters;

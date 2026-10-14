@@ -1,4 +1,5 @@
 import { type Job, type JobKind } from "@voxai/core";
+import type { EnqueueJobOptions as EnqueueOptions } from "@voxai/db";
 
 /**
  * The job contract, and the queue interface every backend implements.
@@ -44,29 +45,8 @@ export {
 
 // ------------------------------------------------------------------- options
 
-export type EnqueueOptions = {
-  /**
-   * Deduplication key. Two enqueues with the same key produce **one** job.
-   *
-   * The single most important field in this file. The scheduler fires every five
-   * minutes and its ticks overlap under load, so "enqueue the campaign that just
-   * became due" runs repeatedly against the same campaign. Without a key that
-   * places the call twice, which is the failure this whole service is organised
-   * around.
-   *
-   * Scoped per queue, and derived from the *work* rather than from the moment —
-   * `campaign.run:<id>` and not `campaign.run:<id>:<timestamp>` — because a key
-   * containing the clock deduplicates nothing across ticks.
-   */
-  readonly idempotencyKey?: string;
-  /** Earliest run time. For a retry backoff or an out-of-hours contact. */
-  readonly runAt?: Date;
-  /**
-   * Attempts before the job dead-letters, including the first. Defaults per kind
-   * in `defaultAttempts`.
-   */
-  readonly maxAttempts?: number;
-};
+/** One definition with the db package's `enqueueJob`, which every enqueue goes through. */
+export type { EnqueueOptions };
 
 /** A job as a handler receives it, with the queue's own bookkeeping attached. */
 export type DeliveredJob = {

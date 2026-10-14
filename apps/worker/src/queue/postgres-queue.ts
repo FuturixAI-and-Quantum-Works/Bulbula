@@ -1,10 +1,8 @@
-import type { JsonValue } from "@voxai/core";
-import { schema, type Database } from "@voxai/db";
+import { enqueueJob, schema, type Database } from "@voxai/db";
 import { and, eq, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { createLogger, thrownFields, type Logger } from "../observability/logger";
 import {
   backoffMs,
-  defaultAttempts,
   parseJob,
   type DeliveredJob,
   type EnqueueOptions,
@@ -70,8 +68,6 @@ const DEAD_LETTER_RETENTION_DAYS = 30;
 /** Rows deleted per prune statement, so one prune never holds a long lock. */
 const PRUNE_BATCH = 1_000;
 
-const liveStates = ["pending", "running"] as const;
-
 type JobRow = typeof schema.job.$inferSelect;
 
 /**
@@ -81,21 +77,6 @@ type JobRow = typeof schema.job.$inferSelect;
 type DeliveredJobDraft = {
   -readonly [Key in keyof DeliveredJob]: DeliveredJob[Key];
 };
-
-/**
- * A payload as the JSON object the `payload` column holds.
- *
- * Every payload field is a string, but an optional one (`usage.rollup`'s `workspaceId`)
- * types as possibly `undefined`, which JSON cannot hold. Copying only the present
- * fields gives the column its type without an assertion.
- */
-function payloadJson(payload: Job["payload"]): JsonValue {
-  const json: Record<string, JsonValue> = {};
-  for (const [key, value] of Object.entries(payload)) {
-    if (value !== undefined) json[key] = value;
-  }
-  return json;
-}
 
 export class PostgresJobQueue implements JobQueue {
   readonly #db: Database;
@@ -129,54 +110,9 @@ export class PostgresJobQueue implements JobQueue {
     if (this.#closed) {
       throw new Error("Cannot enqueue on a closed queue.");
     }
-
-    const key = options.idempotencyKey ?? null;
-    const values = {
-      kind: job.kind,
-      payload: payloadJson(job.payload),
-      idempotencyKey: key,
-      maxAttempts: options.maxAttempts ?? defaultAttempts[job.kind],
-      runAt: options.runAt ?? sql`now()`,
-    };
-
-    // Two passes at most. The second covers the narrow race where the live job holding
-    // the key finishes between the insert that conflicted with it and the select that
-    // looks it up, which frees the key for a fresh job.
-    for (let pass = 0; pass < 2; pass += 1) {
-      const [inserted] = await this.#db
-        .insert(schema.job)
-        .values(values)
-        .onConflictDoNothing({
-          target: [schema.job.kind, schema.job.idempotencyKey],
-          where: sql`${schema.job.idempotencyKey} is not null and ${schema.job.state} in ('pending', 'running')`,
-        })
-        .returning({ id: schema.job.id });
-      if (inserted !== undefined) {
-        this.#wake?.();
-        return { id: inserted.id, deduplicated: false };
-      }
-      if (key === null) {
-        // Nothing but the idempotency index can conflict, and it excludes null keys.
-        throw new Error("Job insert conflicted without an idempotency key.");
-      }
-
-      const [existing] = await this.#db
-        .select({ id: schema.job.id })
-        .from(schema.job)
-        .where(
-          and(
-            eq(schema.job.kind, job.kind),
-            eq(schema.job.idempotencyKey, key),
-            inArray(schema.job.state, [...liveStates]),
-          ),
-        )
-        .limit(1);
-      if (existing !== undefined) {
-        return { id: existing.id, deduplicated: true };
-      }
-    }
-
-    throw new Error(`Could not enqueue ${job.kind}: its idempotency key kept changing hands.`);
+    const result = await enqueueJob(this.#db, job, options);
+    if (!result.deduplicated) this.#wake?.();
+    return result;
   }
 
   register(kind: JobKind, handler: JobHandler): void {

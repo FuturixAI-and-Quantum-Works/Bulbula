@@ -12,6 +12,12 @@ export { closeDb, getDb, type Database, type DatabaseExecutor } from "./client";
 export { isUniqueViolation } from "./errors";
 
 /**
+ * The one job insert. Exported so a producer outside the worker can enqueue inside the
+ * transaction that writes the rows the job is about.
+ */
+export { enqueueJob, type EnqueueJobOptions } from "./jobs";
+
+/**
  * Queries shared by more than one runtime.
  *
  * Campaign progress lives here because the worker logs it and the dashboard shows

@@ -28,6 +28,8 @@ export class FakeWebSocket {
 
   readonly url: string;
   readonly protocols: readonly string[];
+  /** Handshake headers, from undici's `{ headers }` form that `openSocketWithHeaders` uses. */
+  readonly headers: Readonly<Record<string, string>>;
   readyState = FakeWebSocket.CONNECTING;
   binaryType = "blob";
   /** What the adapter sent: text frames as strings, binary frames as bytes. */
@@ -35,9 +37,21 @@ export class FakeWebSocket {
 
   private readonly listeners = new Map<string, Set<(event: SocketFrame) => void>>();
 
-  constructor(url: string, protocols?: string | readonly string[]) {
+  constructor(
+    url: string,
+    protocols?:
+      | string
+      | readonly string[]
+      | { readonly headers: Readonly<Record<string, string>> },
+  ) {
     this.url = url;
-    this.protocols = protocols === undefined ? [] : [protocols].flat();
+    if (protocols instanceof Object && "headers" in protocols) {
+      this.protocols = [];
+      this.headers = protocols.headers;
+    } else {
+      this.protocols = protocols === undefined ? [] : [protocols].flat();
+      this.headers = {};
+    }
     FakeWebSocket.instances.push(this);
     setTimeout(() => {
       if (this.readyState !== FakeWebSocket.CONNECTING) return;

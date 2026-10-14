@@ -79,11 +79,30 @@ Each item names the assumption the adapter makes today.
 
 ### Smallest
 
-- [ ] The TTS socket honours `output_format: "ulaw"` and `"pcm"` at 8000 Hz. The WebSocket
-      examples never set it.
-- [ ] How to stop an utterance mid-speech. No cancel message is documented, so the adapter drops
-      audio from an abandoned context.
-- [ ] The voice-list response shape at `/waves/v1/lightning-v3.1/get_voices`.
+- [ ] The TTS socket returns raw 16-bit little-endian PCM, with no WAV header, at the requested
+      `sample_rate`, including 8000 Hz. Its reference defines no `output_format`, so the adapter
+      sends none and converts to μ-law itself for a Twilio leg. If `output_format: "ulaw"` turns
+      out to work, asking for it would save that conversion.
+- [ ] How to stop an utterance mid-speech. No cancel message is documented and server frames
+      carry no `context_id`, so `cancel` sends `context_close`, closes the socket, and opens a
+      new one. Measure the time to first audio on the turn after a barge-in.
+- [ ] A frame with `context_close: true` speaks the text the context still buffers, and
+      `continue: true` alongside it keeps the socket open. The adapter ends every utterance
+      that way.
+- [ ] Each released segment of a context ends with its own `complete`. The adapter reports a
+      `done` per `complete`, with the characters sent since the last one.
+- [ ] The voice-list shape `{voices: [{voiceId, displayName, tags: {language, gender}}]}` from
+      the reference, at both `/lightning-v3.1/get_voices` and `/lightning-v3.1-pro/get_voices`.
+      The picker merges both pools, so also check whether a Pro voice works with
+      `lightning_v3.1` and the reverse.
+- [ ] The idle timeout arrives as an error frame and a close. The adapter logs it as a
+      synthesizer error and reconnects on the next utterance.
+- [ ] The ASR socket accepts 20 ms telephony frames. The docs suggest 4096-byte chunks, and the
+      adapter forwards frames as they arrive.
+- [ ] The ASR `keywords` parameter's format. The docs only call it a string, so the adapter
+      does not send the agent's keywords.
+- [ ] Partial transcripts arrive without an opt-in flag, and `speech_started` arrives with
+      `vad_events=true`.
 - [ ] Which Indian languages the `pulse` ASR model supports. The docs do not list them.
 
 ### Azure

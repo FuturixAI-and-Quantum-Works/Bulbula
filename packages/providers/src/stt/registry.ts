@@ -7,6 +7,7 @@ import { elevenLabsTranscriberAdapter } from "./elevenlabs";
 import { geminiTranscriberAdapter } from "./gemini";
 import { openAiTranscriberAdapter } from "./openai";
 import { sarvamTranscriberAdapter } from "./sarvam";
+import { smallestTranscriberAdapter } from "./smallest";
 
 /**
  * The transcriber adapters, by provider id.
@@ -29,6 +30,7 @@ export const transcriberAdapters = {
   assembly: assemblyTranscriberAdapter,
   "azure-speech": azureTranscriberAdapter,
   sarvam: sarvamTranscriberAdapter,
+  smallest: smallestTranscriberAdapter,
 } satisfies Readonly<Record<RunnableSttProviderId, TranscriberAdapter>>;
 
 export type ImplementedSttProviderId = keyof typeof transcriberAdapters;

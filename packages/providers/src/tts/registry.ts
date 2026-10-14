@@ -6,6 +6,7 @@ import { deepgramSynthesizerAdapter } from "./deepgram";
 import { elevenLabsSynthesizerAdapter } from "./elevenlabs";
 import { openAiSynthesizerAdapter } from "./openai";
 import { sarvamSynthesizerAdapter } from "./sarvam";
+import { smallestSynthesizerAdapter } from "./smallest";
 
 /**
  * The synthesizer adapters, by provider id.
@@ -28,6 +29,7 @@ export const synthesizerAdapters = {
   deepgram: deepgramSynthesizerAdapter,
   "azure-speech": azureSynthesizerAdapter,
   sarvam: sarvamSynthesizerAdapter,
+  smallest: smallestSynthesizerAdapter,
 } satisfies Readonly<Record<RunnableTtsProviderId, SynthesizerAdapter>>;
 
 export type ImplementedTtsProviderId = keyof typeof synthesizerAdapters;

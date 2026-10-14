@@ -317,6 +317,19 @@ const sarvamProbe: Probe = async ({ credentials, signal }) => {
   return ok(undefined);
 };
 
+/** Smallest, for both Pulse and Lightning: the voice list is free and needs the key. */
+const smallestProbe: Probe = async ({ credentials, signal }) => {
+  const apiKey = requireCredential(credentials, "smallest", "apiKey");
+  if (!apiKey.ok) return apiKey;
+
+  return authenticatedRequest({
+    url: "https://api.smallest.ai/waves/v1/lightning-v3.1/get_voices",
+    headers: { Authorization: `Bearer ${apiKey.value}` },
+    providerId: "smallest",
+    signal,
+  });
+};
+
 const twilioProbe: Probe = async ({ credentials, signal }) => {
   const accountSid = requireCredential(credentials, "twilio", "accountSid");
   if (!accountSid.ok) return accountSid;
@@ -428,6 +441,7 @@ const probes = {
     assembly: assemblyProbe,
     "azure-speech": azureSpeechProbe,
     sarvam: sarvamProbe,
+    smallest: smallestProbe,
   },
   llm: {
     anthropic: anthropicProbe,
@@ -452,6 +466,7 @@ const probes = {
     openai: openAiProbe,
     "azure-speech": azureSpeechProbe,
     sarvam: sarvamProbe,
+    smallest: smallestProbe,
   },
   telephony: {
     twilio: twilioProbe,

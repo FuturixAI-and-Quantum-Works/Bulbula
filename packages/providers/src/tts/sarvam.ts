@@ -259,7 +259,10 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
       audio: emitted,
     });
 
+    let closed = false;
+
     const connect = async (): Promise<Result<Connection>> => {
+      if (closed) return err(sarvamError("The Sarvam session is closed."));
       // The key as a subprotocol, which Sarvam documents for clients that cannot set
       // the `Api-Subscription-Key` header. It keeps the key out of the URL.
       const socket = new WebSocket(buildSocketUrl(params.config.model), [
@@ -269,6 +272,12 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
 
       const opened = await socketOpen(socket, PROVIDER_ID);
       if (!opened.ok) return opened;
+      // `socketMessages` only hears an abort after it subscribes, so a session that
+      // closed during the handshake closes the socket here.
+      if (closed || params.signal.aborted) {
+        socket.close();
+        return err(sarvamError("The Sarvam session closed before the socket opened."));
+      }
 
       send(socket, configMessage);
 
@@ -290,27 +299,62 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
     const first = await connect();
     if (!first.ok) return first;
 
-    /** The live connection, or the reconnect a cancel started. Replaced on every cancel. */
-    let current: Promise<Result<Connection>> = Promise.resolve(first);
+    /** The newest connection. Kept after the server closes it, so its last frames are read. */
+    let connection: Promise<Result<Connection>> = Promise.resolve(first);
+    /** Connections `cancel` walked away from, whose queued frames must not be forwarded. */
+    const abandoned = new WeakSet<Promise<Result<Connection>>>();
     /** Characters sent since the last `final`, which is also whether an utterance is open. */
     let characterCount = 0;
-    let closed = false;
+
+    /** Wakes the event loop while it waits for a connection. */
+    let wake: (() => void) | undefined;
+    const notify = () => {
+      const resolve = wake;
+      wake = undefined;
+      resolve?.();
+    };
+    params.signal.addEventListener("abort", notify, { once: true });
+
+    const use = (pending: Promise<Result<Connection>>): Promise<Result<Connection>> => {
+      connection = pending;
+      notify();
+      return pending;
+    };
+
+    /** An open connection to send on, reconnecting if Sarvam hung up or a connect failed. */
+    const currentConnection = async (): Promise<Result<Connection>> => {
+      const pending = connection;
+      const settled = await pending;
+      if (connection !== pending) return currentConnection();
+      if (settled.ok && settled.value.socket.readyState === WebSocket.OPEN) return settled;
+      return use(connect());
+    };
 
     async function* events(): AsyncIterable<SynthesisEvent> {
+      let drained: Promise<Result<Connection>> | undefined;
       while (true) {
-        const pending = current;
-        const connection = await pending;
-        if (!connection.ok) {
-          yield { type: "error", error: connection.error };
-          return;
+        if (closed || params.signal.aborted) return;
+        const pending = connection;
+        if (pending === drained) {
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+          continue;
+        }
+        drained = pending;
+
+        const current = await pending;
+        if (!current.ok) {
+          // Reported once; the next `speak` tries a fresh socket.
+          yield { type: "error", error: current.error };
+          continue;
         }
 
         let refusedCodec = false;
 
-        for await (const frame of connection.value.frames) {
-          // A cancel replaced this socket. Whatever it still delivers belongs to the
-          // utterance the caller interrupted.
-          if (pending !== current) continue;
+        for await (const frame of current.value.frames) {
+          // Queued frames of a socket `cancel` abandoned: the interrupted utterance.
+          if (abandoned.has(pending)) continue;
           if (frame instanceof ArrayBuffer) continue;
 
           const parsed = parseServerMessage(frame);
@@ -374,7 +418,9 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
         }
 
         if (closed || params.signal.aborted) return;
-        if (pending === current) {
+        if (!abandoned.has(pending)) {
+          // Whatever was mid-utterance on that socket will never finish.
+          characterCount = 0;
           yield {
             type: "error",
             error: appError("provider_error", "Sarvam closed the speech connection.", {
@@ -382,7 +428,6 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
               retryable: true,
             }),
           };
-          return;
         }
       }
     }
@@ -390,17 +435,18 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
     return ok({
       async speak(text: string): Promise<void> {
         if (text === "") return;
-        const connection = await current;
-        if (!connection.ok) return;
+        const current = await currentConnection();
+        // A failed connection is reported once, by the event loop.
+        if (!current.ok) return;
         characterCount += text.length;
         for (const piece of splitForText(text)) {
-          send(connection.value.socket, { type: "text", data: { text: piece } });
+          send(current.value.socket, { type: "text", data: { text: piece } });
         }
       },
 
       async flush(): Promise<void> {
-        const connection = await current;
-        if (connection.ok) send(connection.value.socket, { type: "flush" });
+        const current = await connection;
+        if (current.ok) send(current.value.socket, { type: "flush" });
       },
 
       async cancel(): Promise<void> {
@@ -408,18 +454,22 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
         // for a new handshake.
         if (characterCount === 0) return;
         characterCount = 0;
-        current = current.then((previous) => {
-          if (previous.ok) previous.value.stop();
-          return connect();
-        });
+        const interrupted = connection;
+        // Marked and replaced before anything is awaited, so the event loop drops the
+        // old socket's frames from this moment.
+        abandoned.add(interrupted);
+        use(connect());
+        const previous = await interrupted;
+        if (previous.ok) previous.value.stop();
       },
 
       events: events(),
 
       async close(): Promise<void> {
         closed = true;
-        const connection = await current;
-        if (connection.ok) connection.value.stop();
+        notify();
+        const current = await connection;
+        if (current.ok) current.value.stop();
       },
     });
   },

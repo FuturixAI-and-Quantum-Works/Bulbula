@@ -186,13 +186,50 @@ test("events: an error message surfaces as an error event", async () => {
   assert.match(event?.type === "error" ? event.error.message : "", /Invalid speaker/);
 });
 
-test("events: Sarvam closing the socket on its own is an error, and ends the stream", async () => {
+test("events: Sarvam closing the socket on its own is an error, and the next speak reconnects", async () => {
   const { session, socket } = await openSession();
-  socket.close();
+  socket.serverClose(1006);
   await settle();
-  const events = await take(session.events, 2);
-  assert.equal(events.length, 1);
-  assert.match(events[0]?.type === "error" ? events[0].error.message : "", /closed/);
+  const [closedEvent] = await take(session.events, 1);
+  assert.match(closedEvent?.type === "error" ? closedEvent.error.message : "", /closed/);
+
+  await session.speak("Hello");
+  const fresh = FakeWebSocket.instances[1];
+  assert.ok(fresh, "speaking after the close opens a fresh socket");
+  assert.deepEqual(
+    fresh.sentJson().map((frame) => frame["type"]),
+    ["config", "text"],
+  );
+  fresh.receive(audioFrame([4, 4]));
+  fresh.receive(finalFrame);
+  await settle();
+  assert.deepEqual(
+    (await take(session.events, 2)).map((event) =>
+      event.type === "audio" ? [...event.chunk.data] : event,
+    ),
+    [[4, 4], { type: "done", characterCount: 5 }],
+  );
+});
+
+test("events: a failed reconnect is reported, and the next speak tries again", async () => {
+  const { session } = await openSession();
+  await session.speak("Interrupted.");
+  await session.cancel();
+  const refused = FakeWebSocket.instances[1];
+  assert.ok(refused);
+  refused.serverClose(1006);
+  await settle();
+  const [failure] = await take(session.events, 1);
+  assert.match(failure?.type === "error" ? failure.error.message : "", /refused/);
+
+  await session.speak("Again");
+  const retry = FakeWebSocket.instances[2];
+  assert.ok(retry, "the next speak opens another socket");
+  assert.deepEqual(retry.sentJson().at(-1), { type: "text", data: { text: "Again" } });
+  retry.receive(audioFrame([5, 5]));
+  await settle();
+  const [audio] = await take(session.events, 1);
+  assert.deepEqual(audio?.type === "audio" ? [...audio.chunk.data] : audio, [5, 5]);
 });
 
 test("close: the stream ends with no error", async () => {

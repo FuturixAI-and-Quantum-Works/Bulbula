@@ -17,7 +17,6 @@ import {
 import {
   matchMediaStreamPath,
   matchTelephonyWebhookPath,
-  mediaStreamUrl,
   plivoTransferPath,
   plivoTransferXml,
   telephonyFor,
@@ -28,14 +27,12 @@ import { z } from "zod";
 import type { CallManager } from "../calls/manager.js";
 import type { CallSetup, MediaRefusal } from "../calls/setup.js";
 import type { Env } from "../env.js";
-import { log, logError, redactUrl } from "../log.js";
+import { log, logError } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
-import { isInternalCaller, issueMediaToken } from "../secrets.js";
-import { resolveCurrentVersion } from "../store/agent.js";
+import { isInternalCaller } from "../secrets.js";
 import {
   applyProviderStatus,
   attachRecording,
-  createInboundCall,
   findCallWorkspace,
   findInboundAgent,
 } from "../store/call.js";
@@ -206,7 +203,7 @@ async function handleRequest(params: {
   // Vonage's answer webhook defaults to one. A GET's parameters are its query string, which
   // the adapter verifies exactly as it would a form body.
   if ((request.method === "POST" || request.method === "GET") && webhook !== null) {
-    await handleWebhook({ env, calls, request, response, ...webhook });
+    await handleWebhook({ env, setup, request, response, ...webhook });
     return;
   }
 
@@ -285,13 +282,13 @@ function handleHealth(params: {
  */
 async function handleWebhook(params: {
   readonly env: Env;
-  readonly calls: CallManager;
+  readonly setup: CallSetup;
   readonly request: IncomingMessage;
   readonly response: ServerResponse;
   readonly provider: string;
   readonly kind: "incoming" | "status";
 }): Promise<void> {
-  const { env, calls, request, response, provider, kind } = params;
+  const { env, setup, request, response, provider, kind } = params;
 
   const adapter = telephonyFor(provider);
   if (adapter === undefined) {
@@ -333,8 +330,7 @@ async function handleWebhook(params: {
       return;
     case "answer_incoming":
       await answerIncomingCall({
-        env,
-        calls,
+        setup,
         response,
         provider,
         event: outcome.value.event,
@@ -398,15 +394,13 @@ async function webhookPayload(request: IncomingMessage): Promise<Result<string>>
 }
 
 /**
- * Answers an inbound call and points its media stream back at us.
+ * Answers an inbound call: `CallSetup.answerInbound` decides, this writes the response.
  *
- * Everything before the answer has to be fast: the caller is holding a ringing phone. Two
- * indexed reads and an insert, then the adapter's answer, which is markup in the response for
- * some carriers and REST commands for others.
+ * The answer is markup in the response for some carriers and REST commands (already sent by
+ * the adapter) for others.
  */
 async function answerIncomingCall(params: {
-  readonly env: Env;
-  readonly calls: CallManager;
+  readonly setup: CallSetup;
   readonly response: ServerResponse;
   readonly provider: string;
   readonly event: { readonly providerCallId: string; readonly from: string; readonly to: string };
@@ -414,99 +408,17 @@ async function answerIncomingCall(params: {
   readonly workspaceId: string;
   readonly credentials: Readonly<Record<string, string>>;
 }): Promise<void> {
-  const { env, calls, response, provider, event, credentials } = params;
+  const { setup, response, provider, event } = params;
 
-  const admitted = calls.admits();
-  if (!admitted.ok) {
-    // Refused rather than answered badly. A carrier that gets an error will usually try its
-    // failover, which is a better outcome than a call answered by an instance that is
-    // shutting down.
-    sendError(response, admitted.error);
-    return;
-  }
-
-  const routed = await findInboundAgent(event.to);
-  if (!routed.ok) {
-    logError("An inbound call could not be routed.", routed.error, { provider });
-    sendError(response, routed.error);
-    return;
-  }
-
-  // The number must live in the workspace whose secret verified the webhook. A mismatch means
-  // one tenant's signature is being used to start a call on another tenant's agent.
-  if (routed.value.workspaceId !== params.workspaceId) {
-    sendError(
-      response,
-      appError("forbidden", "This webhook could not be verified.", {
-        details: { provider },
-        retryable: false,
-      }),
-    );
-    return;
-  }
-
-  const version = await resolveCurrentVersion({
-    workspaceId: routed.value.workspaceId,
-    agentId: routed.value.agentId,
-  });
-  if (!version.ok) {
-    logError("An inbound call's agent has no runnable version.", version.error, { provider });
-    sendError(response, version.error);
-    return;
-  }
-
-  const created = await createInboundCall({
-    workspaceId: routed.value.workspaceId,
-    agentId: routed.value.agentId,
-    // Pinned here, once. Every later read of this call's configuration uses this number.
-    agentVersion: version.value,
-    telephonyProvider: provider,
-    providerCallId: event.providerCallId,
-    fromNumber: event.from,
-    toNumber: event.to,
-  });
-  if (!created.ok) {
-    sendError(response, created.error);
-    return;
-  }
-
-  const adapter = telephonyFor(provider);
-  if (adapter === undefined) {
-    sendError(
-      response,
-      appError("not_found", `VoxAI has no telephony adapter for ${provider}.`, {
-        retryable: false,
-      }),
-    );
-    return;
-  }
-
-  const token = issueMediaToken({
-    masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
-    callId: created.value.callId,
-  });
-  const streamUrl = mediaStreamUrl(env.PUBLIC_ENGINE_URL, created.value.callId, token);
-
-  log.info("Answering an inbound call.", {
+  const answer = await setup.answerInbound({
     provider,
-    callId: created.value.callId,
-    // Redacted: the stream URL carries the media token in its query string.
-    streamUrl: redactUrl(streamUrl),
-  });
-
-  const answer = await adapter.answerIncoming({
     providerCallId: event.providerCallId,
-    streamUrl,
-    // Echoed back in the `start` frame. The call id is here so the media handler can
-    // cross-check the socket's path against what the carrier believes it connected for.
-    customParameters: { callId: created.value.callId },
-    credentials,
+    from: event.from,
+    to: event.to,
+    workspaceId: params.workspaceId,
+    credentials: params.credentials,
   });
   if (!answer.ok) {
-    logError("An inbound call could not be answered.", answer.error, {
-      provider,
-      callId: created.value.callId,
-    });
     sendError(response, answer.error);
     return;
   }

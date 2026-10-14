@@ -20,13 +20,15 @@ import {
 } from "@voxai/providers";
 import { providersForCall } from "../conversation/providers.js";
 import type { Env } from "../env.js";
-import { log, logError } from "../log.js";
+import { log, logError, redactUrl } from "../log.js";
 import { issueMediaToken, verifyMediaToken, WEB_CALL_TOKEN_TTL_MS } from "../secrets.js";
 import { loadPinnedVersion, resolveCurrentVersion } from "../store/agent.js";
 import {
   attachProviderCallId,
+  createInboundCall,
   createOutboundCall,
   createWebCall,
+  findInboundAgent,
   loadCall,
   type CallRow,
 } from "../store/call.js";
@@ -134,8 +136,100 @@ export function createCallSetup(deps: {
   const telephony = deps.telephony ?? telephonyFor;
 
   return {
-    answerInbound: () => {
-      throw new Error("not implemented");
+    /**
+     * Answers an inbound call and points its media stream back at us.
+     *
+     * Everything before the answer has to be fast: the caller is holding a ringing phone. Two
+     * indexed reads and an insert, then the adapter's answer, which is markup in the response
+     * for some carriers and REST commands for others.
+     */
+    answerInbound: async (input) => {
+      const { provider } = input;
+
+      const admitted = calls.admits();
+      if (!admitted.ok) {
+        // Refused rather than answered badly. A carrier that gets an error will usually try
+        // its failover, which is a better outcome than a call answered by an instance that is
+        // shutting down.
+        return admitted;
+      }
+
+      const routed = await findInboundAgent(input.to);
+      if (!routed.ok) {
+        logError("An inbound call could not be routed.", routed.error, { provider });
+        return routed;
+      }
+
+      // The number must live in the workspace whose secret verified the webhook. A mismatch
+      // means one tenant's signature is being used to start a call on another tenant's agent.
+      if (routed.value.workspaceId !== input.workspaceId) {
+        return err(
+          appError("forbidden", "This webhook could not be verified.", {
+            details: { provider },
+            retryable: false,
+          }),
+        );
+      }
+
+      const version = await resolveCurrentVersion({
+        workspaceId: routed.value.workspaceId,
+        agentId: routed.value.agentId,
+      });
+      if (!version.ok) {
+        logError("An inbound call's agent has no runnable version.", version.error, { provider });
+        return version;
+      }
+
+      // Looked up before the row is created, so an unsupported provider leaves no call behind.
+      const adapter = telephony(provider);
+      if (adapter === undefined) {
+        return err(
+          appError("not_found", `VoxAI has no telephony adapter for ${provider}.`, {
+            retryable: false,
+          }),
+        );
+      }
+
+      const created = await createInboundCall({
+        workspaceId: routed.value.workspaceId,
+        agentId: routed.value.agentId,
+        // Pinned here, once. Every later read of this call's configuration uses this number.
+        agentVersion: version.value,
+        telephonyProvider: provider,
+        providerCallId: input.providerCallId,
+        fromNumber: input.from,
+        toNumber: input.to,
+      });
+      if (!created.ok) return created;
+
+      const token = issueMediaToken({
+        masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
+        callId: created.value.callId,
+      });
+      const streamUrl = mediaStreamUrl(env.PUBLIC_ENGINE_URL, created.value.callId, token);
+
+      log.info("Answering an inbound call.", {
+        provider,
+        callId: created.value.callId,
+        // Redacted: the stream URL carries the media token in its query string.
+        streamUrl: redactUrl(streamUrl),
+      });
+
+      const answer = await adapter.answerIncoming({
+        providerCallId: input.providerCallId,
+        streamUrl,
+        // Echoed back in the `start` frame. The call id is here so the media handler can
+        // cross-check the socket's path against what the carrier believes it connected for.
+        customParameters: { callId: created.value.callId },
+        credentials: input.credentials,
+      });
+      if (!answer.ok) {
+        logError("An inbound call could not be answered.", answer.error, {
+          provider,
+          callId: created.value.callId,
+        });
+      }
+      return answer;
     },
 
     /** Places an outbound call the worker asked for. */

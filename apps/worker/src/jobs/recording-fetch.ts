@@ -1,6 +1,13 @@
 import { appError, err, ok, type Result } from "@voxai/core";
 import { getCredential, getDb, schema } from "@voxai/db";
-import { telephonyFor, type Credentials } from "@voxai/providers";
+import {
+  guardedFetch,
+  telephonyFor,
+  type Credentials,
+  type GuardedRequest,
+  type OutboundPolicy,
+  type ResolveHost,
+} from "@voxai/providers";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { StorageClient } from "../clients/storage-client";
 import { recordingStorageKey } from "../idempotency";
@@ -52,7 +59,14 @@ export type RecordingFetchDependencies = {
   readonly logger: Logger;
   /** Null when storage is unconfigured, which makes this job unrunnable. */
   readonly storage: StorageClient | null;
-  readonly fetchImpl?: typeof fetch;
+  readonly outbound: OutboundPolicy;
+  /** Injected by tests; production uses DNS. */
+  readonly resolveHost?: ResolveHost;
+};
+
+/** A mutable `GuardedRequest`, so the test seam can be left genuinely absent. */
+type GuardedRequestDraft = {
+  -readonly [Key in keyof GuardedRequest]: GuardedRequest[Key];
 };
 
 export function createRecordingFetchHandler(
@@ -135,24 +149,41 @@ export function createRecordingFetchHandler(
     }
 
     // --- download ----------------------------------------------------------
-    const timeout = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
-    let response: Response;
-    try {
-      response = await (dependencies.fetchImpl ?? fetch)(recordingUrl, {
-        headers: headers.value,
-        signal: timeout,
-      });
-    } catch (cause) {
-      const timedOut = timeout.aborted;
+    // Through the guarded fetch even though the URL came from a verified carrier webhook:
+    // carrier recording hosts are public, so the guard costs nothing, and it covers a
+    // carrier whose webhook verification is weak or whose redirect points somewhere
+    // internal. It follows redirects (some carriers redirect to object storage), drops the
+    // credential header when one leaves the carrier's origin, and caps the size.
+    const request: GuardedRequestDraft = {
+      url: recordingUrl,
+      headers: headers.value,
+      timeoutMs: DOWNLOAD_TIMEOUT_MS,
+      maxBytes: MAX_RECORDING_BYTES,
+      maxRedirects: 5,
+      policy: dependencies.outbound,
+    };
+    if (dependencies.resolveHost !== undefined) request.resolveHost = dependencies.resolveHost;
+
+    const download = await guardedFetch(request);
+    if (!download.ok) {
       logger.warn("recording download failed", {
         // The host, never the URL: a pre-signed recording URL contains a token in its
         // query string, so logging the URL logs a credential.
         host: safeHost(recordingUrl),
-        timedOut,
+        code: download.error.code,
       });
-      void cause;
-      return { status: "retry", reason: timedOut ? "download timed out" : "download failed" };
+      return download.error.retryable
+        ? {
+            status: "retry",
+            reason:
+              download.error.code === "provider_timeout" ? "download timed out" : "download failed",
+          }
+        : {
+            status: "dead_letter",
+            reason: `recording download refused: ${download.error.code}`,
+          };
     }
+    const response = download.value;
 
     if (response.status === 404 || response.status === 410) {
       // The retention window has closed. No number of retries recovers the file, so
@@ -178,19 +209,12 @@ export function createRecordingFetchHandler(
         : { status: "dead_letter", reason: `provider returned ${response.status}` };
     }
 
-    const declaredLength = Number.parseInt(response.headers.get("content-length") ?? "", 10);
-    if (Number.isSafeInteger(declaredLength) && declaredLength > MAX_RECORDING_BYTES) {
-      return { status: "dead_letter", reason: "recording exceeds the size limit" };
-    }
-
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    // The guarded fetch has already refused anything past `MAX_RECORDING_BYTES`.
+    const bytes = response.bytes;
     if (bytes.byteLength === 0) {
       // A zero-byte body with a 200 happens on some carriers while the recording is
       // still being assembled, so this is worth another attempt.
       return { status: "retry", reason: "provider returned an empty recording" };
-    }
-    if (bytes.byteLength > MAX_RECORDING_BYTES) {
-      return { status: "dead_letter", reason: "recording exceeds the size limit" };
     }
 
     const contentType = response.headers.get("content-type") ?? "audio/mpeg";

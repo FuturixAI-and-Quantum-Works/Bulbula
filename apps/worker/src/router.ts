@@ -117,7 +117,7 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
     }),
   );
 
-  queue.register("recording.fetch", createRecordingFetchHandler({ logger, storage }));
+  queue.register("recording.fetch", createRecordingFetchHandler({ logger, storage, outbound }));
 
   queue.register(
     "webhook.deliver",

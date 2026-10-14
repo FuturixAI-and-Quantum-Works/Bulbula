@@ -13,10 +13,45 @@ import {
 import { mark, type LatencyMarks } from "./latency.js";
 
 /**
- * The agent's voice on a live call: what it says, and the turn an interruption abandons.
+ * The agent's voice on a live call: what it says, whether the caller can still hear it, and
+ * what an interruption stops.
  *
- * Session starts turns here, and the model and tools hold the turn's own signal, so an
- * interruption stops them at the provider.
+ * ## What it owns
+ *
+ * Session starts a turn, starts speaking within it or says a fixed line, passes caller
+ * transcript events and carrier mark echoes in, and asks whether the agent is audible and
+ * how long the backoff holds it. Everything behind that lives here:
+ *
+ * - the synthesizer session and the media output (`writeAudio`, `clear`, `mark`),
+ * - generation fencing, and the abort signal the model and tools are given,
+ * - the forwarding flag,
+ * - marks and the barge-in phase they decide,
+ * - first-audio latency,
+ * - the stop-forwarding, then clear, then cancel ordering on an interruption.
+ *
+ * Each of those is written from more than one place: speaking, the synthesis pump, an
+ * interruption and a mark echo. Kept together, every barge-in bug has one file to look in.
+ *
+ * ## What "audible" means
+ *
+ * The agent is audible until the carrier echoes the mark written behind its newest audio,
+ * not until generation finishes. Ending the phase when the model stops leaves the tail of a
+ * reply, still playing, impossible to interrupt; never ending it after a fixed line, which
+ * no model turn follows, makes the caller's reply to a greeting count as an interruption.
+ * An echo only ends the phase when it is for the newest mark and the current utterance has
+ * already sounded, so an echo for older audio cannot end one that has not started playing.
+ *
+ * ## Why `hearCaller` may be called with `void`
+ *
+ * It folds the event into the reducer, and on an interruption abandons the turn, forgets
+ * pending marks and stops forwarding, all synchronously before its first await. Session
+ * calls it without awaiting and runs endpointing straight after, and by then the
+ * interruption has already taken effect.
+ *
+ * ## Why the reducer stays in `barge-in.ts`
+ *
+ * The decision of whether the caller interrupted is a pure function with its own tests, and
+ * stays one. This module performs the effects that decision describes.
  */
 
 /** A greeting is told apart only because `discardPreWelcomeUtterance` treats it differently. */

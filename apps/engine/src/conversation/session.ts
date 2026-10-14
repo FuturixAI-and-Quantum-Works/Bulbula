@@ -73,16 +73,22 @@ import { executeTool, parseToolArguments, toolDefinition, type ToolFetch } from 
  * they are kept on opposite sides of a function boundary. Everything in this file that
  * *could* be tested without a network already has been, one module over.
  *
+ * The effects of barge-in are the exception: the agent's audio output, its marks, and the
+ * clear-then-cancel on an interruption live in `agent-voice.ts`, which is tested against a
+ * fake synthesizer and carrier. Session owns the call's lifecycle, transcription,
+ * endpointing, the model loop and tools.
+ *
  * ## Ordering that is load-bearing
  *
  * Three places where the sequence matters more than the code suggests, each marked at its
  * site:
  *
  * 1. **Barge-in effects** — stop forwarding, then clear the provider's buffer, then cancel
- *    synthesis. `barge-in.ts` explains why; this file just applies them in the order given.
+ *    synthesis. `barge-in.ts` explains why; `AgentVoice.interrupt` in `agent-voice.ts`
+ *    applies them in the order given.
  * 2. **Turn generation counters** — a turn's generation id is bumped *before* anything is
  *    awaited, so audio from an abandoned turn cannot be written by a callback that was
- *    already in flight.
+ *    already in flight. That happens in `AgentVoice`'s `beginTurn` and `abandonTurn`.
  * 3. **Transcript writes** — every turn is persisted as it finalises, never buffered to the
  *    end, so a crash mid-call loses at most the turn in progress.
  */

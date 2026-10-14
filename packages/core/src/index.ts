@@ -112,6 +112,31 @@ export {
   isBindableAgent,
 } from "./agent-lifecycle";
 
+/**
+ * The background job contract. Shared because the worker parses and runs jobs that the
+ * scheduler, the worker itself and the dashboard all produce, and every producer must
+ * build the payload and the deduplication key the consumer expects.
+ */
+export {
+  type Job,
+  type JobKind,
+  type JobPayload,
+  campaignRunKey,
+  campaignRunPayloadSchema,
+  defaultAttempts,
+  jobKinds,
+  jobKindSchema,
+  jobSchema,
+  knowledgeIngestKey,
+  knowledgeIngestPayloadSchema,
+  parseJob,
+  recordingFetchKey,
+  recordingFetchPayloadSchema,
+  usageRollupKey,
+  usageRollupPayloadSchema,
+  webhookDeliverPayloadSchema,
+} from "./job";
+
 export {
   type CallDirection,
   type CallFilter,

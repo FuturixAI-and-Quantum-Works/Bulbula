@@ -94,32 +94,8 @@ export function webhookDeliveryKey(params: {
   return `webhook:${params.callId}:${params.event}`;
 }
 
-/**
- * The key for a usage rollup.
- *
- * A day plus an optional tenant. The rollup itself is an upsert and therefore
- * idempotent regardless, so this key exists to suppress redundant *work* rather than
- * to prevent double-writing — the scheduler enqueues the same day's rollup every
- * five minutes, and running it 288 times a day is waste, not corruption.
- */
-export function usageRollupKey(params: {
-  readonly day: string;
-  readonly workspaceId?: string | undefined;
-}): string {
-  return params.workspaceId === undefined
-    ? `usage-rollup:${params.day}`
-    : `usage-rollup:${params.day}:${params.workspaceId}`;
-}
-
-/**
- * The key for fetching one call's recording.
- *
- * Keyed on the call, not the URL: a provider can hand out a different URL for the
- * same recording, and keying on the URL would download it twice into two S3 objects.
- */
-export function recordingFetchKey(callId: string): string {
-  return `recording:${callId}`;
-}
+/** The queue job keys live beside the job contract, in `packages/core/src/job.ts`. */
+export { campaignRunKey, knowledgeIngestKey, recordingFetchKey, usageRollupKey } from "@voxai/core";
 
 /**
  * The storage key a recording lands on in S3.
@@ -139,28 +115,4 @@ export function recordingStorageKey(params: {
   readonly extension?: string;
 }): string {
   return `recordings/${params.workspaceId}/${params.callId}.${params.extension ?? "mp3"}`;
-}
-
-/**
- * The key for ingesting one knowledge source.
- *
- * Keyed on the source rather than the knowledge base, because a base has many
- * sources and each is ingested independently. Re-ingestion is made safe by the
- * handler deleting the source's existing chunks inside the same transaction that
- * writes the new ones, not by this key.
- */
-export function knowledgeIngestKey(sourceId: string): string {
-  return `kb-ingest:${sourceId}`;
-}
-
-/**
- * The key for a campaign run.
- *
- * The campaign id alone. A campaign is a single long-running walk over its contacts,
- * so a second concurrent runner is never wanted — and unlike the call keys, there is
- * no attempt number that should make one legitimate. Two ticks noticing the same due
- * campaign collapse to one job.
- */
-export function campaignRunKey(campaignId: string): string {
-  return `campaign-run:${campaignId}`;
 }

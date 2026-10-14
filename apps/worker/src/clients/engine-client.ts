@@ -18,8 +18,8 @@ import {
  * our own engine and the fix is an operator's, not a customer's.
  *
  * The request and response are `@voxai/core`'s `engineCallRequestSchema` and
- * `engineCallResponseSchema`, which the engine parses with too. `server.test.ts` in the
- * engine sends this client's requests to the real handler.
+ * `engineCallResponseSchema`, which the engine parses with too. `server-contract.test.ts`
+ * in the engine sends this client's requests to the real handler.
  *
  * The one thing this client must get right is **what a failed request means for the
  * contact that triggered it**, because the answer is not the same for every failure:

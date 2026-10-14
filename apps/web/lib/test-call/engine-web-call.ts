@@ -9,7 +9,9 @@ import type { StartFailure } from "./failure";
  * The dashboard server's half of starting a browser test call: one authenticated request
  * to the engine's internal API, with every failure turned into a value the panel can draw.
  *
- * Kept apart from the server action so it can be tested against a stand-in `fetch`.
+ * Kept apart from the server action so it can be tested against a stand-in `fetch`. The
+ * engine's `http/web-call.test.ts` also sends this function's request to the real
+ * `POST /calls/web` handler.
  */
 
 export type EngineWebCallOptions = {

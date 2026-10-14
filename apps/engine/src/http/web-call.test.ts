@@ -120,6 +120,7 @@ const { CallManager } = await import("../calls/manager.js");
 const { readEnv } = await import("../env.js");
 const { createEngineServer } = await import("./server.js");
 const { verifyMediaToken } = await import("../secrets.js");
+const { createEngineWebCall } = await import("../../../web/lib/test-call/engine-web-call.js");
 
 const baseEnv = {
   NODE_ENV: "test",
@@ -239,6 +240,55 @@ test("POST /calls/web answers with a media URL that works for one minute", async
     created !== undefined && created.staleBefore.getTime() <= answeredAt - 60_000,
     "only calls whose URL has expired count as abandoned",
   );
+});
+
+// ------------------------------------------------------- the dashboard's client
+
+/** The web app's real client, sending its request to the real handler. */
+function dashboardCall(token = internalToken) {
+  return createEngineWebCall({
+    baseUrl: configured.origin,
+    token,
+    request: { workspaceId, agentId },
+  });
+}
+
+test("POST /calls/web accepts the request the dashboard's engine client sends", async () => {
+  const result = await dashboardCall();
+
+  assert.ok(result.ok, `the engine accepted the dashboard's request: ${JSON.stringify(result)}`);
+  assert.equal(result.callId, callId);
+  assert.equal(new URL(result.mediaUrl).pathname, `/media/${callId}`);
+  const [created] = createdWebCalls;
+  assert.equal(created?.workspaceId, workspaceId);
+  assert.equal(created?.agentId, agentId);
+});
+
+test("the dashboard's client shows the engine's message for a missing provider key", async () => {
+  hasCredentials = false;
+  const result = await dashboardCall();
+
+  assert.ok(!result.ok);
+  assert.equal(result.failure.kind, "provider_not_connected");
+  assert.ok("message" in result.failure);
+  assert.match(result.failure.message, /deepgram/);
+});
+
+test("the dashboard's client reports the workspace's test call limit as busy", async () => {
+  const message = "2 test calls are already running in this workspace.";
+  webCallResult = err(appError("rate_limited", message, { retryable: true }));
+  const result = await dashboardCall();
+
+  assert.deepEqual(result, { ok: false, failure: { kind: "busy", message } });
+});
+
+test("the dashboard's client reports a wrong internal token as an engine error", async () => {
+  const result = await dashboardCall("wrong-token-0123456789");
+
+  assert.deepEqual(result, {
+    ok: false,
+    failure: { kind: "engine_error", message: "This endpoint needs the engine's internal token." },
+  });
 });
 
 // ------------------------------------------------------------ media upgrades

@@ -8,7 +8,7 @@ import {
   type SynthesizerConfig,
 } from "@voxai/core";
 import { z } from "zod";
-import { convertAudio } from "../audio";
+import { createStreamConverter } from "../audio";
 import {
   PROVIDER_ID,
   azureCredentials,
@@ -26,7 +26,6 @@ import type {
   SynthesizerSession,
   Voice,
 } from "../types";
-import { createSampleBuffer, takeWholeSamples } from "./openai";
 
 /**
  * Azure Speech synthesis, through the official SDK.
@@ -180,8 +179,6 @@ export function createAzureSynthesizerAdapter(sdk: AzureSpeechSdk): SynthesizerA
 
       const output = azureOutputFormat(params.encoding, params.sampleRate);
       const leg = { encoding: params.encoding, sampleRate: params.sampleRate };
-      const isPassthrough =
-        output.encoding === leg.encoding && output.sampleRate === leg.sampleRate;
 
       let pending = "";
       /**
@@ -231,7 +228,7 @@ export function createAzureSynthesizerAdapter(sdk: AzureSpeechSdk): SynthesizerA
           format: output.format,
         });
         const utterance = generation;
-        const samples = createSampleBuffer();
+        const convert = createStreamConverter(output, leg);
 
         const outcome = await synthesizer.speak(
           buildSsml({
@@ -242,9 +239,7 @@ export function createAzureSynthesizerAdapter(sdk: AzureSpeechSdk): SynthesizerA
           }),
           (audio) => {
             if (utterance !== generation) return;
-            const data = isPassthrough
-              ? audio
-              : convertAudio({ data: takeWholeSamples(samples, audio), from: output, to: leg });
+            const data = convert(audio);
             if (data.length === 0) return;
             emit({
               type: "audio",

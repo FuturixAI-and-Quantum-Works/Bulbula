@@ -265,6 +265,22 @@ test("open: an unsupported rate is requested at 24kHz linear16 and converted bac
   assert.equal(event?.type === "audio" ? event.chunk.data.length : 0, 2206, "about 100ms");
 });
 
+test("events: a linear16 sample split across chunks is rejoined on an untouched leg", async () => {
+  const { session, socket } = await openSession({ encoding: "linear16", sampleRate: 16000 });
+  // Two samples of 1000, split mid-sample.
+  for (const part of [[0xe8, 0x03, 0xe8], [0x03]]) socket.receive(audioFrame(part, "audio/pcm"));
+  await settle();
+  assert.deepEqual(
+    (await take(session.events, 2)).map((event) =>
+      event.type === "audio" ? [...event.chunk.data] : event,
+    ),
+    [
+      [0xe8, 0x03],
+      [0xe8, 0x03],
+    ],
+  );
+});
+
 test("open: a missing key fails before any socket opens", async () => {
   const result = await synthesizerFor("sarvam")?.open({
     config,

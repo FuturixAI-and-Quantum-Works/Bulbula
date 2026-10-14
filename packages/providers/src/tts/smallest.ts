@@ -7,7 +7,7 @@ import {
   type Result,
   type SynthesizerConfig,
 } from "@voxai/core";
-import { base64ToBytes, convertAudio } from "../audio";
+import { base64ToBytes, createStreamConverter } from "../audio";
 import {
   openSocketWithHeaders,
   providerFetchJson,
@@ -342,29 +342,37 @@ export const smallestSynthesizerAdapter: SynthesizerAdapter = {
       if (current.ok) sendOn(current.value.socket, payload);
     };
 
+    const newConverter = () =>
+      createStreamConverter(
+        { encoding: "linear16", sampleRate: requestRate },
+        { encoding: params.encoding, sampleRate: params.sampleRate },
+      );
+    /** One per socket and per segment, so a held byte never joins unrelated audio. */
+    let convert = newConverter();
+
     function toEvent(message: SmallestServerMessage): SynthesisEvent | undefined {
       switch (message.status) {
-        case "chunk":
+        case "chunk": {
+          const data = convert(base64ToBytes(message.data.audio));
+          if (data.length === 0) return undefined;
           return {
             type: "audio",
             chunk: {
-              data: convertAudio({
-                data: base64ToBytes(message.data.audio),
-                from: { encoding: "linear16", sampleRate: requestRate },
-                to: { encoding: params.encoding, sampleRate: params.sampleRate },
-              }),
+              data,
               encoding: params.encoding,
               sampleRate: params.sampleRate,
               // No timeline from Smallest; the engine stamps against the call's clock.
               timestampMs: 0,
             },
           };
+        }
 
         case "complete": {
           // One `complete` per released segment, so an utterance can produce several.
           // Each reports the characters since the last, which keeps the sum exact.
           const characterCount = charactersSinceDone;
           charactersSinceDone = 0;
+          convert = newConverter();
           return { type: "done", characterCount };
         }
 
@@ -401,6 +409,7 @@ export const smallestSynthesizerAdapter: SynthesizerAdapter = {
           yield { type: "error", error: current.error };
           continue;
         }
+        convert = newConverter();
 
         for await (const raw of current.value.frames) {
           // Queued frames of a socket `cancel` abandoned: the interrupted utterance.

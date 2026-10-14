@@ -1,5 +1,5 @@
 import { appError, ok, type AudioEncoding, type Result, type SynthesizerConfig } from "@voxai/core";
-import { convertAudio } from "../audio";
+import { convertAudio, createSampleBuffer, takeWholeSamples } from "../audio";
 import { requireCredential } from "../http";
 import { streamStatusError } from "../sse";
 import type {
@@ -133,43 +133,6 @@ export function describeDelivery(config: SynthesizerConfig): string | undefined 
     return notes.join(" ");
   }
   return undefined;
-}
-
-// ------------------------------------------------------- sample-safe chunking
-
-/**
- * Holds a trailing odd byte between reads.
- *
- * A chunked HTTP body can split a 16-bit sample across two reads. Transcoding a
- * buffer with an odd length silently drops that half-sample and shifts every
- * subsequent sample by one byte, which turns the rest of the utterance into noise
- * that still plays. So the odd byte is carried forward to join its other half.
- */
-export type SampleBuffer = { leftover: Uint8Array };
-
-export function createSampleBuffer(): SampleBuffer {
-  return { leftover: new Uint8Array(0) };
-}
-
-/**
- * Joins a read with any held byte and returns only whole samples.
- *
- * The remainder is retained for the next call.
- */
-export function takeWholeSamples(buffer: SampleBuffer, chunk: Uint8Array): Uint8Array {
-  const joined =
-    buffer.leftover.length === 0
-      ? chunk
-      : (() => {
-          const merged = new Uint8Array(buffer.leftover.length + chunk.length);
-          merged.set(buffer.leftover, 0);
-          merged.set(chunk, buffer.leftover.length);
-          return merged;
-        })();
-
-  const wholeBytes = joined.length - (joined.length % 2);
-  buffer.leftover = joined.subarray(wholeBytes);
-  return joined.subarray(0, wholeBytes);
 }
 
 // ------------------------------------------------------------------ session

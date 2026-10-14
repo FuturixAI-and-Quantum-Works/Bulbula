@@ -216,3 +216,56 @@ export function convertAudio(params: {
   const resampled = resampleLinear16(linear, from.sampleRate, to.sampleRate);
   return to.encoding === "mulaw" ? linear16ToMulaw(resampled) : resampled;
 }
+
+// ------------------------------------------------------- sample-safe chunking
+
+/**
+ * Holds a trailing odd byte between reads.
+ *
+ * A stream can split a 16-bit sample across two chunks. Transcoding a buffer with an
+ * odd length silently drops that half-sample and shifts every subsequent sample by one
+ * byte, which turns the rest of the utterance into noise that still plays. So the odd
+ * byte is carried forward to join its other half.
+ */
+export type SampleBuffer = { leftover: Uint8Array };
+
+export function createSampleBuffer(): SampleBuffer {
+  return { leftover: new Uint8Array(0) };
+}
+
+/**
+ * Joins a read with any held byte and returns only whole samples.
+ *
+ * The remainder is retained for the next call.
+ */
+export function takeWholeSamples(buffer: SampleBuffer, chunk: Uint8Array): Uint8Array {
+  const joined =
+    buffer.leftover.length === 0
+      ? chunk
+      : (() => {
+          const merged = new Uint8Array(buffer.leftover.length + chunk.length);
+          merged.set(buffer.leftover, 0);
+          merged.set(chunk, buffer.leftover.length);
+          return merged;
+        })();
+
+  const wholeBytes = joined.length - (joined.length % 2);
+  buffer.leftover = joined.subarray(wholeBytes);
+  return joined.subarray(0, wholeBytes);
+}
+
+type Format = { readonly encoding: AudioEncoding; readonly sampleRate: number };
+
+/**
+ * Converts one audio stream chunk by chunk, keeping linear16 to whole samples even
+ * when no conversion is needed, since the telephony leg expects whole samples too.
+ * One per stream: a held byte must not leak into another stream's audio.
+ */
+export function createStreamConverter(from: Format, to: Format): (chunk: Uint8Array) => Uint8Array {
+  const samples = createSampleBuffer();
+  return (chunk) => {
+    const data = from.encoding === "linear16" ? takeWholeSamples(samples, chunk) : chunk;
+    // `resampleLinear16` cannot resample nothing.
+    return data.length === 0 ? data : convertAudio({ data, from, to });
+  };
+}

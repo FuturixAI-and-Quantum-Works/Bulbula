@@ -18,6 +18,7 @@ import {
   type GrpcStream,
   type ServiceAccount,
 } from "../google-cloud";
+import { createStreamConverter } from "../audio";
 import type { SynthesisEvent, SynthesizerAdapter, SynthesizerSession, Voice } from "../types";
 
 /**
@@ -171,6 +172,8 @@ export function createGoogleSynthesizerAdapter(connect: ConnectSynthesizer): Syn
       async function play(utterance: Utterance): Promise<void> {
         const responses = utterance.stream.responses[Symbol.asyncIterator]();
         const isCancelled = () => utterance.cancellation.signal.aborted;
+        const format = { encoding: params.encoding, sampleRate: params.sampleRate };
+        const wholeSamples = createStreamConverter(format, format);
         let isFirstChunk = true;
         try {
           while (!isCancelled()) {
@@ -179,8 +182,9 @@ export function createGoogleSynthesizerAdapter(connect: ConnectSynthesizer): Syn
             const response = responseSchema.safeParse(next.value);
             const audio = response.success ? response.data.audioContent : undefined;
             if (audio === undefined || audio === null || audio.length === 0) continue;
-            const data = isFirstChunk ? stripWavHeader(audio) : audio;
+            const data = wholeSamples(isFirstChunk ? stripWavHeader(audio) : audio);
             isFirstChunk = false;
+            if (data.length === 0) continue;
             channel.push({
               type: "audio",
               chunk: {

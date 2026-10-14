@@ -191,6 +191,30 @@ test("a rate Azure cannot produce is converted from 16 kHz PCM, across split sam
   assert.deepEqual(audio, [[sample], [sample]], "the split sample is rejoined, not shifted");
 });
 
+test("PCM at the leg's own rate still keeps whole samples across split chunks", async () => {
+  const { sdk, synthesizers } = fakeSdk();
+  const session = await openSession(sdk, "linear16", 8000);
+  await session.speak("hi");
+  const flushed = session.flush();
+  await settle();
+  const synthesizer = synthesizers[0];
+  assert.ok(synthesizer);
+  assert.equal(synthesizer.options.format, "Raw8Khz16BitMonoPcm");
+
+  synthesizer.deliver(new Uint8Array([0xe8, 0x03, 0xe8]));
+  synthesizer.deliver(new Uint8Array([0x03]));
+  synthesizer.settle({ kind: "completed" });
+  await flushed;
+
+  const audio = (await take(session.events, 2)).map((event) =>
+    event.type === "audio" ? Array.from(event.chunk.data) : event.type,
+  );
+  assert.deepEqual(audio, [
+    [0xe8, 0x03],
+    [0xe8, 0x03],
+  ]);
+});
+
 test("cancel closes the synthesizer, drops its late audio, and the next turn opens another", async () => {
   const { sdk, synthesizers } = fakeSdk();
   const session = await openSession(sdk);

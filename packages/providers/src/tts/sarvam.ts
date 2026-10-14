@@ -6,7 +6,7 @@ import {
   type Result,
   type SynthesizerConfig,
 } from "@voxai/core";
-import { base64ToBytes, convertAudio } from "../audio";
+import { base64ToBytes, createStreamConverter } from "../audio";
 import { requireCredential, socketMessages, socketOpen } from "../http";
 import { primaryLanguage } from "../stt/events";
 import type {
@@ -351,6 +351,7 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
         }
 
         let refusedCodec = false;
+        let convert = createStreamConverter(emitted, wanted);
 
         for await (const frame of current.value.frames) {
           // Queued frames of a socket `cancel` abandoned: the interrupted utterance.
@@ -385,14 +386,12 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
                 }
                 break;
               }
+              const data = convert(base64ToBytes(message.data.audio));
+              if (data.length === 0) break;
               yield {
                 type: "audio",
                 chunk: {
-                  data: convertAudio({
-                    data: base64ToBytes(message.data.audio),
-                    from: emitted,
-                    to: wanted,
-                  }),
+                  data,
                   encoding: wanted.encoding,
                   sampleRate: wanted.sampleRate,
                   timestampMs: 0,
@@ -405,6 +404,7 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
               if (message.data.event_type === "final") {
                 yield { type: "done", characterCount };
                 characterCount = 0;
+                convert = createStreamConverter(emitted, wanted);
               }
               break;
 

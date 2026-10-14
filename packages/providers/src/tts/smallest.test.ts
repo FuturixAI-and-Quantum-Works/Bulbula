@@ -129,6 +129,33 @@ test("events: a linear16 leg at a served rate gets the PCM untouched", async () 
   assert.deepEqual(event?.type === "audio" ? event.chunk.data : undefined, pcm);
 });
 
+/** Two samples of 1000, split mid-sample across two chunks. */
+const splitSample = [new Uint8Array([0xe8, 0x03, 0xe8]), new Uint8Array([0x03])] as const;
+
+test("events: a sample split across chunks is rejoined before transcoding to mu-law", async () => {
+  const { session, socket } = await openSession("mulaw", 8000);
+  for (const part of splitSample) socket.receive(chunkFrame(part));
+  await settle();
+  const mulaw = linear16ToMulaw(new Uint8Array([0xe8, 0x03]));
+  assert.deepEqual(
+    (await take(session.events, 2)).map((event) => (event.type === "audio" ? event.chunk.data : event)),
+    [mulaw, mulaw],
+  );
+});
+
+test("events: a sample split across chunks is rejoined on an untouched linear16 leg", async () => {
+  const { session, socket } = await openSession("linear16", 16000);
+  for (const part of splitSample) socket.receive(chunkFrame(part));
+  await settle();
+  assert.deepEqual(
+    (await take(session.events, 2)).map((event) => (event.type === "audio" ? [...event.chunk.data] : event)),
+    [
+      [0xe8, 0x03],
+      [0xe8, 0x03],
+    ],
+  );
+});
+
 test("events: an error frame becomes an error event", async () => {
   const { session, socket } = await openSession();
   socket.receive(

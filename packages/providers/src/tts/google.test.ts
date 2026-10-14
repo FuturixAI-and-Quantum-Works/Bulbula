@@ -262,6 +262,31 @@ test("cancel drops audio already queued for the consumer", async () => {
   await session.close();
 });
 
+test("a PCM sample split across responses is rejoined", async () => {
+  const fake = fakeConnection();
+  const opened = await createGoogleSynthesizerAdapter(fake.connect).open({
+    config,
+    credentials,
+    encoding: "linear16",
+    sampleRate: 16000,
+    signal: new AbortController().signal,
+  });
+  assert.ok(opened.ok);
+  const events: SynthesisEvent[] = [];
+  void (async () => {
+    for await (const event of opened.value.events) events.push(event);
+  })();
+  await opened.value.speak("hi");
+  await opened.value.flush();
+  // Two samples of 1000, split mid-sample.
+  call(fake.streams, 0).respond(audio(0xe8, 0x03, 0xe8));
+  call(fake.streams, 0).respond(audio(0x03));
+  call(fake.streams, 0).complete();
+  await settle();
+  assert.deepEqual(labels(events), ["audio:232,3", "audio:232,3", "done:2"]);
+  await opened.value.close();
+});
+
 test("a failed call becomes an error event", async () => {
   const { streams, session, events } = await openSession();
   await session.speak("Hi.");

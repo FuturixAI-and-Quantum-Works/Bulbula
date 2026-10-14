@@ -1,6 +1,7 @@
 import { appError, ok, type AudioEncoding, type Result, type TranscriberConfig } from "@voxai/core";
 import { bytesPerSample } from "../audio";
 import { requireCredential, socketMessages, socketOpen } from "../http";
+import { probeRequest, type CredentialProbe } from "../probe";
 import { fetchStreamingToken } from "../session-token";
 import type {
   AudioChunk,
@@ -46,6 +47,37 @@ const TOKEN_URL = "https://streaming.assemblyai.com/v3/token";
  * is one round trip. The session itself is not limited by this.
  */
 const TOKEN_TTL_SECONDS = 60;
+
+/**
+ * The header that authenticates an AssemblyAI REST request.
+ *
+ * The one implementation of AssemblyAI's REST auth, shared by the token request and
+ * the credential probe.
+ */
+export function assemblyAuthorization(
+  credentials: Credentials,
+): Result<Readonly<Record<string, string>>> {
+  const apiKey = requireCredential(credentials, PROVIDER_ID, "apiKey");
+  if (!apiKey.ok) return apiKey;
+  // The raw key, with no `Bearer` prefix. AssemblyAI answers 401 to a bearer token.
+  return ok({ authorization: apiKey.value });
+}
+
+/**
+ * AssemblyAI: one row of transcript history. `limit=1` because the endpoint returns
+ * transcript history and the probe wants the status code, not the data.
+ */
+export const assemblyCredentialProbe: CredentialProbe = async ({ credentials, signal }) => {
+  const headers = assemblyAuthorization(credentials);
+  if (!headers.ok) return headers;
+
+  return probeRequest({
+    url: "https://api.assemblyai.com/v2/transcript?limit=1",
+    headers: headers.value,
+    providerId: PROVIDER_ID,
+    signal,
+  });
+};
 
 /** The batch size `write` aims for. Inside AssemblyAI's 50-1000ms window with room. */
 const TARGET_FRAME_MS = 100;
@@ -360,14 +392,13 @@ export const assemblyTranscriberAdapter: TranscriberAdapter = {
     readonly sampleRate: number;
     readonly signal: AbortSignal;
   }): Promise<Result<TranscriberSession>> {
-    const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-    if (!apiKey.ok) return apiKey;
+    const headers = assemblyAuthorization(params.credentials);
+    if (!headers.ok) return headers;
 
     const token = await fetchStreamingToken({
       url: `${TOKEN_URL}?expires_in_seconds=${TOKEN_TTL_SECONDS}`,
       method: "GET",
-      // The raw key, with no `Bearer` prefix. AssemblyAI answers 401 to a bearer token.
-      headers: { authorization: apiKey.value },
+      headers: headers.value,
       providerId: PROVIDER_ID,
       signal: params.signal,
     });

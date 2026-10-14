@@ -19,6 +19,7 @@ import {
   openAiCompatibleProviders as compatible,
   type OpenAiCompatibleProvider,
 } from "./llm/openai-compatible";
+import { assemblyCredentialProbe } from "./stt/assembly";
 import { probeGoogleSpeech } from "./stt/google";
 import { exotelAccountUrl, exotelApiHost, exotelWebhookSecret } from "./telephony/exotel";
 import { cartesiaRestEndpoint } from "./tts/cartesia";
@@ -91,20 +92,6 @@ const cartesiaProbe: Probe = async ({ credentials, signal }) => {
     url: `${endpoint.value.baseUrl}/voices`,
     headers: endpoint.value.headers,
     providerId: "cartesia",
-    signal,
-  });
-};
-
-const assemblyProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "assembly", "apiKey");
-  if (!apiKey.ok) return apiKey;
-
-  return probeRequest({
-    // `limit=1` because this returns transcript history and the probe wants the
-    // status code, not the data.
-    url: "https://api.assemblyai.com/v2/transcript?limit=1",
-    headers: { authorization: apiKey.value },
-    providerId: "assembly",
     signal,
   });
 };
@@ -289,7 +276,7 @@ const probes = {
     openai: openAiProbe,
     elevenlabs: elevenLabsCredentialProbe,
     gemini: geminiCredentialProbe("gemini"),
-    assembly: assemblyProbe,
+    assembly: assemblyCredentialProbe,
     "azure-speech": azureSpeechProbe,
     sarvam: sarvamProbe,
     smallest: smallestProbe,

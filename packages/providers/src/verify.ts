@@ -272,22 +272,20 @@ const assemblyProbe: Probe = async ({ credentials, signal }) => {
  * wrong region — a misconfiguration that otherwise presents as calls failing in one
  * deployment and working in another.
  */
-function azureSpeechProbe(providerId: string): Probe {
-  return async ({ credentials, signal }) => {
-    const apiKey = requireCredential(credentials, providerId, "apiKey");
-    if (!apiKey.ok) return apiKey;
-    const region = requireCredential(credentials, providerId, "region");
-    if (!region.ok) return region;
+const azureSpeechProbe: Probe = async ({ credentials, signal }) => {
+  const apiKey = requireCredential(credentials, "azure-speech", "apiKey");
+  if (!apiKey.ok) return apiKey;
+  const region = requireCredential(credentials, "azure-speech", "region");
+  if (!region.ok) return region;
 
-    return authenticatedRequest({
-      url: `https://${region.value}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
-      method: "POST",
-      headers: { "Ocp-Apim-Subscription-Key": apiKey.value },
-      providerId,
-      signal,
-    });
-  };
-}
+  return authenticatedRequest({
+    url: `https://${region.value}.api.cognitive.microsoft.com/sts/v1.0/issueToken`,
+    method: "POST",
+    headers: { "Ocp-Apim-Subscription-Key": apiKey.value },
+    providerId: "azure-speech",
+    signal,
+  });
+};
 
 const twilioProbe: Probe = async ({ credentials, signal }) => {
   const accountSid = requireCredential(credentials, "twilio", "accountSid");
@@ -398,7 +396,7 @@ const probes = {
     elevenlabs: elevenLabsProbe,
     gemini: geminiProbe("gemini"),
     assembly: assemblyProbe,
-    "azure-speech": azureSpeechProbe("azure-speech"),
+    "azure-speech": azureSpeechProbe,
   },
   llm: {
     anthropic: anthropicProbe,
@@ -420,7 +418,7 @@ const probes = {
     cartesia: cartesiaProbe,
     deepgram: deepgramProbe,
     openai: openAiProbe,
-    azuretts: azureSpeechProbe("azuretts"),
+    "azure-speech": azureSpeechProbe,
   },
   telephony: {
     twilio: twilioProbe,

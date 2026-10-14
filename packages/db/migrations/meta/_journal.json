@@ -78,6 +78,13 @@
       "when": 1791925261301,
       "tag": "0010_call_transferred_to",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1791943903469,
+      "tag": "0011_unify_azure_speech_id",
+      "breakpoints": true
     }
   ]
 }

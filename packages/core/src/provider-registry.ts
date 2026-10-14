@@ -550,7 +550,7 @@ export const ttsProviders = [
   },
   {
     kind: "tts",
-    id: "azuretts",
+    id: "azure-speech",
     name: "Azure Speech",
     runnable: false,
     streaming: true,

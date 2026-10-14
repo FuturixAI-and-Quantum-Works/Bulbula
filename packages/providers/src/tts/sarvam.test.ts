@@ -4,7 +4,13 @@ import type { SynthesizerConfig } from "@voxai/core";
 import { bytesToBase64 } from "../audio";
 import type { SynthesizerSession } from "../types";
 import { z } from "zod";
-import { FakeWebSocket, installFakeWebSocket, onlySocket, settle, take } from "../testing/fake-socket";
+import {
+  FakeWebSocket,
+  installFakeWebSocket,
+  onlySocket,
+  settle,
+  take,
+} from "../testing/fake-socket";
 import { synthesizerFor } from "./registry";
 import {
   buildConfigMessage,

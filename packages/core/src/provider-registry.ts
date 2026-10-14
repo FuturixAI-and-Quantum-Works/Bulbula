@@ -229,7 +229,7 @@ export const sttProviders = [
     kind: "stt",
     id: "sarvam",
     name: "Sarvam",
-    runnable: false,
+    runnable: true,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [apiKeyField],

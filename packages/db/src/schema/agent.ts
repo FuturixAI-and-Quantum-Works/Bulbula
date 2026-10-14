@@ -55,9 +55,6 @@ export const agent = pgTable(
      */
     archivedAt: timestamp("archived_at", { withTimezone: true }),
 
-    /** The number inbound calls to this agent arrive on, when one is bound. */
-    inboundPhoneNumberId: uuid("inbound_phone_number_id"),
-
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })

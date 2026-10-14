@@ -199,7 +199,6 @@ export type AgentDetail = {
   name: string;
   description: string | null;
   currentVersion: number | null;
-  inboundPhoneNumberId: string | null;
   updatedAt: Date;
   /** The live version's snapshot, or null while the agent is a draft. */
   live: {
@@ -236,7 +235,6 @@ export async function getAgentDetail(
       name: schema.agent.name,
       description: schema.agent.description,
       currentVersion: schema.agent.currentVersion,
-      inboundPhoneNumberId: schema.agent.inboundPhoneNumberId,
       updatedAt: schema.agent.updatedAt,
     })
     .from(schema.agent)

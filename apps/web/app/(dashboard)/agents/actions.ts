@@ -593,10 +593,10 @@ export async function revertAgentToVersion(
 /**
  * Rebinds which number rings this agent.
  *
- * Both sides of the relationship are written in one transaction:
- * `phone_number.inboundAgentId` is what the inbound webhook reads, and
- * `agent.inboundPhoneNumberId` is what the builder shows. Writing one without the
- * other leaves a number that rings an agent the UI says is unbound.
+ * `phone_number.inboundAgentId` is the only record of the binding: the engine routes
+ * an inbound call by it, and the builder derives the selected number from it. This
+ * releases every number currently pointing at the agent before binding the new one,
+ * so a rebind from this page never leaves two numbers ringing the same agent.
  */
 export async function setInboundNumber(
   agentId: string,
@@ -641,11 +641,6 @@ export async function setInboundNumber(
           ),
         );
     }
-
-    await tx
-      .update(schema.agent)
-      .set({ inboundPhoneNumberId: phoneNumberId })
-      .where(and(eq(schema.agent.id, agentId), eq(schema.agent.workspaceId, workspace.id)));
   });
 
   revalidatePath(`/agents/${agentId}`);

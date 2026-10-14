@@ -1,0 +1,1 @@
+ALTER TABLE "agent" DROP COLUMN "inbound_phone_number_id";

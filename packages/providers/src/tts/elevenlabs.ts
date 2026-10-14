@@ -14,6 +14,7 @@ import {
   socketOpen,
   type ProviderRequest,
 } from "../http";
+import { endpointProbe, type CredentialProbe, type RestEndpoint } from "../probe";
 import type {
   Credentials,
   SynthesisEvent,
@@ -48,6 +49,26 @@ import { z } from "zod";
 const PROVIDER_ID = "elevenlabs";
 const WS_BASE = "wss://api.elevenlabs.io/v1/text-to-speech";
 const REST_BASE = "https://api.elevenlabs.io";
+
+/**
+ * ElevenLabs' REST base URL and the header that authenticates against it.
+ *
+ * The one implementation of ElevenLabs' REST auth, shared by `listVoices`, Scribe's
+ * token request and the credential probe. The synthesis socket puts the key in its
+ * query instead, which a probe must never do.
+ */
+export function elevenLabsRestEndpoint(credentials: Credentials): Result<RestEndpoint> {
+  const apiKey = requireCredential(credentials, PROVIDER_ID, "apiKey");
+  if (!apiKey.ok) return apiKey;
+  return ok({ baseUrl: REST_BASE, headers: { "xi-api-key": apiKey.value } });
+}
+
+/** ElevenLabs, for both Scribe and synthesis: the account lookup, which is free. */
+export const elevenLabsCredentialProbe: CredentialProbe = endpointProbe({
+  providerId: PROVIDER_ID,
+  endpoint: elevenLabsRestEndpoint,
+  path: "/v1/user",
+});
 
 // -------------------------------------------------------------- wire schemas
 
@@ -462,15 +483,15 @@ export const elevenLabsSynthesizerAdapter: SynthesizerAdapter = {
     readonly credentials: Credentials;
     readonly signal?: AbortSignal;
   }): Promise<Result<readonly Voice[]>> {
-    const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-    if (!apiKey.ok) return apiKey;
+    const endpoint = elevenLabsRestEndpoint(params.credentials);
+    if (!endpoint.ok) return endpoint;
 
     const request: ProviderRequestDraft = {
       // v1 rather than the paginated v2: the voice picker wants every voice in one
       // list, and a workspace's library is small enough that paging is pure
       // complexity. Worth revisiting if a shared library ever exceeds one page.
-      url: `${REST_BASE}/v1/voices`,
-      headers: { "xi-api-key": apiKey.value },
+      url: `${endpoint.value.baseUrl}/v1/voices`,
+      headers: endpoint.value.headers,
       providerId: PROVIDER_ID,
     };
     // Assigned rather than spread, so an absent signal stays an absent property

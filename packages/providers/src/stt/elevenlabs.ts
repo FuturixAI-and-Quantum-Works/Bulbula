@@ -7,8 +7,9 @@ import {
   type TranscriberConfig,
 } from "@voxai/core";
 import { bytesPerSample, bytesToBase64, convertAudio } from "../audio";
-import { requireCredential, socketMessages, socketOpen } from "../http";
+import { socketMessages, socketOpen } from "../http";
 import { fetchStreamingToken } from "../session-token";
+import { elevenLabsRestEndpoint } from "../tts/elevenlabs";
 import type {
   AudioChunk,
   Credentials,
@@ -269,13 +270,13 @@ export const elevenLabsTranscriberAdapter: TranscriberAdapter = {
     readonly sampleRate: number;
     readonly signal: AbortSignal;
   }): Promise<Result<TranscriberSession>> {
-    const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-    if (!apiKey.ok) return apiKey;
+    const endpoint = elevenLabsRestEndpoint(params.credentials);
+    if (!endpoint.ok) return endpoint;
 
     const token = await fetchStreamingToken({
       url: TOKEN_URL,
       method: "POST",
-      headers: { "xi-api-key": apiKey.value },
+      headers: endpoint.value.headers,
       providerId: PROVIDER_ID,
       signal: params.signal,
     });

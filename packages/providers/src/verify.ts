@@ -21,6 +21,7 @@ import { probeGoogleSpeech } from "./stt/google";
 import { exotelAccountUrl, exotelApiHost, exotelWebhookSecret } from "./telephony/exotel";
 import { cartesiaRestEndpoint } from "./tts/cartesia";
 import { deepgramCredentialProbe } from "./tts/deepgram";
+import { elevenLabsCredentialProbe } from "./tts/elevenlabs";
 import { googleSynthesizerAdapter } from "./tts/google";
 import { vonageAuthorization } from "./telephony/vonage";
 import type { Credentials } from "./types";
@@ -78,18 +79,6 @@ function chatCompletionsProbe(provider: OpenAiCompatibleProvider): Probe {
 }
 
 const openAiProbe = chatCompletionsProbe(compatible.openai);
-
-const elevenLabsProbe: Probe = async ({ credentials, signal }) => {
-  const apiKey = requireCredential(credentials, "elevenlabs", "apiKey");
-  if (!apiKey.ok) return apiKey;
-
-  return probeRequest({
-    url: "https://api.elevenlabs.io/v1/user",
-    headers: { "xi-api-key": apiKey.value },
-    providerId: "elevenlabs",
-    signal,
-  });
-};
 
 /**
  * Gemini, for both the LLM and the live transcription path.
@@ -333,7 +322,7 @@ const probes = {
   stt: {
     deepgram: deepgramCredentialProbe,
     openai: openAiProbe,
-    elevenlabs: elevenLabsProbe,
+    elevenlabs: elevenLabsCredentialProbe,
     gemini: geminiProbe("gemini"),
     assembly: assemblyProbe,
     "azure-speech": azureSpeechProbe,
@@ -358,7 +347,7 @@ const probes = {
     custom: chatCompletionsProbe(compatible.custom),
   },
   tts: {
-    elevenlabs: elevenLabsProbe,
+    elevenlabs: elevenLabsCredentialProbe,
     cartesia: cartesiaProbe,
     deepgram: deepgramCredentialProbe,
     openai: openAiProbe,

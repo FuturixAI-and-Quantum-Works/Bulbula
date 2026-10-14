@@ -24,6 +24,23 @@ export {
 } from "./http";
 
 /**
+ * Fetching URLs a tenant chose.
+ *
+ * Separate from `providerFetch`, which talks to fixed provider hosts (or a model server
+ * the workspace deliberately points at its own network). A knowledge source, a webhook
+ * endpoint, a recording URL or an agent's HTTP tool is a URL someone else picked, so it
+ * goes through a fetch that refuses private, loopback and cloud-metadata addresses.
+ */
+export {
+  guardedFetch,
+  type GuardedRequest,
+  type GuardedResponse,
+  type OutboundPolicy,
+  type ResolveHost,
+} from "./outbound/guarded-fetch";
+export { isBlockedAddress } from "./outbound/blocked-addresses";
+
+/**
  * Credential health checks.
  *
  * Separate from the adapters because a probe is not part of a call: it is a free,

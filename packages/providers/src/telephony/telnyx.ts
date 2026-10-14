@@ -10,6 +10,7 @@ import type {
   MediaSession,
   PlaceCallParams,
   PlacedCall,
+  RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
 } from "./types";
@@ -17,6 +18,7 @@ import {
   decodeBase64Audio,
   encodeBase64Audio,
   fetchParsed,
+  isCredentialedRecordingHost,
   maxListedNumbers,
   providerRequest,
   readHeader,
@@ -92,6 +94,26 @@ function readAuth(credentials: Credentials): Result<TelnyxAuth> {
   const connectionId = requireCredential(credentials, providerId, "connectionId");
   if (!connectionId.ok) return connectionId;
   return ok({ apiKey: apiKey.value, connectionId: connectionId.value });
+}
+
+/**
+ * Telnyx's webhook recording URLs are pre-signed object-store links, and object stores
+ * reject a request carrying a second auth mechanism, so only its own API host gets the key.
+ */
+function authorizeRecording(params: {
+  readonly recordingUrl: string;
+  readonly credentials: Credentials;
+}): Result<RecordingAuthorization> {
+  const credentialed = isCredentialedRecordingHost(
+    params.recordingUrl,
+    providerId,
+    (hostname) => hostname === "api.telnyx.com",
+  );
+  if (!credentialed.ok) return credentialed;
+  if (!credentialed.value) return ok({ kind: "anonymous" });
+  const apiKey = requireCredential(params.credentials, providerId, "apiKey");
+  if (!apiKey.ok) return apiKey;
+  return ok({ kind: "header", authorization: `Bearer ${apiKey.value}` });
 }
 
 function jsonHeaders(apiKey: string) {
@@ -959,6 +981,7 @@ export const telnyxAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
+  authorizeRecording,
   answerIncoming,
   attachMediaSocket,
   listNumbers,

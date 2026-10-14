@@ -10,6 +10,7 @@ import type {
   MediaSession,
   PlaceCallParams,
   PlacedCall,
+  RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
 } from "./types";
@@ -21,6 +22,7 @@ import {
   fetchParsed,
   formParamsRecord,
   groupedFormParams,
+  isCredentialedRecordingHost,
   maxListedNumbers,
   providerRequest,
   readHeader,
@@ -86,6 +88,24 @@ function readAuth(credentials: Credentials): Result<PlivoAuth> {
   const authToken = requireCredential(credentials, providerId, "authToken");
   if (!authToken.ok) return authToken;
   return ok({ authId: authId.value, authToken: authToken.value });
+}
+
+/** Plivo serves recordings from its own hosts (`media.plivo.com`), behind the account's basic auth. */
+function authorizeRecording(params: {
+  readonly recordingUrl: string;
+  readonly credentials: Credentials;
+}): Result<RecordingAuthorization> {
+  const credentialed = isCredentialedRecordingHost(params.recordingUrl, providerId, (hostname) =>
+    hostname.endsWith(".plivo.com"),
+  );
+  if (!credentialed.ok) return credentialed;
+  if (!credentialed.value) return ok({ kind: "anonymous" });
+  const auth = readAuth(params.credentials);
+  if (!auth.ok) return auth;
+  return ok({
+    kind: "header",
+    authorization: basicAuthHeader(auth.value.authId, auth.value.authToken),
+  });
 }
 
 function jsonHeaders(auth: PlivoAuth) {
@@ -1282,6 +1302,7 @@ export const plivoAdapter: TelephonyAdapter = {
   transferCall,
   startRecording,
   parseWebhook,
+  authorizeRecording,
   answerIncoming: async (params) =>
     ok({
       kind: "respond",

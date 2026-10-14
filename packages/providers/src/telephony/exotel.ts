@@ -16,6 +16,7 @@ import type {
   MediaSession,
   PlaceCallParams,
   PlacedCall,
+  RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
 } from "./types";
@@ -25,6 +26,7 @@ import {
   encodeBase64Audio,
   fetchParsed,
   formParamsRecord,
+  isCredentialedRecordingHost,
   providerRequest,
   readHeader,
   safeJsonParse,
@@ -128,6 +130,29 @@ function readAuth(credentials: Credentials): Result<ExotelAuth> {
     apiKey: apiKey.value,
     apiToken: apiToken.value,
     host: host.value,
+  });
+}
+
+/**
+ * Exotel serves some recordings from public object storage and others from its own hosts,
+ * which take the same API key and token as `placeCall`.
+ */
+function authorizeRecording(params: {
+  readonly recordingUrl: string;
+  readonly credentials: Credentials;
+}): Result<RecordingAuthorization> {
+  const credentialed = isCredentialedRecordingHost(
+    params.recordingUrl,
+    providerId,
+    (hostname) => hostname.endsWith(".exotel.com") || hostname.endsWith(".exotel.in"),
+  );
+  if (!credentialed.ok) return credentialed;
+  if (!credentialed.value) return ok({ kind: "anonymous" });
+  const auth = readAuth(params.credentials);
+  if (!auth.ok) return auth;
+  return ok({
+    kind: "header",
+    authorization: basicAuthHeader(auth.value.apiKey, auth.value.apiToken),
   });
 }
 
@@ -773,6 +798,7 @@ export const exotelAdapter: TelephonyAdapter = {
   endCall: () => unsupportedCallControl("end"),
   transferCall: () => unsupportedCallControl("transfer"),
   parseWebhook,
+  authorizeRecording,
   answerIncoming,
   attachMediaSocket,
 };

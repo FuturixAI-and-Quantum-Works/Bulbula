@@ -16,11 +16,13 @@ import type {
   MediaSession,
   PlaceCallParams,
   PlacedCall,
+  RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
 } from "./types";
 import {
   fetchParsed,
+  isCredentialedRecordingHost,
   providerRequest,
   readHeader,
   safeJsonParse,
@@ -155,6 +157,26 @@ export function vonageAuthorization(credentials: Credentials): Result<string> {
   const auth = readAuth(credentials);
   if (!auth.ok) return auth;
   return ok(`Bearer ${vonageJwt(auth.value)}`);
+}
+
+/**
+ * Vonage serves recordings from its own API hosts, and those take the same freshly minted
+ * application JWT as every other Voice API request.
+ */
+function authorizeRecording(params: {
+  readonly recordingUrl: string;
+  readonly credentials: Credentials;
+}): Result<RecordingAuthorization> {
+  const credentialed = isCredentialedRecordingHost(
+    params.recordingUrl,
+    providerId,
+    (hostname) => hostname.endsWith(".nexmo.com") || hostname.endsWith(".vonage.com"),
+  );
+  if (!credentialed.ok) return credentialed;
+  if (!credentialed.value) return ok({ kind: "anonymous" });
+  const authorization = vonageAuthorization(params.credentials);
+  if (!authorization.ok) return authorization;
+  return ok({ kind: "header", authorization: authorization.value });
 }
 
 /** The headers for a JWT-authenticated JSON request. */
@@ -826,6 +848,7 @@ export const vonageAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
+  authorizeRecording,
   answerIncoming,
   attachMediaSocket,
 };

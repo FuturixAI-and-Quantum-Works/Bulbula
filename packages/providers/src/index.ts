@@ -63,6 +63,7 @@ export type {
   MediaSession,
   PlaceCallParams,
   PlacedCall,
+  RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
 } from "./telephony/types";

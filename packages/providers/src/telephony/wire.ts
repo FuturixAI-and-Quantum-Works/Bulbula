@@ -138,6 +138,42 @@ export function basicAuthHeader(username: string, password: string): string {
   return `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
 }
 
+/**
+ * Whether a recording URL is on the carrier's own host, where the account's credentials
+ * belong. Anywhere else (a pre-signed object-store URL, say) gets no credentials, so a
+ * carrier's key never travels to a host the carrier does not run.
+ *
+ * Refuses a carrier host over plain HTTP rather than sending credentials in the clear.
+ */
+export function isCredentialedRecordingHost(
+  recordingUrl: string,
+  providerId: string,
+  isCarrierHost: (hostname: string) => boolean,
+): Result<boolean> {
+  let url: URL;
+  try {
+    url = new URL(recordingUrl);
+  } catch {
+    return err(
+      appError("invalid_input", "The recording URL the carrier reported is not a valid URL.", {
+        details: { provider: providerId },
+        retryable: false,
+      }),
+    );
+  }
+  if (!isCarrierHost(url.hostname.toLowerCase())) return ok(false);
+  if (url.protocol !== "https:") {
+    return err(
+      appError(
+        "invalid_input",
+        "The carrier's recording URL is not HTTPS, so VoxAI will not send the account's credentials to it.",
+        { details: { provider: providerId }, retryable: false },
+      ),
+    );
+  }
+  return ok(true);
+}
+
 // -------------------------------------------------------------------- drafts
 
 /**

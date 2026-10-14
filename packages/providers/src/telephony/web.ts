@@ -14,6 +14,7 @@ import type {
   MediaEvent,
   MediaSession,
   PlacedCall,
+  RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
 } from "./types";
@@ -214,6 +215,16 @@ function parseWebhook(): Result<TelephonyWebhook> {
   );
 }
 
+/** Browser calls have no carrier, so there is never a carrier recording to download. */
+function authorizeRecording(): Result<RecordingAuthorization> {
+  return err(
+    appError("unsupported", "Browser test calls have no carrier recording to download.", {
+      details: { provider: providerId },
+      retryable: false,
+    }),
+  );
+}
+
 // --------------------------------------------------------------- media session
 
 /** One engine-to-browser frame, serialised. */
@@ -309,6 +320,7 @@ export const webAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
+  authorizeRecording,
   /**
    * The client is told where to connect when the call is created, so there is nothing to
    * answer. Not an error, because the engine calls this on a webhook path this provider

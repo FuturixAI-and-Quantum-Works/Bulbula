@@ -172,6 +172,16 @@ export type IncomingCallAnswer =
   | { readonly kind: "respond"; readonly contentType: string; readonly body: string }
   | { readonly kind: "acknowledge" };
 
+/**
+ * How to request a recording the carrier reported.
+ *
+ * `header`: send this `Authorization` value. `anonymous`: send no credentials, because the
+ * URL is pre-signed, public, or not on the carrier's own host, and the account's
+ * credentials must not travel anywhere else.
+ */
+export type RecordingAuthorization =
+  { readonly kind: "header"; readonly authorization: string } | { readonly kind: "anonymous" };
+
 export type TelephonyAdapter = {
   readonly providerId: string;
   readonly audio: AudioProfile;
@@ -248,6 +258,19 @@ export type TelephonyAdapter = {
     /** The exact public URL the provider posted to. Twilio signs it. */
     readonly url: string;
   }) => Result<TelephonyWebhook>;
+
+  /**
+   * How the worker should authorize downloading `recordingUrl`.
+   *
+   * Each carrier stores recordings differently, so the adapter decides: which hosts take
+   * the account's credentials, and in which scheme. Returns `Err` when the URL needs
+   * credentials the workspace has not stored (`credential_missing`), when it is not a valid
+   * URL, or when a carrier host is reached over plain HTTP (`invalid_input`).
+   */
+  readonly authorizeRecording: (params: {
+    readonly recordingUrl: string;
+    readonly credentials: Credentials;
+  }) => Result<RecordingAuthorization>;
 
   /**
    * Answers an incoming call and points its media stream at us.

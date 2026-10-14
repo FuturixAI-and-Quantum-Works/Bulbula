@@ -9,6 +9,7 @@ import type {
   MediaSession,
   PlaceCallParams,
   PlacedCall,
+  RecordingAuthorization,
   TelephonyAdapter,
   TelephonyWebhook,
 } from "./types";
@@ -21,6 +22,7 @@ import {
   fetchParsed,
   formParamsRecord,
   groupedFormParams,
+  isCredentialedRecordingHost,
   maxListedNumbers,
   providerRequest,
   unsupportedOperation,
@@ -90,6 +92,23 @@ function readAuth(credentials: Credentials): Result<TwilioAuth> {
 
 function readHeaders(auth: TwilioAuth) {
   return { Authorization: basicAuthHeader(auth.accountSid, auth.authToken) };
+}
+
+/** Twilio serves recordings from its API hosts, behind the account's basic auth. */
+function authorizeRecording(params: {
+  readonly recordingUrl: string;
+  readonly credentials: Credentials;
+}): Result<RecordingAuthorization> {
+  const credentialed = isCredentialedRecordingHost(
+    params.recordingUrl,
+    providerId,
+    (hostname) => hostname === "api.twilio.com" || hostname.endsWith(".twilio.com"),
+  );
+  if (!credentialed.ok) return credentialed;
+  if (!credentialed.value) return ok({ kind: "anonymous" });
+  const auth = readAuth(params.credentials);
+  if (!auth.ok) return auth;
+  return ok({ kind: "header", authorization: readHeaders(auth.value).Authorization });
 }
 
 function writeHeaders(auth: TwilioAuth) {
@@ -990,6 +1009,7 @@ export const twilioAdapter: TelephonyAdapter = {
   endCall,
   transferCall,
   parseWebhook,
+  authorizeRecording,
   answerIncoming: async (params) =>
     ok({
       kind: "respond",

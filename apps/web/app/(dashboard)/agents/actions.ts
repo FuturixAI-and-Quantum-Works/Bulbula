@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, like } from "drizzle-orm";
 import { z } from "zod";
 import { runnableAgentConfigSchema, type AgentConfig } from "@voxai/core";
-import { getDb, schema } from "@voxai/db";
+import { getDb, isUniqueViolation, schema } from "@voxai/db";
 import {
   appendAgentVersion,
   archiveWorkspaceAgent,
@@ -63,29 +63,11 @@ export type AgentMutationResult = { status: "ok" } | { status: "error"; message:
 // -------------------------------------------------------------------- helpers
 
 /**
- * Postgres's unique-violation code, which is how a duplicate agent name arrives.
- *
- * Checked rather than pre-queried because the check-then-insert version has a race
- * that the unique index closes anyway: two tabs saving the same new name would
- * both pass a prior lookup. Narrowed with `in` rather than an assertion, so no
- * `as` is needed to read the driver's own code off the error.
+ * A duplicate agent name arrives as a unique violation on this index. Checked rather
+ * than pre-queried because the check-then-insert version has a race that the unique
+ * index closes anyway: two tabs saving the same new name would both pass a prior lookup.
  */
-const UNIQUE_VIOLATION = "23505";
-
-/**
- * The one field of a `pg` driver error this module reads.
- *
- * Parsed rather than asserted, because a thrown value is exactly the kind of
- * external payload AGENTS.md §4 means: the driver's own type is not in scope here,
- * and `"code" in error` narrows to `unknown` anyway. The catch sites narrow to
- * `Error` first, so this only ever runs on a real thrown error.
- */
-const driverErrorSchema = z.object({ code: z.string() });
-
-function isDuplicateName(cause: Error): boolean {
-  const parsed = driverErrorSchema.safeParse(cause);
-  return parsed.success && parsed.data.code === UNIQUE_VIOLATION;
-}
+const AGENT_NAME_INDEX = "agent_workspace_name_key";
 
 /**
  * Zod issues flattened onto the dotted paths the form uses.
@@ -189,7 +171,7 @@ export async function createAgent(name: string, description: string): Promise<Cr
     revalidatePath("/agents");
     return { status: "created", agentId: created.id };
   } catch (cause) {
-    if (cause instanceof Error && isDuplicateName(cause)) {
+    if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
       return {
         status: "invalid",
         message: "That name is taken.",
@@ -336,7 +318,7 @@ export async function duplicateAgent(agentId: string): Promise<CreateAgentResult
     revalidatePath("/agents");
     return { status: "created", agentId: agentId2 };
   } catch (cause) {
-    if (cause instanceof Error && isDuplicateName(cause)) {
+    if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
       return { status: "error", message: "A copy with that name already exists. Try again." };
     }
     throw new Error(`Failed to duplicate agent ${agentId}`, { cause });
@@ -423,7 +405,7 @@ export async function saveAgent(agentId: string, input: SaveAgentInput): Promise
         return { status: "saved", version: result.version };
     }
   } catch (cause) {
-    if (cause instanceof Error && isDuplicateName(cause)) {
+    if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
       return {
         status: "invalid",
         message: "That name is taken.",

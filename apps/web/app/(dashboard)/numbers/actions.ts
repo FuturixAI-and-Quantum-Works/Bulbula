@@ -2,9 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
-import { z } from "zod";
 import { e164Schema, findProvider, isBindableAgent, telephonyProviderIdSchema } from "@voxai/core";
-import { getCredential, getDb, schema } from "@voxai/db";
+import { getCredential, getDb, isUniqueViolation, schema } from "@voxai/db";
 import { telephonyFor, type CarrierNumber, type TelephonyAdapter } from "@voxai/providers";
 import { loadAgentLifecycleState, pointNumberAtAgent } from "../../../lib/agent-lifecycle";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
@@ -33,20 +32,6 @@ import {
 const adminOnly = "Only an owner or admin can manage numbers.";
 const inAnotherWorkspace = "Another workspace on this VoxAI install already uses this number.";
 const inThisWorkspace = "Already in this workspace.";
-
-const UNIQUE_VIOLATION = "23505";
-const driverErrorSchema = z.object({ code: z.string() });
-
-/** Whether a thrown database error, or the driver error it wraps, is a unique violation. */
-function isUniqueViolation(cause: unknown): boolean {
-  let current: unknown = cause;
-  for (let depth = 0; depth < 3 && current instanceof Error; depth += 1) {
-    const parsed = driverErrorSchema.safeParse(current);
-    if (parsed.success && parsed.data.code === UNIQUE_VIOLATION) return true;
-    current = current.cause;
-  }
-  return false;
-}
 
 type Carrier = {
   readonly id: string;
@@ -180,7 +165,7 @@ async function activateNumber(
         .where(eq(schema.phoneNumber.id, previous.id));
     }
   } catch (cause) {
-    if (!isUniqueViolation(cause)) throw cause;
+    if (!isUniqueViolation(cause, "phone_number_e164_active_key")) throw cause;
     const winner = (await activeWorkspaces([fields.e164])).get(fields.e164);
     return { ok: false, message: winner === workspaceId ? inThisWorkspace : inAnotherWorkspace };
   }

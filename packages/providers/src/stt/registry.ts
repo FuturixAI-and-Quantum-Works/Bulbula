@@ -5,6 +5,7 @@ import { deepgramTranscriberAdapter } from "./deepgram";
 import { elevenLabsTranscriberAdapter } from "./elevenlabs";
 import { geminiTranscriberAdapter } from "./gemini";
 import { openAiTranscriberAdapter } from "./openai";
+import { smallestTranscriberAdapter } from "./smallest";
 
 /**
  * The transcriber adapters, by provider id.
@@ -25,6 +26,7 @@ export const transcriberAdapters = {
   openai: openAiTranscriberAdapter,
   elevenlabs: elevenLabsTranscriberAdapter,
   assembly: assemblyTranscriberAdapter,
+  smallest: smallestTranscriberAdapter,
 } satisfies Readonly<Record<RunnableSttProviderId, TranscriberAdapter>>;
 
 export type ImplementedSttProviderId = keyof typeof transcriberAdapters;

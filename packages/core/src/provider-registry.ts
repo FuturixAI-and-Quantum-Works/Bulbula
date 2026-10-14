@@ -242,7 +242,7 @@ export const sttProviders = [
     kind: "stt",
     id: "smallest",
     name: "Smallest",
-    runnable: false,
+    runnable: true,
     streaming: true,
     autoDetectLanguage: false,
     credentials: [apiKeyField],

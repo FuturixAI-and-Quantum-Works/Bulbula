@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test, type TestContext } from "node:test";
+import { providerKinds, providers, type LlmConfig, type ProviderKind } from "@voxai/core";
 import { z } from "zod";
-import { scriptFetch } from "./testing/fake-fetch";
+import { llmFor } from "./llm/registry";
+import { assemblyAuthorization } from "./stt/assembly";
+import { telephonyFor } from "./telephony/registry";
+import { scriptFetch, type RecordedRequest } from "./testing/fake-fetch";
 import { cartesiaSynthesizerAdapter } from "./tts/cartesia";
 import { synthesizerFor } from "./tts/registry";
-import { verifyCredentials } from "./verify";
+import type { Credentials, LlmEvent } from "./types";
+import { canVerify, verificationUnavailableReason, verifyCredentials } from "./verify";
 
 /**
  * Credential probes: which request each makes, what it needs, and that it authenticates
@@ -189,4 +194,265 @@ test("Exotel probe: a webhook secret the adapter would refuse as too short fails
   assert.ok(!result.ok);
   assert.equal(result.error.code, "invalid_input");
   assert.equal(sent.length, 0);
+});
+
+// ------------------------------------------------------------------ coverage
+
+/** What `verificationUnavailableReason` says for a provider nobody wrote a reason for. */
+const genericReason = verificationUnavailableReason("no-such-provider");
+
+for (const kind of providerKinds) {
+  test(`${kind}: every runnable provider has a probe or a stated reason`, () => {
+    for (const provider of providers[kind].filter((entry) => entry.runnable)) {
+      assert.ok(
+        canVerify(kind, provider.id) ||
+          verificationUnavailableReason(provider.id) !== genericReason,
+        `${kind} ${provider.id} has neither a probe nor a reason`,
+      );
+    }
+  });
+}
+
+// --------------------------------------------- probe and adapter send the same auth
+
+const llmConfig = {
+  provider: "anthropic",
+  model: "test-model",
+  maxTokens: 16,
+  temperature: 0,
+  topP: 1,
+  presencePenalty: 0,
+  frequencyPenalty: 0,
+} satisfies LlmConfig;
+
+/** Runs one LLM adapter until its stream ends; only its first request matters here. */
+async function drainLlm(providerId: string, credentials: Credentials): Promise<void> {
+  const adapter = llmFor(providerId);
+  assert.ok(adapter !== undefined);
+  const events: LlmEvent[] = [];
+  for await (const event of adapter.generate({
+    config: { ...llmConfig, provider: providerId },
+    credentials,
+    messages: [{ role: "user", content: "Hi" }],
+    signal: new AbortController().signal,
+  })) {
+    events.push(event);
+  }
+  assert.ok(events.length > 0);
+}
+
+type AuthParityRow = {
+  readonly providerId: string;
+  readonly kind: ProviderKind;
+  readonly credentials: Credentials;
+  /** The auth-carrying headers, lower-cased as `scriptFetch` records them. */
+  readonly headers: readonly string[];
+  /** The adapter's own REST call, whose first request is compared with the probe's. */
+  readonly adapterCall: (credentials: Credentials) => Promise<void>;
+};
+
+/** Waits for an adapter call whose result does not matter, only the request it sent. */
+async function awaitRequest(call: PromiseLike<unknown> | undefined): Promise<void> {
+  await call;
+}
+
+const authParityRows: readonly AuthParityRow[] = [
+  {
+    providerId: "deepgram",
+    kind: "tts",
+    credentials: { apiKey: "deepgram-test-key" },
+    headers: ["authorization"],
+    adapterCall: async (credentials) =>
+      awaitRequest(synthesizerFor("deepgram")?.listVoices({ credentials })),
+  },
+  {
+    providerId: "elevenlabs",
+    kind: "tts",
+    credentials: { apiKey: "elevenlabs-test-key" },
+    headers: ["xi-api-key"],
+    adapterCall: async (credentials) =>
+      awaitRequest(synthesizerFor("elevenlabs")?.listVoices({ credentials })),
+  },
+  {
+    providerId: "cartesia",
+    kind: "tts",
+    credentials: { apiKey: "cartesia-test-key" },
+    headers: ["authorization", "cartesia-version"],
+    adapterCall: async (credentials) =>
+      awaitRequest(synthesizerFor("cartesia")?.listVoices({ credentials })),
+  },
+  {
+    providerId: "smallest",
+    kind: "tts",
+    credentials: { apiKey: "smallest-test-key" },
+    headers: ["authorization"],
+    adapterCall: async (credentials) =>
+      awaitRequest(synthesizerFor("smallest")?.listVoices({ credentials })),
+  },
+  {
+    providerId: "azure-speech",
+    kind: "tts",
+    credentials: { apiKey: "azure-test-key", region: "westeurope" },
+    headers: ["ocp-apim-subscription-key"],
+    adapterCall: async (credentials) =>
+      awaitRequest(synthesizerFor("azure-speech")?.listVoices({ credentials })),
+  },
+  {
+    providerId: "plivo",
+    kind: "telephony",
+    credentials: { authId: "MAXXXXXXXXXXXXXXXXXX", authToken: "plivo-test-token" },
+    headers: ["authorization"],
+    adapterCall: async (credentials) =>
+      awaitRequest(telephonyFor("plivo")?.listNumbers?.({ credentials })),
+  },
+  {
+    providerId: "telnyx",
+    kind: "telephony",
+    credentials: { apiKey: "KEY_test_not_a_real_key", connectionId: "1234567890" },
+    headers: ["authorization"],
+    adapterCall: async (credentials) =>
+      awaitRequest(telephonyFor("telnyx")?.listNumbers?.({ credentials })),
+  },
+  {
+    providerId: "twilio",
+    kind: "telephony",
+    credentials: { accountSid: "ACtest", authToken: "twilio-test-token" },
+    headers: ["authorization"],
+    adapterCall: async (credentials) =>
+      awaitRequest(telephonyFor("twilio")?.listNumbers?.({ credentials })),
+  },
+  {
+    providerId: "exotel",
+    kind: "telephony",
+    credentials: exotel,
+    headers: ["authorization"],
+    adapterCall: async (credentials) =>
+      awaitRequest(
+        telephonyFor("exotel")?.placeCall({
+          to: "+919876543210",
+          from: "+918030752400",
+          credentials,
+          streamUrl: "wss://engine.voxai.test/media/call-id?token=abc",
+          statusCallbackUrl: "https://engine.voxai.test/webhook/exotel/status",
+          maxDurationSec: 600,
+          ringTimeoutSec: 30,
+          record: false,
+        }),
+      ),
+  },
+  {
+    providerId: "anthropic",
+    kind: "llm",
+    credentials: { apiKey: "anthropic-test-key" },
+    headers: ["x-api-key", "anthropic-version"],
+    adapterCall: async (credentials) => drainLlm("anthropic", credentials),
+  },
+  {
+    providerId: "google",
+    kind: "llm",
+    credentials: { apiKey: "gemini-test-key" },
+    headers: ["x-goog-api-key"],
+    adapterCall: async (credentials) => drainLlm("google", credentials),
+  },
+];
+
+for (const row of authParityRows) {
+  test(`${row.kind} ${row.providerId}: the probe sends the same auth headers as the adapter`, async (t) => {
+    const sent = scriptFetch(t, () => ({ json: {} }));
+
+    const probe = await verifyCredentials({
+      providerId: row.providerId,
+      kind: row.kind,
+      credentials: row.credentials,
+    });
+    assert.deepEqual(probe, { ok: true, value: { status: "verified" } });
+    await row.adapterCall(row.credentials);
+
+    const [probeRequest, adapterRequest] = sent;
+    assert.ok(probeRequest !== undefined && adapterRequest !== undefined);
+    for (const header of row.headers) {
+      assert.ok(probeRequest.headers[header] !== undefined, `probe sends ${header}`);
+      assert.equal(probeRequest.headers[header], adapterRequest.headers[header], header);
+    }
+  });
+}
+
+test("stt assembly: the probe sends assemblyAuthorization's header, which the token request uses", async (t) => {
+  const sent = scriptFetch(t, () => ({ json: {} }));
+  const credentials = { apiKey: "assembly-test-key" };
+
+  const probe = await verifyCredentials({ providerId: "assembly", kind: "stt", credentials });
+  const expected = assemblyAuthorization(credentials);
+
+  assert.deepEqual(probe, { ok: true, value: { status: "verified" } });
+  assert.ok(expected.ok);
+  assert.equal(sent[0]?.headers["authorization"], expected.value["authorization"]);
+});
+
+// ------------------------------------------------------------------- policy
+
+const marker = "marker-not-a-real-key-123";
+
+/**
+ * Every secret field any probe reads, set to the marker. Identifier fields that are part of
+ * a provider's URL by design (Twilio's account SID, Plivo's auth id, Exotel's account SID)
+ * and the URL-valued fields of `custom` and `azure-openai` are given ordinary values.
+ */
+const markedCredentials: Credentials = {
+  apiKey: marker,
+  authToken: marker,
+  apiToken: marker,
+  webhookSecret: `${marker}-${marker}`,
+  signatureSecret: marker,
+  accountSid: "ACtestaccount",
+  authId: "MAtestauthid",
+  subdomain: "api.in.exotel.com",
+  region: "westeurope",
+  endpoint: "https://contoso.openai.azure.com/",
+  baseUrl: "https://llm.example.com/v1",
+  connectionId: "1234567890",
+};
+
+/** gRPC probes that never reach `fetch`, and Vonage, whose key must be a PEM. */
+const skippedForUrlCheck = new Set(["stt:google", "tts:google", "telephony:vonage"]);
+
+test("policy: no probe puts a secret in the URL", async (t) => {
+  const sent: RecordedRequest[] = scriptFetch(t, () => ({ json: {} }));
+  let probed = 0;
+
+  for (const kind of providerKinds) {
+    for (const provider of providers[kind].filter((entry) => entry.runnable)) {
+      if (!canVerify(kind, provider.id) || skippedForUrlCheck.has(`${kind}:${provider.id}`)) {
+        continue;
+      }
+      const before = sent.length;
+      // eslint-disable-next-line no-await-in-loop -- one probe at a time, so each request is attributable
+      const result = await verifyCredentials({
+        providerId: provider.id,
+        kind,
+        credentials: markedCredentials,
+      });
+      assert.deepEqual(
+        result,
+        { ok: true, value: { status: "verified" } },
+        `${kind} ${provider.id}`,
+      );
+      assert.ok(sent.length > before, `${kind} ${provider.id} sent a request`);
+      for (const request of sent.slice(before)) {
+        assert.ok(!request.url.includes(marker), `${kind} ${provider.id}: ${request.url}`);
+      }
+      probed += 1;
+    }
+  }
+  assert.ok(probed > 20, `probed ${probed} providers`);
+});
+
+test("policy: a probe discards the response body", async (t) => {
+  scriptFetch(t, () => ({ json: { account: "should-not-leak" } }));
+  const result = await verifyCredentials({
+    providerId: "deepgram",
+    kind: "stt",
+    credentials: { apiKey: "deepgram-test-key" },
+  });
+  assert.deepEqual(result, { ok: true, value: { status: "verified" } });
 });

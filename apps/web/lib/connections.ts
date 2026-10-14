@@ -4,6 +4,7 @@ import {
   type CredentialField,
   type Provider,
   type ProviderKind,
+  type RunnableProviderIds,
 } from "@voxai/core";
 
 /**
@@ -101,6 +102,11 @@ export function layerFor(kind: ProviderKind) {
   return layer;
 }
 
+/** A runnable provider of one kind, so a starter entry cannot name an id the kind lacks. */
+type RunnableProviderRef = {
+  [Kind in ProviderKind]: { readonly kind: Kind; readonly id: RunnableProviderIds[Kind] };
+}[ProviderKind];
+
 /**
  * The four a first-time user should connect, one per layer.
  *
@@ -112,7 +118,7 @@ export const STARTER_SET = [
   { kind: "stt", id: "deepgram" },
   { kind: "tts", id: "elevenlabs" },
   { kind: "telephony", id: "twilio" },
-] as const satisfies readonly { kind: ProviderKind; id: string }[];
+] as const satisfies readonly RunnableProviderRef[];
 
 export function isStarter(item: Pick<ConnectionItem, "kind" | "id">): boolean {
   return STARTER_SET.some((entry) => entry.kind === item.kind && entry.id === item.id);

@@ -8,7 +8,7 @@
  */
 
 export * as schema from "./schema";
-export { closeDb, getDb, type Database } from "./client";
+export { closeDb, getDb, type Database, type DatabaseExecutor } from "./client";
 
 /**
  * Queries shared by more than one runtime.

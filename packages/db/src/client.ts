@@ -1,4 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
+import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
+import type { PgDatabase } from "drizzle-orm/pg-core";
 import { Pool, type PoolConfig } from "pg";
 import { z } from "zod";
 import * as schema from "./schema";
@@ -101,6 +103,12 @@ export function getDb() {
 }
 
 export type Database = ReturnType<typeof getDb>;
+
+/**
+ * The client or an open transaction. Both extend Drizzle's `PgDatabase`, so a function
+ * typed with this runs inside a caller's transaction or on its own, unchanged.
+ */
+export type DatabaseExecutor = PgDatabase<NodePgQueryResultHKT, typeof schema>;
 
 /**
  * Closes the pool.

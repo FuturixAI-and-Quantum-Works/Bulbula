@@ -102,6 +102,14 @@ export {
   verbositySchema,
 } from "./agent-config";
 
+/** Agent callability. Shared because the engine refuses a call by the same rule the dashboard uses to refuse a campaign. */
+export {
+  type AgentCallability,
+  type AgentLifecycleState,
+  agentCallability,
+  isBindableAgent,
+} from "./agent-lifecycle";
+
 export {
   type CallDirection,
   type CallFilter,

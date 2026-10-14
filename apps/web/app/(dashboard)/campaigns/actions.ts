@@ -5,6 +5,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { createCampaignSchema, type CampaignStatus } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
+import { campaignAgentRefusal } from "../../../lib/campaign-agent";
 import { canTransition, deletableCampaignStatuses } from "../../../lib/campaign-status";
 
 /**
@@ -111,20 +112,24 @@ export async function setCampaignStatus(
   }
 
   // Starting a campaign is the one transition that can fail for a reason outside the
-  // campaign itself: an agent with no saved version cannot be called, and the worker
-  // would dial nothing while the campaign sat in `running` looking healthy.
+  // campaign itself: an archived agent or one with no saved version cannot be called,
+  // and the worker would dial nothing while the campaign sat in `running` looking
+  // healthy.
   if (next === "running") {
     const agentRows = await db
-      .select({ currentVersion: schema.agent.currentVersion })
+      .select({ currentVersion: schema.agent.currentVersion, archivedAt: schema.agent.archivedAt })
       .from(schema.agent)
       .where(and(eq(schema.agent.id, campaign.agentId), eq(schema.agent.workspaceId, workspace.id)))
       .limit(1);
 
-    if (agentRows[0]?.currentVersion === null || agentRows[0] === undefined) {
+    const refusal = campaignAgentRefusal(agentRows[0]);
+    if (refusal !== null) {
       return {
         status: "error",
         message:
-          "This campaign's agent has no saved version yet, so it cannot place calls. Open the agent and save it first.",
+          refusal === "archived"
+            ? "This campaign's agent has been archived, so it cannot place calls."
+            : "This campaign's agent has no saved version yet, so it cannot place calls. Open the agent and save it first.",
       };
     }
 
@@ -312,25 +317,21 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
 
   const db = getDb();
 
-  // The agent must belong to this workspace and be callable. Checked in the query
-  // rather than after it, so another tenant's agent id finds nothing.
+  // The agent must belong to this workspace and be callable. The workspace is checked
+  // in the query rather than after it, so another tenant's agent id finds nothing.
   const agentRows = await db
-    .select({ currentVersion: schema.agent.currentVersion })
+    .select({ currentVersion: schema.agent.currentVersion, archivedAt: schema.agent.archivedAt })
     .from(schema.agent)
     .where(
-      and(
-        eq(schema.agent.id, parsed.data.agentId),
-        eq(schema.agent.workspaceId, workspace.id),
-        isNull(schema.agent.archivedAt),
-      ),
+      and(eq(schema.agent.id, parsed.data.agentId), eq(schema.agent.workspaceId, workspace.id)),
     )
     .limit(1);
 
-  const agent = agentRows[0];
-  if (agent === undefined) {
+  const refusal = campaignAgentRefusal(agentRows[0]);
+  if (refusal === "missing" || refusal === "archived") {
     return { status: "error", message: "That agent does not exist in this workspace." };
   }
-  if (agent.currentVersion === null) {
+  if (refusal === "draft") {
     return {
       status: "error",
       message: "That agent has no saved version yet, so it cannot place calls.",

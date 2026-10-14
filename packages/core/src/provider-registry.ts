@@ -394,7 +394,7 @@ export const llmProviders = [
     kind: "llm",
     id: "sarvam",
     name: "Sarvam",
-    runnable: false,
+    runnable: true,
     tools: true,
     credentials: [apiKeyField],
     docsUrl: "https://dashboard.sarvam.ai",

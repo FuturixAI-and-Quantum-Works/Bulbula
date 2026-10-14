@@ -26,6 +26,7 @@ export const llmAdapters = {
   cerebras: chatCompletionsAdapter(compatible.cerebras),
   xai: chatCompletionsAdapter(compatible.xai),
   mistral: chatCompletionsAdapter(compatible.mistral),
+  sarvam: chatCompletionsAdapter(compatible.sarvam),
   "azure-openai": chatCompletionsAdapter(compatible["azure-openai"]),
   custom: chatCompletionsAdapter(compatible.custom),
 } satisfies Readonly<Record<RunnableLlmProviderId, LlmAdapter>>;

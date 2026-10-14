@@ -115,6 +115,14 @@ export const openAiCompatibleProviders = {
     baseUrl: "https://api.mistral.ai/v1",
     requestsStreamUsage: false,
   }),
+  // No `stream_options`: Sarvam's reference does not list the field. Sarvam has no
+  // `/models` list either, so `verify.ts` probes with a one-token completion here.
+  sarvam: hosted({
+    providerId: "sarvam",
+    baseUrl: "https://api.sarvam.ai/v1",
+    requestsStreamUsage: false,
+    verifyPath: "/chat/completions",
+  }),
   "azure-openai": {
     providerId: "azure-openai",
     requestsStreamUsage: true,

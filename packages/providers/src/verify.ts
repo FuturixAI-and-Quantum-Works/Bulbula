@@ -3,6 +3,7 @@ import {
   ok,
   providerKinds,
   type AppError,
+  type ProviderId,
   type ProviderKind,
   type Result,
   type RunnableLlmProviderId,
@@ -141,9 +142,10 @@ const unsupportedReasons = {
   polly:
     "Amazon requires request signing that VoxAI does not perform outside a call. The credentials are stored and will be used on the next call.",
   sip: "A SIP trunk is negotiated when a call is dialled, so there is nothing to test in advance.",
-  // `satisfies` keeps the literal keys visible rather than widening to
-  // `Record<string, string>`, while still checking every value is a string.
-} satisfies Readonly<Record<string, string>>;
+  // A partial record over the catalogue's ids, so a typo'd or removed id is a compile
+  // error rather than a reason that silently stops matching. `satisfies` keeps the
+  // literal keys visible while checking every value is a string.
+} satisfies Partial<Readonly<Record<ProviderId, string>>>;
 
 /** The fallback explanation, for a provider with no probe and no specific reason. */
 const GENERIC_UNSUPPORTED_REASON =

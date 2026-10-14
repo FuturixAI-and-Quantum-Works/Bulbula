@@ -69,7 +69,7 @@ export type AudioProfile = {
 
 // ------------------------------------------------------------ provider kinds
 
-export const providerKinds = ["stt", "llm", "tts", "telephony"] as const;
+export const providerKinds = ["stt", "llm", "tts", "telephony", "knowledge"] as const;
 export type ProviderKind = (typeof providerKinds)[number];
 
 type ProviderBase = {
@@ -817,9 +817,62 @@ export const telephonyProviders = [
 
 export type TelephonyProviderId = (typeof telephonyProviders)[number]["id"];
 
+// ---------------------------------------------------------------- knowledge
+
+/**
+ * A hosted service that stores a knowledge base's documents and answers searches over
+ * them, in place of the built-in pgvector store. VoxAI still fetches and extracts each
+ * source; the service indexes the text. `KnowledgeBackend` in `knowledge-backend.ts`
+ * is where a base records which one it uses.
+ */
+export type KnowledgeProvider = ProviderBase & { readonly kind: "knowledge" };
+
+export const knowledgeProviders = [
+  {
+    kind: "knowledge",
+    id: "cloudflare-ai-search",
+    name: "Cloudflare AI Search",
+    runnable: false,
+    credentials: [
+      {
+        key: "accountId",
+        label: "Account ID",
+        secret: false,
+        hint: "In the Cloudflare dashboard, on your account's home page under Account details.",
+      },
+      {
+        key: "apiToken",
+        label: "API token",
+        secret: true,
+        hint: "An account API token with the AI Search Edit and AI Search Run permissions.",
+      },
+    ],
+    docsUrl: "https://dash.cloudflare.com/?to=/:account/ai/ai-search",
+  },
+  {
+    kind: "knowledge",
+    id: "supermemory",
+    name: "Supermemory",
+    runnable: false,
+    credentials: [apiKeyField],
+    docsUrl: "https://console.supermemory.ai",
+  },
+  {
+    kind: "knowledge",
+    id: "mem0",
+    name: "Mem0",
+    runnable: false,
+    credentials: [apiKeyField],
+    docsUrl: "https://app.mem0.ai/dashboard/api-keys",
+  },
+] as const satisfies readonly KnowledgeProvider[];
+
+export type KnowledgeProviderId = (typeof knowledgeProviders)[number]["id"];
+
 // ------------------------------------------------------------------ lookups
 
-export type Provider = SttProvider | LlmProvider | TtsProvider | TelephonyProvider;
+export type Provider =
+  SttProvider | LlmProvider | TtsProvider | TelephonyProvider | KnowledgeProvider;
 
 /** Every provider, keyed by kind then id, for a single lookup from config. */
 export const providers = {
@@ -827,6 +880,7 @@ export const providers = {
   llm: llmProviders,
   tts: ttsProviders,
   telephony: telephonyProviders,
+  knowledge: knowledgeProviders,
 } satisfies Record<ProviderKind, readonly Provider[]>;
 
 /** Every provider id in one flat list, for a settings page that lists all of them. */
@@ -835,6 +889,7 @@ export const allProviders: readonly Provider[] = [
   ...llmProviders,
   ...ttsProviders,
   ...telephonyProviders,
+  ...knowledgeProviders,
 ];
 
 /**
@@ -859,9 +914,11 @@ export type RunnableSttProviderId = RunnableIdOf<typeof sttProviders>;
 export type RunnableLlmProviderId = RunnableIdOf<typeof llmProviders>;
 export type RunnableTtsProviderId = RunnableIdOf<typeof ttsProviders>;
 export type RunnableTelephonyProviderId = RunnableIdOf<typeof telephonyProviders>;
+export type RunnableKnowledgeProviderId = RunnableIdOf<typeof knowledgeProviders>;
 
 /** Every provider id in the catalogue, of any kind. */
-export type ProviderId = SttProviderId | LlmProviderId | TtsProviderId | TelephonyProviderId;
+export type ProviderId =
+  SttProviderId | LlmProviderId | TtsProviderId | TelephonyProviderId | KnowledgeProviderId;
 
 /** The runnable ids of each kind, for a table keyed by kind and then by id. */
 export type RunnableProviderIds = {
@@ -869,6 +926,7 @@ export type RunnableProviderIds = {
   readonly llm: RunnableLlmProviderId;
   readonly tts: RunnableTtsProviderId;
   readonly telephony: RunnableTelephonyProviderId;
+  readonly knowledge: RunnableKnowledgeProviderId;
 };
 
 /**
@@ -906,6 +964,7 @@ export const sttProviderIdSchema = z.enum(idsOf(sttProviders));
 export const llmProviderIdSchema = z.enum(idsOf(llmProviders));
 export const ttsProviderIdSchema = z.enum(idsOf(ttsProviders));
 export const telephonyProviderIdSchema = z.enum(idsOf(telephonyProviders));
+export const knowledgeProviderIdSchema = z.enum(idsOf(knowledgeProviders));
 export const providerKindSchema = z.enum(providerKinds);
 export const audioEncodingSchema = z.enum(audioEncodings);
 

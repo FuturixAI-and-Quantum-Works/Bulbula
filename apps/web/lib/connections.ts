@@ -87,6 +87,12 @@ export const LAYERS = [
     short: "Telephony",
     description: "Places and receives the calls themselves.",
   },
+  {
+    kind: "knowledge",
+    title: "Knowledge bases",
+    short: "Knowledge",
+    description: "Stores documents agents look things up in.",
+  },
 ] as const satisfies readonly {
   kind: ProviderKind;
   title: string;

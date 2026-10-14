@@ -6,6 +6,7 @@ import {
   type ProviderId,
   type ProviderKind,
   type Result,
+  type RunnableKnowledgeProviderId,
   type RunnableLlmProviderId,
   type RunnableSttProviderId,
   type RunnableTelephonyProviderId,
@@ -121,6 +122,7 @@ const probes = {
         "Browser calls use your VoxAI session rather than a provider key, so there is nothing to connect.",
     },
   },
+  knowledge: {},
   // Each kind is checked against a record over that kind's runnable ids, so the table is
   // total: a runnable provider with neither a probe nor a stated reason fails typecheck,
   // and so does a key that is not a runnable id of its kind.
@@ -129,6 +131,7 @@ const probes = {
   readonly llm: Readonly<Record<RunnableLlmProviderId, ProbeEntry>>;
   readonly tts: Readonly<Record<RunnableTtsProviderId, ProbeEntry>>;
   readonly telephony: Readonly<Record<RunnableTelephonyProviderId, ProbeEntry>>;
+  readonly knowledge: Readonly<Record<RunnableKnowledgeProviderId, ProbeEntry>>;
 };
 
 /**

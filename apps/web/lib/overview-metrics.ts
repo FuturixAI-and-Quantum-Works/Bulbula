@@ -493,12 +493,20 @@ export type SetupStep = {
   readonly actionLabel: string;
 };
 
+/**
+ * The kinds a workspace needs before it can place a call. A knowledge provider is not one
+ * of them: knowledge bases are optional, and the built-in store needs no provider at all.
+ */
+type RequiredKind = Exclude<ProviderKind, "knowledge">;
+
+const REQUIRED_KINDS = providerKinds.filter((kind): kind is RequiredKind => kind !== "knowledge");
+
 const KIND_NAME = {
   stt: "transcription",
   llm: "a model",
   tts: "speech",
   telephony: "telephony",
-} as const satisfies Record<ProviderKind, string>;
+} as const satisfies Record<RequiredKind, string>;
 
 function listWords(words: readonly string[]): string {
   if (words.length <= 1) return words.join("");
@@ -513,7 +521,7 @@ function listWords(words: readonly string[]): string {
  * undone. The page hides it by testing `isSetupComplete`.
  */
 export function buildSetupSteps(input: SetupInput): readonly SetupStep[] {
-  const missing = providerKinds.filter((kind) => !input.connectedKinds.has(kind));
+  const missing = REQUIRED_KINDS.filter((kind) => !input.connectedKinds.has(kind));
 
   return [
     {

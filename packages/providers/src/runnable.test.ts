@@ -11,6 +11,7 @@ const adapterMaps = {
   llm: llmAdapters,
   tts: synthesizerAdapters,
   telephony: telephonyAdapters,
+  knowledge: {},
 };
 
 for (const kind of providerKinds) {

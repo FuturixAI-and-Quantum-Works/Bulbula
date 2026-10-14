@@ -27,6 +27,8 @@ export {
   type AudioEncoding,
   type AudioProfile,
   type CredentialField,
+  type KnowledgeProvider,
+  type KnowledgeProviderId,
   type LlmProvider,
   type LlmProviderId,
   type Provider,
@@ -38,6 +40,7 @@ export {
   type TelephonyProviderId,
   type TtsProvider,
   type TtsProviderId,
+  type RunnableKnowledgeProviderId,
   type RunnableLlmProviderId,
   type RunnableProviderIds,
   type RunnableSttProviderId,
@@ -50,6 +53,8 @@ export {
   exotelWebhookSecretMinLength,
   findProvider,
   isRunnable,
+  knowledgeProviderIdSchema,
+  knowledgeProviders,
   llmProviderIdSchema,
   llmProviders,
   modelIdSchema,
@@ -80,6 +85,23 @@ export {
   requiresReembedding,
   toStorageVector,
 } from "./embedding";
+
+/**
+ * Where a knowledge base stores its indexed text. Shared because the dashboard writes it
+ * when a base is created and the worker routes ingestion by it.
+ */
+export {
+  type ExternalKnowledgeBackend,
+  type KnowledgeBackend,
+  type KnowledgeBackendColumns,
+  type KnowledgeBackendId,
+  externalKnowledgeBackendIds,
+  knowledgeBackendColumns,
+  knowledgeBackendIds,
+  knowledgeBackendSchema,
+  knowledgeScope,
+  parseKnowledgeBackend,
+} from "./knowledge-backend";
 
 export {
   type AgentConfig,

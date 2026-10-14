@@ -337,6 +337,18 @@ describe("setup checklist", () => {
     assert.equal(steps[0]?.isDone, false);
   });
 
+  it("counts providers done without a knowledge provider", () => {
+    const steps = buildSetupSteps({
+      connectedKinds: allKinds,
+      agentCount: 0,
+      firstAgentId: null,
+      numberCount: 0,
+      callCount: 0,
+    });
+    assert.equal(steps[0]?.isDone, true);
+    assert.doesNotMatch(steps[0]?.detail ?? "", /knowledge/i);
+  });
+
   it("sends the test-call step to the first agent once there is one", () => {
     const steps = buildSetupSteps({
       connectedKinds: allKinds,

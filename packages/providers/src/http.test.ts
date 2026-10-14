@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { providerFetch, socketMessages, type SocketFrame } from "./http";
+import type { Duplex } from "node:stream";
+import {
+  openSocketWithHeaders,
+  providerFetch,
+  socketMessages,
+  socketOpen,
+  type SocketFrame,
+} from "./http";
 
 describe("providerFetch rejection copy", () => {
   it("points a rejected credential at Connections, where providers live", async () => {
@@ -23,6 +31,40 @@ describe("providerFetch rejection copy", () => {
         );
       }
     } finally {
+      server.close();
+    }
+  });
+});
+
+describe("openSocketWithHeaders", () => {
+  it("sends the headers on the handshake and opens", async () => {
+    const seen: (string | undefined)[] = [];
+    const upgraded: Duplex[] = [];
+    const server = createServer();
+    server.on("upgrade", (request, socket) => {
+      seen.push(request.headers.authorization);
+      upgraded.push(socket);
+      const accept = createHash("sha1")
+        .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64");
+      socket.write(
+        `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      // SAFETY: the server listens on a TCP port, so `address()` is an AddressInfo, not a pipe string.
+      const { port } = server.address() as AddressInfo;
+      const socket = openSocketWithHeaders(`ws://127.0.0.1:${port}/`, {
+        Authorization: "Bearer test-key",
+      });
+      const opened = await socketOpen(socket, "acme");
+
+      assert.equal(opened.ok, true);
+      assert.deepEqual(seen, ["Bearer test-key"]);
+    } finally {
+      // An upgraded socket leaves the server's tracking, so `server.close` alone waits on it.
+      for (const socket of upgraded) socket.destroy();
       server.close();
     }
   });

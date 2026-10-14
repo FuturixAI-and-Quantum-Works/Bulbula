@@ -376,6 +376,30 @@ export function socketMessages(
   };
 }
 
+type HeaderSocketConstructor = new (
+  url: string,
+  init: { readonly headers: Readonly<Record<string, string>> },
+) => WebSocket;
+
+/**
+ * Opens a WebSocket that sends `headers` on its handshake, for a provider that
+ * authenticates there rather than through a subprotocol or the query string.
+ *
+ * Browsers cannot do this, so the standard constructor type has no such argument.
+ * Node's global `WebSocket` is undici's, which accepts `{ headers }` as its second
+ * argument and sends them.
+ */
+export function openSocketWithHeaders(
+  url: string,
+  headers: Readonly<Record<string, string>>,
+): WebSocket {
+  // SAFETY: on Node the global is undici's `WebSocket`, whose constructor takes
+  // `string | string[] | WebSocketInit`, and `WebSocketInit.headers` is a header
+  // record. This names that signature; the DOM lib only declares the browser's.
+  const NodeWebSocket = WebSocket as typeof WebSocket & HeaderSocketConstructor;
+  return new NodeWebSocket(url, { headers });
+}
+
 /**
  * A socket whose handshake can be awaited. `MessageSocket` plus listener removal,
  * which `socketOpen` needs so its one-shot handlers do not outlive the handshake.

@@ -216,7 +216,7 @@ export const sttProviders = [
     // Not plain `azure`, which would share a credential row with Azure OpenAI.
     id: "azure-speech",
     name: "Azure Speech",
-    runnable: false,
+    runnable: true,
     streaming: true,
     autoDetectLanguage: true,
     credentials: [

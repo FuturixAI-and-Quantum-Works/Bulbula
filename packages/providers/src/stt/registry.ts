@@ -1,6 +1,7 @@
 import type { RunnableSttProviderId } from "@voxai/core";
 import type { TranscriberAdapter } from "../types";
 import { assemblyTranscriberAdapter } from "./assembly";
+import { azureTranscriberAdapter } from "./azure";
 import { deepgramTranscriberAdapter } from "./deepgram";
 import { elevenLabsTranscriberAdapter } from "./elevenlabs";
 import { geminiTranscriberAdapter } from "./gemini";
@@ -25,6 +26,7 @@ export const transcriberAdapters = {
   openai: openAiTranscriberAdapter,
   elevenlabs: elevenLabsTranscriberAdapter,
   assembly: assemblyTranscriberAdapter,
+  "azure-speech": azureTranscriberAdapter,
 } satisfies Readonly<Record<RunnableSttProviderId, TranscriberAdapter>>;
 
 export type ImplementedSttProviderId = keyof typeof transcriberAdapters;

@@ -29,7 +29,7 @@ import { getProviderUsage, usageKey } from "../lib/provider-usage";
  *
  * ## One query each, not one per provider
  *
- * The page lists every runnable provider in four layers. Reading credentials and usage
+ * The page lists every runnable provider in five layers. Reading credentials and usage
  * once and joining in memory keeps that at three round trips whatever the catalogue
  * grows to.
  */
@@ -74,7 +74,7 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
     <PageBody>
       <PageHeader
         title="Connections"
-        description="The accounts VoxAI uses to place a call: a model, transcription, a voice and a carrier."
+        description="The accounts VoxAI uses to place a call: a model, transcription, a voice and a carrier. A hosted knowledge store is optional."
       />
 
       <ConnectionsSummary items={items} />

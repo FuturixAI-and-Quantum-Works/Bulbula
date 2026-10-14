@@ -61,6 +61,10 @@ export type ComingSoonItem = {
  * The model comes first because it is the part with the most choice, and telephony
  * comes after the two speech layers because it is the one that needs an account
  * outside the product. `short` is the noun a summary uses; `title` heads the group.
+ *
+ * `isRequired` is whether a call cannot be placed without the layer. Knowledge is the
+ * one that is not: the built-in store needs no account, so a workspace with no hosted
+ * store is complete, and the summary must not count it as missing.
  */
 export const LAYERS = [
   {
@@ -68,37 +72,62 @@ export const LAYERS = [
     title: "Language models",
     short: "Model",
     description: "Decides what the agent says next.",
+    isRequired: true,
   },
   {
     kind: "stt",
     title: "Speech-to-text",
     short: "Transcription",
     description: "Turns what the caller says into text, as they say it.",
+    isRequired: true,
   },
   {
     kind: "tts",
     title: "Voice",
     short: "Voice",
     description: "Turns the agent's replies into audio.",
+    isRequired: true,
   },
   {
     kind: "telephony",
     title: "Telephony",
     short: "Telephony",
     description: "Places and receives the calls themselves.",
+    isRequired: true,
   },
   {
     kind: "knowledge",
     title: "Knowledge bases",
     short: "Knowledge",
     description: "Stores documents agents look things up in.",
+    isRequired: false,
   },
 ] as const satisfies readonly {
   kind: ProviderKind;
   title: string;
   short: string;
   description: string;
+  isRequired: boolean;
 }[];
+
+/**
+ * How many connected providers each layer has, and whether the layers a call needs are
+ * all covered. An optional layer shows its count but never holds `isComplete` back.
+ */
+export function layerCoverage(items: readonly Pick<ConnectionItem, "kind" | "isConnected">[]) {
+  const layers = LAYERS.map((layer) => ({
+    layer,
+    connectedCount: items.filter((item) => item.kind === layer.kind && item.isConnected).length,
+  }));
+  const required = layers.filter((entry) => entry.layer.isRequired);
+  const readyCount = required.filter((entry) => entry.connectedCount > 0).length;
+  return {
+    layers,
+    readyCount,
+    requiredCount: required.length,
+    isComplete: readyCount === required.length,
+  };
+}
 
 export function layerFor(kind: ProviderKind) {
   const layer = LAYERS.find((candidate) => candidate.kind === kind);
@@ -237,6 +266,24 @@ export function matchesQuery(
 /** "1 agent", "3 agents". */
 export function pluralize(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * What disconnecting breaks, as a clause to follow "Disconnecting deletes the stored
+ * key". Null when nothing depends on the provider. A knowledge store's dependants are
+ * the bases kept in it, not agents.
+ */
+export function disconnectConsequence(
+  item: Pick<ConnectionItem, "kind" | "agentCount" | "knowledgeBaseCount">,
+): string | null {
+  if (item.kind === "knowledge") {
+    if (item.knowledgeBaseCount === 0) return null;
+    const bases = item.knowledgeBaseCount === 1 ? "the knowledge base" : "the knowledge bases";
+    return `${bases} stored here cannot index or remove pages until it is reconnected`;
+  }
+  if (item.agentCount === 0) return null;
+  const agents = item.agentCount === 1 ? "the agent" : "the agents";
+  return `${agents} using it will stop working until it is reconnected`;
 }
 
 /**

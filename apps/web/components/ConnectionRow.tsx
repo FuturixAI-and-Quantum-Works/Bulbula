@@ -10,7 +10,13 @@ import {
   testCredential,
   type TestConnectionResult,
 } from "../app/(dashboard)/connections/actions";
-import { connectionState, layerFor, usageSummary, type ConnectionItem } from "../lib/connections";
+import {
+  connectionState,
+  disconnectConsequence,
+  layerFor,
+  usageSummary,
+  type ConnectionItem,
+} from "../lib/connections";
 
 /**
  * One provider as a compact row: its name, its state, who depends on it, and the two
@@ -58,6 +64,7 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
   const target = { kind: item.kind, provider: item.id } as const;
   const hasNoFields = item.fields.length === 0;
   const usage = usageSummary(item);
+  const consequence = disconnectConsequence(item);
 
   /*
     A failed test run on this page is shown as failed even before the server's stored
@@ -242,9 +249,7 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
               <Row gap="sm" justify="between" align="center">
                 <Text size="xs" tone="subtle">
                   Disconnecting deletes the stored key
-                  {item.agentCount > 0
-                    ? `, and ${item.agentCount === 1 ? "the agent" : "the agents"} using it will stop working until it is reconnected.`
-                    : "."}
+                  {consequence === null ? "." : `, and ${consequence}.`}
                 </Text>
                 <Button
                   size="sm"

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { providerKinds, type ProviderKind } from "@voxai/core";
 import {
   comingSoonItems,
   connectedFirst,
   connectionState,
+  disconnectConsequence,
+  layerCoverage,
   matchesQuery,
   orderLayer,
   otherKindsServedBy,
@@ -109,6 +112,61 @@ describe("usageSummary", () => {
       "No knowledge base stored here yet",
     );
     assert.equal(usageSummary({ ...store, isConnected: false, knowledgeBaseCount: 0 }), null);
+  });
+});
+
+/** One connected provider per layer named, none elsewhere. */
+function connectedIn(...kinds: readonly ProviderKind[]) {
+  return providerKinds.map((kind) => ({ kind, isConnected: kinds.includes(kind) }));
+}
+
+describe("layerCoverage", () => {
+  it("counts a workspace with no hosted knowledge store as complete", () => {
+    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "telephony"));
+    assert.equal(coverage.isComplete, true);
+    assert.equal(coverage.readyCount, 4);
+    assert.equal(coverage.requiredCount, 4);
+  });
+
+  it("still lists the knowledge layer, with its own count", () => {
+    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "telephony", "knowledge"));
+    const knowledge = coverage.layers.find((entry) => entry.layer.kind === "knowledge");
+    assert.equal(knowledge?.connectedCount, 1);
+    assert.equal(coverage.isComplete, true);
+  });
+
+  it("is incomplete while a call layer is missing, whatever knowledge says", () => {
+    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "knowledge"));
+    assert.equal(coverage.isComplete, false);
+    assert.equal(coverage.readyCount, 3);
+  });
+});
+
+describe("disconnectConsequence", () => {
+  it("names the agents that stop working", () => {
+    assert.equal(
+      disconnectConsequence({ kind: "llm", agentCount: 1, knowledgeBaseCount: 0 }),
+      "the agent using it will stop working until it is reconnected",
+    );
+    assert.equal(
+      disconnectConsequence({ kind: "llm", agentCount: 2, knowledgeBaseCount: 0 }),
+      "the agents using it will stop working until it is reconnected",
+    );
+  });
+
+  it("names the knowledge bases kept in a store, not agents", () => {
+    assert.equal(
+      disconnectConsequence({ kind: "knowledge", agentCount: 0, knowledgeBaseCount: 2 }),
+      "the knowledge bases stored here cannot index or remove pages until it is reconnected",
+    );
+  });
+
+  it("says nothing when nothing depends on it", () => {
+    assert.equal(disconnectConsequence({ kind: "tts", agentCount: 0, knowledgeBaseCount: 3 }), null);
+    assert.equal(
+      disconnectConsequence({ kind: "knowledge", agentCount: 0, knowledgeBaseCount: 0 }),
+      null,
+    );
   });
 });
 

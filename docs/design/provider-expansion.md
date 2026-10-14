@@ -33,6 +33,11 @@ ASR, LLM and TTS, and one Azure Speech key and region covers ASR and TTS.
 - **Smallest authenticates with a header on the WebSocket handshake.** Node's built-in
   `WebSocket` sends custom headers (measured on Node 26 against a local server). Sarvam's
   sockets take the key as a subprotocol instead.
+- **The engine declares the speech SDKs as its own dependencies.** `apps/engine/build.mjs`
+  keeps external only the packages the engine's manifest names, and the Google clients fail
+  at import when bundled (`Dynamic require of "events" is not supported`). The web app needs
+  no such entry: Turbopack externalises them through `serverExternalPackages` and links them
+  into `.next/node_modules`.
 
 ## Test after implementation
 
@@ -76,6 +81,9 @@ Each item names the assumption the adapter makes today.
       transcriber's keywords are not sent yet.
 - [ ] Odia is `od-IN` on Bulbul and `or-IN` on Saaras, per each reference. Each adapter maps
       the BCP 47 `or` to its own code.
+- [ ] When Sarvam closes the TTS socket on its own, the adapter reports one error and opens a
+      new socket on the next utterance. Check what closes it besides the one-minute idle
+      limit the keepalive covers.
 
 ### Smallest
 
@@ -110,7 +118,11 @@ Each item names the assumption the adapter makes today.
 - [ ] ASR accepts 8 kHz PCM through the SDK's push stream. The adapter upsamples to 16 kHz
       today, which is the rate Microsoft documents. Pushing 8 kHz would halve the bytes sent.
 - [ ] Time to first audio from the SDK's synthesizer on a phone call, since it synthesises one
-      utterance at a time.
+      utterance at a time. The adapter queues a flush behind the one in progress, because the
+      SDK synthesizer hands audio to a single callback.
+- [ ] Azure needs a full locale (`hi-IN`) and refuses a bare `hi`. The adapters map a bare tag
+      to a default locale (`en` to `en-US`, `pt` to `pt-BR`, `ar` to `ar-SA`, the Indian
+      languages to `-IN`) and leave out a language they have no locale for.
 - [ ] The SDK's `speakAsync` with a text-streaming `SpeechSynthesisRequest` (in preview in
       1.52) starts speaking before the sentence is complete. If it works, it removes the
       per-utterance wait above.

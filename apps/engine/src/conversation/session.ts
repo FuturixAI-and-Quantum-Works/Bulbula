@@ -1412,6 +1412,13 @@ class Session {
   }
 
   private beginSpeaking(phase: "welcome" | "speaking" = "speaking"): void {
+    // The agent starting from silence while the caller is still mid-utterance is the agent
+    // cutting in: `agentInterruptedUser`, "almost always a sign that endpointing is too
+    // aggressive". Only from silence, so the second pass of a tool-using turn is not counted
+    // twice, and never for the greeting, which no endpointing decision started.
+    if (phase === "speaking" && this.bargeIn.phase === "idle" && this.endpointing.isSpeaking) {
+      this.agentInterruptedUser += 1;
+    }
     this.isForwarding = true;
     this.isAwaitingAudio = true;
     const decision = reduceBargeIn(this.bargeInConfig, this.bargeIn, {

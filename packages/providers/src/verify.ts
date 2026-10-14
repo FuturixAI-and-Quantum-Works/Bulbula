@@ -433,6 +433,7 @@ const probes = {
     deepgram: deepgramProbe,
     openai: openAiProbe,
     "azure-speech": azureSpeechProbe,
+    smallest: smallestProbe,
   },
   telephony: {
     twilio: twilioProbe,

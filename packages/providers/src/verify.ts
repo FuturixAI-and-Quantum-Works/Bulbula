@@ -12,6 +12,7 @@ import {
 } from "@voxai/core";
 import { azureCredentials } from "./azure-speech";
 import { requireCredential } from "./http";
+import { geminiCredentialProbe } from "./llm/gemini";
 import { endpointProbe, probeRequest, type CredentialProbe as Probe } from "./probe";
 import {
   openAiCompatibleProviders as compatible,
@@ -79,26 +80,6 @@ function chatCompletionsProbe(provider: OpenAiCompatibleProvider): Probe {
 }
 
 const openAiProbe = chatCompletionsProbe(compatible.openai);
-
-/**
- * Gemini, for both the LLM and the live transcription path.
- *
- * `x-goog-api-key` rather than the `?key=` query parameter every Gemini example
- * uses, for the reason at the top of this file.
- */
-function geminiProbe(providerId: string): Probe {
-  return async ({ credentials, signal }) => {
-    const apiKey = requireCredential(credentials, providerId, "apiKey");
-    if (!apiKey.ok) return apiKey;
-
-    return probeRequest({
-      url: "https://generativelanguage.googleapis.com/v1beta/models",
-      headers: { "x-goog-api-key": apiKey.value },
-      providerId,
-      signal,
-    });
-  };
-}
 
 const anthropicProbe: Probe = async ({ credentials, signal }) => {
   const apiKey = requireCredential(credentials, "anthropic", "apiKey");
@@ -323,7 +304,7 @@ const probes = {
     deepgram: deepgramCredentialProbe,
     openai: openAiProbe,
     elevenlabs: elevenLabsCredentialProbe,
-    gemini: geminiProbe("gemini"),
+    gemini: geminiCredentialProbe("gemini"),
     assembly: assemblyProbe,
     "azure-speech": azureSpeechProbe,
     sarvam: sarvamProbe,
@@ -332,7 +313,7 @@ const probes = {
   },
   llm: {
     anthropic: anthropicProbe,
-    google: geminiProbe("google"),
+    google: geminiCredentialProbe("google"),
     openai: openAiProbe,
     groq: chatCompletionsProbe(compatible.groq),
     openrouter: chatCompletionsProbe(compatible.openrouter),

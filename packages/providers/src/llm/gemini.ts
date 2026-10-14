@@ -1,5 +1,13 @@
-import { appError, jsonValueSchema, type JsonValue, type LlmConfig } from "@voxai/core";
+import {
+  appError,
+  jsonValueSchema,
+  ok,
+  type JsonValue,
+  type LlmConfig,
+  type Result,
+} from "@voxai/core";
 import { requireCredential } from "../http";
+import { endpointProbe, type CredentialProbe, type RestEndpoint } from "../probe";
 import { openEventStream, schemaError, sseLines } from "../sse";
 import type {
   Credentials,
@@ -33,6 +41,39 @@ import { z } from "zod";
 
 const PROVIDER_ID = "google";
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+
+/**
+ * Gemini's REST base URL and the header that authenticates against it.
+ *
+ * The one implementation of Gemini's REST auth, shared by the streaming request and
+ * the credential probe. `providerId` names the provider in a missing-key error:
+ * `"google"` for the LLM, `"gemini"` for live transcription.
+ */
+export function geminiRestEndpoint(
+  credentials: Credentials,
+  providerId: string,
+): Result<RestEndpoint> {
+  const apiKey = requireCredential(credentials, providerId, "apiKey");
+  if (!apiKey.ok) return apiKey;
+  return ok({
+    baseUrl: BASE_URL,
+    // A header rather than the `?key=` query parameter every Gemini example uses, so
+    // the key stays out of any URL that might be logged.
+    headers: { "x-goog-api-key": apiKey.value },
+  });
+}
+
+/**
+ * Gemini, for both the LLM and the live transcription path: the model list, which is
+ * free and needs the key.
+ */
+export function geminiCredentialProbe(providerId: string): CredentialProbe {
+  return endpointProbe({
+    providerId,
+    endpoint: (credentials) => geminiRestEndpoint(credentials, providerId),
+    path: "/models",
+  });
+}
 
 // -------------------------------------------------------------- wire schemas
 
@@ -447,9 +488,9 @@ export const geminiLlmAdapter: LlmAdapter = {
     readonly signal: AbortSignal;
   }): AsyncIterable<LlmEvent> {
     return (async function* generateEvents(): AsyncIterable<LlmEvent> {
-      const apiKey = requireCredential(params.credentials, PROVIDER_ID, "apiKey");
-      if (!apiKey.ok) {
-        yield { type: "error", error: apiKey.error };
+      const endpoint = geminiRestEndpoint(params.credentials, PROVIDER_ID);
+      if (!endpoint.ok) {
+        yield { type: "error", error: endpoint.error };
         return;
       }
 
@@ -465,16 +506,11 @@ export const geminiLlmAdapter: LlmAdapter = {
       // `alt=sse` is what makes this streamable. Without it Gemini returns one large
       // JSON array that cannot be read until complete, which loses the entire
       // latency benefit of streaming.
-      const url = `${BASE_URL}/models/${encodeURIComponent(params.config.model)}:streamGenerateContent?alt=sse`;
+      const url = `${endpoint.value.baseUrl}/models/${encodeURIComponent(params.config.model)}:streamGenerateContent?alt=sse`;
 
       const stream = await openEventStream({
         url,
-        headers: {
-          "content-type": "application/json",
-          // A header rather than a query parameter, so the key stays out of any
-          // URL that might be logged.
-          "x-goog-api-key": apiKey.value,
-        },
+        headers: { "content-type": "application/json", ...endpoint.value.headers },
         body,
         signal: params.signal,
         providerId: PROVIDER_ID,

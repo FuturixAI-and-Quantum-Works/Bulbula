@@ -1,14 +1,14 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { e164Schema, findProvider, isBindableAgent, telephonyProviderIdSchema } from "@voxai/core";
-import { getCredential, getDb, isUniqueViolation, schema } from "@voxai/db";
+import { getCredential, isUniqueViolation, schema, type Database } from "@voxai/db";
 import { telephonyFor, type CarrierNumber, type TelephonyAdapter } from "@voxai/providers";
+import { runAction } from "../../../lib/action";
 import { loadAgentLifecycleState, pointNumberAtAgent } from "../../../lib/agent-lifecycle";
-import { canAdminister, requireWorkspace } from "../../../lib/session";
 import { engineWebhookUrl } from "../../../lib/number-routes";
 import {
+  candidateRoute,
   isSameWebhook,
   type ImportCandidate,
   type ImportNumbersResult,
@@ -29,7 +29,10 @@ import {
  * so an id from another tenant is simply not found.
  */
 
-const adminOnly = "Only an owner or admin can manage numbers.";
+const adminOnly = {
+  role: "admin",
+  denied: { status: "error", message: "Only an owner or admin can manage numbers." },
+} as const;
 const inAnotherWorkspace = "Another workspace on this VoxAI install already uses this number.";
 const inThisWorkspace = "Already in this workspace.";
 
@@ -84,9 +87,12 @@ function noListApi(name: string): string {
 }
 
 /** Which workspace, if any, has each number active, across the whole install. */
-async function activeWorkspaces(e164s: readonly string[]): Promise<ReadonlyMap<string, string>> {
+async function activeWorkspaces(
+  db: Database,
+  e164s: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
   if (e164s.length === 0) return new Map();
-  const rows = await getDb()
+  const rows = await db
     .select({ e164: schema.phoneNumber.e164, workspaceId: schema.phoneNumber.workspaceId })
     .from(schema.phoneNumber)
     .where(
@@ -104,9 +110,13 @@ function availability(
 }
 
 /** Null when the agent is a live agent of this workspace, else the message to show. */
-async function agentProblem(workspaceId: string, agentId: string | null): Promise<string | null> {
+async function agentProblem(
+  db: Database,
+  workspaceId: string,
+  agentId: string | null,
+): Promise<string | null> {
   if (agentId === null) return null;
-  return isBindableAgent(await loadAgentLifecycleState(getDb(), { workspaceId, agentId }))
+  return isBindableAgent(await loadAgentLifecycleState(db, { workspaceId, agentId }))
     ? null
     : "That agent is not available in this workspace.";
 }
@@ -131,12 +141,11 @@ type NumberFields = {
  * race turns into a skip here rather than a second active row.
  */
 async function activateNumber(
+  db: Database,
   workspaceId: string,
   fields: NumberFields,
 ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
-  const db = getDb();
-
-  const holder = (await activeWorkspaces([fields.e164])).get(fields.e164);
+  const holder = (await activeWorkspaces(db, [fields.e164])).get(fields.e164);
   if (holder !== undefined) {
     return { ok: false, message: holder === workspaceId ? inThisWorkspace : inAnotherWorkspace };
   }
@@ -166,7 +175,7 @@ async function activateNumber(
     }
   } catch (cause) {
     if (!isUniqueViolation(cause, "phone_number_e164_active_key")) throw cause;
-    const winner = (await activeWorkspaces([fields.e164])).get(fields.e164);
+    const winner = (await activeWorkspaces(db, [fields.e164])).get(fields.e164);
     return { ok: false, message: winner === workspaceId ? inThisWorkspace : inAnotherWorkspace };
   }
 
@@ -177,43 +186,40 @@ async function activateNumber(
 export async function listCarrierNumbers(input: {
   readonly provider: string;
 }): Promise<ListCarrierNumbersResult> {
-  const { workspace } = await requireWorkspace();
-  if (!canAdminister(workspace.role)) return { status: "error", message: adminOnly };
+  return runAction(adminOnly, async ({ db, workspace }): Promise<ListCarrierNumbersResult> => {
+    const resolved = await resolveCarrier(workspace.id, input.provider);
+    if (!resolved.ok) return { status: "error", message: resolved.message };
+    const { carrier } = resolved;
+    if (carrier.adapter.listNumbers === undefined) {
+      return { status: "error", message: noListApi(carrier.name) };
+    }
 
-  const resolved = await resolveCarrier(workspace.id, input.provider);
-  if (!resolved.ok) return { status: "error", message: resolved.message };
-  const { carrier } = resolved;
-  if (carrier.adapter.listNumbers === undefined) {
-    return { status: "error", message: noListApi(carrier.name) };
-  }
+    const listed = await carrier.adapter.listNumbers({ credentials: carrier.credentials });
+    if (!listed.ok) return { status: "error", message: listed.error.message };
 
-  const listed = await carrier.adapter.listNumbers({ credentials: carrier.credentials });
-  if (!listed.ok) return { status: "error", message: listed.error.message };
+    const holders = await activeWorkspaces(
+      db,
+      listed.value.map((number) => number.phoneNumber),
+    );
+    const expectedUrl = engineWebhookUrl(carrier.id, "incoming");
 
-  const holders = await activeWorkspaces(listed.value.map((number) => number.phoneNumber));
-  const expectedUrl = engineWebhookUrl(carrier.id, "incoming");
-
-  return {
-    status: "ok",
-    numbers: listed.value.map((number) => ({
-      providerNumberId: number.providerNumberId,
-      e164: number.phoneNumber,
-      label: number.label,
-      voice: number.capabilities.voice,
-      sms: number.capabilities.sms,
-      route: candidateRoute(number, expectedUrl),
-      availability: availability(holders.get(number.phoneNumber), workspace.id),
-    })),
-  };
-}
-
-function candidateRoute(number: CarrierNumber, expectedUrl: string): ImportCandidate["route"] {
-  if (number.onTrunk) return "trunk";
-  if (number.inboundUrl === null) return "none";
-  return isSameWebhook(number.inboundUrl, expectedUrl) ? "engine" : "elsewhere";
+    return {
+      status: "ok",
+      numbers: listed.value.map((number) => ({
+        providerNumberId: number.providerNumberId,
+        e164: number.phoneNumber,
+        label: number.label,
+        voice: number.capabilities.voice,
+        sms: number.capabilities.sms,
+        route: candidateRoute(number, expectedUrl),
+        availability: availability(holders.get(number.phoneNumber), workspace.id),
+      })),
+    };
+  });
 }
 
 async function importOne(params: {
+  readonly db: Database;
   readonly workspaceId: string;
   readonly carrier: Carrier;
   readonly number: CarrierNumber;
@@ -229,7 +235,7 @@ async function importOne(params: {
     };
   }
 
-  const activated = await activateNumber(params.workspaceId, {
+  const activated = await activateNumber(params.db, params.workspaceId, {
     e164: e164.data,
     provider: carrier.id,
     providerNumberId: number.providerNumberId,
@@ -265,51 +271,53 @@ export async function importNumbers(input: {
   readonly providerNumberIds: readonly string[];
   readonly agentId: string | null;
 }): Promise<ImportNumbersResult> {
-  const { workspace } = await requireWorkspace();
-  if (!canAdminister(workspace.role)) return { status: "error", message: adminOnly };
+  return runAction(adminOnly, async (context): Promise<ImportNumbersResult> => {
+    const { db, workspace } = context;
 
-  const requested = [...new Set(input.providerNumberIds)];
-  if (requested.length === 0) return { status: "error", message: "Pick at least one number." };
+    const requested = [...new Set(input.providerNumberIds)];
+    if (requested.length === 0) return { status: "error", message: "Pick at least one number." };
 
-  const agentMessage = await agentProblem(workspace.id, input.agentId);
-  if (agentMessage !== null) return { status: "error", message: agentMessage };
+    const agentMessage = await agentProblem(db, workspace.id, input.agentId);
+    if (agentMessage !== null) return { status: "error", message: agentMessage };
 
-  const resolved = await resolveCarrier(workspace.id, input.provider);
-  if (!resolved.ok) return { status: "error", message: resolved.message };
-  const { carrier } = resolved;
-  if (carrier.adapter.listNumbers === undefined) {
-    return { status: "error", message: noListApi(carrier.name) };
-  }
-
-  const listed = await carrier.adapter.listNumbers({ credentials: carrier.credentials });
-  if (!listed.ok) return { status: "error", message: listed.error.message };
-  const byId = new Map(listed.value.map((number) => [number.providerNumberId, number]));
-
-  const results: ImportOutcome[] = [];
-  // One at a time, so two requested ids for the same number cannot race each other.
-  for (const providerNumberId of requested) {
-    const number = byId.get(providerNumberId);
-    if (number === undefined) {
-      // The carrier no longer lists it, so its id is the only handle to report it by.
-      results.push({
-        e164: providerNumberId,
-        outcome: "skipped",
-        message: `This number is no longer on the ${carrier.name} account.`,
-      });
-      continue;
+    const resolved = await resolveCarrier(workspace.id, input.provider);
+    if (!resolved.ok) return { status: "error", message: resolved.message };
+    const { carrier } = resolved;
+    if (carrier.adapter.listNumbers === undefined) {
+      return { status: "error", message: noListApi(carrier.name) };
     }
-    // eslint-disable-next-line no-await-in-loop -- see above
-    const outcome = await importOne({
-      workspaceId: workspace.id,
-      carrier,
-      number,
-      agentId: input.agentId,
-    });
-    results.push(outcome);
-  }
 
-  revalidatePath("/numbers");
-  return { status: "ok", results };
+    const listed = await carrier.adapter.listNumbers({ credentials: carrier.credentials });
+    if (!listed.ok) return { status: "error", message: listed.error.message };
+    const byId = new Map(listed.value.map((number) => [number.providerNumberId, number]));
+
+    const results: ImportOutcome[] = [];
+    // One at a time, so two requested ids for the same number cannot race each other.
+    for (const providerNumberId of requested) {
+      const number = byId.get(providerNumberId);
+      if (number === undefined) {
+        // The carrier no longer lists it, so its id is the only handle to report it by.
+        results.push({
+          e164: providerNumberId,
+          outcome: "skipped",
+          message: `This number is no longer on the ${carrier.name} account.`,
+        });
+        continue;
+      }
+      // eslint-disable-next-line no-await-in-loop -- see above
+      const outcome = await importOne({
+        db,
+        workspaceId: workspace.id,
+        carrier,
+        number,
+        agentId: input.agentId,
+      });
+      results.push(outcome);
+    }
+
+    context.revalidate("/numbers");
+    return { status: "ok", results };
+  });
 }
 
 /**
@@ -322,40 +330,44 @@ export async function addNumberManually(input: {
   readonly label?: string;
   readonly agentId: string | null;
 }): Promise<NumberActionResult> {
-  const { workspace } = await requireWorkspace();
-  if (!canAdminister(workspace.role)) return { status: "error", message: adminOnly };
+  return runAction(adminOnly, async (context): Promise<NumberActionResult> => {
+    const { db, workspace } = context;
 
-  const e164 = e164Schema.safeParse(input.e164.trim());
-  if (!e164.success) {
-    return { status: "error", message: "Enter the number in E.164 form, such as +14155550100." };
-  }
+    const e164 = e164Schema.safeParse(input.e164.trim());
+    if (!e164.success) {
+      return {
+        status: "error",
+        message: "Enter the number in E.164 form, such as +14155550100.",
+      };
+    }
 
-  const agentMessage = await agentProblem(workspace.id, input.agentId);
-  if (agentMessage !== null) return { status: "error", message: agentMessage };
+    const agentMessage = await agentProblem(db, workspace.id, input.agentId);
+    if (agentMessage !== null) return { status: "error", message: agentMessage };
 
-  const resolved = await resolveCarrier(workspace.id, input.provider);
-  if (!resolved.ok) return { status: "error", message: resolved.message };
-  if (resolved.carrier.adapter.listNumbers !== undefined) {
-    return {
-      status: "error",
-      message: `Import ${resolved.carrier.name} numbers from the account instead, so VoxAI can point them at the engine.`,
-    };
-  }
+    const resolved = await resolveCarrier(workspace.id, input.provider);
+    if (!resolved.ok) return { status: "error", message: resolved.message };
+    if (resolved.carrier.adapter.listNumbers !== undefined) {
+      return {
+        status: "error",
+        message: `Import ${resolved.carrier.name} numbers from the account instead, so VoxAI can point them at the engine.`,
+      };
+    }
 
-  const label = input.label?.trim();
-  const activated = await activateNumber(workspace.id, {
-    e164: e164.data,
-    provider: resolved.carrier.id,
-    providerNumberId: null,
-    label: label === undefined || label === "" ? null : label,
-    voiceEnabled: true,
-    smsEnabled: false,
-    inboundAgentId: input.agentId,
+    const label = input.label?.trim();
+    const activated = await activateNumber(db, workspace.id, {
+      e164: e164.data,
+      provider: resolved.carrier.id,
+      providerNumberId: null,
+      label: label === undefined || label === "" ? null : label,
+      voiceEnabled: true,
+      smsEnabled: false,
+      inboundAgentId: input.agentId,
+    });
+    if (!activated.ok) return { status: "error", message: activated.message };
+
+    context.revalidate("/numbers");
+    return { status: "ok" };
   });
-  if (!activated.ok) return { status: "error", message: activated.message };
-
-  revalidatePath("/numbers");
-  return { status: "ok" };
 }
 
 /**
@@ -407,112 +419,116 @@ async function carrierNumberFor(
  * aimed elsewhere is theirs.
  */
 export async function removeNumber(numberId: string): Promise<RemoveNumberResult> {
-  const { workspace } = await requireWorkspace();
-  if (!canAdminister(workspace.role)) return { status: "error", message: adminOnly };
+  return runAction(adminOnly, async (context): Promise<RemoveNumberResult> => {
+    const { db, workspace } = context;
 
-  const removed = await getDb()
-    .update(schema.phoneNumber)
-    .set({ releasedAt: new Date(), inboundAgentId: null })
-    .where(
-      and(
-        eq(schema.phoneNumber.id, numberId),
-        eq(schema.phoneNumber.workspaceId, workspace.id),
-        // Conditional, so a second remove does not overwrite when it was removed.
-        isNull(schema.phoneNumber.releasedAt),
-      ),
-    )
-    .returning({
-      e164: schema.phoneNumber.e164,
-      provider: schema.phoneNumber.provider,
-      providerNumberId: schema.phoneNumber.providerNumberId,
+    const removed = await db
+      .update(schema.phoneNumber)
+      .set({ releasedAt: new Date(), inboundAgentId: null })
+      .where(
+        and(
+          eq(schema.phoneNumber.id, numberId),
+          eq(schema.phoneNumber.workspaceId, workspace.id),
+          // Conditional, so a second remove does not overwrite when it was removed.
+          isNull(schema.phoneNumber.releasedAt),
+        ),
+      )
+      .returning({
+        e164: schema.phoneNumber.e164,
+        provider: schema.phoneNumber.provider,
+        providerNumberId: schema.phoneNumber.providerNumberId,
+      });
+
+    const number = removed[0];
+    if (number === undefined) {
+      return { status: "error", message: "That number is not in this workspace." };
+    }
+    // Queued as soon as the row is removed: whatever the carrier says next, the number
+    // is gone from the page.
+    context.revalidate("/numbers");
+
+    const found = await carrierNumberFor(workspace.id, number);
+    if (found.kind === "unsupported") return { status: "ok", carrier: "left_unchanged" };
+    if (found.kind === "error")
+      return { status: "ok", carrier: "reset_failed", message: found.message };
+
+    const expectedUrl = engineWebhookUrl(number.provider, "incoming");
+    if (found.number === undefined || !isSameWebhook(found.number.inboundUrl, expectedUrl)) {
+      return { status: "ok", carrier: "left_unchanged" };
+    }
+
+    const cleared = await found.carrier.adapter.setInboundUrl?.({
+      credentials: found.carrier.credentials,
+      providerNumberId: found.number.providerNumberId,
+      url: null,
     });
-
-  const number = removed[0];
-  if (number === undefined) {
-    return { status: "error", message: "That number is not in this workspace." };
-  }
-  revalidatePath("/numbers");
-
-  const found = await carrierNumberFor(workspace.id, number);
-  if (found.kind === "unsupported") return { status: "ok", carrier: "left_unchanged" };
-  if (found.kind === "error")
-    return { status: "ok", carrier: "reset_failed", message: found.message };
-
-  const expectedUrl = engineWebhookUrl(number.provider, "incoming");
-  if (found.number === undefined || !isSameWebhook(found.number.inboundUrl, expectedUrl)) {
-    return { status: "ok", carrier: "left_unchanged" };
-  }
-
-  const cleared = await found.carrier.adapter.setInboundUrl?.({
-    credentials: found.carrier.credentials,
-    providerNumberId: found.number.providerNumberId,
-    url: null,
+    if (cleared === undefined || (!cleared.ok && cleared.error.code === "unsupported")) {
+      return { status: "ok", carrier: "left_unchanged" };
+    }
+    if (cleared.ok) return { status: "ok", carrier: "reset" };
+    return { status: "ok", carrier: "reset_failed", message: cleared.error.message };
   });
-  if (cleared === undefined || (!cleared.ok && cleared.error.code === "unsupported")) {
-    return { status: "ok", carrier: "left_unchanged" };
-  }
-  if (cleared.ok) return { status: "ok", carrier: "reset" };
-  return { status: "ok", carrier: "reset_failed", message: cleared.error.message };
 }
 
 /** Points a workspace number's carrier webhook at this engine. */
 export async function pointNumberAtEngine(numberId: string): Promise<NumberActionResult> {
-  const { workspace } = await requireWorkspace();
-  if (!canAdminister(workspace.role)) return { status: "error", message: adminOnly };
+  return runAction(adminOnly, async (context): Promise<NumberActionResult> => {
+    const { db, workspace } = context;
 
-  const rows = await getDb()
-    .select({
-      e164: schema.phoneNumber.e164,
-      provider: schema.phoneNumber.provider,
-      providerNumberId: schema.phoneNumber.providerNumberId,
-    })
-    .from(schema.phoneNumber)
-    .where(
-      and(
-        eq(schema.phoneNumber.id, numberId),
-        eq(schema.phoneNumber.workspaceId, workspace.id),
-        isNull(schema.phoneNumber.releasedAt),
-      ),
-    )
-    .limit(1);
-  const number = rows[0];
-  if (number === undefined) {
-    return { status: "error", message: "That number is not in this workspace." };
-  }
+    const rows = await db
+      .select({
+        e164: schema.phoneNumber.e164,
+        provider: schema.phoneNumber.provider,
+        providerNumberId: schema.phoneNumber.providerNumberId,
+      })
+      .from(schema.phoneNumber)
+      .where(
+        and(
+          eq(schema.phoneNumber.id, numberId),
+          eq(schema.phoneNumber.workspaceId, workspace.id),
+          isNull(schema.phoneNumber.releasedAt),
+        ),
+      )
+      .limit(1);
+    const number = rows[0];
+    if (number === undefined) {
+      return { status: "error", message: "That number is not in this workspace." };
+    }
 
-  const adapter = telephonyFor(number.provider);
-  if (adapter?.setInboundUrl === undefined) {
-    return {
-      status: "error",
-      message: `VoxAI cannot set the webhook through ${findProvider("telephony", number.provider)?.name ?? number.provider}. Set it in the carrier's console.`,
-    };
-  }
-  const resolved = await resolveCarrier(workspace.id, number.provider);
-  if (!resolved.ok) return { status: "error", message: resolved.message };
-
-  // Numbers added before import existed may carry no carrier id, so it is looked up by number.
-  let providerNumberId = number.providerNumberId;
-  if (providerNumberId === null) {
-    const found = await carrierNumberFor(workspace.id, number);
-    if (found.kind === "error") return { status: "error", message: found.message };
-    if (found.kind === "unsupported" || found.number === undefined) {
+    const adapter = telephonyFor(number.provider);
+    if (adapter?.setInboundUrl === undefined) {
       return {
         status: "error",
-        message: `${resolved.carrier.name} no longer lists ${number.e164}.`,
+        message: `VoxAI cannot set the webhook through ${findProvider("telephony", number.provider)?.name ?? number.provider}. Set it in the carrier's console.`,
       };
     }
-    providerNumberId = found.number.providerNumberId;
-  }
+    const resolved = await resolveCarrier(workspace.id, number.provider);
+    if (!resolved.ok) return { status: "error", message: resolved.message };
 
-  const pointed = await adapter.setInboundUrl({
-    credentials: resolved.carrier.credentials,
-    providerNumberId,
-    url: engineWebhookUrl(number.provider, "incoming"),
+    // Numbers added before import existed may carry no carrier id, so it is looked up by number.
+    let providerNumberId = number.providerNumberId;
+    if (providerNumberId === null) {
+      const found = await carrierNumberFor(workspace.id, number);
+      if (found.kind === "error") return { status: "error", message: found.message };
+      if (found.kind === "unsupported" || found.number === undefined) {
+        return {
+          status: "error",
+          message: `${resolved.carrier.name} no longer lists ${number.e164}.`,
+        };
+      }
+      providerNumberId = found.number.providerNumberId;
+    }
+
+    const pointed = await adapter.setInboundUrl({
+      credentials: resolved.carrier.credentials,
+      providerNumberId,
+      url: engineWebhookUrl(number.provider, "incoming"),
+    });
+    if (!pointed.ok) return { status: "error", message: pointed.error.message };
+
+    context.revalidate("/numbers");
+    return { status: "ok" };
   });
-  if (!pointed.ok) return { status: "error", message: pointed.error.message };
-
-  revalidatePath("/numbers");
-  return { status: "ok" };
 }
 
 /**
@@ -526,28 +542,30 @@ export async function setInboundAgent(input: {
   /** Null unbinds the number, leaving it in the workspace. */
   readonly agentId: string | null;
 }): Promise<NumberActionResult> {
-  const { workspace } = await requireWorkspace();
+  return runAction(
+    {
+      role: "admin",
+      denied: { status: "error", message: "Only an owner or admin can change routing." },
+    },
+    async (context): Promise<NumberActionResult> => {
+      // The module's agent check is the one that matters: without it a crafted request
+      // could point this workspace's number at another tenant's agent, routing a real
+      // caller into a stranger's prompt.
+      const result = await pointNumberAtAgent(context.db, {
+        workspaceId: context.workspace.id,
+        numberId: input.numberId,
+        agentId: input.agentId,
+      });
 
-  if (!canAdminister(workspace.role)) {
-    return { status: "error", message: "Only an owner or admin can change routing." };
-  }
-
-  // The module's agent check is the one that matters: without it a crafted request could
-  // point this workspace's number at another tenant's agent, routing a real caller into
-  // a stranger's prompt.
-  const result = await pointNumberAtAgent(getDb(), {
-    workspaceId: workspace.id,
-    numberId: input.numberId,
-    agentId: input.agentId,
-  });
-
-  switch (result.status) {
-    case "agent_unavailable":
-      return { status: "error", message: "That agent is not available in this workspace." };
-    case "number_unavailable":
-      return { status: "error", message: "That number is not available in this workspace." };
-    case "bound":
-      revalidatePath("/numbers");
-      return { status: "ok" };
-  }
+      switch (result.status) {
+        case "agent_unavailable":
+          return { status: "error", message: "That agent is not available in this workspace." };
+        case "number_unavailable":
+          return { status: "error", message: "That number is not available in this workspace." };
+        case "bound":
+          context.revalidate("/numbers");
+          return { status: "ok" };
+      }
+    },
+  );
 }

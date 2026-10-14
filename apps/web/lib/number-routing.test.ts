@@ -1,8 +1,35 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isSameWebhook, numberProblems, routeFromWebhook } from "./number-routing";
+import { candidateRoute, isSameWebhook, numberProblems, routeFromWebhook } from "./number-routing";
 
 const expected = "https://engine.example.com/webhook/twilio/incoming";
+
+describe("candidateRoute", () => {
+  it("reports a number a SIP trunk owns as on the trunk, whatever its webhook", () => {
+    assert.equal(candidateRoute({ onTrunk: true, inboundUrl: expected }, expected), "trunk");
+  });
+
+  it("reports a number with no webhook as routed nowhere", () => {
+    assert.equal(candidateRoute({ onTrunk: false, inboundUrl: null }, expected), "none");
+  });
+
+  it("recognises this engine's webhook", () => {
+    assert.equal(
+      candidateRoute({ onTrunk: false, inboundUrl: `${expected}/` }, expected),
+      "engine",
+    );
+  });
+
+  it("reports any other webhook as elsewhere", () => {
+    assert.equal(
+      candidateRoute(
+        { onTrunk: false, inboundUrl: "https://demo.twilio.com/welcome/voice/" },
+        expected,
+      ),
+      "elsewhere",
+    );
+  });
+});
 
 describe("isSameWebhook", () => {
   it("matches the URL the engine expects, ignoring a trailing slash and host case", () => {

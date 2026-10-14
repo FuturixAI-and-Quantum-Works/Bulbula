@@ -1,3 +1,6 @@
+import type { CarrierNumber } from "@voxai/providers";
+import type { ActionResult } from "./action-result";
+
 /**
  * Where a workspace's phone numbers send their inbound calls, as the numbers page and its
  * actions see it.
@@ -98,10 +101,19 @@ export function isSameWebhook(actual: string | null, expected: string): boolean 
   );
 }
 
+/** Where the carrier sends a listed number's calls, for the import dialog. */
+export function candidateRoute(
+  number: Pick<CarrierNumber, "onTrunk" | "inboundUrl">,
+  expectedUrl: string,
+): ImportCandidate["route"] {
+  if (number.onTrunk) return "trunk";
+  if (number.inboundUrl === null) return "none";
+  return isSameWebhook(number.inboundUrl, expectedUrl) ? "engine" : "elsewhere";
+}
+
 // ------------------------------------------------------------- action contracts
 
-export type NumberActionResult =
-  { readonly status: "ok" } | { readonly status: "error"; readonly message: string };
+export type NumberActionResult = ActionResult<{ readonly status: "ok" }>;
 
 /** One number on the carrier account, as the import dialog lists it. */
 export type ImportCandidate = {
@@ -123,9 +135,10 @@ export type ImportCandidate = {
   readonly availability: "available" | "in_this_workspace" | "in_another_workspace";
 };
 
-export type ListCarrierNumbersResult =
-  | { readonly status: "ok"; readonly numbers: readonly ImportCandidate[] }
-  | { readonly status: "error"; readonly message: string };
+export type ListCarrierNumbersResult = ActionResult<{
+  readonly status: "ok";
+  readonly numbers: readonly ImportCandidate[];
+}>;
 
 export type ImportOutcome = {
   readonly e164: string;
@@ -138,9 +151,10 @@ export type ImportOutcome = {
   readonly message?: string;
 };
 
-export type ImportNumbersResult =
-  | { readonly status: "ok"; readonly results: readonly ImportOutcome[] }
-  | { readonly status: "error"; readonly message: string };
+export type ImportNumbersResult = ActionResult<{
+  readonly status: "ok";
+  readonly results: readonly ImportOutcome[];
+}>;
 
 /**
  * Removing a number from VoxAI never releases it at the carrier. `carrier` says what

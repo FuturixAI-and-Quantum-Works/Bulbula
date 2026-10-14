@@ -33,7 +33,8 @@ type QueuedRevalidation = { readonly path: string; readonly type: "layout" | "pa
  * `finally`, so a path queued before a redirect is still revalidated.
  */
 export async function runAction<Result>(
-  access: Access<Result>,
+  // `NoInfer`, so `Result` comes from `run` and a shared `denied` constant cannot narrow it.
+  access: Access<NoInfer<Result>>,
   run: (context: ActionContext) => Promise<Result>,
 ): Promise<Result> {
   const { user, workspace } = await requireWorkspace(access.returnTo);

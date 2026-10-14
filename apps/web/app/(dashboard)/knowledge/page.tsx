@@ -135,7 +135,7 @@ export default async function KnowledgePage() {
                       )
                     ) : (
                       <Text size="sm" tone="danger">
-                        Storage settings are not valid
+                        Storage settings are invalid
                       </Text>
                     )}
                   </Row>

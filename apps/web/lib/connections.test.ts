@@ -157,12 +157,19 @@ describe("disconnectConsequence", () => {
   it("names the knowledge bases kept in a store, not agents", () => {
     assert.equal(
       disconnectConsequence({ kind: "knowledge", agentCount: 0, knowledgeBaseCount: 2 }),
-      "the knowledge bases stored here cannot index or remove pages until it is reconnected",
+      "pages cannot be added to or removed from the knowledge bases stored here until you reconnect",
+    );
+    assert.equal(
+      disconnectConsequence({ kind: "knowledge", agentCount: 0, knowledgeBaseCount: 1 }),
+      "pages cannot be added to or removed from the knowledge base stored here until you reconnect",
     );
   });
 
   it("says nothing when nothing depends on it", () => {
-    assert.equal(disconnectConsequence({ kind: "tts", agentCount: 0, knowledgeBaseCount: 3 }), null);
+    assert.equal(
+      disconnectConsequence({ kind: "tts", agentCount: 0, knowledgeBaseCount: 3 }),
+      null,
+    );
     assert.equal(
       disconnectConsequence({ kind: "knowledge", agentCount: 0, knowledgeBaseCount: 0 }),
       null,

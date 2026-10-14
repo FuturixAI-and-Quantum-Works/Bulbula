@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import {
+  cloudflareNameSchema,
   findProvider,
   knowledgeBackendSchema,
   knowledgeProviders,
@@ -69,6 +70,46 @@ export function knowledgeBackendInput(choice: {
     case "mem0":
       return { provider: choice.id };
   }
+}
+
+/** The message under each Cloudflare field, or null when the field is fine as typed. */
+export type CloudflareSettingErrors = {
+  readonly instance: string | null;
+  readonly namespace: string | null;
+};
+
+/**
+ * Checks the Cloudflare fields against the schema's own rule, so the dialog refuses a
+ * bad name as it is typed instead of after a round trip to the action.
+ *
+ * A blank field is not an error here: a blank instance is simply incomplete, which the
+ * dialog already holds Create back for, and a blank namespace means `default`.
+ */
+export function cloudflareSettingErrors(choice: {
+  readonly instance: string;
+  readonly namespace: string;
+}): CloudflareSettingErrors {
+  return {
+    instance: nameError(choice.instance),
+    namespace: nameError(choice.namespace),
+  };
+}
+
+function nameError(value: string): string | null {
+  if (value.trim() === "") return null;
+  const parsed = cloudflareNameSchema.safeParse(value);
+  return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Enter a valid name.");
+}
+
+/**
+ * Whether a base's backend can take or lose pages now. The built-in store always can; a
+ * hosted one needs its provider's credential connected in this workspace.
+ */
+export function isBackendConnected(
+  backend: KnowledgeBackend,
+  connectedProviderIds: ReadonlySet<string>,
+): boolean {
+  return backend.provider === "builtin" || connectedProviderIds.has(backend.provider);
 }
 
 /** The store's name, for "Stored in …". */

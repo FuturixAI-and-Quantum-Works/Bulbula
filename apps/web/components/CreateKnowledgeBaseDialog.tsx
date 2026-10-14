@@ -13,13 +13,18 @@ import {
   Input,
   RadioGroup,
   Stack,
+  Text,
   Textarea,
   TextLink,
   toast,
 } from "@voxai/ui";
 import type { KnowledgeBackendId } from "@voxai/core";
 import { createKnowledgeBase } from "../app/(dashboard)/knowledge/actions";
-import { knowledgeBackendInput, type KnowledgeBackendOption } from "../lib/knowledge-backends";
+import {
+  cloudflareSettingErrors,
+  knowledgeBackendInput,
+  type KnowledgeBackendOption,
+} from "../lib/knowledge-backends";
 
 /**
  * Creating an empty knowledge base.
@@ -59,7 +64,14 @@ export function CreateKnowledgeBaseDialog({ backendOptions }: CreateKnowledgeBas
   const [isPending, startTransition] = useTransition();
 
   const isCloudflare = backendId === "cloudflare-ai-search";
-  const isComplete = name.trim() !== "" && (!isCloudflare || instance.trim() !== "");
+  const settingErrors = cloudflareSettingErrors({ instance, namespace });
+  const isComplete =
+    name.trim() !== "" &&
+    (!isCloudflare ||
+      (instance.trim() !== "" &&
+        settingErrors.instance === null &&
+        settingErrors.namespace === null));
+  const hasUnavailableOption = backendOptions.some((option) => !option.isAvailable);
 
   function handleBackendChange(value: string): void {
     const chosen = backendOptions.find((option) => option.id === value);
@@ -160,7 +172,7 @@ export function CreateKnowledgeBaseDialog({ backendOptions }: CreateKnowledgeBas
 
           <RadioGroup
             label="Where it's stored"
-            hint="Fixed once the base is created."
+            hint="You can't change this after the base is created."
             name="knowledge-base-backend"
             value={backendId}
             onChange={handleBackendChange}
@@ -168,25 +180,27 @@ export function CreateKnowledgeBaseDialog({ backendOptions }: CreateKnowledgeBas
               value: option.id,
               label: option.name,
               disabled: !option.isAvailable,
-              hint: option.isAvailable ? (
-                BACKEND_HINTS[option.id]
-              ) : (
-                <>
-                  Not connected.{" "}
-                  <TextLink as={Link} href="/connections" variant="inline" tone="accent">
-                    Connect it on the Connections page
-                  </TextLink>{" "}
-                  first.
-                </>
-              ),
+              hint: option.isAvailable
+                ? BACKEND_HINTS[option.id]
+                : `${BACKEND_HINTS[option.id]} Not connected yet.`,
             }))}
           />
+
+          {hasUnavailableOption ? (
+            <Text size="sm" tone="muted">
+              <TextLink as={Link} href="/connections" variant="inline" tone="accent">
+                Connect a store on the Connections page
+              </TextLink>{" "}
+              (this closes the dialog).
+            </Text>
+          ) : null}
 
           {isCloudflare ? (
             <>
               <Field
                 label="AI Search instance"
-                hint="Needs built-in storage, and should hold only this knowledge base."
+                hint="Use an instance with built-in storage that holds only this base. Lowercase letters, digits, hyphens and underscores."
+                error={settingErrors.instance ?? undefined}
                 why="A search covers the whole instance, not one knowledge base, so anything else stored there would show up in this base's results. Create the instance in the Cloudflare dashboard first, with built-in storage."
                 required
               >
@@ -203,7 +217,11 @@ export function CreateKnowledgeBaseDialog({ backendOptions }: CreateKnowledgeBas
                 )}
               </Field>
 
-              <Field label="Namespace" hint="Optional. Leave blank to use default.">
+              <Field
+                label="Namespace"
+                hint={'Optional. Blank uses the "default" namespace.'}
+                error={settingErrors.namespace ?? undefined}
+              >
                 {(control) => (
                   <Input
                     {...control}

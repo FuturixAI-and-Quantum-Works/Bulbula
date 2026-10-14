@@ -31,6 +31,7 @@ import {
   TableHeaderCell,
   TableRow,
   Text,
+  TextLink,
   VisuallyHidden,
 } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
@@ -50,6 +51,7 @@ import {
 import { KnowledgeSearchNotice } from "../../../../components/KnowledgeSearchNotice";
 import {
   canAuthenticateEmbeddings,
+  isBackendConnected,
   knowledgeBackendName,
   usesEmbeddingSettings,
 } from "../../../../lib/knowledge-backends";
@@ -114,16 +116,35 @@ export default async function KnowledgeBaseDetailPage({
   // A row that does not parse is shown as an error, not thrown: the rest of the page is
   // still worth reading, and the base cannot take sources until it is recreated.
   const backend = parseKnowledgeBackend(base);
-  const canAddSources = mayAdminister && backend.ok;
   const showsEmbeddingSettings =
     mayAdminister && backend.ok && usesEmbeddingSettings(backend.value);
+
+  // Provider ids only, no secrets. Read for anyone looking at a hosted base, so the page
+  // can say its store is disconnected, and for an admin shown the embedding form.
+  const needsConnectedProviders =
+    showsEmbeddingSettings || (backend.ok && backend.value.provider !== "builtin");
+  const connected = new Set<string>(
+    needsConnectedProviders
+      ? (await listCredentials({ workspaceId: workspace.id })).map((summary) => summary.provider)
+      : [],
+  );
+  const disconnectedStoreName =
+    backend.ok && !isBackendConnected(backend.value, connected)
+      ? knowledgeBackendName(backend.value)
+      : null;
+  const canAddSources = mayAdminister && backend.ok && disconnectedStoreName === null;
+
+  const emptyDescription = !backend.ok
+    ? "Pages cannot be added to this base. Recreate it with valid storage settings."
+    : disconnectedStoreName !== null
+      ? "Pages cannot be added until the store is reconnected."
+      : mayAdminister
+        ? "Add a page below. Agents will be able to look things up in it."
+        : "An admin can add a page. Agents will be able to look things up in it.";
 
   // Only read for an admin shown the form, and only a built-in base has one.
   const credentialOptions: EmbeddingCredentialOption[] = [];
   if (showsEmbeddingSettings) {
-    const connected = new Set(
-      (await listCredentials({ workspaceId: workspace.id })).map((summary) => summary.provider),
-    );
     const named = new Map<string, string>();
     for (const provider of allProviders) {
       if (
@@ -171,7 +192,15 @@ export default async function KnowledgeBaseDetailPage({
             eyebrow="Knowledge base"
             title={base.name}
             description={base.description ?? presentation.meaning}
-            actions={<Status tone={presentation.tone}>{presentation.label}</Status>}
+            actions={
+              // Unreadable settings outrank the source-derived state: "Empty" or "Ready"
+              // would read as a base that works.
+              backend.ok ? (
+                <Status tone={presentation.tone}>{presentation.label}</Status>
+              ) : (
+                <Status tone="danger">Settings invalid</Status>
+              )
+            }
           />
 
           {backend.ok ? (
@@ -181,7 +210,7 @@ export default async function KnowledgeBaseDetailPage({
               </Text>
               {backend.value.provider === "cloudflare-ai-search" ? (
                 <Text size="sm" tone="subtle" mono>
-                  {backend.value.namespace}/{backend.value.instance}
+                  Instance {backend.value.instance} · Namespace {backend.value.namespace}
                 </Text>
               ) : null}
             </Row>
@@ -192,8 +221,18 @@ export default async function KnowledgeBaseDetailPage({
       <KnowledgeSearchNotice />
 
       {backend.ok ? null : (
-        <Callout tone="danger" title="Storage settings could not be read">
+        <Callout tone="danger" title="Storage settings are invalid">
           {backend.error.message}
+        </Callout>
+      )}
+
+      {disconnectedStoreName === null ? null : (
+        <Callout tone="warning" title={`${disconnectedStoreName} is disconnected`}>
+          Reconnect it on the{" "}
+          <TextLink as={Link} href="/connections" variant="inline" tone="accent">
+            Connections page
+          </TextLink>{" "}
+          to add or remove pages.
         </Callout>
       )}
 
@@ -224,13 +263,7 @@ export default async function KnowledgeBaseDetailPage({
               compact
               icon={<Icon icon={BookOpen01Icon} size="lg" />}
               title="No sources yet"
-              description={
-                !backend.ok
-                  ? "Pages cannot be added until the storage settings are fixed."
-                  : mayAdminister
-                    ? "Add a page below. Agents will be able to look things up in it."
-                    : "An admin can add a page. Agents will be able to look things up in it."
-              }
+              description={emptyDescription}
             />
           ) : (
             <Table caption="Sources in this knowledge base, oldest first">

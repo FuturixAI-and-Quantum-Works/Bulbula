@@ -34,7 +34,11 @@ export function ConnectionsSummary({ items }: ConnectionsSummaryProps) {
             <Status key={layer.kind} size="sm" tone={connectedCount > 0 ? "success" : "neutral"}>
               {layer.short}
               {layer.isRequired ? "" : " (optional)"}:{" "}
-              {connectedCount > 0 ? `${connectedCount} connected` : "none yet"}
+              {connectedCount > 0
+                ? `${connectedCount} connected`
+                : layer.isRequired
+                  ? "none yet"
+                  : "built-in only"}
             </Status>
           ))}
         </Row>

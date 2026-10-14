@@ -95,6 +95,7 @@ export {
   type KnowledgeBackend,
   type KnowledgeBackendColumns,
   type KnowledgeBackendId,
+  cloudflareNameSchema,
   externalKnowledgeBackendIds,
   knowledgeBackendColumns,
   knowledgeBackendIds,

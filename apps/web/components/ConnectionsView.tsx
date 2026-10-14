@@ -74,7 +74,7 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
     <PageBody>
       <PageHeader
         title="Connections"
-        description="The accounts VoxAI uses to place a call: a model, transcription, a voice and a carrier. A hosted knowledge store is optional."
+        description="The accounts VoxAI uses to place a call: a model, transcription, a voice and a carrier. Knowledge stores are optional. Knowledge bases use VoxAI's built-in store unless you choose another."
       />
 
       <ConnectionsSummary items={items} />

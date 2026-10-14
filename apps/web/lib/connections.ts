@@ -279,7 +279,7 @@ export function disconnectConsequence(
   if (item.kind === "knowledge") {
     if (item.knowledgeBaseCount === 0) return null;
     const bases = item.knowledgeBaseCount === 1 ? "the knowledge base" : "the knowledge bases";
-    return `${bases} stored here cannot index or remove pages until it is reconnected`;
+    return `pages cannot be added to or removed from ${bases} stored here until you reconnect`;
   }
   if (item.agentCount === 0) return null;
   const agents = item.agentCount === 1 ? "the agent" : "the agents";

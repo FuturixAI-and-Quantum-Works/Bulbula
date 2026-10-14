@@ -42,7 +42,7 @@ export type KnowledgeBackendId = (typeof knowledgeBackendIds)[number];
  * as 1 to 64 lowercase letters, digits, hyphens and underscores, and the name goes into
  * the request path, so anything else is refused here rather than by a 404 mid-ingest.
  */
-const cloudflareNameSchema = z
+export const cloudflareNameSchema = z
   .string()
   .trim()
   .min(1, "Enter the instance name.")

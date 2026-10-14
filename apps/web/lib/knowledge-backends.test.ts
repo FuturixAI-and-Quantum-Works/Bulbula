@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import { findProvider, knowledgeBackendSchema } from "@voxai/core";
 import {
   canAuthenticateEmbeddings,
+  cloudflareSettingErrors,
+  isBackendConnected,
   knowledgeBackendInput,
   knowledgeBackendName,
   knowledgeBackendOptions,
@@ -59,6 +61,55 @@ describe("knowledgeBackendInput", () => {
       namespace: "support",
       instance: "help",
     });
+  });
+});
+
+describe("cloudflareSettingErrors", () => {
+  it("accepts names the schema accepts, and a blank namespace", () => {
+    assert.deepEqual(cloudflareSettingErrors({ instance: "help_desk-2", namespace: "" }), {
+      instance: null,
+      namespace: null,
+    });
+  });
+
+  it("leaves a blank instance to the incomplete check rather than flagging it", () => {
+    assert.equal(cloudflareSettingErrors({ instance: "  ", namespace: "" }).instance, null);
+  });
+
+  it("refuses what the schema refuses, with the schema's message", () => {
+    const errors = cloudflareSettingErrors({ instance: "Help Desk", namespace: "a/b" });
+    assert.equal(errors.instance, "Use lowercase letters, digits, hyphens and underscores.");
+    assert.equal(errors.namespace, "Use lowercase letters, digits, hyphens and underscores.");
+    assert.equal(
+      cloudflareSettingErrors({ instance: "a".repeat(65), namespace: "" }).instance,
+      "Use 64 characters or fewer.",
+    );
+  });
+
+  it("agrees with the schema on every case above", () => {
+    for (const instance of ["help_desk-2", "Help Desk", "a".repeat(65)]) {
+      const isValid = cloudflareSettingErrors({ instance, namespace: "" }).instance === null;
+      const accepted = knowledgeBackendSchema.safeParse({
+        provider: "cloudflare-ai-search",
+        instance,
+      }).success;
+      assert.equal(isValid, accepted, instance);
+    }
+  });
+});
+
+describe("isBackendConnected", () => {
+  it("is always true for the built-in store and follows the credential for a hosted one", () => {
+    assert.equal(isBackendConnected({ provider: "builtin" }, new Set()), true);
+    assert.equal(isBackendConnected({ provider: "mem0" }, new Set()), false);
+    assert.equal(isBackendConnected({ provider: "mem0" }, new Set(["mem0"])), true);
+    assert.equal(
+      isBackendConnected(
+        { provider: "cloudflare-ai-search", namespace: "default", instance: "help" },
+        new Set(["supermemory"]),
+      ),
+      false,
+    );
   });
 });
 

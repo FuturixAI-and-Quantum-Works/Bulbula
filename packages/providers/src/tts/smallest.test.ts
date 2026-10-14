@@ -62,7 +62,12 @@ async function openSession(encoding: "mulaw" | "linear16" = "mulaw", sampleRate 
 /** Little-endian 16-bit PCM, as Smallest sends it, base64-encoded in a chunk frame. */
 const pcm = new Uint8Array([0x00, 0x10, 0x00, 0xf0, 0x34, 0x12, 0xcc, 0xed]);
 const chunkFrame = (bytes: Uint8Array) =>
-  JSON.stringify({ status: "chunk", session_id: "s", request_id: "r", data: { audio: bytesToBase64(bytes) } });
+  JSON.stringify({
+    status: "chunk",
+    session_id: "s",
+    request_id: "r",
+    data: { audio: bytesToBase64(bytes) },
+  });
 const completeFrame = '{"status":"complete","session_id":"s","request_id":"r","data":{}}';
 
 test("open: the key is a Bearer handshake header, and the idle timeout is the maximum", async () => {
@@ -98,7 +103,11 @@ test("speak and flush: one context per utterance, and every frame continues", as
     language: "hi",
   });
   assert.equal(second?.["context_id"], first?.["context_id"]);
-  assert.deepEqual(close, { context_id: first?.["context_id"], context_close: true, continue: true });
+  assert.deepEqual(close, {
+    context_id: first?.["context_id"],
+    context_close: true,
+    continue: true,
+  });
   assert.notEqual(next?.["context_id"], first?.["context_id"]);
 });
 
@@ -138,7 +147,9 @@ test("events: a sample split across chunks is rejoined before transcoding to mu-
   await settle();
   const mulaw = linear16ToMulaw(new Uint8Array([0xe8, 0x03]));
   assert.deepEqual(
-    (await take(session.events, 2)).map((event) => (event.type === "audio" ? event.chunk.data : event)),
+    (await take(session.events, 2)).map((event) =>
+      event.type === "audio" ? event.chunk.data : event,
+    ),
     [mulaw, mulaw],
   );
 });
@@ -148,7 +159,9 @@ test("events: a sample split across chunks is rejoined on an untouched linear16 
   for (const part of splitSample) socket.receive(chunkFrame(part));
   await settle();
   assert.deepEqual(
-    (await take(session.events, 2)).map((event) => (event.type === "audio" ? [...event.chunk.data] : event)),
+    (await take(session.events, 2)).map((event) =>
+      event.type === "audio" ? [...event.chunk.data] : event,
+    ),
     [
       [0xe8, 0x03],
       [0xe8, 0x03],
@@ -200,7 +213,9 @@ test("cancel: the old socket's late audio is dropped, and the next utterance pla
 
 test("speak: after the server closes the socket, the next utterance reconnects", async () => {
   const { session, socket } = await openSession();
-  socket.receive('{"status":"error","message":"Connection timed out after 180 seconds of inactivity"}');
+  socket.receive(
+    '{"status":"error","message":"Connection timed out after 180 seconds of inactivity"}',
+  );
   socket.close();
   const [timeout] = await take(session.events, 1);
   assert.equal(timeout?.type, "error");
@@ -253,11 +268,13 @@ test("listVoices: both pools are read with the Bearer key and merged by id", asy
   });
   restoreFetch = fetchStub.restore;
 
-  const result = await synthesizerFor("smallest")?.listVoices({ credentials: { apiKey: "sm-key" } });
-  assert.deepEqual(
-    fetchStub.requests.map((request) => new URL(request.url).pathname).toSorted(),
-    ["/waves/v1/lightning-v3.1-pro/get_voices", "/waves/v1/lightning-v3.1/get_voices"],
-  );
+  const result = await synthesizerFor("smallest")?.listVoices({
+    credentials: { apiKey: "sm-key" },
+  });
+  assert.deepEqual(fetchStub.requests.map((request) => new URL(request.url).pathname).toSorted(), [
+    "/waves/v1/lightning-v3.1-pro/get_voices",
+    "/waves/v1/lightning-v3.1/get_voices",
+  ]);
   assert.equal(fetchStub.requests[0]?.headers.get("authorization"), "Bearer sm-key");
   assert.deepEqual(result?.ok ? result.value : [], [
     { id: "avery", name: "Avery", gender: "female", languages: ["english"] },

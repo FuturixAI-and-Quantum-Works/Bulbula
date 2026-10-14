@@ -47,10 +47,14 @@ const DEFAULT_LANGUAGE = "en-US";
  * out rather than failing the call.
  */
 export function recognitionLanguage(config: TranscriberConfig): AzureRecognitionLanguage {
-  const tags = [...(config.language === undefined ? [] : [config.language]), ...config.languageHints];
-  const candidates = [
-    ...new Set(tags.flatMap((tag) => azureLocale(tag) ?? [])),
-  ].slice(0, MAX_DETECTED_LANGUAGES);
+  const tags = [
+    ...(config.language === undefined ? [] : [config.language]),
+    ...config.languageHints,
+  ];
+  const candidates = [...new Set(tags.flatMap((tag) => azureLocale(tag) ?? []))].slice(
+    0,
+    MAX_DETECTED_LANGUAGES,
+  );
 
   const [only] = candidates;
   if (only === undefined) return { kind: "fixed", language: DEFAULT_LANGUAGE };

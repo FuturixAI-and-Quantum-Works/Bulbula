@@ -8,6 +8,8 @@ import { and, eq } from "drizzle-orm";
 import {
   appendAgentVersion,
   archiveWorkspaceAgent,
+  createWorkspaceAgent,
+  duplicateWorkspaceAgent,
   loadAgentLifecycleState,
   pointNumberAtAgent,
   revertAgentVersion,
@@ -252,6 +254,54 @@ describe(
       assert.deepEqual(
         await revertAgentVersion(db, { workspaceId, agentId, userId, version: 99 }),
         { status: "version_missing" },
+      );
+    });
+
+    it("answers a duplicate name on create with the name field's error", async () => {
+      const workspaceId = await createWorkspace();
+      const create = () =>
+        createWorkspaceAgent(db, { workspaceId, userId, name: "Front desk", description: null });
+
+      assert.equal((await create()).status, "created");
+      assert.deepEqual(await create(), {
+        status: "invalid",
+        message: "That name is taken.",
+        fieldErrors: { name: "An agent in this workspace already has this name." },
+      });
+    });
+
+    it("copies the live version as version 1 of the copy", async () => {
+      const workspaceId = await createWorkspace();
+      const agentId = await createAgent(workspaceId);
+      await save(workspaceId, agentId, "one");
+      await save(workspaceId, agentId, "two");
+      const [source] = await db
+        .select({ name: schema.agent.name })
+        .from(schema.agent)
+        .where(eq(schema.agent.id, agentId));
+      assert.ok(source);
+
+      const copy = await duplicateWorkspaceAgent(db, { workspaceId, agentId, userId, now: 1 });
+      assert.equal(copy.status, "created");
+      const copyId = copy.status === "created" ? copy.agentId : "";
+
+      assert.deepEqual(await versionRows(copyId), [
+        { version: 1, systemPrompt: "two", changeNote: `Copied from ${source.name}` },
+      ]);
+      assert.deepEqual(await loadAgentLifecycleState(db, { workspaceId, agentId: copyId }), {
+        archivedAt: null,
+        currentVersion: 1,
+      });
+    });
+
+    it("refuses to copy another workspace's agent", async () => {
+      const workspaceId = await createWorkspace();
+      const otherWorkspaceId = await createWorkspace();
+      const foreignAgent = await createAgent(otherWorkspaceId);
+
+      assert.deepEqual(
+        await duplicateWorkspaceAgent(db, { workspaceId, agentId: foreignAgent, userId, now: 1 }),
+        { status: "error", message: "That agent no longer exists." },
       );
     });
 

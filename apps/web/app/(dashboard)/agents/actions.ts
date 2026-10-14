@@ -1,18 +1,23 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { and, eq, like } from "drizzle-orm";
 import { z } from "zod";
 import { runnableAgentConfigSchema, type AgentConfig } from "@voxai/core";
-import { getDb, isUniqueViolation, schema } from "@voxai/db";
+import { isUniqueViolation } from "@voxai/db";
+import { runAction } from "../../../lib/action";
 import {
+  fieldErrorsFrom,
+  type ActionResult,
+  type FormActionResult,
+} from "../../../lib/action-result";
+import {
+  AGENT_NAME_INDEX,
   appendAgentVersion,
   archiveWorkspaceAgent,
+  createWorkspaceAgent,
+  duplicateWorkspaceAgent,
   revertAgentVersion,
   setAgentNumber,
 } from "../../../lib/agent-lifecycle";
-import type { FieldErrors } from "../../../lib/action-result";
-import { assertWorkspaceOwns, requireWorkspace } from "../../../lib/session";
 
 /**
  * Everything that writes an agent.
@@ -20,10 +25,10 @@ import { assertWorkspaceOwns, requireWorkspace } from "../../../lib/session";
  * Server actions rather than route handlers because the builder is a client
  * component that needs the result inline — including per-field validation errors,
  * which a redirect cannot carry. They run on the server either way, and that is
- * the part that matters: every one re-resolves the workspace from the session and
- * re-checks ownership of the id it was handed, because a server action is a public
- * endpoint no matter which component calls it. An `agentId` arriving here is user
- * input, exactly like one in a URL.
+ * the part that matters: every one runs in `runAction`, which re-resolves the workspace
+ * from the session, and every lifecycle function scopes the id it was handed by that
+ * workspace, because a server action is a public endpoint no matter which component
+ * calls it. An `agentId` arriving here is user input, exactly like one in a URL.
  *
  * ## Versions are appended, never updated
  *
@@ -37,51 +42,13 @@ import { assertWorkspaceOwns, requireWorkspace } from "../../../lib/session";
 
 export type { FieldErrors } from "../../../lib/action-result";
 
-export type SaveAgentResult =
-  | { status: "saved"; version: number }
-  /**
-   * Validation failed. `fieldErrors` is what reaches the individual `Field`s;
-   * `message` is the summary, because a user whose error is on a tab they cannot
-   * see needs to be told something happened.
-   */
-  | { status: "invalid"; message: string; fieldErrors: FieldErrors }
-  | { status: "error"; message: string };
+export type SaveAgentResult = FormActionResult<{ status: "saved"; version: number }>;
 
-export type CreateAgentResult =
-  | { status: "created"; agentId: string }
-  | { status: "invalid"; message: string; fieldErrors: FieldErrors }
-  | { status: "error"; message: string };
+export type CreateAgentResult = FormActionResult<{ status: "created"; agentId: string }>;
 
-export type AgentMutationResult = { status: "ok" } | { status: "error"; message: string };
+export type AgentMutationResult = ActionResult<{ status: "ok" }>;
 
-// -------------------------------------------------------------------- helpers
-
-/**
- * A duplicate agent name arrives as a unique violation on this index. Checked rather
- * than pre-queried because the check-then-insert version has a race that the unique
- * index closes anyway: two tabs saving the same new name would both pass a prior lookup.
- */
-const AGENT_NAME_INDEX = "agent_workspace_name_key";
-
-/**
- * Zod issues flattened onto the dotted paths the form uses.
- *
- * Only the first issue per path is kept. A field showing two contradictory
- * messages at once is worse than showing the more specific one, and Zod reports
- * its issues in schema order, so the first is the closest to the root cause.
- */
-function fieldErrorsFrom(issues: readonly z.core.$ZodIssue[]) {
-  const errors = new Map<string, string>();
-  for (const issue of issues) {
-    const path = issue.path.join(".");
-    // `Map` rather than an object literal: first-write-wins is one `has` check,
-    // and the return type is inferred rather than annotated as an open dictionary.
-    if (!errors.has(path)) {
-      errors.set(path, issue.message);
-    }
-  }
-  return Object.fromEntries(errors) satisfies FieldErrors;
-}
+// -------------------------------------------------------------------- schemas
 
 /**
  * The agent's name, and the description shown in lists.
@@ -116,207 +83,54 @@ export type SaveAgentInput = z.input<typeof saveAgentSchema>;
 
 // --------------------------------------------------------------------- create
 
-/**
- * Creates an agent with no version.
- *
- * Deliberately not "create with the default config". `agent.currentVersion` is
- * nullable precisely so an agent can exist as a draft before its first save, and a
- * draft cannot take a call — which is the honest state for an agent whose voice
- * has not been chosen yet. Writing a version here would mean either inventing a
- * voice id or writing a config that `agentConfigSchema` rejects, since
- * `defaultAgentConfig.synthesizer.voiceId` is the empty string and the field
- * requires at least one character.
- */
+/** Creates an agent with no version. See `createWorkspaceAgent`. */
 export async function createAgent(name: string, description: string): Promise<CreateAgentResult> {
-  const { user, workspace } = await requireWorkspace("/agents");
+  return runAction(
+    { role: "member", returnTo: "/agents" },
+    async (context): Promise<CreateAgentResult> => {
+      const trimmedDescription = description.trim();
+      const parsed = agentIdentitySchema.safeParse({
+        name,
+        description: trimmedDescription === "" ? null : trimmedDescription,
+      });
 
-  const trimmedDescription = description.trim();
-  const parsed = agentIdentitySchema.safeParse({
-    name,
-    description: trimmedDescription === "" ? null : trimmedDescription,
-  });
+      if (!parsed.success) {
+        return {
+          status: "invalid",
+          message: "Check the highlighted fields.",
+          fieldErrors: fieldErrorsFrom(parsed.error.issues),
+        };
+      }
 
-  if (!parsed.success) {
-    return {
-      status: "invalid",
-      message: "Check the highlighted fields.",
-      fieldErrors: fieldErrorsFrom(parsed.error.issues),
-    };
-  }
-
-  const db = getDb();
-
-  try {
-    const rows = await db
-      .insert(schema.agent)
-      .values({
-        workspaceId: workspace.id,
+      const result = await createWorkspaceAgent(context.db, {
+        workspaceId: context.workspace.id,
+        userId: context.user.id,
         name: parsed.data.name,
         description: parsed.data.description,
-        createdBy: user.id,
-      })
-      .returning({ id: schema.agent.id });
-
-    const created = rows[0];
-    if (created === undefined) {
-      return { status: "error", message: "Could not create the agent. Try again." };
-    }
-
-    revalidatePath("/agents");
-    return { status: "created", agentId: created.id };
-  } catch (cause) {
-    if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
-      return {
-        status: "invalid",
-        message: "That name is taken.",
-        fieldErrors: { name: "An agent in this workspace already has this name." },
-      };
-    }
-    throw new Error(`Failed to create agent in workspace ${workspace.id}`, { cause });
-  }
+      });
+      if (result.status === "created") context.revalidate("/agents");
+      return result;
+    },
+  );
 }
 
 // ------------------------------------------------------------------ duplicate
 
-/**
- * A name nobody in the workspace is using yet, based on `Name (copy)`.
- *
- * One query for every candidate rather than a lookup per attempt: a loop of
- * awaits against Postgres on a request the user is watching costs a round trip per
- * collision, and the answer is already in the first result set.
- */
-async function availableCopyName(workspaceId: string, baseName: string): Promise<string> {
-  const db = getDb();
-
-  // Trimmed so the suffix still fits the 100-character cap on a long name.
-  const stem = baseName.slice(0, 80);
-
-  const taken = await db
-    .select({ name: schema.agent.name })
-    .from(schema.agent)
-    .where(and(eq(schema.agent.workspaceId, workspaceId), like(schema.agent.name, `${stem}%`)));
-
-  const takenNames = new Set(taken.map((row) => row.name));
-
-  const first = `${stem} (copy)`;
-  if (!takenNames.has(first)) {
-    return first;
-  }
-
-  // Bounded rather than open-ended: past a couple of dozen copies of one agent the
-  // user has a different problem, and an unbounded search is a way to hang a
-  // request rather than a way to succeed.
-  for (let attempt = 2; attempt <= 25; attempt += 1) {
-    const candidate = `${stem} (copy ${attempt})`;
-    if (!takenNames.has(candidate)) {
-      return candidate;
-    }
-  }
-
-  return `${stem} (copy ${Date.now()})`;
-}
-
-/**
- * Copies an agent and its live configuration into a new agent.
- *
- * The copy starts at version 1 with the source's current config, rather than
- * inheriting its history: version numbers are per agent and a copied history would
- * claim edits that never happened to this agent. A source that is still a draft
- * produces a draft, which is why the version insert is conditional.
- */
+/** Copies an agent and its live configuration into a new agent. See `duplicateWorkspaceAgent`. */
 export async function duplicateAgent(agentId: string): Promise<CreateAgentResult> {
-  const { user, workspace } = await requireWorkspace("/agents");
-
-  if (!(await assertWorkspaceOwns(workspace.id, "agent", agentId))) {
-    // The same answer a missing agent gets. Confirming that an id exists but
-    // belongs to someone else is itself a leak.
-    return { status: "error", message: "That agent no longer exists." };
-  }
-
-  const db = getDb();
-
-  const sourceRows = await db
-    .select({
-      name: schema.agent.name,
-      description: schema.agent.description,
-      currentVersion: schema.agent.currentVersion,
-    })
-    .from(schema.agent)
-    .where(and(eq(schema.agent.id, agentId), eq(schema.agent.workspaceId, workspace.id)))
-    .limit(1);
-
-  const source = sourceRows[0];
-  if (source === undefined) {
-    return { status: "error", message: "That agent no longer exists." };
-  }
-
-  const liveVersion = source.currentVersion;
-
-  const snapshotRows =
-    liveVersion === null
-      ? []
-      : await db
-          .select({
-            config: schema.agentVersion.config,
-            systemPrompt: schema.agentVersion.systemPrompt,
-            localizedPrompts: schema.agentVersion.localizedPrompts,
-          })
-          .from(schema.agentVersion)
-          .where(
-            and(
-              eq(schema.agentVersion.agentId, agentId),
-              eq(schema.agentVersion.workspaceId, workspace.id),
-              eq(schema.agentVersion.version, liveVersion),
-            ),
-          )
-          .limit(1);
-
-  const snapshot = snapshotRows[0];
-  const name = await availableCopyName(workspace.id, source.name);
-
-  try {
-    const agentId2 = await db.transaction(async (tx) => {
-      const inserted = await tx
-        .insert(schema.agent)
-        .values({
-          workspaceId: workspace.id,
-          name,
-          description: source.description,
-          // A copy with a version is immediately callable; a copy of a draft is not.
-          currentVersion: snapshot === undefined ? null : 1,
-          createdBy: user.id,
-        })
-        .returning({ id: schema.agent.id });
-
-      const created = inserted[0];
-      if (created === undefined) {
-        throw new Error("insert returned no row");
-      }
-
-      if (snapshot !== undefined) {
-        await tx.insert(schema.agentVersion).values({
-          agentId: created.id,
-          workspaceId: workspace.id,
-          version: 1,
-          config: snapshot.config,
-          systemPrompt: snapshot.systemPrompt,
-          localizedPrompts: snapshot.localizedPrompts,
-          changeNote: `Copied from ${source.name}`,
-          createdBy: user.id,
-        });
-      }
-
-      return created.id;
-    });
-
-    revalidatePath("/agents");
-    return { status: "created", agentId: agentId2 };
-  } catch (cause) {
-    if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
-      return { status: "error", message: "A copy with that name already exists. Try again." };
-    }
-    throw new Error(`Failed to duplicate agent ${agentId}`, { cause });
-  }
+  return runAction(
+    { role: "member", returnTo: "/agents" },
+    async (context): Promise<CreateAgentResult> => {
+      const result = await duplicateWorkspaceAgent(context.db, {
+        workspaceId: context.workspace.id,
+        agentId,
+        userId: context.user.id,
+        now: Date.now(),
+      });
+      if (result.status === "created") context.revalidate("/agents");
+      return result;
+    },
+  );
 }
 
 // ------------------------------------------------------------------- archive
@@ -332,15 +146,21 @@ export async function duplicateAgent(agentId: string): Promise<CreateAgentResult
  * rows are gone.
  */
 export async function archiveAgent(agentId: string): Promise<AgentMutationResult> {
-  const { workspace } = await requireWorkspace("/agents");
+  return runAction(
+    { role: "member", returnTo: "/agents" },
+    async (context): Promise<AgentMutationResult> => {
+      const result = await archiveWorkspaceAgent(context.db, {
+        workspaceId: context.workspace.id,
+        agentId,
+      });
+      if (result.status === "missing") {
+        return { status: "error", message: "That agent no longer exists." };
+      }
 
-  const result = await archiveWorkspaceAgent(getDb(), { workspaceId: workspace.id, agentId });
-  if (result.status === "missing") {
-    return { status: "error", message: "That agent no longer exists." };
-  }
-
-  revalidatePath("/agents");
-  return { status: "ok" };
+      context.revalidate("/agents");
+      return { status: "ok" };
+    },
+  );
 }
 
 // ---------------------------------------------------------------------- save
@@ -355,59 +175,62 @@ export async function archiveAgent(agentId: string): Promise<AgentMutationResult
  * held for one insert.
  */
 export async function saveAgent(agentId: string, input: SaveAgentInput): Promise<SaveAgentResult> {
-  const { user, workspace } = await requireWorkspace(`/agents/${agentId}`);
-
-  // Parsed at the boundary, so everything below works with an already-correct
-  // `AgentConfig` rather than whatever the client sent.
-  const parsed = saveAgentSchema.safeParse(input);
-  if (!parsed.success) {
-    const fieldErrors = fieldErrorsFrom(parsed.error.issues);
-    return {
-      status: "invalid",
-      message:
-        Object.keys(fieldErrors).length === 1
-          ? "One field needs attention before this can be saved."
-          : `${Object.keys(fieldErrors).length} fields need attention before this can be saved.`,
-      fieldErrors,
-    };
-  }
-
-  const payload = parsed.data;
-  const config: AgentConfig = payload.config;
-
-  try {
-    const result = await appendAgentVersion(getDb(), {
-      workspaceId: workspace.id,
-      agentId,
-      userId: user.id,
-      snapshot: { config, systemPrompt: payload.systemPrompt, localizedPrompts: null },
-      changeNote: payload.changeNote,
-      identity: { name: payload.name, description: payload.description },
-    });
-
-    switch (result.status) {
-      case "missing":
-        return { status: "error", message: "That agent no longer exists." };
-      case "archived":
+  return runAction(
+    { role: "member", returnTo: `/agents/${agentId}` },
+    async (context): Promise<SaveAgentResult> => {
+      // Parsed at the boundary, so everything below works with an already-correct
+      // `AgentConfig` rather than whatever the client sent.
+      const parsed = saveAgentSchema.safeParse(input);
+      if (!parsed.success) {
+        const fieldErrors = fieldErrorsFrom(parsed.error.issues);
         return {
-          status: "error",
-          message: "This agent has been archived, so it cannot be saved.",
+          status: "invalid",
+          message:
+            Object.keys(fieldErrors).length === 1
+              ? "One field needs attention before this can be saved."
+              : `${Object.keys(fieldErrors).length} fields need attention before this can be saved.`,
+          fieldErrors,
         };
-      case "saved":
-        revalidatePath("/agents");
-        revalidatePath(`/agents/${agentId}`);
-        return { status: "saved", version: result.version };
-    }
-  } catch (cause) {
-    if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
-      return {
-        status: "invalid",
-        message: "That name is taken.",
-        fieldErrors: { name: "Another agent in this workspace already has this name." },
-      };
-    }
-    throw new Error(`Failed to save agent ${agentId}`, { cause });
-  }
+      }
+
+      const payload = parsed.data;
+      const config: AgentConfig = payload.config;
+
+      try {
+        const result = await appendAgentVersion(context.db, {
+          workspaceId: context.workspace.id,
+          agentId,
+          userId: context.user.id,
+          snapshot: { config, systemPrompt: payload.systemPrompt, localizedPrompts: null },
+          changeNote: payload.changeNote,
+          identity: { name: payload.name, description: payload.description },
+        });
+
+        switch (result.status) {
+          case "missing":
+            return { status: "error", message: "That agent no longer exists." };
+          case "archived":
+            return {
+              status: "error",
+              message: "This agent has been archived, so it cannot be saved.",
+            };
+          case "saved":
+            context.revalidate("/agents");
+            context.revalidate(`/agents/${agentId}`);
+            return { status: "saved", version: result.version };
+        }
+      } catch (cause) {
+        if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
+          return {
+            status: "invalid",
+            message: "That name is taken.",
+            fieldErrors: { name: "Another agent in this workspace already has this name." },
+          };
+        }
+        throw new Error(`Failed to save agent ${agentId}`, { cause });
+      }
+    },
+  );
 }
 
 /**
@@ -423,32 +246,35 @@ export async function revertAgentToVersion(
   agentId: string,
   version: number,
 ): Promise<SaveAgentResult> {
-  const { user, workspace } = await requireWorkspace(`/agents/${agentId}`);
+  return runAction(
+    { role: "member", returnTo: `/agents/${agentId}` },
+    async (context): Promise<SaveAgentResult> => {
+      const result = await revertAgentVersion(context.db, {
+        workspaceId: context.workspace.id,
+        agentId,
+        userId: context.user.id,
+        version,
+      });
 
-  const result = await revertAgentVersion(getDb(), {
-    workspaceId: workspace.id,
-    agentId,
-    userId: user.id,
-    version,
-  });
-
-  switch (result.status) {
-    case "missing":
-      return { status: "error", message: "That agent no longer exists." };
-    case "archived":
-      return {
-        status: "error",
-        message: "This agent has been archived, so it cannot be restored.",
-      };
-    case "version_missing":
-      return { status: "error", message: `Version ${version} does not exist.` };
-    case "not_runnable":
-      return { status: "error", message: result.message };
-    case "saved":
-      revalidatePath(`/agents/${agentId}`);
-      revalidatePath("/agents");
-      return { status: "saved", version: result.version };
-  }
+      switch (result.status) {
+        case "missing":
+          return { status: "error", message: "That agent no longer exists." };
+        case "archived":
+          return {
+            status: "error",
+            message: "This agent has been archived, so it cannot be restored.",
+          };
+        case "version_missing":
+          return { status: "error", message: `Version ${version} does not exist.` };
+        case "not_runnable":
+          return { status: "error", message: result.message };
+        case "saved":
+          context.revalidate(`/agents/${agentId}`);
+          context.revalidate("/agents");
+          return { status: "saved", version: result.version };
+      }
+    },
+  );
 }
 
 /**
@@ -463,22 +289,25 @@ export async function setInboundNumber(
   agentId: string,
   phoneNumberId: string | null,
 ): Promise<AgentMutationResult> {
-  const { workspace } = await requireWorkspace(`/agents/${agentId}`);
+  return runAction(
+    { role: "member", returnTo: `/agents/${agentId}` },
+    async (context): Promise<AgentMutationResult> => {
+      const result = await setAgentNumber(context.db, {
+        workspaceId: context.workspace.id,
+        agentId,
+        numberId: phoneNumberId,
+      });
 
-  const result = await setAgentNumber(getDb(), {
-    workspaceId: workspace.id,
-    agentId,
-    numberId: phoneNumberId,
-  });
-
-  switch (result.status) {
-    case "agent_unavailable":
-      return { status: "error", message: "That agent no longer exists." };
-    case "number_unavailable":
-      return { status: "error", message: "That number is not in this workspace." };
-    case "bound":
-      revalidatePath(`/agents/${agentId}`);
-      revalidatePath("/agents");
-      return { status: "ok" };
-  }
+      switch (result.status) {
+        case "agent_unavailable":
+          return { status: "error", message: "That agent no longer exists." };
+        case "number_unavailable":
+          return { status: "error", message: "That number is not in this workspace." };
+        case "bound":
+          context.revalidate(`/agents/${agentId}`);
+          context.revalidate("/agents");
+          return { status: "ok" };
+      }
+    },
+  );
 }

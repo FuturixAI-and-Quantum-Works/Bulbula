@@ -1,15 +1,17 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, like } from "drizzle-orm";
 import {
   isBindableAgent,
   runnableAgentConfigSchema,
   type AgentConfig,
   type AgentLifecycleState,
 } from "@voxai/core";
-import { schema, type DatabaseExecutor } from "@voxai/db";
+import { isUniqueViolation, schema, type DatabaseExecutor } from "@voxai/db";
+import type { ActionResult, FormActionResult } from "./action-result";
+import { copyNameStem, pickCopyName } from "./agent-copy-name";
 
 /**
- * The agent's lifecycle: appending versions, reverting, archiving, and which number
- * rings it.
+ * The agent's lifecycle: creating and copying, appending versions, reverting, archiving,
+ * and which number rings it.
  *
  * This module owns those rules. The server actions in `agents/actions.ts` and
  * `numbers/actions.ts` are thin adapters over it: they resolve the session, check what
@@ -41,6 +43,174 @@ export async function loadAgentLifecycleState(
     .where(and(eq(schema.agent.id, scope.agentId), eq(schema.agent.workspaceId, scope.workspaceId)))
     .limit(1);
   return rows[0];
+}
+
+// ------------------------------------------------------------ create and copy
+
+/**
+ * A duplicate agent name arrives as a unique violation on this index. Caught rather than
+ * pre-queried because a check-then-insert has a race the index closes anyway: two tabs
+ * saving the same new name would both pass a prior lookup.
+ */
+export const AGENT_NAME_INDEX = "agent_workspace_name_key";
+
+/**
+ * Creates an agent with no version, from a name and description the caller parsed.
+ *
+ * Deliberately not "create with the default config". `agent.currentVersion` is
+ * nullable precisely so an agent can exist as a draft before its first save, and a
+ * draft cannot take a call — which is the honest state for an agent whose voice
+ * has not been chosen yet. Writing a version here would mean either inventing a
+ * voice id or writing a config that `agentConfigSchema` rejects, since
+ * `defaultAgentConfig.synthesizer.voiceId` is the empty string and the field
+ * requires at least one character.
+ */
+export async function createWorkspaceAgent(
+  db: DatabaseExecutor,
+  params: {
+    readonly workspaceId: string;
+    readonly userId: string;
+    readonly name: string;
+    readonly description: string | null;
+  },
+): Promise<FormActionResult<{ readonly status: "created"; readonly agentId: string }>> {
+  try {
+    const rows = await db
+      .insert(schema.agent)
+      .values({
+        workspaceId: params.workspaceId,
+        name: params.name,
+        description: params.description,
+        createdBy: params.userId,
+      })
+      .returning({ id: schema.agent.id });
+
+    const created = rows[0];
+    if (created === undefined) {
+      return { status: "error", message: "Could not create the agent. Try again." };
+    }
+    return { status: "created", agentId: created.id };
+  } catch (cause) {
+    if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
+      return {
+        status: "invalid",
+        message: "That name is taken.",
+        fieldErrors: { name: "An agent in this workspace already has this name." },
+      };
+    }
+    throw new Error(`Failed to create agent in workspace ${params.workspaceId}`, { cause });
+  }
+}
+
+/**
+ * Copies an agent and its live configuration into a new agent.
+ *
+ * The copy starts at version 1 with the source's current config, rather than
+ * inheriting its history: version numbers are per agent and a copied history would
+ * claim edits that never happened to this agent. A source that is still a draft
+ * produces a draft, which is why the version insert is conditional.
+ *
+ * The source is read scoped by workspace, which is the ownership check: another
+ * tenant's agent gets the same answer as a missing one, because confirming that an id
+ * exists but belongs to someone else is itself a leak.
+ */
+export async function duplicateWorkspaceAgent(
+  db: DatabaseExecutor,
+  params: AgentScope & { readonly userId: string; readonly now: number },
+): Promise<ActionResult<{ readonly status: "created"; readonly agentId: string }>> {
+  const { workspaceId, agentId, userId } = params;
+
+  const sourceRows = await db
+    .select({
+      name: schema.agent.name,
+      description: schema.agent.description,
+      currentVersion: schema.agent.currentVersion,
+    })
+    .from(schema.agent)
+    .where(and(eq(schema.agent.id, agentId), eq(schema.agent.workspaceId, workspaceId)))
+    .limit(1);
+
+  const source = sourceRows[0];
+  if (source === undefined) {
+    return { status: "error", message: "That agent no longer exists." };
+  }
+
+  const liveVersion = source.currentVersion;
+
+  const snapshotRows =
+    liveVersion === null
+      ? []
+      : await db
+          .select({
+            config: schema.agentVersion.config,
+            systemPrompt: schema.agentVersion.systemPrompt,
+            localizedPrompts: schema.agentVersion.localizedPrompts,
+          })
+          .from(schema.agentVersion)
+          .where(
+            and(
+              eq(schema.agentVersion.agentId, agentId),
+              eq(schema.agentVersion.workspaceId, workspaceId),
+              eq(schema.agentVersion.version, liveVersion),
+            ),
+          )
+          .limit(1);
+
+  const snapshot = snapshotRows[0];
+
+  const taken = await db
+    .select({ name: schema.agent.name })
+    .from(schema.agent)
+    .where(
+      and(
+        eq(schema.agent.workspaceId, workspaceId),
+        like(schema.agent.name, `${copyNameStem(source.name)}%`),
+      ),
+    );
+  const name = pickCopyName(source.name, new Set(taken.map((row) => row.name)), params.now);
+
+  try {
+    const copyId = await db.transaction(async (tx) => {
+      const inserted = await tx
+        .insert(schema.agent)
+        .values({
+          workspaceId,
+          name,
+          description: source.description,
+          // A copy with a version is immediately callable; a copy of a draft is not.
+          currentVersion: snapshot === undefined ? null : 1,
+          createdBy: userId,
+        })
+        .returning({ id: schema.agent.id });
+
+      const created = inserted[0];
+      if (created === undefined) {
+        throw new Error("insert returned no row");
+      }
+
+      if (snapshot !== undefined) {
+        await tx.insert(schema.agentVersion).values({
+          agentId: created.id,
+          workspaceId,
+          version: 1,
+          config: snapshot.config,
+          systemPrompt: snapshot.systemPrompt,
+          localizedPrompts: snapshot.localizedPrompts,
+          changeNote: `Copied from ${source.name}`,
+          createdBy: userId,
+        });
+      }
+
+      return created.id;
+    });
+
+    return { status: "created", agentId: copyId };
+  } catch (cause) {
+    if (isUniqueViolation(cause, AGENT_NAME_INDEX)) {
+      return { status: "error", message: "A copy with that name already exists. Try again." };
+    }
+    throw new Error(`Failed to duplicate agent ${agentId}`, { cause });
+  }
 }
 
 // ------------------------------------------------------------------ versions

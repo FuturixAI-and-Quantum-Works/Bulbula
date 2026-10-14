@@ -501,7 +501,7 @@ export async function deleteWorkspace(input: {
         Onboarding, not the overview.
 
         The session's active organization now points at something that no longer exists, so
-        `requireWorkspace` would redirect to onboarding from wherever we sent them. Going
+        the session's workspace lookup would redirect to onboarding from wherever we sent them. Going
         there directly skips a bounce through a page that cannot render. The layout's
         revalidation is queued first; the shell flushes it as the redirect unwinds.
       */

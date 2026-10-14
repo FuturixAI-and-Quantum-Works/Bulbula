@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { getCredential } from "@voxai/db";
 import { synthesizerFor } from "@voxai/providers";
-import { requireWorkspace } from "../../../lib/session";
+import { runAction } from "../../../lib/action";
 import { loadVoices, type VoiceListResult } from "../../../lib/voice-catalog";
 
 /**
@@ -22,15 +22,18 @@ import { loadVoices, type VoiceListResult } from "../../../lib/voice-catalog";
 const providerSchema = z.string().min(1).max(64);
 
 export async function listProviderVoices(provider: string): Promise<VoiceListResult> {
-  const { workspace } = await requireWorkspace("/agents");
+  return runAction(
+    { role: "member", returnTo: "/agents" },
+    async ({ workspace }): Promise<VoiceListResult> => {
+      const parsed = providerSchema.safeParse(provider);
+      if (!parsed.success) {
+        return { status: "unsupported" };
+      }
 
-  const parsed = providerSchema.safeParse(provider);
-  if (!parsed.success) {
-    return { status: "unsupported" };
-  }
-
-  return loadVoices(parsed.data, {
-    loadCredentials: (id) => getCredential({ workspaceId: workspace.id, provider: id }),
-    adapterFor: synthesizerFor,
-  });
+      return loadVoices(parsed.data, {
+        loadCredentials: (id) => getCredential({ workspaceId: workspace.id, provider: id }),
+        adapterFor: synthesizerFor,
+      });
+    },
+  );
 }

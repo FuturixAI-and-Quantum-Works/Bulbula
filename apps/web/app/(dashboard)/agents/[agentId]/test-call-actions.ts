@@ -1,11 +1,12 @@
 "use server";
 
+import { runAction } from "../../../../lib/action";
+import { loadAgentLifecycleState } from "../../../../lib/agent-lifecycle";
 import { serverEnv } from "../../../../lib/env";
 import {
   createEngineWebCall,
   type EngineWebCallResult,
 } from "../../../../lib/test-call/engine-web-call";
-import { assertWorkspaceOwns, requireWorkspace } from "../../../../lib/session";
 
 /**
  * Starts a browser test call.
@@ -18,17 +19,23 @@ import { assertWorkspaceOwns, requireWorkspace } from "../../../../lib/session";
  */
 
 export async function startTestCall(agentId: string): Promise<EngineWebCallResult> {
-  const { workspace } = await requireWorkspace(`/agents/${agentId}`);
+  return runAction(
+    { role: "member", returnTo: `/agents/${agentId}` },
+    async ({ db, workspace }): Promise<EngineWebCallResult> => {
+      const agent = await loadAgentLifecycleState(db, { workspaceId: workspace.id, agentId });
+      if (agent === undefined) {
+        return {
+          ok: false,
+          failure: { kind: "engine_error", message: "This agent was not found." },
+        };
+      }
 
-  const owned = await assertWorkspaceOwns(workspace.id, "agent", agentId);
-  if (!owned) {
-    return { ok: false, failure: { kind: "engine_error", message: "This agent was not found." } };
-  }
-
-  const env = serverEnv();
-  return createEngineWebCall({
-    baseUrl: env.ENGINE_INTERNAL_URL,
-    token: env.ENGINE_INTERNAL_TOKEN,
-    request: { workspaceId: workspace.id, agentId },
-  });
+      const env = serverEnv();
+      return createEngineWebCall({
+        baseUrl: env.ENGINE_INTERNAL_URL,
+        token: env.ENGINE_INTERNAL_TOKEN,
+        request: { workspaceId: workspace.id, agentId },
+      });
+    },
+  );
 }

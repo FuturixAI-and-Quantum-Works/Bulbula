@@ -124,6 +124,23 @@ test("generate: Bearer key, Sarvam's URL, streamed text then a fragmented tool c
   ]);
 });
 
+test("generate: nulls Sarvam documents as nullable end the reply instead of failing it", async () => {
+  // Sarvam's usage sends `prompt_tokens_details: null` on a cache miss. Read as a schema
+  // mismatch, it hung up the first live call right after the agent's opening line.
+  fakeFetch(() =>
+    sse([
+      'data: {"id":"c2","choices":[{"index":0,"delta":{"role":"assistant","content":"Namaste.","tool_calls":null,"reasoning_content":null},"finish_reason":null}]}',
+      'data: {"id":"c2","choices":[{"index":0,"delta":{"content":null},"finish_reason":"stop"}],"usage":{"prompt_tokens":40,"completion_tokens":3,"total_tokens":43,"prompt_tokens_details":null,"completion_tokens_details":null}}',
+      "data: [DONE]",
+    ]),
+  );
+
+  assert.deepEqual(await generate(), [
+    { type: "text_delta", text: "Namaste." },
+    { type: "done", reason: "stop", usage: { promptTokens: 40, completionTokens: 3 } },
+  ]);
+});
+
 test("generate: a rejected key is a credential error event", async () => {
   fakeFetch(() => new Response('{"error":{"message":"Invalid API key"}}', { status: 403 }));
   const [event] = await generate();

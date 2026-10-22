@@ -43,10 +43,11 @@ const toolCallDeltaSchema = z.object({
 
 export type ToolCallDelta = z.infer<typeof toolCallDeltaSchema>;
 
+/** `nullish` details because Sarvam sends `prompt_tokens_details: null` on a cache miss. */
 const usageSchema = z.object({
   prompt_tokens: z.number(),
   completion_tokens: z.number(),
-  prompt_tokens_details: z.object({ cached_tokens: z.number().optional() }).optional(),
+  prompt_tokens_details: z.object({ cached_tokens: z.number().nullish() }).nullish(),
 });
 
 /**
@@ -71,9 +72,10 @@ const chunkSchema = z.object({
                 z.array(z.object({ type: z.string(), text: z.string().optional() })),
               ])
               .nullish(),
-            tool_calls: z.array(toolCallDeltaSchema).optional(),
+            // Sarvam documents `tool_calls` as nullable.
+            tool_calls: z.array(toolCallDeltaSchema).nullish(),
           })
-          .optional(),
+          .nullish(),
         finish_reason: z.string().nullish(),
       }),
     )
@@ -268,7 +270,7 @@ export function mapUsage(usage: z.infer<typeof usageSchema>): LlmUsage {
   // rather than an explicit `undefined`, which `exactOptionalPropertyTypes`
   // treats as a different type.
   const cached = usage.prompt_tokens_details?.cached_tokens;
-  if (cached !== undefined) {
+  if (cached !== undefined && cached !== null) {
     mapped.cachedPromptTokens = cached;
   }
   return mapped;
@@ -336,8 +338,9 @@ export function parseChunk(payload: string): ParsedChunk {
   } else if (content !== null && content !== undefined) {
     delta.text = content;
   }
-  if (choice?.delta?.tool_calls !== undefined) {
-    delta.toolCalls = choice.delta.tool_calls;
+  const toolCalls = choice?.delta?.tool_calls;
+  if (toolCalls !== undefined && toolCalls !== null) {
+    delta.toolCalls = toolCalls;
   }
   if (choice?.finish_reason !== undefined) {
     delta.finishReason = choice.finish_reason;

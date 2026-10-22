@@ -305,8 +305,9 @@ test("a Telnyx inbound call is answered and streamed to the engine by command", 
     z.object({ stream_url: z.string() }).parse(commands[1]?.body).stream_url,
   );
   assert.equal(streamUrl.origin, "wss://engine.voxai.test");
-  assert.equal(streamUrl.pathname, `/media/${callId}`);
-  assert.ok(streamUrl.searchParams.get("token"), "the stream URL carries the media token");
+  const [, media, id, token] = streamUrl.pathname.split("/");
+  assert.deepEqual([media, id], ["media", callId]);
+  assert.ok(token, "the stream URL carries the media token in its path");
 });
 
 test("a Telnyx outbound call.initiated is a status change, not a call to answer", async (t) => {
@@ -370,7 +371,9 @@ test("a Twilio inbound call is answered with TwiML in the response body", async 
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /xml/);
   const twiml = await response.text();
-  assert.ok(twiml.includes(`/media/${callId}?token=`), "the TwiML streams to this call");
+  assert.match(twiml, new RegExp(`/media/${callId}/[^"?]+"`), "the TwiML streams to this call");
+  // Twilio drops a <Stream> URL's query string, so a token there would never arrive.
+  assert.equal(twiml.includes("?token="), false, "with the token in the path");
 });
 
 test("a Telnyx status event routes by its call control id", async () => {
@@ -648,9 +651,9 @@ test("a Vonage inbound call is answered with an NCCO connecting it to the engine
   assert.ok(endpoint !== undefined);
   assert.equal(endpoint["content-type"], "audio/l16;rate=16000");
   assert.equal(endpoint.headers["uuid"], "aaaaaaaa-0000-4000-8000-000000000001");
-  const stream = new URL(endpoint.uri);
-  assert.equal(stream.pathname, `/media/${callId}`);
-  assert.ok(stream.searchParams.get("token"), "the stream URL carries the media token");
+  const [, media, id, token] = new URL(endpoint.uri).pathname.split("/");
+  assert.deepEqual([media, id], ["media", callId]);
+  assert.ok(token, "the stream URL carries the media token in its path");
   assert.deepEqual(seen.findInboundAgent.slice(0, 1), ["+447700900000"], "routed in E.164");
 });
 

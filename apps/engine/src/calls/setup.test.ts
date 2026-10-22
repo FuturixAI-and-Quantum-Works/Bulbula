@@ -10,7 +10,12 @@ import {
   type CallStatus,
   type Result,
 } from "@voxai/core";
-import { telephonyFor, type MediaSession, type TelephonyAdapter } from "@voxai/providers";
+import {
+  matchMediaStreamPath,
+  telephonyFor,
+  type MediaSession,
+  type TelephonyAdapter,
+} from "@voxai/providers";
 import type {
   attachProviderCallId,
   CallRow,
@@ -299,8 +304,9 @@ test("createWebCall answers with a media URL that works for one minute", async (
 
   const mediaUrl = new URL(result.value.mediaUrl);
   assert.equal(mediaUrl.origin, "wss://engine.voxai.test");
-  assert.equal(mediaUrl.pathname, `/media/${callId}`);
-  const token = mediaUrl.searchParams.get("token") ?? "";
+  const route = matchMediaStreamPath(mediaUrl.pathname);
+  assert.equal(route?.callId, callId);
+  const token = route?.pathToken ?? "";
   const masterKey = env.CREDENTIAL_ENCRYPTION_KEY;
   assert.ok(verifyMediaToken({ masterKey, callId, token, now: result.value.expiresAt }).ok);
   assert.equal(
@@ -388,9 +394,10 @@ test("placeOutbound creates the call, dials it, and stores the carrier's call id
   const [placed] = seen.placed;
   assert.equal(placed?.to, outboundRequest.toNumber);
   assert.equal(placed?.from, outboundRequest.fromNumber);
-  const streamUrl = new URL(placed?.streamUrl ?? "");
-  assert.equal(streamUrl.pathname, `/media/${callId}`);
-  const token = streamUrl.searchParams.get("token") ?? "";
+  const route = matchMediaStreamPath(new URL(placed?.streamUrl ?? "").pathname);
+  assert.equal(route?.callId, callId);
+  // In the path: Twilio drops a stream URL's query string, so a token there never arrives.
+  const token = route?.pathToken ?? "";
   assert.ok(verifyMediaToken({ masterKey: env.CREDENTIAL_ENCRYPTION_KEY, callId, token }).ok);
 
   assert.deepEqual(seen.providerCallIds, [{ callId, workspaceId, providerCallId: "CA-live-call" }]);
@@ -451,9 +458,9 @@ test("answerInbound creates the call and points the carrier's stream at it", asy
   assert.equal(answer.providerCallId, inbound.providerCallId);
   assert.deepEqual(answer.customParameters, { callId });
   assert.deepEqual(answer.credentials, inbound.credentials);
-  const streamUrl = new URL(answer.streamUrl);
-  assert.equal(streamUrl.pathname, `/media/${callId}`);
-  const token = streamUrl.searchParams.get("token") ?? "";
+  const route = matchMediaStreamPath(new URL(answer.streamUrl).pathname);
+  assert.equal(route?.callId, callId);
+  const token = route?.pathToken ?? "";
   assert.ok(verifyMediaToken({ masterKey: env.CREDENTIAL_ENCRYPTION_KEY, callId, token }).ok);
 });
 

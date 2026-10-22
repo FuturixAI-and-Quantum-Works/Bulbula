@@ -45,26 +45,23 @@ test("a local http origin keeps its scheme and loses a trailing slash", () => {
   assert.equal(engineOrigin("http://localhost:3001/"), "http://localhost:3001");
 });
 
-test("the media stream URL routes back to its call id", () => {
+test("the media stream URL carries its token in the path, since Twilio drops the query", () => {
   const callId = "11111111-1111-4111-8111-111111111111";
   const url = new URL(mediaStreamUrl("https://engine.example.com", callId, "123.sig"));
   assert.equal(url.protocol, "wss:");
-  assert.equal(url.searchParams.get("token"), "123.sig");
-  assert.deepEqual(matchMediaStreamPath(url.pathname), { callId, pathToken: null });
+  assert.equal(url.search, "");
+  assert.deepEqual(matchMediaStreamPath(url.pathname), { callId, pathToken: "123.sig" });
 });
 
-test("a media path can carry its token as a last segment, as Exotel's stream URL does", () => {
+test("a media path without a token segment still matches, for the query form", () => {
   const callId = "11111111-1111-4111-8111-111111111111";
-  assert.deepEqual(matchMediaStreamPath(`/media/${callId}/123.sig`), {
-    callId,
-    pathToken: "123.sig",
-  });
+  assert.deepEqual(matchMediaStreamPath(`/media/${callId}`), { callId, pathToken: null });
   assert.equal(matchMediaStreamPath(`/media/${callId}/a/b`), null);
 });
 
 test("a local http engine gets a ws media URL", () => {
   assert.equal(
     mediaStreamUrl("http://localhost:3001", "abc", "t"),
-    "ws://localhost:3001/media/abc?token=t",
+    "ws://localhost:3001/media/abc/t",
   );
 });

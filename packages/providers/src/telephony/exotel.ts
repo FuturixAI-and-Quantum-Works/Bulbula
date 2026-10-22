@@ -66,7 +66,7 @@ import {
  *
  * **Query strings on the stream URL are custom parameters.** Exotel allows three of them in
  * 256 characters and Pipecat's notes warn they may be stripped, so the media token cannot
- * ride there. `exotelStreamUrl` moves it into the path, which the engine also accepts.
+ * ride there. `mediaStreamUrl` puts it in the path instead.
  *
  * **Outbound audio has a minimum chunk.** Exotel distorts chunks under 3.2KB (100ms at
  * 8kHz) and requires multiples of 320 bytes, so `writeAudio` buffers rather than sending each
@@ -251,25 +251,17 @@ export function exotelNumberToE164(carrierNumber: string): string {
 // ---------------------------------------------------------------- stream URL
 
 /**
- * The stream URL as Exotel should receive it: the media token moved from the query string
- * into the last path segment, and any custom parameters in the query instead.
+ * The stream URL as Exotel should receive it: any custom parameters in the query string.
  *
  * Exotel treats the stream URL's query string as the call's custom parameters, at most three
- * pairs in 256 characters, and they come back in the `start` frame. A token there would use
- * up most of that budget and, per Pipecat's Exotel notes, may be stripped before Exotel
- * connects. The engine accepts `/media/<call id>/<token>` for this reason.
+ * pairs in 256 characters, and they come back in the `start` frame. The media token is
+ * already in the path, so the query is free for them.
  */
 export function exotelStreamUrl(
   streamUrl: string,
   customParameters?: Readonly<Record<string, string>>,
 ): string {
   const url = new URL(streamUrl);
-  const token = url.searchParams.get("token");
-  if (token !== null) {
-    url.searchParams.delete("token");
-    url.pathname = `${url.pathname.replace(/\/+$/, "")}/${encodeURIComponent(token)}`;
-  }
-
   const entries = Object.entries(customParameters ?? {}).slice(0, 3);
   const query = new URLSearchParams(entries).toString();
   // Dropped whole rather than truncated if over Exotel's limit: the parameters are a

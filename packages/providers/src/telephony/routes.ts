@@ -54,24 +54,26 @@ export function plivoTransferUrl(origin: string, to: string, mode: "warm" | "col
 }
 
 /**
- * The media socket URL for one call, with its token in the query string.
+ * The media socket URL for one call, with its token as the last path segment.
+ *
+ * Not in the query string: Twilio's `<Stream>` drops a stream URL's query string before it
+ * connects, and Exotel reads it as the call's custom parameters, so a token there never
+ * reaches the engine and the upgrade is refused.
  *
  * The scheme follows the origin's: `https` becomes `wss`, and a local `http` engine gets
  * `ws`, since `wss` against a plain HTTP server fails the TLS handshake.
  */
 export function mediaStreamUrl(origin: string, callId: string, token: string): string {
   const socketOrigin = engineOrigin(origin).replace(/^http/, "ws");
-  const url = new URL(`${socketOrigin}/media/${encodeURIComponent(callId)}`);
-  url.searchParams.set("token", token);
-  return url.toString();
+  return `${socketOrigin}/media/${encodeURIComponent(callId)}/${encodeURIComponent(token)}`;
 }
 
 export type MediaStreamRoute = {
   readonly callId: string;
   /**
-   * The token when it rides as a last path segment (`/media/<call id>/<token>`), for
-   * carriers such as Exotel that treat a stream URL's query string as their own custom
-   * parameters. Null when the path has no such segment and the token is in the query.
+   * The token from the last path segment (`/media/<call id>/<token>`), where
+   * `mediaStreamUrl` puts it. Null when the path has no such segment and the token is in the
+   * query, the form a socket opened before that change still uses.
    */
   readonly pathToken: string | null;
 };

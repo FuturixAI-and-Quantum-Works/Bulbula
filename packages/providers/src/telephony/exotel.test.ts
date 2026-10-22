@@ -26,7 +26,7 @@ const credentials = {
 };
 
 const streamUrl =
-  "wss://engine.voxai.test/media/9e8d7c6b-5a49-4382-a716-f5e4d3c2b1a0?token=abc.DEF_123-x";
+  "wss://engine.voxai.test/media/9e8d7c6b-5a49-4382-a716-f5e4d3c2b1a0/abc.DEF_123-x";
 
 type Captured = { url: string; init: RequestInit | undefined };
 

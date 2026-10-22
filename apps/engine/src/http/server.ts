@@ -532,8 +532,8 @@ async function handleUpgrade(params: {
 
   const admission = await setup.admitMedia({
     callId,
-    // The token rides in the query string, or as a last path segment for carriers that treat
-    // a stream URL's query string as their own custom parameters, as Exotel does.
+    // The token rides as the last path segment, because Twilio drops a stream URL's query
+    // string and Exotel claims it for custom parameters. The query form is still accepted.
     token: route.pathToken ?? url.searchParams.get("token"),
     origin: request.headers.origin,
   });

@@ -141,6 +141,32 @@ test("generate: nulls Sarvam documents as nullable end the reply instead of fail
   ]);
 });
 
+test("generate: a tool call whose fragments spell missing fields as null", async () => {
+  fakeFetch(() =>
+    sse([
+      'data: {"id":"c3","choices":[{"index":0,"delta":{"content":null,"tool_calls":[{"index":0,"id":"call_s3","type":"function","function":{"name":"lookup_order","arguments":null}}]},"finish_reason":null}]}',
+      'data: {"id":"c3","choices":[{"index":0,"delta":{"content":null,"tool_calls":[{"index":0,"id":null,"type":null,"function":{"name":null,"arguments":"{\\"order\\":\\"7\\"}"}}]},"finish_reason":null}]}',
+      'data: {"id":"c3","choices":[{"index":0,"delta":{"content":null,"tool_calls":null},"finish_reason":"tool_calls"}]}',
+      "data: [DONE]",
+    ]),
+  );
+
+  assert.deepEqual(await generate(), [
+    {
+      type: "tool_call",
+      call: { id: "call_s3", name: "lookup_order", argumentsJson: '{"order":"7"}' },
+    },
+    { type: "done", reason: "tool_calls" },
+  ]);
+});
+
+test("generate: an unrecognised chunk names the offending field in the error's details", async () => {
+  fakeFetch(() => sse(['data: {"id":"c4","choices":[{"index":0,"delta":{"content":42}}]}']));
+  const [event] = await generate();
+  const details = event?.type === "error" ? event.error.details : undefined;
+  assert.match(String(details?.["issues"]), /^choices\.0\.delta\.content: /);
+});
+
 test("generate: a rejected key is a credential error event", async () => {
   fakeFetch(() => new Response('{"error":{"message":"Invalid API key"}}', { status: 403 }));
   const [event] = await generate();

@@ -1,4 +1,5 @@
 import { appError, err, ok, type AppError, type Result } from "@voxai/core";
+import { z } from "zod";
 
 /**
  * Server-sent events framing, shared by every streaming LLM provider.
@@ -185,14 +186,24 @@ export function streamStatusError(providerId: string, status: number, body: stri
  *
  * Non-retryable on purpose: a provider that changed its response shape will send
  * the same unrecognised shape again, and retrying converts a clear bug report
- * into a burned queue. The Zod issue path is included so the mismatch is
- * diagnosable from the log; the payload itself is not, because a prompt echo
- * would put conversation content into an error that gets returned over the API.
+ * into a burned queue. The Zod issue paths go in `details`, the one part of an
+ * error the engine logs, so the mismatch is diagnosable from the log; the payload
+ * itself does not, because a prompt echo would put conversation content into an
+ * error that gets returned over the API.
  */
 export function schemaError(providerId: string, path: string, cause?: unknown): AppError {
+  const details = { provider: providerId, payload: path };
+  const issues =
+    cause instanceof z.ZodError
+      ? {
+          issues: cause.issues
+            .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+            .join("; "),
+        }
+      : {};
   return appError(
     "provider_error",
     `${providerId} sent a ${path} message in a shape VoxAI does not recognise. This usually means the provider changed its API.`,
-    { details: { provider: providerId, payload: path }, retryable: false, cause },
+    { details: { ...details, ...issues }, retryable: false, cause },
   );
 }

@@ -29,16 +29,20 @@ import { z } from "zod";
 
 // -------------------------------------------------------------- wire schemas
 
+/**
+ * `nullish` throughout: Sarvam spells a field it has no value for as `null` where OpenAI
+ * leaves it out, so an arguments fragment may carry `"id": null`.
+ */
 const toolCallDeltaSchema = z.object({
-  /** Optional because Mistral's schema defaults it to 0 and may leave it out. */
-  index: z.number().int().optional(),
-  id: z.string().optional(),
+  /** Mistral's schema defaults it to 0 and may leave it out. */
+  index: z.number().int().nullish(),
+  id: z.string().nullish(),
   function: z
     .object({
-      name: z.string().optional(),
-      arguments: z.string().optional(),
+      name: z.string().nullish(),
+      arguments: z.string().nullish(),
     })
-    .optional(),
+    .nullish(),
 });
 
 export type ToolCallDelta = z.infer<typeof toolCallDeltaSchema>;
@@ -179,6 +183,7 @@ function slotFor(accumulator: ToolCallAccumulator, delta: ToolCallDelta): number
   const occupant = accumulator.get(claimed);
   const startsAnotherCall =
     delta.id !== undefined &&
+    delta.id !== null &&
     occupant !== undefined &&
     occupant.id !== "" &&
     occupant.id !== delta.id;
@@ -197,11 +202,12 @@ export function accumulateToolCalls(
 
     // Each field is only overwritten when present. A fragment carrying just an
     // arguments chunk must not blank out the name that arrived earlier.
-    if (delta.id !== undefined) draft.id = delta.id;
-    if (delta.function?.name !== undefined) draft.name = delta.function.name;
-    if (delta.function?.arguments !== undefined) {
-      draft.argumentsJson += delta.function.arguments;
-    }
+    const { id } = delta;
+    const name = delta.function?.name;
+    const fragment = delta.function?.arguments;
+    if (id !== undefined && id !== null) draft.id = id;
+    if (name !== undefined && name !== null) draft.name = name;
+    if (fragment !== undefined && fragment !== null) draft.argumentsJson += fragment;
 
     accumulator.set(slot, draft);
   }

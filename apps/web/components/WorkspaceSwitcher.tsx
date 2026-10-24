@@ -169,10 +169,10 @@ export function WorkspaceSwitcher({ active, options, collapsed = false }: Worksp
       <MenuSeparator />
 
       <MenuItem
-        // Onboarding is where a workspace gets created, so "new workspace" is
-        // that same flow rather than a second implementation of it.
+        // Not onboarding, which only bootstraps a first workspace and sends anyone
+        // who already has one away. This page creates another, set up from this one.
         as="a"
-        href="/onboarding"
+        href="/workspaces/new"
         icon={<Icon icon={PlusSignIcon} size="sm" />}
       >
         New workspace

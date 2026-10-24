@@ -1,13 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
-import { inArray } from "drizzle-orm";
 import { isValidTimezone } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { getAuth } from "../../lib/auth";
 import { findDefaultWorkspace } from "../../lib/default-workspace";
 import { requireSession } from "../../lib/session";
 import { canonicalTimezone } from "../../lib/timezones";
+import { availableSlug, slugify } from "../../lib/workspace-slug";
 
 /**
  * Creating a workspace.
@@ -27,77 +27,6 @@ import { canonicalTimezone } from "../../lib/timezones";
 
 export type CreateWorkspaceResult =
   { status: "created"; slug: string } | { status: "error"; message: string };
-
-/**
- * A URL-safe slug from a workspace name.
- *
- * Lowercased, non-alphanumerics collapsed to single hyphens, and trimmed of leading
- * and trailing ones. The length cap is not cosmetic: the slug is unique across the
- * platform, and an unbounded one lets a pasted paragraph become a database key.
- */
-function slugify(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .normalize("NFKD")
-      // Strip combining marks, so "Café" becomes "cafe" rather than "caf".
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 48)
-  );
-}
-
-/**
- * A random suffix, for when a slug is already taken.
- *
- * Base 36 and six characters, which is enough that a collision on the retry is not
- * worth handling and short enough to stay readable in a URL.
- */
-function randomSuffix(): string {
-  return Math.random().toString(36).slice(2, 8);
-}
-
-/**
- * A slug nobody else has.
- *
- * Checks our own table rather than Better Auth's, because ours carries the unique
- * index that would throw, and the two are kept in step by this function being the
- * only thing that writes either. The loop is bounded: an unbounded retry against a
- * database is a way to hang a request rather than a way to succeed.
- *
- * This is a check followed by a write, so two simultaneous signups picking the same
- * name could still collide. The unique index is what actually prevents the duplicate;
- * this only keeps the common case from hitting it, and the caller reports the error if
- * the race is lost.
- */
-async function availableSlug(base: string): Promise<string> {
-  const db = getDb();
-  const preferred = base === "" ? `workspace-${randomSuffix()}` : base;
-
-  /*
-    The preferred slug plus four pre-suffixed fallbacks, checked in one query rather
-    than one query per candidate. A loop of awaits would be up to five sequential
-    round trips to Postgres on a request the user is watching, and every one after
-    the first only exists because of a collision that is already improbable.
-  */
-  const candidates = [
-    preferred,
-    ...Array.from({ length: 4 }, () => `${preferred}-${randomSuffix()}`),
-  ];
-
-  const taken = await db
-    .select({ slug: schema.workspace.slug })
-    .from(schema.workspace)
-    .where(inArray(schema.workspace.slug, candidates));
-
-  const takenSlugs = new Set(taken.map((row) => row.slug));
-  const free = candidates.find((slug) => !takenSlugs.has(slug));
-
-  // All five taken means the random suffix is not doing its job. Fall back to
-  // something that cannot realistically collide rather than retrying.
-  return free ?? `workspace-${randomSuffix()}${randomSuffix()}`;
-}
 
 export async function createWorkspace(
   name: string,
@@ -147,7 +76,7 @@ export async function createWorkspace(
     return { status: "created", slug: existing.slug };
   }
 
-  const slug = await availableSlug(slugify(trimmedName));
+  const slug = await availableSlug(db, slugify(trimmedName));
 
   let organizationId: string;
   try {

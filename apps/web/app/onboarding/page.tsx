@@ -41,11 +41,8 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/onboa
     organization with no workspace row still does not count, because that is the
     interrupted case and that user *does* belong on this form.
 
-    This also covers a user arriving from the switcher's "New workspace" link — they
-    are sent on rather than shown a form that would create a second one. That is a
-    real limitation and it is the honest state of things: creating an additional
-    workspace needs a flow that knows it is adding rather than bootstrapping, and it
-    is not built yet.
+    Creating an additional workspace is a different flow, `/workspaces/new`, which
+    knows it is adding rather than bootstrapping and copies setup from the current one.
   */
   const auth = getAuth();
   const session = await auth.api.getSession({ headers: await headers() });

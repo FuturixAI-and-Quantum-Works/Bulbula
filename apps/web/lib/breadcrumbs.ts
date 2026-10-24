@@ -59,6 +59,11 @@ export function buildBreadcrumbTrail(pathname: string): readonly Crumb[] {
     return second === "workspace" ? [{ kind: "static", label: "Workspace" }] : [];
   }
 
+  if (first === "workspaces") {
+    // Likewise `/workspaces`: workspaces are listed in the switcher, not on a page.
+    return second === "new" ? [{ kind: "static", label: "New workspace" }] : [];
+  }
+
   const section = SECTIONS.get(first);
   if (section === undefined) return [];
 

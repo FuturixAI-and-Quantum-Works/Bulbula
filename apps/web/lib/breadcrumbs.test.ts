@@ -33,6 +33,12 @@ describe("buildBreadcrumbTrail", () => {
     ]);
   });
 
+  it("shows only New workspace when creating another", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/workspaces/new"), [
+      { kind: "static", label: "New workspace" },
+    ]);
+  });
+
   it("returns nothing for a path it does not own", () => {
     assert.deepEqual(buildBreadcrumbTrail("/"), []);
     assert.deepEqual(buildBreadcrumbTrail("/nowhere/at/all"), []);

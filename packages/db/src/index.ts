@@ -34,6 +34,7 @@ export { readCampaignProgress, readCampaignProgressMany } from "./queries/campai
  * it, which is the intended dead end.
  */
 export {
+  copyCredentials,
   credentialHint,
   decryptCredential,
   deleteCredential,
@@ -44,6 +45,7 @@ export {
   recordCredentialVerification,
   secretsMatch,
   verifyCredentialReadable,
+  type CredentialCopy,
   type CredentialFields,
   type CredentialSummary,
   type EncryptedCredential,

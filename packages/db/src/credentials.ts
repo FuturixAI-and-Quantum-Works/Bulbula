@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { appError, err, ok, type Result } from "@voxai/core";
-import { getDb } from "./client";
+import { getDb, type DatabaseExecutor } from "./client";
 import * as schema from "./schema";
 
 /**
@@ -498,6 +498,86 @@ export async function deleteCredential(params: {
     .returning({ id: schema.providerCredential.id });
 
   return deleted.length > 0;
+}
+
+/** What `copyCredentials` did, per source credential. */
+export type CredentialCopy = {
+  /** Old credential id to the new workspace's copy, for remapping references such as a tool's. */
+  readonly copiedIds: ReadonlyMap<string, string>;
+  /** Providers whose stored credential could not be decrypted, so nothing was copied for them. */
+  readonly unreadableProviders: readonly string[];
+};
+
+/**
+ * Gives one workspace a copy of every credential another has connected.
+ *
+ * For a new workspace set up from an existing one. Each copy is decrypted and encrypted
+ * again rather than having its row duplicated, so it gets its own data key and IV like any
+ * other credential: the property this module's header rests on, one data key per row,
+ * holds for copies too. From then on the two are independent rows, and replacing a key in
+ * one workspace leaves the other's alone.
+ *
+ * `verifiedAt` starts null, as `putCredential` explains: a test in the old workspace says
+ * nothing about calls placed from the new one. A credential that no longer decrypts is
+ * skipped and reported by provider, never by value, so the caller can tell the user which
+ * connections to add again.
+ *
+ * Takes the executor rather than calling `getDb`, so a caller can copy inside the same
+ * transaction that creates the workspace.
+ */
+export async function copyCredentials(
+  db: DatabaseExecutor,
+  params: { readonly fromWorkspaceId: string; readonly toWorkspaceId: string },
+): Promise<Result<CredentialCopy>> {
+  const rows = await db
+    .select({
+      id: schema.providerCredential.id,
+      provider: schema.providerCredential.provider,
+      kind: schema.providerCredential.kind,
+      displayHint: schema.providerCredential.displayHint,
+      ciphertext: schema.providerCredential.ciphertext,
+      iv: schema.providerCredential.iv,
+      authTag: schema.providerCredential.authTag,
+      wrappedDataKey: schema.providerCredential.wrappedDataKey,
+      keyVersion: schema.providerCredential.keyVersion,
+    })
+    .from(schema.providerCredential)
+    .where(eq(schema.providerCredential.workspaceId, params.fromWorkspaceId));
+
+  const copiedIds = new Map<string, string>();
+  const unreadableProviders: string[] = [];
+
+  for (const row of rows) {
+    const fields = decryptCredential(row);
+    if (!fields.ok) {
+      unreadableProviders.push(row.provider);
+      continue;
+    }
+    const encrypted = encryptCredential(fields.value);
+    // A missing master key fails every row the same way, so it fails the copy rather
+    // than being reported as a list of unreadable providers.
+    if (!encrypted.ok) return encrypted;
+
+    // oxlint-disable-next-line no-await-in-loop -- one transaction runs one query at a time.
+    const [inserted] = await db
+      .insert(schema.providerCredential)
+      .values({
+        workspaceId: params.toWorkspaceId,
+        provider: row.provider,
+        kind: row.kind,
+        ...encrypted.value,
+        displayHint: row.displayHint,
+        verifiedAt: null,
+        lastErrorMessage: null,
+      })
+      .returning({ id: schema.providerCredential.id });
+    if (inserted === undefined) {
+      return err(appError("internal", "A copied credential was not stored.", { retryable: true }));
+    }
+    copiedIds.set(row.id, inserted.id);
+  }
+
+  return ok({ copiedIds, unreadableProviders });
 }
 
 /**

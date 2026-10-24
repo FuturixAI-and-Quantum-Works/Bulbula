@@ -50,7 +50,15 @@ export type VoicePickerProps = {
   provider: string;
   voiceId: string;
   voiceName: string | undefined;
-  onSelect: (voice: { voiceId: string; voiceName: string | undefined }) => void;
+  /**
+   * `voiceGender` is the catalogue's, and undefined when it does not say, which also
+   * clears a gender set by hand for the previous voice.
+   */
+  onSelect: (voice: {
+    voiceId: string;
+    voiceName: string | undefined;
+    voiceGender: Voice["gender"];
+  }) => void;
   error: string | undefined;
 };
 
@@ -149,7 +157,13 @@ export function VoicePicker({ provider, voiceId, voiceName, onSelect, error }: V
         autoComplete="off"
         spellCheck={false}
         value={voiceId}
-        onChange={(event) => onSelect({ voiceId: event.target.value.trim(), voiceName: undefined })}
+        onChange={(event) =>
+          onSelect({
+            voiceId: event.target.value.trim(),
+            voiceName: undefined,
+            voiceGender: undefined,
+          })
+        }
       />
     </Stack>
   );
@@ -293,7 +307,13 @@ export function VoicePicker({ provider, voiceId, voiceName, onSelect, error }: V
                               variant={isSelected ? "secondary" : "primary"}
                               size="sm"
                               disabled={isSelected}
-                              onClick={() => onSelect({ voiceId: voice.id, voiceName: voice.name })}
+                              onClick={() =>
+                                onSelect({
+                                  voiceId: voice.id,
+                                  voiceName: voice.name,
+                                  voiceGender: voice.gender,
+                                })
+                              }
                             >
                               {isSelected ? "Chosen" : "Use voice"}
                             </Button>

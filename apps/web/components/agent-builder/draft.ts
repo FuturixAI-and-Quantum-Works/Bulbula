@@ -152,7 +152,7 @@ export function changedPaths(initial: AgentDraft, current: AgentDraft): string[]
 // ------------------------------------------------------------------ sections
 
 export const SECTION_IDS = [
-  "general",
+  "basics",
   "prompt",
   "model",
   "voice",
@@ -160,7 +160,7 @@ export const SECTION_IDS = [
   "conversation",
   "tools",
   "telephony",
-  "versions",
+  "history",
 ] as const;
 
 export type SectionId = (typeof SECTION_IDS)[number];
@@ -174,11 +174,20 @@ export function toSectionId(value: string): SectionId | undefined {
  * Which section a dotted path belongs to. The first match wins, so the more specific
  * prefix is listed before the one it sits inside: the prompt suffix is stored under
  * `config.llm` and belongs on the Prompt section, not the Model one.
+ *
+ * The essentials map to Basics, where a new agent is set up, even when another tab also
+ * shows them: the voice and the greeting sit inside the Voice and Conversation configs,
+ * and an error on either belongs where most people will look for it first.
  */
 export const SECTION_FOR_PREFIX = [
-  { prefix: "name", section: "general" },
-  { prefix: "description", section: "general" },
-  { prefix: "systemPrompt", section: "prompt" },
+  { prefix: "name", section: "basics" },
+  { prefix: "description", section: "basics" },
+  { prefix: "systemPrompt", section: "basics" },
+  { prefix: "config.primaryLanguage", section: "basics" },
+  { prefix: "config.synthesizer.voiceId", section: "basics" },
+  { prefix: "config.synthesizer.voiceName", section: "basics" },
+  { prefix: "config.synthesizer.voiceGender", section: "basics" },
+  { prefix: "config.conversation.welcomeMessage", section: "basics" },
   { prefix: "config.llm.systemPromptSuffix", section: "prompt" },
   { prefix: "config.llm", section: "model" },
   { prefix: "config.synthesizer", section: "voice" },
@@ -188,7 +197,6 @@ export const SECTION_FOR_PREFIX = [
   { prefix: "config.knowledgeBaseIds", section: "tools" },
   { prefix: "config.telephonyProvider", section: "telephony" },
   { prefix: "config.guardrails", section: "telephony" },
-  { prefix: "config.primaryLanguage", section: "telephony" },
   { prefix: "config.additionalLanguages", section: "telephony" },
 ] as const satisfies readonly { prefix: string; section: SectionId }[];
 

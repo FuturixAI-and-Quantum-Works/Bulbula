@@ -5,6 +5,7 @@ import { Field, Fieldset, HelpText, Slider, Stack, Switch } from "@voxai/ui";
 import { formatFraction, guided, VOICE_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
 import { ProviderModelFields } from "./ProviderModelFields";
+import { VoiceGenderField } from "./VoiceGenderField";
 import { VoicePicker } from "./VoicePicker";
 
 /**
@@ -55,6 +56,12 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
           voiceName={value.voiceName}
           error={voiceError}
           onSelect={(next) => onChange(next)}
+        />
+
+        <VoiceGenderField
+          value={value.voiceGender}
+          onChange={(next) => onChange({ voiceGender: next })}
+          error={errorFor("voiceGender")}
         />
       </Fieldset>
 

@@ -167,14 +167,7 @@ export function AgentList({ agents }: AgentListProps) {
                     </TableCell>
 
                     <TableCell nowrap className="align-top">
-                      <Row gap="sm" align="baseline" wrap={false}>
-                        <Status tone={status.tone}>{status.label}</Status>
-                        {agent.version === null ? null : (
-                          <Text as="span" size="xs" tone="subtle" mono>
-                            v{agent.version}
-                          </Text>
-                        )}
-                      </Row>
+                      <Status tone={status.tone}>{status.label}</Status>
                     </TableCell>
 
                     <TableCell nowrap className="align-top">

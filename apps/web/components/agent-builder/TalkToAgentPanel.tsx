@@ -93,7 +93,7 @@ export function TalkToAgentPanel({
   const isInCall = session.phase === "connecting" || session.phase === "live";
   const startBlockedReason =
     liveVersion === null
-      ? "Save a version first. A test call runs the saved version."
+      ? "Save the agent first. A test call uses its saved settings."
       : isMissingVoice
         ? "Choose a voice and save first. Without one the agent cannot speak."
         : null;
@@ -102,7 +102,7 @@ export function TalkToAgentPanel({
       ? null
       : (startBlockedReason ??
         (hasUnsavedChanges
-          ? "Unsaved changes are not in the call. It runs the saved version."
+          ? "Unsaved changes are not in the call. Save them first to hear them."
           : null));
 
   const failureCopy = call.phase === "failed" ? describeFailure(call.failure) : null;
@@ -117,7 +117,7 @@ export function TalkToAgentPanel({
               Talk to agent
             </Text>
             <Text size="xs" tone="muted" truncate>
-              {liveVersion === null ? agentName : `${agentName} · version ${liveVersion}`}
+              {agentName}
             </Text>
           </Stack>
           <Badge size="sm" tone={statusTone(call)}>

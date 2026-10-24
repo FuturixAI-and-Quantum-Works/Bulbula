@@ -209,7 +209,11 @@ export const VOICE_GUIDANCE = {
   },
   bufferSize: {
     label: "Buffer size",
-    hint: "Characters buffered before synthesis starts — the direct tradeoff between latency and prosody. Small buffers start speaking sooner but split sentences into fragments the model cannot intone correctly. 220 is roughly a clause, enough context for natural stress.",
+    hint: "Replies are spoken a sentence at a time. This is the most text held back when a sentence runs on without ending. Small values split it into fragments the voice cannot intone correctly; 220 is roughly a clause.",
+  },
+  voiceGender: {
+    label: "Voice gender",
+    hint: "So the agent speaks of itself in matching grammar. In Hindi a female voice says «कर रही हूँ», not «कर रहा हूँ». Filled in when the provider's list says; set it here when it does not.",
   },
   speed: {
     label: "Speaking rate",
@@ -347,7 +351,7 @@ export const TELEPHONY_GUIDANCE = {
   },
   primaryLanguage: {
     label: "Primary language",
-    hint: "The agent's own language. Separate from the transcriber's, which may be unset for auto-detection, and from the voice's, which is fixed by the voice.",
+    hint: "Usually set by name on the Basics tab, which also sets the transcriber's. Type a tag here, such as hi-IN, only for a language that list does not have.",
   },
   additionalLanguages: {
     label: "Additional languages",

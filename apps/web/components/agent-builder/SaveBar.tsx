@@ -6,14 +6,14 @@ import { ActionBar, Button, Dialog, Field, Icon, Input, Popover, Row, Text } fro
 
 /**
  * The pending-changes bar: how many edits are unsaved, a way to drop them, and the
- * button that turns them into a version.
+ * button that saves them.
  *
  * Pinned to the bottom of the builder because the form is long and a save button at
  * the top scrolls out of reach exactly when someone has been editing for a while.
  * It appears only when there is something to decide, so a clean agent is not nagged.
  *
  * The change note lives here, in a popover, because it describes the save and not the
- * agent: it is the commit message for the version about to be created, so it belongs
+ * agent: it is the history entry for the save about to be made, so it belongs
  * beside the button that creates it rather than above the whole form.
  *
  * Discard asks first. The edits may be ten minutes of tuning, and a bar button sitting
@@ -24,9 +24,7 @@ export type SaveBarProps = {
   /** How many settings differ from the saved version. */
   changeCount: number;
   /** The agent has never been saved, so there may be no edits to count. */
-  isFirstVersion: boolean;
-  /** The version the save will create. */
-  nextVersion: number;
+  isFirstSave: boolean;
   changeNote: string;
   onChangeNote: (next: string) => void;
   onSave: () => void;
@@ -38,8 +36,7 @@ export type SaveBarProps = {
 
 export function SaveBar({
   changeCount,
-  isFirstVersion,
-  nextVersion,
+  isFirstSave,
   changeNote,
   onChangeNote,
   onSave,
@@ -51,7 +48,7 @@ export function SaveBar({
 
   const summary =
     changeCount === 0
-      ? isFirstVersion
+      ? isFirstSave
         ? "Not saved yet"
         : "No unsaved changes"
       : changeCount === 1
@@ -91,7 +88,7 @@ export function SaveBar({
               </Button>
             }
           >
-            <Field label="Change note" hint="What changed, for the version history. Optional.">
+            <Field label="Change note" hint="What changed, shown in the History tab. Optional.">
               {(control) => (
                 <Input
                   {...control}
@@ -114,7 +111,7 @@ export function SaveBar({
           </Button>
 
           <Button variant="inverse" size="md" loading={isSaving} onClick={onSave}>
-            {`Save version ${nextVersion}`}
+            {isFirstSave ? "Save agent" : "Save changes"}
           </Button>
         </Row>
       </ActionBar>
@@ -123,7 +120,7 @@ export function SaveBar({
         open={isConfirmingDiscard}
         onOpenChange={setIsConfirmingDiscard}
         title="Discard these changes?"
-        description="The agent goes back to the live version. Anything you typed since is lost."
+        description="The agent goes back to its saved settings. Anything you changed since is lost."
         footer={
           <>
             <Button variant="ghost" onClick={() => setIsConfirmingDiscard(false)}>

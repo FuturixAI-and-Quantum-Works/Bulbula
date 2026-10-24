@@ -36,15 +36,12 @@ import {
   Card,
   Dialog,
   EmptyState,
-  Field,
   Fieldset,
   Icon,
-  Input,
   Row,
   SectionRail,
   Stack,
   Text,
-  Textarea,
   toast,
   type SectionRailItem,
 } from "@voxai/ui";
@@ -60,6 +57,8 @@ import type {
   PhoneNumberOption,
   ToolOption,
 } from "../../lib/agent-queries";
+import { BasicsTab } from "./BasicsTab";
+import { builderChecklist } from "./checklist";
 import { ConversationTab } from "./ConversationTab";
 import {
   changedPaths,
@@ -169,7 +168,7 @@ export function AgentBuilder({
 
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeSection, setActiveSection] = useState<SectionId>("general");
+  const [activeSection, setActiveSection] = useState<SectionId>("basics");
 
   /** The number binding, saved on change rather than with the form. See below. */
   const [inboundNumberId, setInboundNumberId] = useState(initialInboundPhoneNumberId);
@@ -347,9 +346,13 @@ export function AgentBuilder({
    */
   const isMissingVoice = draft.config.synthesizer.voiceId === "";
 
+  /** What the Basics tab says is still missing, from the draft as it is being edited. */
+  const checklist = useMemo(() => builderChecklist(draft, connected), [draft, connected]);
+
   // ----------------------------------------------------------------- save
 
-  async function handleSave(): Promise<void> {
+  /** Saves the draft. Resolves true when it was saved, false when it was refused. */
+  async function handleSave(): Promise<boolean> {
     setIsSaving(true);
     setFailure(null);
 
@@ -374,17 +377,18 @@ export function AgentBuilder({
         if (outcome.section !== undefined) {
           setActiveSection(outcome.section);
         }
-        return;
+        return false;
       case "error":
         setFailure(outcome.failure);
-        return;
+        return false;
       case "saved":
         setDraft(outcome.nextDraft);
         setSavedDraft(outcome.nextDraft);
-        toast.success(`Saved as version ${outcome.version}`, {
-          description: "New calls will use this configuration.",
+        toast.success(liveVersion === null ? "Agent saved" : "Changes saved", {
+          description: "New calls use these settings.",
         });
         router.refresh();
+        return true;
     }
   }
 
@@ -428,8 +432,8 @@ export function AgentBuilder({
           toast.error(result.message);
           return;
         }
-        toast.success(`Restored version ${version} as version ${result.version}`, {
-          description: "New calls will use this configuration.",
+        toast.success("Earlier settings restored", {
+          description: "New calls use them. What was current is kept in the history.",
         });
         router.refresh();
       } finally {
@@ -446,7 +450,7 @@ export function AgentBuilder({
    * rail stays quiet enough to scan.
    */
   const railItems: SectionRailItem[] = [
-    railItem("general", "General", <Icon icon={Settings02Icon} size="sm" />),
+    railItem("basics", "Basics", <Icon icon={Settings02Icon} size="sm" />),
     railItem("prompt", "Prompt", <Icon icon={SparklesIcon} size="sm" />),
     railItem("model", "Model", <Icon icon={AiBrain01Icon} size="sm" />),
     railItem("voice", "Voice", <Icon icon={VoiceIcon} size="sm" />),
@@ -454,7 +458,7 @@ export function AgentBuilder({
     railItem("conversation", "Conversation", <Icon icon={Chat01Icon} size="sm" />),
     railItem("tools", "Tools & knowledge", <Icon icon={BookOpen01Icon} size="sm" />),
     railItem("telephony", "Telephony", <Icon icon={TelephoneIcon} size="sm" />),
-    railItem("versions", "Versions", <Icon icon={Clock01Icon} size="sm" />),
+    railItem("history", "History", <Icon icon={Clock01Icon} size="sm" />),
   ];
 
   function railItem(value: SectionId, label: string, icon: React.ReactNode): SectionRailItem {
@@ -466,7 +470,7 @@ export function AgentBuilder({
         tone: "error",
         label: errors === 1 ? "1 problem to fix" : `${errors} problems to fix`,
       };
-    } else if (value === "voice" && isMissingVoice) {
+    } else if (value === "basics" && isMissingVoice) {
       item.mark = { tone: "warning", label: "No voice chosen" };
     } else if (edits > 0) {
       item.mark = {
@@ -487,15 +491,16 @@ export function AgentBuilder({
         <Stack gap="lg">
           <Row gap="sm" align="center">
             {liveVersion === null ? (
-              <Badge tone="neutral">Draft — never saved</Badge>
+              <Badge tone="neutral">Not saved yet</Badge>
+            ) : changes.length > 0 ? (
+              <Badge tone="warning">Unsaved changes</Badge>
             ) : (
-              <Badge tone="success">Version {liveVersion} is live</Badge>
+              <Badge tone="success">All changes saved</Badge>
             )}
-            {changes.length > 0 ? <Badge tone="warning">Unsaved changes</Badge> : null}
             <Text size="xs" tone="muted">
               {liveVersion === null
                 ? "This agent cannot take a call until it is saved."
-                : "Saving creates a new version. Calls in progress keep the one they started with."}
+                : "Saved changes apply to new calls. A call in progress keeps the settings it started with."}
             </Text>
           </Row>
 
@@ -519,52 +524,13 @@ export function AgentBuilder({
             />
 
             <Card as="section" aria-label={sectionLabel} padding="lg">
-              {activeSection === "general" ? (
-                <Stack gap="xxl">
-                  <Fieldset
-                    legend="General"
-                    hint="What this agent is called, and what the list says about it."
-                  >
-                    <Field
-                      label="Name"
-                      hint="Unique within the workspace."
-                      required
-                      error={errorFor("name")}
-                    >
-                      {(control) => (
-                        <Input
-                          {...control}
-                          maxLength={100}
-                          value={draft.name}
-                          onChange={(event) =>
-                            setDraft((current) => ({ ...current, name: event.target.value }))
-                          }
-                        />
-                      )}
-                    </Field>
-
-                    <Field
-                      label="Description"
-                      hint="Shown in the agent list. Never spoken to a caller."
-                      error={errorFor("description")}
-                    >
-                      {(control) => (
-                        <Textarea
-                          {...control}
-                          rows={3}
-                          maxLength={500}
-                          value={draft.description}
-                          onChange={(event) =>
-                            setDraft((current) => ({
-                              ...current,
-                              description: event.target.value,
-                            }))
-                          }
-                        />
-                      )}
-                    </Field>
-                  </Fieldset>
-                </Stack>
+              {activeSection === "basics" ? (
+                <BasicsTab
+                  draft={draft}
+                  onChange={setDraft}
+                  errorFor={errorFor}
+                  checklist={checklist}
+                />
               ) : null}
 
               {activeSection === "prompt" ? (
@@ -653,16 +619,16 @@ export function AgentBuilder({
                 />
               ) : null}
 
-              {activeSection === "versions" ? (
+              {activeSection === "history" ? (
                 <Fieldset
-                  legend="Versions"
-                  hint="Every save is kept. Restoring one adds a copy as the newest."
+                  legend="History"
+                  hint="Every save is kept here. Restoring earlier settings saves them again as the current ones."
                 >
                   {versions.length === 0 ? (
                     <EmptyState
                       compact
-                      title="No versions yet"
-                      description="Saving the agent creates version 1."
+                      title="Nothing saved yet"
+                      description="Each time you save, the settings are kept here so you can go back to them."
                     />
                   ) : (
                     <Stack gap="sm">
@@ -671,19 +637,10 @@ export function AgentBuilder({
                           <Row gap="sm" align="center" className="min-w-0">
                             {version.version === liveVersion ? (
                               <Badge size="sm" tone="success">
-                                v{version.version} live
+                                Current
                               </Badge>
-                            ) : (
-                              <Badge size="sm" tone="neutral">
-                                v{version.version}
-                              </Badge>
-                            )}
-                            <Text size="sm" tone="muted" truncate>
-                              {version.changeNote ?? "No note"}
-                            </Text>
-                          </Row>
-                          <Row gap="sm" align="center" className="shrink-0">
-                            <Text size="xs" tone="subtle">
+                            ) : null}
+                            <Text size="sm" weight="medium" className="shrink-0">
                               {isClient
                                 ? version.createdAt.toLocaleString(undefined, {
                                     dateStyle: "medium",
@@ -691,6 +648,11 @@ export function AgentBuilder({
                                   })
                                 : null}
                             </Text>
+                            <Text size="sm" tone="muted" truncate>
+                              {version.changeNote ?? "No note"}
+                            </Text>
+                          </Row>
+                          <Row gap="sm" align="center" className="shrink-0">
                             {version.version === liveVersion ? null : (
                               /*
                                 Disabled while the draft is dirty, because a restore
@@ -704,7 +666,7 @@ export function AgentBuilder({
                                 loading={isRestoring && restoringVersion === version.version}
                                 onClick={() => handleRestore(version.version)}
                               >
-                                Restore
+                                Restore these settings
                               </Button>
                             )}
                           </Row>
@@ -730,10 +692,7 @@ export function AgentBuilder({
           {showsSaveBar ? (
             <SaveBar
               changeCount={changes.length}
-              isFirstVersion={liveVersion === null}
-              nextVersion={
-                Math.max(liveVersion ?? 0, ...versions.map((entry) => entry.version)) + 1
-              }
+              isFirstSave={liveVersion === null}
               changeNote={draft.changeNote}
               onChangeNote={(next) => setDraft((current) => ({ ...current, changeNote: next }))}
               onSave={() => void handleSave()}
@@ -752,12 +711,29 @@ export function AgentBuilder({
             }
           }}
           title="Leave without saving?"
-          description="This agent has changes that have not been saved as a version."
+          description="This agent has changes that have not been saved."
           dismissible={false}
           footer={
             <>
               <Button variant="ghost" onClick={() => setBlockedHref(null)}>
                 Stay here
+              </Button>
+              <Button
+                variant="secondary"
+                loading={isSaving}
+                onClick={() => {
+                  const href = blockedHref;
+                  void handleSave().then((isSaved) => {
+                    // A refused save keeps the user here, on the field that needs fixing.
+                    setBlockedHref(null);
+                    if (isSaved && href !== null) {
+                      dirtyRef.current = false;
+                      router.push(href);
+                    }
+                  });
+                }}
+              >
+                Save and leave
               </Button>
               <Button
                 variant="danger"
@@ -785,8 +761,8 @@ export function AgentBuilder({
           <Row gap="sm" align="start">
             <Icon icon={Alert01Icon} size="md" />
             <Text size="sm" tone="muted">
-              Your edits stay in this tab until you leave it. Saving first creates a new version and
-              keeps the one that is live now.
+              Your edits stay in this tab until you leave it. Saving keeps the current settings in
+              the history, so you can go back to them.
             </Text>
           </Row>
         </Dialog>

@@ -140,7 +140,8 @@ type ChatCompletionRequest = {
   top_p?: number;
   presence_penalty?: number;
   frequency_penalty?: number;
-  reasoning_effort?: string;
+  /** Null is Sarvam's documented way to switch its default reasoning off. */
+  reasoning_effort?: string | null;
   verbosity?: string;
   tools?: readonly OpenAiTool[];
 };
@@ -406,6 +407,8 @@ export function buildRequestBody(params: {
   readonly tools?: readonly LlmToolDefinition[];
   /** Whether to send `stream_options`. See `ChatCompletionsSpec.requestsStreamUsage`. */
   readonly requestsStreamUsage: boolean;
+  /** See `ChatCompletionsSpec.reasoningEffort`. */
+  readonly reasoningEffort?: ChatCompletionsSpec["reasoningEffort"] | undefined;
 }): string {
   const { config, messages, tools } = params;
   const model = config.model;
@@ -440,6 +443,9 @@ export function buildRequestBody(params: {
     // there, and Groq documents both as unsupported by every model it hosts.
     if (config.presencePenalty !== 0) body.presence_penalty = config.presencePenalty;
     if (config.frequencyPenalty !== 0) body.frequency_penalty = config.frequencyPenalty;
+    // A provider whose models reason by default unless told not to, such as Sarvam.
+    const effort = params.reasoningEffort?.(config.reasoningEffort);
+    if (effort !== undefined) body.reasoning_effort = effort;
   }
 
   if (tools !== undefined && tools.length > 0) {
@@ -563,6 +569,13 @@ export type ChatCompletionsSpec = {
    * Mistral reports usage on its last chunk regardless.
    */
   readonly requestsStreamUsage: boolean;
+  /**
+   * The `reasoning_effort` to send for the agent's setting: a value, null for off, or
+   * undefined to leave the field out. Only for providers that reason by default and
+   * take the field on every model, since sending it elsewhere fails the request.
+   */
+  readonly reasoningEffort?:
+    ((effort: LlmConfig["reasoningEffort"]) => string | null | undefined) | undefined;
 };
 
 /** An adapter for any provider that speaks Chat Completions. */
@@ -591,6 +604,7 @@ export function chatCompletionsAdapter(spec: ChatCompletionsSpec): LlmAdapter {
           config: params.config,
           messages: params.messages,
           requestsStreamUsage: spec.requestsStreamUsage,
+          reasoningEffort: spec.reasoningEffort,
         };
         const body = buildRequestBody(
           params.tools === undefined ? request : { ...request, tools: params.tools },

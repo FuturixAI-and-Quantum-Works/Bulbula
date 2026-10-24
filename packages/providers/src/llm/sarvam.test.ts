@@ -4,6 +4,7 @@ import type { LlmConfig } from "@voxai/core";
 import { z } from "zod";
 import type { LlmEvent } from "../types";
 import { canVerify, verifyCredentials } from "../verify";
+import { sarvamReasoningEffort } from "./openai-compatible";
 import { llmFor } from "./registry";
 
 /**
@@ -112,6 +113,11 @@ test("generate: Bearer key, Sarvam's URL, streamed text then a fragmented tool c
   assert.equal(body.model, "sarvam-105b-conversations");
   assert.equal(body.stream_options, undefined, "a field Sarvam does not document is not sent");
   assert.equal(body.tools.length, 1);
+  assert.equal(
+    z.object({ reasoning_effort: z.null() }).parse(request?.body).reasoning_effort,
+    null,
+    "reasoning is switched off when the agent does not ask for it",
+  );
 
   assert.deepEqual(events, [
     { type: "text_delta", text: "Ek " },
@@ -122,6 +128,15 @@ test("generate: Bearer key, Sarvam's URL, streamed text then a fragmented tool c
     },
     { type: "done", reason: "tool_calls", usage: { promptTokens: 70, completionTokens: 12 } },
   ]);
+});
+
+test("sarvamReasoningEffort: off by default, and only values Sarvam accepts otherwise", () => {
+  assert.equal(sarvamReasoningEffort(undefined), null);
+  assert.equal(sarvamReasoningEffort("none"), null);
+  assert.equal(sarvamReasoningEffort("minimal"), "low");
+  assert.equal(sarvamReasoningEffort("low"), "low");
+  assert.equal(sarvamReasoningEffort("medium"), undefined, "medium is Sarvam's default");
+  assert.equal(sarvamReasoningEffort("high"), "high");
 });
 
 test("generate: nulls Sarvam documents as nullable end the reply instead of failing it", async () => {

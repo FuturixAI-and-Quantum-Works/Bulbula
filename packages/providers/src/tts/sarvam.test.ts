@@ -104,7 +104,7 @@ test("open: the key travels as a subprotocol, and config goes first in the call'
       pace: 1,
       speech_sample_rate: "8000",
       output_audio_codec: "mulaw",
-      min_buffer_size: 120,
+      min_buffer_size: 30,
       max_chunk_length: 240,
     },
   });
@@ -317,7 +317,7 @@ test("bulbulAudio: telephony rates are asked for directly", () => {
   assert.deepEqual(bulbulAudio("mulaw", 48000), { encoding: "linear16", sampleRate: 24000 });
 });
 
-test("buildConfigMessage: buffer sizes stay inside Sarvam's ranges", () => {
+test("buildConfigMessage: a streamed reply starts at Sarvam's smallest buffer, inside its ranges", () => {
   const small = buildConfigMessage({
     config: { ...config, bufferSize: 20 },
     language: "en-IN",
@@ -332,7 +332,7 @@ test("buildConfigMessage: buffer sizes stay inside Sarvam's ranges", () => {
     language: "en-IN",
     audio: { encoding: "linear16", sampleRate: 16000 },
   });
-  assert.equal(large.data.min_buffer_size, 200);
+  assert.equal(large.data.min_buffer_size, 30);
   assert.equal(large.data.max_chunk_length, 500);
 
   const whole = buildConfigMessage({

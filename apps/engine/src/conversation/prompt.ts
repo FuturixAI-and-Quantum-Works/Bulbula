@@ -65,6 +65,58 @@ export function systemPrompt(params: {
 }
 
 /**
+ * How to talk on a phone call, sent ahead of every agent's own prompt.
+ *
+ * Without it, a model writes as it would in a chat window: markdown, bullet lists,
+ * emoji, and a paragraph per reply. Read aloud, that is a lecture with symbols in it,
+ * and the caller cannot get a word in. Placed first so the agent's own prompt, and its
+ * suffix after that, can override any of it.
+ *
+ * The language line is why an agent whose primary language is Hindi opens in Hindi
+ * rather than in the language its prompt happens to be written in.
+ */
+export function spokenStyleRules(
+  language: LanguageTag,
+  voiceGender?: AgentConfig["synthesizer"]["voiceGender"],
+): string {
+  const rules = [
+    "You are on a live phone call. Everything you write is spoken aloud by a voice.",
+    "- Talk like a person on the phone: warm, natural, and to the point.",
+    "- Keep each reply to one to three short sentences, then let the caller speak. Give more detail only when asked.",
+    "- Ask at most one question at a time.",
+    "- Never use markdown, bullet points, numbered lists, headings, emoji or symbols. Say a list as a sentence.",
+    "- Say email addresses, phone numbers and websites the way a person reads them out.",
+    `- Speak ${languageName(language)} unless the caller speaks another language. Then reply in theirs, mixing languages the way they do.`,
+    "- Write each language in its own script, for example Hindi in Devanagari.",
+  ];
+
+  // The model cannot hear its own voice, and without this it defaults to masculine forms,
+  // so a female voice says "मैं कर रहा हूँ" and the caller notices at once.
+  if (voiceGender === "female") {
+    rules.push(
+      "- Your voice is a woman's. Use feminine forms for yourself, for example in Hindi «मैं बता सकती हूँ» and «मैं कर रही हूँ».",
+    );
+  } else if (voiceGender === "male") {
+    rules.push(
+      "- Your voice is a man's. Use masculine forms for yourself, for example in Hindi «मैं बता सकता हूँ» and «मैं कर रहा हूँ».",
+    );
+  }
+
+  return rules.join("\n");
+}
+
+/** A language's English name, such as "Hindi" for `hi-IN`, or the tag itself if unknown. */
+function languageName(language: LanguageTag): string {
+  const bare = language.split("-")[0] ?? language;
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(bare) ?? language;
+  } catch {
+    // An ill-formed tag throws a RangeError. The tag itself is still the best name we have.
+    return language;
+  }
+}
+
+/**
  * One exchange in the conversation, as the engine records it.
  *
  * Separate from `TranscriptTurn` — which is the persisted, sequenced, latency-carrying

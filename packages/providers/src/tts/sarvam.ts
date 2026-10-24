@@ -117,10 +117,12 @@ export function buildConfigMessage(params: {
   readonly audio: BulbulAudio;
 }): ConfigMessage {
   const { config, audio } = params;
-  // `min_buffer_size` is the character count Sarvam waits for before synthesising, so
-  // it is our `bufferSize` inside Sarvam's 30-200. With `stream` off the engine wants
+  // `min_buffer_size` is the character count Sarvam waits for before synthesising. When
+  // streaming it is Sarvam's floor of 30: the engine already sends whole sentences, and a
+  // larger buffer held a short first sentence back until the reply grew past it, which
+  // the caller heard as a pause before every answer. With `stream` off the engine wants
   // whole utterances, so both are pushed to their ceilings for the best prosody.
-  const minBuffer = config.stream ? clamp(config.bufferSize, 30, 200) : 200;
+  const minBuffer = config.stream ? 30 : 200;
   const maxChunk = config.stream ? clamp(config.bufferSize * 2, 50, 500) : 500;
   return {
     type: "config",

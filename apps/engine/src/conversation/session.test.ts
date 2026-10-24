@@ -18,6 +18,7 @@ import type {
   SynthesisEvent,
   TranscriptEvent,
 } from "@voxai/providers";
+import type { TurnRecord } from "../store/call.js";
 import type { CallControl, SessionOutcome } from "./session.js";
 
 /**
@@ -27,7 +28,15 @@ import type { CallControl, SessionOutcome } from "./session.js";
  * which transfer, and what the caller heard. The database write for each turn is stubbed.
  */
 
-mock.module("../store/call.js", { namedExports: { appendTurn: async () => {} } });
+/** Every turn the session persisted, across all tests; filter by text to find one's own. */
+const persisted: TurnRecord[] = [];
+mock.module("../store/call.js", {
+  namedExports: {
+    appendTurn: async (turn: TurnRecord) => {
+      persisted.push(turn);
+    },
+  },
+});
 
 const { configureLogging } = await import("../log.js");
 const { runSession } = await import("./session.js");
@@ -104,6 +113,11 @@ function fakeCall(params: {
   readonly echoMarks?: boolean;
   /** Awaited before the model yields anything, so a test can act while a reply is pending. */
   readonly modelGate?: Promise<void>;
+  /**
+   * Keeps the first reply's stream open after its events, until the turn is aborted, and
+   * then throws as a real response body does when its request is aborted.
+   */
+  readonly holdFirstReplyOpen?: boolean;
 }) {
   const media = channel<MediaEvent>();
   const endStream = () => media.push({ type: "stop" });
@@ -128,10 +142,19 @@ function fakeCall(params: {
     generate: (request) => {
       requests.push({ messages: request.messages, tools: request.tools });
       const events = params.replies[reply] ?? [{ type: "done", reason: "stop" }];
+      const holdsOpen = params.holdFirstReplyOpen === true && reply === 0;
       reply += 1;
       return (async function* () {
         await params.modelGate;
         yield* events;
+        if (!holdsOpen) return;
+        await new Promise<never>((_resolve, reject) => {
+          request.signal.addEventListener(
+            "abort",
+            () => reject(new DOMException("The operation was aborted.", "AbortError")),
+            { once: true },
+          );
+        });
       })();
     },
   };
@@ -546,6 +569,171 @@ test("the end of a reply can still be interrupted after the model has finished",
   call.endStream();
   const outcome = await call.outcome;
   assert.equal(outcome.userInterruptedAgent, 1);
+});
+
+test("a reply too short to interrupt still stops the agent before it is answered", async () => {
+  // One word is under `interruptionWordCount`, so it never interrupts mid-utterance. But
+  // endpointing still ends the caller's turn on it, and answering without stopping the
+  // agent queued the answer behind the rest of the old reply.
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Here is a fairly long answer." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    echoMarks: false,
+  });
+
+  call.say("First question please");
+  await until(() => call.marks.length === 1, "the reply's mark");
+  await call.settled();
+  call.say("Hello?");
+  await until(() => call.requests.length === 2, "the model to be asked again");
+
+  assert.equal(call.clears(), 1, "the rest of the old reply is cleared");
+  assert.equal(call.cancels(), 1);
+  const replies = call.requests[1]?.messages.filter((message) => message.role === "assistant");
+  assert.ok(
+    replies?.every((message) => message.content !== "Here is a fairly long answer."),
+    "the model is not told the caller heard the whole reply",
+  );
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.userInterruptedAgent, 1);
+});
+
+test("an interruption while the model is still streaming does not hang up", async () => {
+  // Aborting the turn makes the response body throw. That used to end the call as a
+  // provider failure, so talking over the agent hung up on the caller.
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [[{ type: "text_delta", text: "Here is the first part. " }]],
+    echoMarks: false,
+    holdFirstReplyOpen: true,
+  });
+
+  call.say("Tell me everything");
+  await until(() => call.timeline.includes("say: Here is the first part."), "the first sentence");
+  call.say("Wait, stop that");
+  await until(() => call.requests.length === 2, "the model to answer the interruption");
+
+  assert.equal(call.hangups(), 0);
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.hangupReason, "caller_hangup");
+});
+
+test("a reply is spoken a sentence at a time, without its markdown", async () => {
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "**Ji**, bilkul. " },
+        { type: "text_delta", text: "Humare products:\n- ZeroDesk 🚀\n" },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+  });
+
+  call.say("Products batao");
+  await until(() => call.marks.length === 1, "the reply's mark");
+  await call.settled();
+  call.say("Aur batao");
+  await until(() => call.requests.length === 2, "the model to be asked again");
+
+  assert.deepEqual(call.timeline, ["say: Ji, bilkul.", "say:  Humare products: ZeroDesk"]);
+  const reply = call.requests[1]?.messages.find((message) => message.role === "assistant");
+  assert.equal(reply?.content, "Ji, bilkul. Humare products: ZeroDesk");
+
+  call.endStream();
+  await call.outcome;
+});
+
+test("every request opens with the phone-call rules, in the agent's language", async () => {
+  const call = fakeCall({
+    config: { ...withConversation({ allowModelHangup: false }), primaryLanguage: "hi-IN" },
+    replies: [[{ type: "done", reason: "stop" }]],
+  });
+
+  call.say("Hello");
+  await until(() => call.requests.length === 1, "the model to be asked");
+  call.endStream();
+  await call.outcome;
+
+  const system = call.requests[0]?.messages[0];
+  assert.equal(system?.role, "system");
+  const content = system?.role === "system" ? system.content : "";
+  assert.match(content, /^You are on a live phone call\./);
+  assert.match(content, /Speak Hindi unless the caller speaks another language/);
+  assert.match(content, /You are a helpful agent\.$/, "the agent's own prompt follows");
+});
+
+test("the welcome message is in the model's history, so it does not greet twice", async () => {
+  const call = fakeCall({
+    config: withConversation({ welcomeMessage: "Namaste, main Aarti.", allowModelHangup: false }),
+    replies: [[{ type: "done", reason: "stop" }]],
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  await call.settled();
+  call.say("Haan, boliye");
+  await until(() => call.requests.length === 1, "the model to be asked");
+  call.endStream();
+  await call.outcome;
+
+  const conversation = call.requests[0]?.messages.slice(1);
+  assert.deepEqual(conversation, [
+    { role: "assistant", content: "Namaste, main Aarti." },
+    { role: "user", content: "Haan, boliye" },
+  ]);
+  assert.ok(
+    persisted.some((turn) => turn.role === "agent" && turn.text === "Namaste, main Aarti."),
+    "the greeting is in the transcript too",
+  );
+});
+
+test("a reply's latency is recorded even though its audio arrives after generation ends", async () => {
+  // The model finishes before the voice's first audio, so taking the latency at that
+  // moment found no audio, and no turn ever had one.
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Latency check reply." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+  });
+
+  call.say("Measure this one");
+  await until(
+    () => persisted.some((turn) => turn.text === "Latency check reply."),
+    "the reply to be persisted",
+  );
+  call.endStream();
+  await call.outcome;
+
+  const reply = persisted.find((turn) => turn.text === "Latency check reply.");
+  assert.ok(reply?.latency !== undefined, "the reply carries a complete latency");
+});
+
+test("the voice's gender reaches the model as a grammar rule", async () => {
+  const config = withConversation({ allowModelHangup: false });
+  const call = fakeCall({
+    config: { ...config, synthesizer: { ...config.synthesizer, voiceGender: "female" } },
+    replies: [[{ type: "done", reason: "stop" }]],
+  });
+
+  call.say("Hello");
+  await until(() => call.requests.length === 1, "the model to be asked");
+  call.endStream();
+  await call.outcome;
+
+  const system = call.requests[0]?.messages[0];
+  assert.match(system?.role === "system" ? system.content : "", /Use feminine forms for yourself/);
 });
 
 test("once the reply has been heard, the caller's next words are a turn", async () => {

@@ -164,17 +164,24 @@ export const synthesizerConfigSchema = z.object({
   /** Human-readable name, stored so the UI can show it without a provider call. */
   voiceName: z.string().max(200).optional(),
   /**
+   * Whether the voice sounds like a woman or a man, so the agent speaks of itself in
+   * matching grammar. Hindi and most Indian languages mark it on verbs: a female voice
+   * saying "मैं कर रहा हूँ" sounds wrong to every caller. Filled in from the provider's
+   * catalogue when it says, and otherwise set by hand, since many catalogues do not.
+   */
+  voiceGender: z.enum(["female", "male", "neutral"]).optional(),
+  /**
    * Stream audio as it is generated rather than waiting for the full utterance.
    * Effectively required: without it the agent stays silent for the whole
    * synthesis, which adds most of a second to every single turn.
    */
   stream: z.boolean().default(true),
   /**
-   * Characters buffered before synthesis starts.
+   * The most text held back from synthesis while a sentence has not ended.
    *
-   * The direct tradeoff between latency and prosody. Small buffers start speaking
-   * sooner but split sentences into fragments the model cannot intone correctly.
-   * 220 is roughly a clause, which is enough context for natural stress.
+   * Replies go to the voice a sentence at a time, so this only matters for a sentence
+   * that runs on. Small values cut such a sentence into fragments the voice cannot
+   * intone correctly; 220 is roughly a clause, enough context for natural stress.
    */
   bufferSize: z.number().int().min(20).max(1000).default(220),
   /** Speaking rate, 1 being the voice's natural pace. */

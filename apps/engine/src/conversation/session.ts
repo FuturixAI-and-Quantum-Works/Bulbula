@@ -42,10 +42,12 @@ import {
   buildMessages,
   fillVariables,
   spokenPrefix,
+  spokenStyleRules,
   systemPrompt,
   type Exchange,
 } from "./prompt.js";
 import { toolsForCall, type CallTool } from "./builtin-tools.js";
+import { takeSpeakable, toSpokenText } from "./speech-text.js";
 import type { CallProviders } from "./providers.js";
 import { guardedToolFetch } from "./tool-fetch.js";
 import { executeTool, parseToolArguments, toolDefinition, type ToolFetch } from "./tools.js";
@@ -154,6 +156,13 @@ const carrierAlreadyLetGo: ReadonlySet<HangupReason> = new Set(["caller_hangup",
 /** How long a closing line is given to play before the leg is let go. */
 const defaultDrainMs = 2_000;
 
+/**
+ * How long a finished reply's transcript row waits for the voice's first audio, so its
+ * latency is complete. Longer than any synthesizer takes when it is working; past it the
+ * row is written without latency rather than held.
+ */
+const firstAudioWaitMs = 5_000;
+
 export type SessionParams = {
   readonly callId: string;
   readonly workspaceId: string;
@@ -210,6 +219,8 @@ type Generated = {
   readonly marks: LatencyMarks;
   readonly spokenText: string;
   readonly toolCalls: readonly RequestedToolCall[];
+  /** The caller cut the reply off before it finished; `spokenText` is what was sent. */
+  readonly abandoned: boolean;
 };
 
 /**
@@ -248,6 +259,14 @@ class Session {
   private endpointing: EndpointingState = initialEndpointingState();
 
   private history: Exchange[] = [];
+  /**
+   * The newest finished reply, while the caller may still be hearing it.
+   *
+   * A reply is recorded as soon as generation ends, which is seconds before it finishes
+   * playing. An interruption after that point must still shorten it in `history` to what
+   * the caller heard, or the model believes it said everything and does not repeat it.
+   */
+  private lastReply: { readonly index: number; audioStartedAtMs: number } | null = null;
   private responseTimes: number[] = [];
 
   /** Wall-clock start, so every event timestamp is relative to the call rather than the epoch. */
@@ -298,6 +317,9 @@ class Session {
       safely: (what, run) => this.safely(what, run),
       onAgentStarted: (kind) => {
         this.onAgentStarted(kind);
+      },
+      onInterrupted: () => {
+        this.onAgentInterrupted();
       },
     });
 
@@ -454,6 +476,8 @@ class Session {
     if (conversation.checkIfUserOnline) {
       this.setTimer(conversation.userOnlineAfterSec * 1_000, () => {
         const message = this.localized(conversation.userOnlineMessage) ?? "Are you still there?";
+        // A fixed line follows the last reply, so cutting it off says nothing about that reply.
+        this.lastReply = null;
         void this.voice.say(message, "speaking");
       });
     }
@@ -490,7 +514,32 @@ class Session {
     }
     if (this.hangup !== null) return;
 
-    await this.voice.say(message, "welcome");
+    // In the model's history before it plays, so a caller answering the greeting is
+    // answered as a reply to it. Left out, the model never knew it had greeted, and its
+    // first reply greeted the caller a second time. Shortened like any reply if the
+    // caller talks over it.
+    this.history.push({ role: "agent", text: message, interrupted: false });
+    this.lastReply = { index: this.history.length - 1, audioStartedAtMs: this.nowMs() };
+
+    const turn: TurnRecordDraft = {
+      callId: this.params.callId,
+      sequence: this.sequence,
+      role: "agent",
+      text: message,
+      startMs: this.nowMs(),
+      endMs: this.nowMs(),
+      interrupted: false,
+    };
+    this.sequence += 1;
+
+    // Started before the write is awaited, so the transcript row never delays the greeting.
+    const speaking = this.voice.say(message, "welcome");
+    await appendTurn(turn);
+    await this.publish({
+      event: "turn",
+      turn: { sequence: turn.sequence, role: "agent", text: message, interrupted: false },
+    });
+    await speaking;
   }
 
   // ------------------------------------------------------------------ media
@@ -745,6 +794,10 @@ class Session {
   ): Promise<void> {
     if (text.trim() === "") return;
 
+    // Before anything is awaited: the rest of the previous reply must stop now, not play
+    // out ahead of the answer to what the caller just said.
+    await this.voice.yieldToCaller(endedAtMs);
+
     this.history.push({ role: "user", text });
 
     // Written before the agent replies, not after. A crash during generation must still
@@ -820,6 +873,8 @@ class Session {
     }
 
     const turn = this.voice.beginTurn();
+    // The previous reply can no longer be cut off: this turn's own reply replaces it.
+    this.lastReply = null;
     let marks = mark(noMarks(), "speechEndedAtMs", speechEndedAtMs);
     marks = mark(marks, "transcriptAtMs", this.nowMs());
 
@@ -848,6 +903,24 @@ class Session {
       if (generated === null) return;
       marks = generated.marks;
       spokenText = generated.spokenText;
+
+      if (generated.abandoned) {
+        // Cut off mid-generation. The part already spoken is kept, marked interrupted, so
+        // the model knows what the caller heard. A reply cut off before any text was
+        // spoken leaves nothing to record.
+        if (spokenText !== "") {
+          // eslint-disable-next-line no-await-in-loop -- the turn ends here; nothing follows
+          await this.recordAgentTurn({
+            text: spokenText,
+            startedAtMs,
+            marks: turn.withFirstAudio(marks),
+            interrupted: true,
+            toolCalls: invocations,
+            alreadyInHistory: requestedTools,
+          });
+        }
+        return;
+      }
 
       if (generated.toolCalls.length === 0) break;
       requestedTools = true;
@@ -882,7 +955,10 @@ class Session {
     await this.recordAgentTurn({
       text: spokenText,
       startedAtMs,
-      marks: turn.withFirstAudio(marks),
+      // The model has finished, but the voice's first audio usually has not arrived yet.
+      marks: interrupted
+        ? turn.withFirstAudio(marks)
+        : turn.awaitFirstAudio(marks, firstAudioWaitMs),
       interrupted,
       toolCalls: invocations,
       alreadyInHistory: requestedTools,
@@ -911,13 +987,15 @@ class Session {
     let sawFirstToken = false;
 
     const messages = buildMessages({
-      systemPrompt: systemPrompt({
-        basePrompt: this.params.basePrompt,
-        localizedPrompts: this.params.localizedPrompts,
-        language: this.language,
-        config,
-        variables: this.params.variables,
-      }),
+      systemPrompt: `${spokenStyleRules(this.language, config.synthesizer.voiceGender)}\n\n${systemPrompt(
+        {
+          basePrompt: this.params.basePrompt,
+          localizedPrompts: this.params.localizedPrompts,
+          language: this.language,
+          config,
+          variables: this.params.variables,
+        },
+      )}`,
       history: this.history,
     });
 
@@ -934,9 +1012,14 @@ class Session {
 
     const stream = providers.llm.adapter.generate(request);
 
+    // The caller interrupted, or a newer turn replaced this one. Not a failure: the call
+    // goes on, and whatever was already spoken is reported so it can be recorded.
+    const abandon = (): Generated | null =>
+      this.hangup !== null ? null : { marks, spokenText: text, toolCalls: [], abandoned: true };
+
     try {
       for await (const event of stream) {
-        if (params.turn.isStale() || this.hangup !== null) return null;
+        if (params.turn.isStale() || this.hangup !== null) return abandon();
 
         switch (event.type) {
           case "text_delta": {
@@ -945,17 +1028,15 @@ class Session {
               marks = mark(marks, "firstTokenAtMs", this.nowMs());
               params.turn.startSpeaking();
             }
-            text += event.text;
             buffered += event.text;
 
-            // Buffered to roughly a clause before synthesis starts. `bufferSize` is
-            // documented as "the direct tradeoff between latency and prosody. Small buffers
-            // start speaking sooner but split sentences into fragments the model cannot
-            // intone correctly."
-            if (buffered.length >= config.synthesizer.bufferSize) {
-              const chunk = buffered;
-              buffered = "";
-              await params.turn.speak(chunk);
+            // Handed over a sentence at a time, the smallest piece a voice can intone
+            // correctly; `bufferSize` only caps a sentence that never ends. See
+            // `speech-text.ts`.
+            const { speak, rest } = takeSpeakable(buffered, config.synthesizer.bufferSize);
+            if (speak !== "") {
+              buffered = rest;
+              text = await this.speakPiece(params.turn, text, speak);
             }
             break;
           }
@@ -969,9 +1050,21 @@ class Session {
             break;
 
           case "done":
+            // A reply with nothing to say is silence on the line, and the caller answers
+            // it with "hello?". Logged so the reason, usually a `length` stop, is visible.
+            if (text === "" && buffered.trim() === "" && toolCalls.length === 0) {
+              log.warn("The model returned an empty reply.", {
+                callId: this.params.callId,
+                reason: event.reason,
+              });
+            }
             break;
 
           case "error":
+            // An interruption aborts the request, and an adapter whose request was
+            // aborted before the response arrived reports that as an error event. Ending
+            // the call for it would hang up on a caller for talking.
+            if (params.turn.isStale()) return abandon();
             logError("The model failed mid-reply.", event.error, {
               callId: this.params.callId,
             });
@@ -983,6 +1076,9 @@ class Session {
         }
       }
     } catch (cause) {
+      // Aborting the turn's signal mid-stream makes the response body throw. That is the
+      // interruption working, not the model failing.
+      if (params.turn.isStale() || this.hangup !== null) return abandon();
       logError(
         "The model stream failed.",
         appError("provider_error", "The model stream ended unexpectedly.", {
@@ -998,15 +1094,35 @@ class Session {
     // An adapter may end its stream quietly when the turn's signal aborts, rather than
     // yielding anything the loop above could check. Recording that as a finished reply
     // would write an empty agent turn after the call ended.
-    if (params.turn.isStale() || this.hangup !== null) return null;
+    if (params.turn.isStale() || this.hangup !== null) return abandon();
 
-    if (buffered !== "") await params.turn.speak(buffered);
+    if (buffered !== "") text = await this.speakPiece(params.turn, text, buffered);
 
     // Flush marks the end of the utterance, so the provider synthesises what it is holding
     // rather than waiting for more text. Without it the last clause of every reply is lost.
     await params.turn.finish();
 
-    return { marks, spokenText: text, toolCalls };
+    return { marks, spokenText: text, toolCalls, abandoned: false };
+  }
+
+  /**
+   * Speaks one piece of a reply, without its markdown, and returns the reply so far.
+   *
+   * The reply is kept as spoken rather than as generated, so the transcript shows what
+   * the caller heard, and the model does not read its own markdown back on the next turn
+   * and keep writing it.
+   *
+   * Pieces end at a sentence end or a space, so they are joined with one space.
+   */
+  private async speakPiece(turn: VoiceTurn, spokenSoFar: string, piece: string): Promise<string> {
+    const spoken = toSpokenText(piece).trim();
+    if (spoken === "") return spokenSoFar;
+    if (spokenSoFar === "") {
+      await turn.speak(spoken);
+      return spoken;
+    }
+    await turn.speak(` ${spoken}`);
+    return `${spokenSoFar} ${spoken}`;
   }
 
   /** Runs the tools a model asked for, in order. */
@@ -1177,7 +1293,12 @@ class Session {
   private async recordAgentTurn(params: {
     readonly text: string;
     readonly startedAtMs: number;
-    readonly marks: LatencyMarks;
+    /**
+     * A promise when the turn's first audio may still be on its way. The reply goes into
+     * history at once, so a caller who answers it is answered in order, and only the
+     * transcript row waits for the latency to be complete.
+     */
+    readonly marks: LatencyMarks | Promise<LatencyMarks>;
     readonly interrupted: boolean;
     readonly toolCalls: NonNullable<TurnRecord["toolCalls"]>[number][];
     readonly alreadyInHistory: boolean;
@@ -1195,19 +1316,33 @@ class Session {
         })
       : params.text;
 
+    let reply: { readonly index: number; audioStartedAtMs: number } | null = null;
     if (!params.alreadyInHistory) {
       this.history.push({ role: "agent", text: heard, interrupted: params.interrupted });
+      if (!params.interrupted) {
+        reply = { index: this.history.length - 1, audioStartedAtMs: params.startedAtMs };
+        this.lastReply = reply;
+      }
     }
 
-    const latency = turnLatency(params.marks);
+    // Taken before anything is awaited, so a caller turn recorded meanwhile follows it.
+    const sequence = this.sequence;
+    this.sequence += 1;
+    this.agentSpeechMs += Math.max(0, endMs - params.startedAtMs);
+
+    const marks = await params.marks;
+    // A cut-off reply is shortened from when its audio started, once that is known.
+    if (reply !== null && marks.firstAudioSentAtMs !== undefined) {
+      reply.audioStartedAtMs = marks.firstAudioSentAtMs;
+    }
+
+    const latency = turnLatency(marks);
     const complete = completeTurnLatency(latency);
     if (complete !== null) this.responseTimes.push(complete.totalMs);
 
-    this.agentSpeechMs += Math.max(0, endMs - params.startedAtMs);
-
     const record: TurnRecordDraft = {
       callId: this.params.callId,
-      sequence: this.sequence,
+      sequence,
       role: "agent",
       text: heard,
       startMs: params.startedAtMs,
@@ -1219,7 +1354,6 @@ class Session {
     // persisted without it rather than rejected.
     if (complete !== null) record.latency = complete;
     if (params.toolCalls.length > 0) record.toolCalls = params.toolCalls;
-    this.sequence += 1;
     await appendTurn(record);
     await this.publish({
       event: "turn",
@@ -1252,6 +1386,30 @@ class Session {
     if (kind === "speaking" && this.endpointing.isSpeaking) this.agentInterruptedUser += 1;
   }
 
+  /**
+   * The caller cut the agent off. If that was during the newest finished reply, its
+   * history entry is cut to what the caller heard, as `recordAgentTurn` does for a reply
+   * interrupted while it was still being generated.
+   */
+  private onAgentInterrupted(): void {
+    const reply = this.lastReply;
+    this.lastReply = null;
+    if (reply === null) return;
+
+    const entry = this.history[reply.index];
+    if (entry?.role !== "agent" || entry.interrupted) return;
+
+    this.history[reply.index] = {
+      ...entry,
+      text: spokenPrefix({
+        text: entry.text,
+        spokenMs: this.nowMs() - reply.audioStartedAtMs,
+        speed: this.params.config.synthesizer.speed,
+      }),
+      interrupted: true,
+    };
+  }
+
   // ---------------------------------------------------------------- stopping
 
   /**
@@ -1276,6 +1434,7 @@ class Session {
    */
   private async speakAndDrain(text: string | undefined): Promise<void> {
     if (text === undefined || text.trim() === "" || this.hangup !== null) return;
+    this.lastReply = null;
     await this.voice.say(text, "speaking");
     await new Promise<void>((resolve) => {
       setTimeout(resolve, this.params.drainMs ?? defaultDrainMs);

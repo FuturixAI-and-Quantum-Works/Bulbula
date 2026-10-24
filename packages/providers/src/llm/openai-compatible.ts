@@ -1,4 +1,4 @@
-import { appError, err, ok, type Result } from "@voxai/core";
+import { appError, err, ok, type LlmConfig, type Result } from "@voxai/core";
 import { requireCredential } from "../http";
 import { endpointProbe, probeRequest, type CredentialProbe } from "../probe";
 import type { Credentials } from "../types";
@@ -31,11 +31,13 @@ function hosted(params: {
   readonly baseUrl: string;
   readonly requestsStreamUsage?: boolean;
   readonly verifyPath?: string;
+  readonly reasoningEffort?: ChatCompletionsSpec["reasoningEffort"];
 }): OpenAiCompatibleProvider {
   return {
     providerId: params.providerId,
     requestsStreamUsage: params.requestsStreamUsage ?? true,
     verifyPath: params.verifyPath ?? "/models",
+    reasoningEffort: params.reasoningEffort,
     endpoint: (credentials) => {
       const apiKey = requireCredential(credentials, params.providerId, "apiKey");
       if (!apiKey.ok) return apiKey;
@@ -98,6 +100,32 @@ function azureEndpoint(credentials: Credentials): Result<ChatCompletionsEndpoint
   return ok({ baseUrl: `${resource}/openai/v1`, headers: { "api-key": apiKey.value } });
 }
 
+/**
+ * Sarvam's `reasoning_effort` for the agent's setting.
+ *
+ * Sarvam reasons at `medium` unless the field is null, and its reasoning tokens count
+ * against `max_tokens`. At the default ceiling of 250 a reply could spend every token
+ * thinking and come back empty, so the caller heard silence. Off unless the agent asks,
+ * as with Anthropic's thinking. Sarvam accepts `low`, `high` and `max`, and `medium` is
+ * its default, so `medium` leaves the field out.
+ */
+export function sarvamReasoningEffort(
+  effort: LlmConfig["reasoningEffort"],
+): string | null | undefined {
+  switch (effort) {
+    case undefined:
+    case "none":
+      return null;
+    case "minimal":
+    case "low":
+      return "low";
+    case "medium":
+      return undefined;
+    case "high":
+      return "high";
+  }
+}
+
 export const openAiCompatibleProviders = {
   openai: hosted({ providerId: "openai", baseUrl: "https://api.openai.com/v1" }),
   groq: hosted({ providerId: "groq", baseUrl: "https://api.groq.com/openai/v1" }),
@@ -123,6 +151,7 @@ export const openAiCompatibleProviders = {
     baseUrl: "https://api.sarvam.ai/v1",
     requestsStreamUsage: false,
     verifyPath: "/chat/completions",
+    reasoningEffort: sarvamReasoningEffort,
   }),
   "azure-openai": {
     providerId: "azure-openai",

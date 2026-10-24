@@ -5,6 +5,7 @@ import {
   buildMessages,
   fillVariables,
   spokenPrefix,
+  spokenStyleRules,
   systemPrompt,
   type Exchange,
 } from "./prompt.js";
@@ -118,6 +119,19 @@ test("variables are filled in the system prompt too", () => {
   });
 
   assert.equal(prompt, "You are calling Priya about A-1.");
+});
+
+test("the phone-call rules match the agent's grammar to its voice", () => {
+  assert.match(spokenStyleRules("hi-IN", "female"), /feminine forms.*मैं कर रही हूँ/);
+  assert.match(spokenStyleRules("hi-IN", "male"), /masculine forms.*मैं कर रहा हूँ/);
+  // A voice of unknown gender gets no rule, rather than a guess.
+  assert.doesNotMatch(spokenStyleRules("hi-IN"), /feminine|masculine/);
+  assert.doesNotMatch(spokenStyleRules("hi-IN", "neutral"), /feminine|masculine/);
+});
+
+test("the phone-call rules name the agent's language", () => {
+  assert.match(spokenStyleRules("hi-IN"), /Speak Hindi unless/);
+  assert.match(spokenStyleRules("ta-IN"), /Speak Tamil unless/);
 });
 
 // ------------------------------------------------------------------- messages

@@ -145,21 +145,24 @@ test("a browser call runs on the web adapter and stub providers, live events inc
 
   speak(15, true);
   speak(30, false);
-  await waitFor("the agent's first reply", () => turns().some((turn) => turn.role === "agent"));
+  // Three lines: the greeting, the caller, and the agent's first reply.
+  await waitFor("the agent's first reply", () => turns().length >= 3);
 
   assert.ok(
     sentOf("user_speech").some((frame) => frame.text.startsWith("Speaking")),
     "partials reach the browser while the caller talks",
   );
-  const [userTurn, agentTurn] = turns();
+  const [greetingTurn, userTurn, agentTurn] = turns();
+  assert.equal(greetingTurn?.role, "agent", "the greeting is the first line of the transcript");
+  assert.equal(greetingTurn?.sequence, 0);
   assert.deepEqual(userTurn, {
-    sequence: 0,
+    sequence: 1,
     role: "user",
     text: "I spoke for 0.3 seconds.",
     interrupted: false,
   });
   assert.equal(agentTurn?.text, 'This is the stub model. You said: "I spoke for 0.3 seconds."');
-  assert.equal(agentTurn?.sequence, 1);
+  assert.equal(agentTurn?.sequence, 2);
   assert.ok(agentTurn?.latency !== undefined, "a fully measured agent turn carries its latency");
   assert.ok(Number.isInteger(agentTurn.latency.totalMs));
 
@@ -170,7 +173,7 @@ test("a browser call runs on the web adapter and stub providers, live events inc
 
   speak(10, true);
   speak(30, false);
-  await waitFor("the second user turn", () => turns().length === 3);
+  await waitFor("the second user turn", () => turns().length === 4);
   const mediaBeforeReply = sentOf("media").length;
   await waitFor("the second reply's audio", () => sentOf("media").length > mediaBeforeReply);
 

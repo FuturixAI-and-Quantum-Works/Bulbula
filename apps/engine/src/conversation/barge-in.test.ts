@@ -242,3 +242,26 @@ test("one interruption per agent turn, however many partials follow", () => {
   assert.equal(interruptions, 1);
   assert.equal(effects.length, 3);
 });
+
+test("a finished caller turn stops an agent that is still talking, whatever its length", () => {
+  const { effects, state, interruptions } = run(defaults, [
+    { type: "agent_started", atMs: 1_000 },
+    { type: "final", text: "hello", atMs: 1_500 },
+    { type: "caller_turn", atMs: 1_700 },
+  ]);
+
+  assert.equal(interruptions, 1, "one word did not interrupt; the finished turn did");
+  assert.deepEqual(effects, ["stop_forwarding", "clear_playback", "cancel_synthesis"]);
+  assert.equal(state.phase, "idle");
+});
+
+test("a finished caller turn changes nothing when the agent is silent or greeting", () => {
+  assert.equal(run(defaults, [{ type: "caller_turn", atMs: 500 }]).interruptions, 0);
+  // The callee's "hello?" over an outbound greeting must not cut off who is calling.
+  const greeting = run(defaults, [
+    { type: "welcome_started", atMs: 0 },
+    { type: "caller_turn", atMs: 800 },
+  ]);
+  assert.equal(greeting.interruptions, 0);
+  assert.equal(greeting.state.phase, "welcome");
+});

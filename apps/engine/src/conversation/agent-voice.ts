@@ -75,6 +75,11 @@ export type AgentVoiceParams = {
   readonly safely: (what: string, run: () => Promise<void>) => Promise<void>;
   /** The agent became audible after silence. Session counts `agentInterruptedUser` here. */
   readonly onAgentStarted: (kind: UtteranceKind) => void;
+  /**
+   * The caller cut the agent off. Session uses it to shorten the reply in the model's
+   * history to what the caller heard.
+   */
+  readonly onInterrupted?: () => void;
 };
 
 /**
@@ -91,6 +96,12 @@ type Turn = {
   readonly controller: AbortController;
 };
 
+/** A turn waiting for its first audio, so its latency can be recorded complete. */
+type FirstAudioWaiter = {
+  readonly generation: number;
+  readonly settle: () => void;
+};
+
 /** One model reply: the unit an interruption abandons. */
 export type VoiceTurn = {
   readonly generation: number;
@@ -104,6 +115,14 @@ export type VoiceTurn = {
   readonly finish: () => Promise<void>;
   /** Adds this turn's first-audio instants, when the pump has seen any. */
   readonly withFirstAudio: (marks: LatencyMarks) => LatencyMarks;
+  /**
+   * Waits for this turn's first audio, up to `timeoutMs`, then adds its instants.
+   *
+   * Needed because generation usually ends before the synthesizer's first audio arrives,
+   * so adding them at that moment found nothing and no turn ever had a complete latency.
+   * Resolves early, without them, if the turn is abandoned.
+   */
+  readonly awaitFirstAudio: (marks: LatencyMarks, timeoutMs: number) => Promise<LatencyMarks>;
 };
 
 export class AgentVoice {
@@ -153,6 +172,8 @@ export class AgentVoice {
     readonly sentAtMs: number;
   } | null = null;
 
+  private readonly firstAudioWaiters = new Set<FirstAudioWaiter>();
+
   constructor(params: AgentVoiceParams) {
     this.params = params;
   }
@@ -169,6 +190,7 @@ export class AgentVoice {
     const generation = this.turn.generation + 1;
     const controller = new AbortController();
     this.turn = { generation, controller };
+    this.wakeFirstAudioWaiters();
     return {
       generation,
       signal: controller.signal,
@@ -185,7 +207,43 @@ export class AgentVoice {
           await this.synthesizer?.flush();
         }),
       withFirstAudio: (marks) => this.withFirstAudio(marks, generation),
+      awaitFirstAudio: async (marks, timeoutMs) => {
+        await this.firstAudioOf(generation, timeoutMs);
+        return this.withFirstAudio(marks, generation);
+      },
     };
+  }
+
+  /** Resolves once `generation`'s first audio is forwarded, it is abandoned, or time runs out. */
+  private firstAudioOf(generation: number, timeoutMs: number): Promise<void> {
+    if (this.firstAudio?.generation === generation || this.turn.generation !== generation) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      let timer: NodeJS.Timeout | undefined;
+      const waiter: FirstAudioWaiter = {
+        generation,
+        // Removed whichever way it settles, so a waiter that timed out is not kept.
+        settle: () => {
+          clearTimeout(timer);
+          this.firstAudioWaiters.delete(waiter);
+          resolve();
+        },
+      };
+      timer = setTimeout(waiter.settle, timeoutMs);
+      this.firstAudioWaiters.add(waiter);
+    });
+  }
+
+  /** Wakes the waiters for `generation`, or for every turn but the current one when omitted. */
+  private wakeFirstAudioWaiters(generation?: number): void {
+    for (const waiter of this.firstAudioWaiters) {
+      const matches =
+        generation === undefined
+          ? waiter.generation !== this.turn.generation
+          : waiter.generation === generation;
+      if (matches) waiter.settle();
+    }
   }
 
   /**
@@ -235,6 +293,27 @@ export class AgentVoice {
     await this.interrupt(decision.effects);
   }
 
+  /**
+   * The caller finished a turn. Stops the agent if it is still audible, so the answer is
+   * not queued behind the rest of the previous reply.
+   *
+   * Needed beside `hearCaller` because an utterance shorter than `interruptionWordCount`
+   * never interrupts there, yet endpointing still ends the caller's turn on it.
+   */
+  async yieldToCaller(atMs: number): Promise<void> {
+    const decision = reduceBargeIn(this.params.bargeIn, this.bargeIn, {
+      type: "caller_turn",
+      atMs,
+    });
+    this.bargeIn = decision.state;
+    if (!decision.interrupted) return;
+
+    log.debug("The caller took a turn while the agent was talking.", {
+      callId: this.params.callId,
+    });
+    await this.interrupt(decision.effects);
+  }
+
   /** The carrier echoed a mark: the caller has heard everything queued before it. */
   markReached(name: string): void {
     log.debug("The caller finished hearing queued audio.", {
@@ -264,6 +343,7 @@ export class AgentVoice {
   /** Aborts the current turn and closes the synthesizer. */
   async close(): Promise<void> {
     this.turn.controller.abort();
+    for (const waiter of this.firstAudioWaiters) waiter.settle();
     await this.params.safely("close the synthesizer", async () => {
       await this.synthesizer?.close();
     });
@@ -285,6 +365,7 @@ export class AgentVoice {
     // pending mark back. Forgetting them here means those echoes change nothing.
     this.drainMark = null;
     this.isAwaitingAudio = false;
+    this.params.onInterrupted?.();
 
     for (const effect of effects) {
       switch (effect) {
@@ -318,6 +399,8 @@ export class AgentVoice {
     const controller = this.turn.controller;
     this.turn = { generation: this.turn.generation + 1, controller: new AbortController() };
     controller.abort();
+    // An abandoned turn's audio is never forwarded, so nothing would wake its waiters.
+    this.wakeFirstAudioWaiters();
   }
 
   private beginSpeaking(kind: UtteranceKind): void {
@@ -404,6 +487,7 @@ export class AgentVoice {
         );
         if (this.firstAudio?.generation !== generation) {
           this.firstAudio = { generation, receivedAtMs, sentAtMs: this.params.now() };
+          this.wakeFirstAudioWaiters(generation);
         }
       }
     } catch (cause) {

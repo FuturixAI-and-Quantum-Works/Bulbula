@@ -85,7 +85,13 @@ export type BargeInEvent =
   /** `TranscriptEvent.partial`. Text is cumulative within an utterance. */
   | { readonly type: "partial"; readonly text: string; readonly atMs: number }
   /** `TranscriptEvent.final`. */
-  | { readonly type: "final"; readonly text: string; readonly atMs: number };
+  | { readonly type: "final"; readonly text: string; readonly atMs: number }
+  /**
+   * Endpointing decided the caller finished a turn. If the agent is still audible, its
+   * reply would otherwise play out ahead of the answer, and the caller hears the agent
+   * talk over them and then answer late.
+   */
+  | { readonly type: "caller_turn"; readonly atMs: number };
 
 /**
  * An action the session performs, in the order returned.
@@ -207,6 +213,18 @@ export function reduceBargeIn(
 
       return interrupt(config, state, event.atMs);
     }
+
+    case "caller_turn":
+      // No word count here: the caller has finished speaking, so this is no longer a
+      // guess about a cough. Whatever they said is about to be answered.
+      //
+      // The greeting is the exception. On an outbound call the callee says "hello?" as
+      // they pick up, over the greeting, and cutting the greeting off for that loses the
+      // one line that says who is calling. A greeting is short, so the answer waits for it.
+      // A caller who says more than `interruptionWordCount` words still interrupts it
+      // through the `partial` and `final` cases above.
+      if (state.phase !== "speaking") return unchanged(state);
+      return interrupt(config, state, event.atMs);
   }
 }
 

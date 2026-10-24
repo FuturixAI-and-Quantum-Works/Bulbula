@@ -293,7 +293,13 @@ describe(
           config: defaultAgentConfig,
           systemPrompt: "Old prompt.",
         },
-        { agentId: live.id, workspaceId: from, version: 2, config: liveConfig, systemPrompt: "Live." },
+        {
+          agentId: live.id,
+          workspaceId: from,
+          version: 2,
+          config: liveConfig,
+          systemPrompt: "Live.",
+        },
       ]);
       await db.insert(schema.agent).values([
         { workspaceId: from, name: "Draft" },

@@ -105,7 +105,10 @@ export async function copyWorkspaceSetup(
 async function copyKnowledgeBases(
   db: DatabaseExecutor,
   params: { readonly fromWorkspaceId: string; readonly toWorkspaceId: string },
-): Promise<{ readonly copiedIds: ReadonlyMap<string, string>; readonly reindexingSources: number }> {
+): Promise<{
+  readonly copiedIds: ReadonlyMap<string, string>;
+  readonly reindexingSources: number;
+}> {
   const { fromWorkspaceId, toWorkspaceId } = params;
 
   const bases = await db
@@ -264,7 +267,11 @@ async function copyTools(
       ...tool,
       id,
       workspaceId: toWorkspaceId,
-      definition: rehomeToolDefinition(definition, { id, workspaceId: toWorkspaceId, credentialIds }),
+      definition: rehomeToolDefinition(definition, {
+        id,
+        workspaceId: toWorkspaceId,
+        credentialIds,
+      }),
       credentialId: credentialId === null ? null : (credentialIds.get(credentialId) ?? null),
     });
     copiedIds.set(sourceToolId, id);

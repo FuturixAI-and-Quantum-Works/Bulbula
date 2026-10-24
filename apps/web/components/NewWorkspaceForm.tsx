@@ -122,7 +122,11 @@ export function NewWorkspaceForm({
         required
       >
         {(control) => (
-          <Select {...control} value={timezone} onChange={(event) => setTimezone(event.target.value)}>
+          <Select
+            {...control}
+            value={timezone}
+            onChange={(event) => setTimezone(event.target.value)}
+          >
             {timezones.map((zone) => (
               <option key={zone} value={zone}>
                 {zone}

@@ -37,7 +37,11 @@ export type CreateAnotherWorkspaceResult = ActionResult<{
 }>;
 
 const inputSchema = z.object({
-  name: z.string().trim().min(1, "Give the workspace a name.").max(100, "Use 100 characters or fewer."),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give the workspace a name.")
+    .max(100, "Use 100 characters or fewer."),
   timezone: z
     .string()
     .min(1)

@@ -5,6 +5,7 @@ import { getDb, schema } from "@voxai/db";
 import { AuthCard } from "../../components/AuthCard";
 import { OnboardingForm } from "../../components/OnboardingForm";
 import { getAuth } from "../../lib/auth";
+import { restoreDefaultWorkspace } from "../../lib/default-workspace";
 import { safeNextPath } from "../../lib/next-path";
 import { requireSession } from "../../lib/session";
 import { timezoneOptions } from "../../lib/timezones";
@@ -31,31 +32,36 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/onboa
   await requireSession("/onboarding");
 
   /*
-    Someone who already has a working workspace does not belong here.
+    Someone who already has a working workspace does not belong here, whichever one
+    their session currently points at.
 
-    Checked as the pair, not just the session's active organization: an organization
-    with no workspace row is the interrupted case, and that user *does* belong on
-    this form. Only when both halves exist is onboarding genuinely done.
+    Checked against every workspace the user belongs to, not just the session's
+    active organization: a fresh session starts with none selected, and checking only
+    that let a returning user through to this form to create a duplicate. An
+    organization with no workspace row still does not count, because that is the
+    interrupted case and that user *does* belong on this form.
 
-    This also covers a user arriving from the switcher's "New workspace" link, whose
-    session already points at a complete workspace — they are sent on rather than
-    shown a form that would create a second one. That is a real limitation and it is
-    the honest state of things: creating an additional workspace needs a flow that
-    knows it is adding rather than bootstrapping, and it is not built yet.
+    This also covers a user arriving from the switcher's "New workspace" link — they
+    are sent on rather than shown a form that would create a second one. That is a
+    real limitation and it is the honest state of things: creating an additional
+    workspace needs a flow that knows it is adding rather than bootstrapping, and it
+    is not built yet.
   */
   const auth = getAuth();
   const session = await auth.api.getSession({ headers: await headers() });
-  const activeOrganizationId = session?.session.activeOrganizationId ?? null;
-
-  if (activeOrganizationId !== null) {
+  if (session !== null) {
     const db = getDb();
-    const existing = await db
-      .select({ id: schema.workspace.id })
-      .from(schema.workspace)
-      .where(eq(schema.workspace.organizationId, activeOrganizationId))
-      .limit(1);
+    const activeOrganizationId = session.session.activeOrganizationId ?? null;
+    const active =
+      activeOrganizationId === null
+        ? []
+        : await db
+            .select({ id: schema.workspace.id })
+            .from(schema.workspace)
+            .where(eq(schema.workspace.organizationId, activeOrganizationId))
+            .limit(1);
 
-    if (existing.length > 0) {
+    if (active.length > 0 || (await restoreDefaultWorkspace(db, session.session)) !== null) {
       redirect(nextPath);
     }
   }

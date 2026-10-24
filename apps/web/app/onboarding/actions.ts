@@ -5,6 +5,7 @@ import { inArray } from "drizzle-orm";
 import { isValidTimezone } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { getAuth } from "../../lib/auth";
+import { findDefaultWorkspace } from "../../lib/default-workspace";
 import { requireSession } from "../../lib/session";
 import { canonicalTimezone } from "../../lib/timezones";
 
@@ -106,7 +107,7 @@ export async function createWorkspace(
   // check happens here rather than being inherited from the page that rendered the
   // form. A server action reached directly with a crafted request would otherwise
   // create an organization for nobody.
-  await requireSession("/onboarding");
+  const { user } = await requireSession("/onboarding");
 
   const trimmedName = name.trim();
   if (trimmedName === "") {
@@ -128,6 +129,23 @@ export async function createWorkspace(
   const auth = getAuth();
   const requestHeaders = await headers();
   const db = getDb();
+
+  /*
+    A user who already has a workspace is put back in it rather than given another.
+
+    The page redirects such a user before showing the form, but the form can still be
+    submitted from a tab opened earlier, or twice. Onboarding bootstraps a first
+    workspace; it is not a way to add one, and a second here is the duplicate the page
+    check exists to prevent.
+  */
+  const existing = await findDefaultWorkspace(db, user.id);
+  if (existing !== null) {
+    await auth.api.setActiveOrganization({
+      headers: requestHeaders,
+      body: { organizationId: existing.organizationId },
+    });
+    return { status: "created", slug: existing.slug };
+  }
 
   const slug = await availableSlug(slugify(trimmedName));
 

@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
 import { hasRole } from "./action-access";
 import { getAuth } from "./auth";
+import { restoreDefaultWorkspace } from "./default-workspace";
 
 /**
  * Reading the session and the active workspace on the server.
@@ -106,34 +107,48 @@ export async function requireWorkspace(returnTo?: string): Promise<{
    * safety: a workspace id in the URL is something a user can edit, and every
    * query would then have to re-verify membership.
    */
-  const activeOrganizationId = session.session.activeOrganizationId ?? null;
-
-  if (activeOrganizationId === null) {
-    // Signed in with no workspace selected. Either a brand new account or a
-    // session created before any organization existed.
-    redirect("/onboarding");
-  }
-
   const db = getDb();
 
-  const rows = await db
-    .select({
-      id: schema.workspace.id,
-      organizationId: schema.workspace.organizationId,
-      name: schema.workspace.name,
-      slug: schema.workspace.slug,
-      timezone: schema.workspace.timezone,
-    })
-    .from(schema.workspace)
-    .where(eq(schema.workspace.organizationId, activeOrganizationId))
-    .limit(1);
+  const loadWorkspace = async (organizationId: string) => {
+    const rows = await db
+      .select({
+        id: schema.workspace.id,
+        organizationId: schema.workspace.organizationId,
+        name: schema.workspace.name,
+        slug: schema.workspace.slug,
+        timezone: schema.workspace.timezone,
+      })
+      .from(schema.workspace)
+      .where(eq(schema.workspace.organizationId, organizationId))
+      .limit(1);
+    return rows[0];
+  };
 
-  const workspace = rows[0];
+  const selectedOrganizationId = session.session.activeOrganizationId ?? null;
+  let workspace =
+    selectedOrganizationId === null ? undefined : await loadWorkspace(selectedOrganizationId);
+
   if (workspace === undefined) {
-    // The organization exists in Better Auth but has no workspace row, which
-    // means onboarding was interrupted between the two writes.
-    redirect("/onboarding");
+    /*
+      No workspace selected, or the selected one has no workspace row: a session
+      from before the session hook in `auth.ts` existed, or one whose workspace was
+      deleted. Neither means the user has no workspace, and treating it that way is
+      how a returning user ended up on onboarding making a duplicate. Only a user
+      with nothing to fall back to goes there.
+    */
+    const restoredOrganizationId = await restoreDefaultWorkspace(db, session.session);
+    if (restoredOrganizationId === null) {
+      redirect("/onboarding");
+    }
+    workspace = await loadWorkspace(restoredOrganizationId);
+    if (workspace === undefined) {
+      // Deleted between the two reads. Rare enough that onboarding, which is
+      // safe to land on, beats a retry loop.
+      redirect("/onboarding");
+    }
   }
+
+  const activeOrganizationId = workspace.organizationId;
 
   const membership = await auth.api.getFullOrganization({
     headers: requestHeaders,

@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins";
 import { getDb, schema } from "@voxai/db";
+import { findDefaultWorkspace } from "./default-workspace";
 import { serverEnv } from "./env";
 
 /**
@@ -108,6 +109,33 @@ function buildAuth() {
         // the database each time adds a query to page loads that otherwise need
         // none. Short enough that a revoked session stops working promptly.
         maxAge: 60 * 5,
+      },
+    },
+
+    databaseHooks: {
+      session: {
+        create: {
+          /**
+           * Open a new session in the workspace the user already has.
+           *
+           * Better Auth starts every session with no active organization, and
+           * a returning user signing in on a new device used to be sent to
+           * onboarding and make a duplicate workspace. Choosing here, as the row
+           * is written, means every page sees a workspace from the first
+           * request. `requireWorkspace` repeats the choice for sessions this
+           * hook never saw, such as ones created before it existed.
+           */
+          before: async (session) => {
+            if (session.activeOrganizationId) {
+              return;
+            }
+            const fallback = await findDefaultWorkspace(getDb(), session.userId);
+            if (fallback === null) {
+              return;
+            }
+            return { data: { ...session, activeOrganizationId: fallback.organizationId } };
+          },
+        },
       },
     },
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { Add01Icon, WrenchIcon } from "@hugeicons/core-free-icons";
 import { and, eq, isNull } from "drizzle-orm";
@@ -6,6 +7,7 @@ import { agentConfigSchema, searchProviders } from "@voxai/core";
 import { getDb, listCredentials, listHttpTools, listMcpServers, schema } from "@voxai/db";
 import {
   ButtonLink,
+  Callout,
   Card,
   EmptyState,
   Heading,
@@ -21,6 +23,8 @@ import {
 import { AddMcpServerDialog } from "../../../components/AddMcpServerDialog";
 import { McpServerCard } from "../../../components/McpServerCard";
 import { relativeTime } from "../../../lib/format-time";
+import { mcpRedirectUri } from "../../../lib/mcp-oauth";
+import { MCP_SIGN_IN_COOKIE, parseMcpSignInOutcome } from "../../../lib/mcp-sign-in-outcome";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 
 export const metadata: Metadata = { title: "Tools" };
@@ -66,7 +70,10 @@ export default async function ToolsPage() {
     credentials.some((credential) => credential.provider === provider.id),
   );
 
-  const addDialog = canManage ? <AddMcpServerDialog /> : undefined;
+  // How the last OAuth sign-in ended, left by the callback route for a minute.
+  const signIn = parseMcpSignInOutcome((await cookies()).get(MCP_SIGN_IN_COOKIE)?.value);
+
+  const addDialog = canManage ? <AddMcpServerDialog redirectUri={mcpRedirectUri()} /> : undefined;
   const newToolLink = canManage ? (
     <ButtonLink as={Link} href="/tools/new" variant="primary" startIcon={<Icon icon={Add01Icon} />}>
       New tool
@@ -183,6 +190,18 @@ export default async function ToolsPage() {
             </Heading>
             {servers.length === 0 ? null : addDialog}
           </Row>
+          {signIn === null ? null : signIn.ok ? (
+            <Callout tone="success" title={`${signIn.name} connected`}>
+              {signIn.toolCount === 1
+                ? "It offers 1 tool."
+                : `It offers ${signIn.toolCount} tools.`}{" "}
+              Turn it on for an agent in the agent&apos;s Tools tab.
+            </Callout>
+          ) : (
+            <Callout tone="danger" title="Not connected">
+              {signIn.message}
+            </Callout>
+          )}
           {servers.length === 0 ? (
             <Card padding="none">
               <EmptyState
@@ -200,6 +219,7 @@ export default async function ToolsPage() {
                   id={server.id}
                   name={server.name}
                   url={server.url}
+                  authKind={server.authKind}
                   authDisplayHint={server.authDisplayHint}
                   tools={server.tools}
                   refreshedLabel={

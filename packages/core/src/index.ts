@@ -332,3 +332,4 @@ export {
   mcpToolListSchema,
   mcpToolSchema,
 } from "./mcp";
+export { mcpDirectory, type McpDirectoryEntry, type McpDirectoryId } from "./mcp-directory";

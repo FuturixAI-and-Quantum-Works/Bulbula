@@ -166,6 +166,29 @@ export {
   type McpToolResult,
   type McpTransport,
 } from "./mcp/client";
+export {
+  authorizationUrl,
+  bearerChallenge,
+  discoverMcpAuthorization,
+  exchangeCode,
+  guardedOAuthHttp,
+  isGrantRevoked,
+  oauthRefresher,
+  oauthState,
+  pkcePair,
+  refreshTokens,
+  registerClient,
+  secretAuthMethod,
+  type McpAuthDiscovery,
+  type McpAuthorization,
+  type OAuthClient,
+  type OAuthGrant,
+  type OAuthHttp,
+  type OAuthHttpRequest,
+  type OAuthHttpResponse,
+  type OAuthTokens,
+  type PkcePair,
+} from "./mcp/oauth";
 
 export {
   engineOrigin,

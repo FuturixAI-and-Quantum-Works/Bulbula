@@ -40,6 +40,26 @@ export const mcpServer = pgTable(
     authDisplayHint: text("auth_display_hint"),
 
     /**
+     * How the server is signed in to: `header` for a fixed secret header (or none), `oauth`
+     * for a sign-in whose tokens are below and are renewed as they expire.
+     */
+    authKind: text("auth_kind").$type<"header" | "oauth">().notNull().default("header"),
+
+    // --- an OAuth sign-in, all null for a header server -------------------------
+    /**
+     * The client VoxAI signed in as, the token endpoint, the resource and the tokens
+     * themselves, encrypted together as one credential: the refresh token and a client
+     * secret are as sensitive as any key.
+     */
+    oauthCiphertext: text("oauth_ciphertext"),
+    oauthIv: text("oauth_iv"),
+    oauthTag: text("oauth_auth_tag"),
+    oauthWrappedDataKey: text("oauth_wrapped_data_key"),
+    oauthKeyVersion: text("oauth_key_version"),
+    /** When the access token expires, in plaintext so a renewal is due without decrypting. */
+    oauthExpiresAt: timestamp("oauth_expires_at", { withTimezone: true }),
+
+    /**
      * The server's tools as of the last refresh, validated by `mcpToolListSchema`.
      *
      * A snapshot so a call offers them without listing them first, which would put a
@@ -65,3 +85,37 @@ export const mcpServer = pgTable(
 export const mcpServerRelations = relations(mcpServer, ({ one }) => ({
   workspace: one(workspace, { fields: [mcpServer.workspaceId], references: [workspace.id] }),
 }));
+
+/**
+ * An OAuth sign-in that has sent someone to a server's sign-in page and is waiting for
+ * them to come back.
+ *
+ * Keyed by the `state` sent with them, which the callback must present. Holds the PKCE
+ * verifier and the client, which the code exchange needs and the browser must never see.
+ * A row is deleted when the callback takes it, and one older than `expiresAt` is refused.
+ */
+export const mcpOAuthFlow = pgTable(
+  "mcp_oauth_flow",
+  {
+    state: text("state").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    /** The server being signed in to again, or null for a server being added. */
+    serverId: uuid("server_id").references(() => mcpServer.id, { onDelete: "cascade" }),
+    /** The name and URL a new server is stored with once the sign-in completes. */
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+
+    /** `codeVerifier`, the client and the token endpoint, encrypted together. */
+    ciphertext: text("ciphertext").notNull(),
+    iv: text("iv").notNull(),
+    authTag: text("auth_tag").notNull(),
+    wrappedDataKey: text("wrapped_data_key").notNull(),
+    keyVersion: text("key_version").notNull(),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("mcp_oauth_flow_workspace_idx").on(table.workspaceId)],
+);

@@ -3,7 +3,11 @@
 import { useState, useTransition } from "react";
 import type { McpTool } from "@voxai/core";
 import { Badge, Button, Card, Dialog, Heading, Row, Stack, Status, Text, toast } from "@voxai/ui";
-import { refreshMcpServer, removeMcpServer } from "../app/(dashboard)/tools/actions";
+import {
+  refreshMcpServer,
+  removeMcpServer,
+  signInToMcpServerAgain,
+} from "../app/(dashboard)/tools/actions";
 
 /**
  * One connected MCP server: where it is, the tools it offers, and whether the last
@@ -18,6 +22,8 @@ export type McpServerCardProps = {
   id: string;
   name: string;
   url: string;
+  /** `oauth` for a server signed in to, which can be signed in to again. */
+  authKind: "header" | "oauth";
   /** The secret's masked tail, or null for a server with none. */
   authDisplayHint: string | null;
   tools: readonly McpTool[];
@@ -33,6 +39,18 @@ export function McpServerCard(props: McpServerCardProps) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [isRefreshing, startRefresh] = useTransition();
   const [isRemoving, startRemove] = useTransition();
+  const [isSigningIn, startSignIn] = useTransition();
+
+  function handleSignIn(): void {
+    startSignIn(async () => {
+      const result = await signInToMcpServerAgain(props.id);
+      if (result.status === "error") {
+        toast.error(result.message);
+        return;
+      }
+      window.location.assign(result.url);
+    });
+  }
 
   function handleRefresh(): void {
     startRefresh(async () => {
@@ -67,7 +85,7 @@ export function McpServerCard(props: McpServerCardProps) {
           {props.lastErrorMessage === null ? (
             <Status tone="success">Connected</Status>
           ) : (
-            <Status tone="danger">Last refresh failed</Status>
+            <Status tone="danger">Not working</Status>
           )}
         </Row>
 
@@ -83,7 +101,11 @@ export function McpServerCard(props: McpServerCardProps) {
               : props.agentCount === 1
                 ? "used by 1 agent"
                 : `used by ${props.agentCount} agents`,
-            props.authDisplayHint === null ? "no secret" : `secret ${props.authDisplayHint}`,
+            props.authKind === "oauth"
+              ? "signed in with OAuth"
+              : props.authDisplayHint === null
+                ? "no secret"
+                : `secret ${props.authDisplayHint}`,
             props.refreshedLabel === null ? null : `listed ${props.refreshedLabel}`,
           ]
             .filter((part) => part !== null)
@@ -108,6 +130,17 @@ export function McpServerCard(props: McpServerCardProps) {
 
         {props.canManage ? (
           <Row gap="sm">
+            {props.authKind === "oauth" ? (
+              <Button
+                // The way back when a sign-in stops working, so it leads when one has.
+                variant={props.lastErrorMessage === null ? "secondary" : "primary"}
+                size="sm"
+                loading={isSigningIn}
+                onClick={handleSignIn}
+              >
+                Sign in again
+              </Button>
+            ) : null}
             <Button variant="secondary" size="sm" loading={isRefreshing} onClick={handleRefresh}>
               Refresh tools
             </Button>

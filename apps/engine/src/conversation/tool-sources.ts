@@ -2,8 +2,11 @@ import { searchProviders, type AgentConfig } from "@voxai/core";
 import { getCredential, getMcpServersForCall, type McpServerForCall } from "@voxai/db";
 import {
   calendarFor,
+  guardedOAuthHttp,
+  oauthRefresher,
   webSearchFor,
   type CalendarAdapter,
+  type OutboundPolicy,
   type WebSearchAdapter,
 } from "@voxai/providers";
 import { log } from "../log.js";
@@ -89,12 +92,18 @@ export async function loadToolSources(params: {
   readonly workspaceId: string;
   readonly callId: string;
   readonly config: AgentConfig;
+  /** For renewing a signed-in MCP server's token, which goes to a URL its metadata chose. */
+  readonly outbound: OutboundPolicy;
 }): Promise<ToolSources> {
   const [webSearch, mcpServers, calendar] = await Promise.all([
     params.config.webSearch
       ? loadWebSearch({ workspaceId: params.workspaceId, callId: params.callId })
       : Promise.resolve(null),
-    getMcpServersForCall({ workspaceId: params.workspaceId, ids: params.config.mcpServerIds }),
+    getMcpServersForCall({
+      workspaceId: params.workspaceId,
+      ids: params.config.mcpServerIds,
+      refresh: oauthRefresher(guardedOAuthHttp(params.outbound)),
+    }),
     loadCalendar(params),
   ]);
   if (mcpServers.length < params.config.mcpServerIds.length) {

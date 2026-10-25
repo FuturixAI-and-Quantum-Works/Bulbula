@@ -222,6 +222,7 @@ export class CallManager {
         workspaceId: call.workspaceId,
         callId,
         config: agent.value.config,
+        outbound: { allowsPrivateNetworks: this.env.OUTBOUND_ALLOW_PRIVATE_NETWORKS },
       });
 
       const connected = await recordMediaConnected({

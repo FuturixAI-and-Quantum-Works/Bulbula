@@ -62,13 +62,24 @@ export {
   type ToolSecret,
 } from "./tools";
 
-/** MCP servers, whose secret header is encrypted like a credential. */
+/** MCP servers, whose secret header or OAuth sign-in is encrypted like a credential. */
 export {
+  createMcpOAuthFlow,
   createMcpServer,
   deleteMcpServer,
+  getMcpServerForSignIn,
   getMcpServersForCall,
   listMcpServers,
   recordMcpRefresh,
+  replaceMcpOAuthGrant,
+  takeMcpOAuthFlow,
+  type McpOAuthClient,
+  type McpOAuthFlow,
+  type McpOAuthGrant,
+  type McpOAuthTokens,
   type McpServerForCall,
+  type McpServerSignIn,
   type McpServerSummary,
+  type NewMcpServerAuth,
+  type RefreshMcpOAuth,
 } from "./mcp-servers";

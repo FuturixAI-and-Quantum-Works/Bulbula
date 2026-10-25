@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import { THEME_CANVAS, THEME_INIT_SCRIPT } from "../lib/theme";
 import "./globals.css";
 
@@ -10,6 +10,16 @@ import "./globals.css";
 const sans = Geist({
   subsets: ["latin"],
   variable: "--font-geist-sans",
+  display: "swap",
+});
+
+// Geist has no Devanagari, so Hindi and Marathi text fell back to whatever the device
+// had, and rendered as empty boxes where it had none. Listed after Geist in
+// `--font-sans`, so Latin text keeps Geist and only Devanagari uses this face.
+const devanagari = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["400", "500", "600"],
+  variable: "--font-devanagari",
   display: "swap",
 });
 
@@ -53,7 +63,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     //
     // `suppressHydrationWarning` because the init script adds the `dark` class to
     // this element before React hydrates, so the server's `className` never matches.
-    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${sans.variable} ${devanagari.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         {/* A plain synchronous script in `<head>`: it has to run before first
             paint, which is the only time a dark user does not see a flash of the

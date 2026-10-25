@@ -9,6 +9,24 @@ import { z } from "zod";
 
 export const MCP_SIGN_IN_COOKIE = "voxai_mcp_sign_in";
 
+/**
+ * Set when a sign-in was opened in a pop-up from an agent page, so the callback sends
+ * the pop-up to a page that reports back to its opener and closes, instead of to the
+ * Tools page inside the pop-up.
+ */
+export const MCP_POPUP_COOKIE = "voxai_mcp_popup";
+
+/** The message the pop-up posts to the page that opened it. */
+export const APP_CONNECTED_MESSAGE = "voxai-app-connected";
+
+export const appConnectedMessageSchema = z.object({
+  type: z.literal(APP_CONNECTED_MESSAGE),
+  ok: z.boolean(),
+  name: z.string().max(100).nullable(),
+});
+
+export type AppConnectedMessage = z.infer<typeof appConnectedMessageSchema>;
+
 const outcomeSchema = z.discriminatedUnion("ok", [
   z.object({
     ok: z.literal(true),

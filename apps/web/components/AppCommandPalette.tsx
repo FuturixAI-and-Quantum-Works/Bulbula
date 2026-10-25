@@ -13,7 +13,6 @@ import { CommandPalette, Icon, type CommandGroup, type CommandItem } from "@voxa
 import { formatPhoneNumber } from "../lib/format";
 import { relativeTime } from "../lib/format-time";
 import { searchResultsSchema, type SearchResults } from "../lib/shell-search-schema";
-import { CreateAgentDialog } from "./CreateAgentDialog";
 import { ALL_NAV_ENTRIES } from "./navigation";
 
 /**
@@ -55,7 +54,6 @@ export function AppCommandPalette({ open, onOpenChange }: AppCommandPaletteProps
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
-  const [isCreatingAgent, setIsCreatingAgent] = useState(false);
 
   const term = query.trim();
 
@@ -192,7 +190,7 @@ export function AppCommandPalette({ open, onOpenChange }: AppCommandPaletteProps
       id: "create-agent",
       label: "New agent",
       icon: <Icon icon={PlusSignIcon} size="md" />,
-      onSelect: () => setIsCreatingAgent(true),
+      onSelect: () => router.push("/agents/new"),
     },
     {
       id: "create-campaign",
@@ -204,32 +202,25 @@ export function AppCommandPalette({ open, onOpenChange }: AppCommandPaletteProps
   groups.push({ id: "create", heading: "Create", items: createActions });
 
   return (
-    <>
-      <CommandPalette
-        open={open}
-        onOpenChange={onOpenChange}
-        title="Search VoxAI"
-        placeholder="Search agents, calls, numbers, campaigns…"
-        query={query}
-        onQueryChange={setQuery}
-        groups={groups}
-        isLoading={search.status === "loading"}
-        emptyMessage={
-          search.status === "loading"
-            ? "Searching…"
-            : `No results for “${term}”. Try a name or a number.`
-        }
-        errorMessage={
-          search.status === "error"
-            ? "Search failed. Check your connection and try again."
-            : undefined
-        }
-      />
-      {/*
-        Outside the palette, which closes the moment an item is chosen. The dialog
-        has to outlive it, or "New agent" would open and unmount in the same tick.
-      */}
-      <CreateAgentDialog open={isCreatingAgent} onOpenChange={setIsCreatingAgent} />
-    </>
+    <CommandPalette
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Search VoxAI"
+      placeholder="Search agents, calls, numbers, campaigns…"
+      query={query}
+      onQueryChange={setQuery}
+      groups={groups}
+      isLoading={search.status === "loading"}
+      emptyMessage={
+        search.status === "loading"
+          ? "Searching…"
+          : `No results for “${term}”. Try a name or a number.`
+      }
+      errorMessage={
+        search.status === "error"
+          ? "Search failed. Check your connection and try again."
+          : undefined
+      }
+    />
   );
 }

@@ -365,6 +365,7 @@ class Session {
       ...mcpToolsForCall(
         sources.mcpServers,
         ownTools.map((tool) => tool.name),
+        params.config.mcpToolChoices,
       ),
     ];
     this.mcp =

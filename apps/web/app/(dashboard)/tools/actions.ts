@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { mcpServerAuthSchema, mcpServerUrlSchema, type McpServerAuth } from "@voxai/core";
 import {
@@ -19,6 +20,7 @@ import {
 } from "../../../lib/action-result";
 import { serverEnv } from "../../../lib/env";
 import { listServerTools, startMcpSignIn, type ManualClient } from "../../../lib/mcp-oauth";
+import { MCP_POPUP_COOKIE } from "../../../lib/mcp-sign-in-outcome";
 
 /**
  * MCP server mutations: adding one, signing in to one again, refreshing its tool list,
@@ -43,6 +45,8 @@ const addServerSchema = z.object({
   authValue: z.string().max(4000),
   clientId: z.string().trim().max(500),
   clientSecret: z.string().trim().max(1000),
+  /** The sign-in opens in a pop-up from an agent page, which reports back and closes. */
+  popup: z.boolean().default(false),
 });
 
 export type AddMcpServerInput = z.input<typeof addServerSchema>;
@@ -105,7 +109,18 @@ export async function addMcpServer(input: AddMcpServerInput): Promise<AddMcpServ
       if (!started.ok) {
         return { status: "error", message: `Could not connect: ${started.error.message}` };
       }
-      if (started.value.kind === "redirect") return { status: "redirect", url: started.value.url };
+      if (started.value.kind === "redirect") {
+        if (parsed.data.popup) {
+          (await cookies()).set(MCP_POPUP_COOKIE, "1", {
+            httpOnly: true,
+            sameSite: "lax",
+            secure: serverEnv().APP_URL.startsWith("https:"),
+            path: "/api/mcp/oauth",
+            maxAge: 15 * 60,
+          });
+        }
+        return { status: "redirect", url: started.value.url };
+      }
       if (started.value.kind === "needs_client") {
         return {
           status: "needs_client",

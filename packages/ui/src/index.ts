@@ -115,6 +115,8 @@ export { Callout, type CalloutProps, type CalloutTone } from "./Callout";
 // A heading that shows or hides what is under it, for content that is real but rarely
 // wanted. Not a place for anything the user has to act on.
 export { Disclosure, type DisclosureProps } from "./Disclosure";
+export { ChoiceCards, type ChoiceCardOption, type ChoiceCardsProps } from "./ChoiceCards";
+export { StepIndicator, type StepIndicatorProps } from "./StepIndicator";
 
 // Overlays
 export { Dialog, DialogClose, DialogTrigger, type DialogProps } from "./Dialog";

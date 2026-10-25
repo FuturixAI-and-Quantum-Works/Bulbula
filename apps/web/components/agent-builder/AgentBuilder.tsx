@@ -12,15 +12,12 @@ import {
 import { useRouter } from "next/navigation";
 import {
   Alert01Icon,
-  AiBrain01Icon,
-  BookOpen01Icon,
   Chat01Icon,
   Clock01Icon,
-  Mic01Icon,
   Settings02Icon,
-  SparklesIcon,
   TelephoneIcon,
   VoiceIcon,
+  WrenchIcon,
 } from "@hugeicons/core-free-icons";
 import {
   calendarProviders,
@@ -44,6 +41,7 @@ import {
   Row,
   SectionRail,
   Stack,
+  Switch,
   Text,
   toast,
   type SectionRailItem,
@@ -70,6 +68,7 @@ import {
   errorLookup,
   interpretSaveResult,
   isDirty,
+  isAdvancedPath,
   standingErrors,
   toSectionId,
   versionAdoption,
@@ -84,7 +83,10 @@ import { SaveBar } from "./SaveBar";
 import { TalkToAgentPanel } from "./TalkToAgentPanel";
 import { useTestCall } from "./use-test-call";
 import { TelephonyTab } from "./TelephonyTab";
+import { AddMcpServerDialog } from "../AddMcpServerDialog";
+import { AdvancedHint } from "./AdvancedHint";
 import { ToolsTab } from "./ToolsTab";
+import { useAdvancedSettings } from "./use-advanced-settings";
 import { TranscriberTab } from "./TranscriberTab";
 import { VoiceTab } from "./VoiceTab";
 
@@ -135,6 +137,8 @@ export type AgentBuilderProps = {
   initialInboundPhoneNumberId: string | null;
   /** Registry ids of the providers this workspace has a credential for. */
   connectedProviders: readonly string[];
+  /** Where an app's sign-in returns to, for connecting one from the Tools tab. */
+  appRedirectUri: string;
 };
 
 /**
@@ -145,6 +149,11 @@ export type AgentBuilderProps = {
  */
 function subscribeToNothing(): () => void {
   return () => {};
+}
+
+/** A provider's display name from the catalogue, or its id when it is not listed. */
+function providerName(kind: "stt" | "llm", id: string): string {
+  return findProvider(kind, id)?.name ?? id;
 }
 
 /** Whether a carrier can hand a live call to another number, from the catalogue. */
@@ -165,6 +174,7 @@ export function AgentBuilder({
   numbers,
   initialInboundPhoneNumberId,
   connectedProviders,
+  appRedirectUri,
 }: AgentBuilderProps) {
   const router = useRouter();
 
@@ -180,7 +190,27 @@ export function AgentBuilder({
 
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeSection, setActiveSection] = useState<SectionId>("basics");
+  const [activeSection, setActiveSection] = useState<SectionId>("essentials");
+  const [isAdvanced, setAdvanced] = useAdvancedSettings();
+  /** An app connected from the Tools tab, turned on once the refreshed list has it. */
+  const [pendingApp, setPendingApp] = useState<string | null>(null);
+  useEffect(() => {
+    if (pendingApp === null) return;
+    const server = mcpServers.find((candidate) => candidate.name === pendingApp);
+    if (server === undefined) return;
+    setPendingApp(null);
+    setDraft((current) =>
+      current.config.mcpServerIds.includes(server.id)
+        ? current
+        : {
+            ...current,
+            config: {
+              ...current.config,
+              mcpServerIds: [...current.config.mcpServerIds, server.id],
+            },
+          },
+    );
+  }, [mcpServers, pendingApp]);
 
   /** The number binding, saved on change rather than with the form. See below. */
   const [inboundNumberId, setInboundNumberId] = useState(initialInboundPhoneNumberId);
@@ -385,9 +415,13 @@ export function AgentBuilder({
     switch (outcome.kind) {
       case "invalid":
         setFailure(outcome.failure);
-        // Move to the section holding the first error, so the user does not hunt for it.
+        // Move to the section holding the first error, so the user does not hunt for it,
+        // and show the advanced settings when that is where it is.
         if (outcome.section !== undefined) {
           setActiveSection(outcome.section);
+        }
+        if (Object.keys(outcome.failure.fieldErrors).some(isAdvancedPath)) {
+          setAdvanced(true);
         }
         return false;
       case "error":
@@ -462,14 +496,15 @@ export function AgentBuilder({
    * rail stays quiet enough to scan.
    */
   const railItems: SectionRailItem[] = [
-    railItem("basics", "Basics", <Icon icon={Settings02Icon} size="sm" />),
-    railItem("prompt", "Prompt", <Icon icon={SparklesIcon} size="sm" />),
-    railItem("model", "Model", <Icon icon={AiBrain01Icon} size="sm" />),
-    railItem("voice", "Voice", <Icon icon={VoiceIcon} size="sm" />),
-    railItem("transcriber", "Transcriber", <Icon icon={Mic01Icon} size="sm" />),
-    railItem("conversation", "Conversation", <Icon icon={Chat01Icon} size="sm" />),
-    railItem("tools", "Tools & knowledge", <Icon icon={BookOpen01Icon} size="sm" />),
-    railItem("telephony", "Telephony", <Icon icon={TelephoneIcon} size="sm" />),
+    railItem("essentials", "Essentials", <Icon icon={Settings02Icon} size="sm" />),
+    railItem("behaviour", "Behaviour", <Icon icon={Chat01Icon} size="sm" />),
+    railItem(
+      "voice",
+      isAdvanced ? "Voice and model" : "Voice",
+      <Icon icon={VoiceIcon} size="sm" />,
+    ),
+    railItem("tools", "Tools and apps", <Icon icon={WrenchIcon} size="sm" />),
+    railItem("phone", "Phone", <Icon icon={TelephoneIcon} size="sm" />),
     railItem("history", "History", <Icon icon={Clock01Icon} size="sm" />),
   ];
 
@@ -482,7 +517,7 @@ export function AgentBuilder({
         tone: "error",
         label: errors === 1 ? "1 problem to fix" : `${errors} problems to fix`,
       };
-    } else if (value === "basics" && isMissingVoice) {
+    } else if (value === "essentials" && isMissingVoice) {
       item.mark = { tone: "warning", label: "No voice chosen" };
     } else if (edits > 0) {
       item.mark = {
@@ -501,19 +536,28 @@ export function AgentBuilder({
     <ProviderConnectionsProvider value={connected}>
       <Fieldset legend="Agent configuration" legendHidden disabled={isRestoring}>
         <Stack gap="lg">
-          <Row gap="sm" align="center">
-            {liveVersion === null ? (
-              <Badge tone="neutral">Not saved yet</Badge>
-            ) : changes.length > 0 ? (
-              <Badge tone="warning">Unsaved changes</Badge>
-            ) : (
-              <Badge tone="success">All changes saved</Badge>
-            )}
-            <Text size="xs" tone="muted">
-              {liveVersion === null
-                ? "This agent cannot take a call until it is saved."
-                : "Saved changes apply to new calls. A call in progress keeps the settings it started with."}
-            </Text>
+          <Row gap="md" align="center" justify="between">
+            <Row gap="sm" align="center" className="min-w-0">
+              {liveVersion === null ? (
+                <Badge tone="neutral">Not saved yet</Badge>
+              ) : changes.length > 0 ? (
+                <Badge tone="warning">Unsaved changes</Badge>
+              ) : (
+                <Badge tone="success">All changes saved</Badge>
+              )}
+              <Text size="xs" tone="muted">
+                {liveVersion === null
+                  ? "This agent cannot take a call until it is saved."
+                  : "Saved changes apply to new calls. A call in progress keeps the settings it started with."}
+              </Text>
+            </Row>
+            <Switch
+              label="Advanced settings"
+              hint="Speech and model providers, and fine-tuning of interruptions and silence."
+              labelFirst
+              checked={isAdvanced}
+              onChange={(event) => setAdvanced(event.target.checked)}
+            />
           </Row>
 
           <Row
@@ -536,7 +580,7 @@ export function AgentBuilder({
             />
 
             <Card as="section" aria-label={sectionLabel} padding="lg">
-              {activeSection === "basics" ? (
+              {activeSection === "essentials" ? (
                 <BasicsTab
                   draft={draft}
                   onChange={setDraft}
@@ -545,55 +589,68 @@ export function AgentBuilder({
                 />
               ) : null}
 
-              {activeSection === "prompt" ? (
-                <PromptTab
-                  systemPrompt={draft.systemPrompt}
-                  onSystemPromptChange={(next) =>
-                    setDraft((current) => ({ ...current, systemPrompt: next }))
-                  }
-                  systemPromptError={errorFor("systemPrompt")}
-                  suffix={draft.config.llm.systemPromptSuffix}
-                  onSuffixChange={(next) => patchConfig("llm", { systemPromptSuffix: next })}
-                  suffixError={errorFor("config.llm.systemPromptSuffix")}
-                />
-              ) : null}
-
-              {activeSection === "model" ? (
-                <ModelTab
-                  value={draft.config.llm}
-                  onChange={(patch: Partial<LlmConfig>) => patchConfig("llm", patch)}
-                  errorFor={errorLookup(fieldErrors, "config.llm")}
-                />
+              {activeSection === "behaviour" ? (
+                <Stack gap="xxl">
+                  <PromptTab
+                    systemPrompt={draft.systemPrompt}
+                    onSystemPromptChange={(next) =>
+                      setDraft((current) => ({ ...current, systemPrompt: next }))
+                    }
+                    systemPromptError={errorFor("systemPrompt")}
+                    suffix={draft.config.llm.systemPromptSuffix}
+                    onSuffixChange={(next) => patchConfig("llm", { systemPromptSuffix: next })}
+                    suffixError={errorFor("config.llm.systemPromptSuffix")}
+                  />
+                  {isAdvanced ? (
+                    <ConversationTab
+                      value={draft.config.conversation}
+                      onChange={(patch: Partial<ConversationConfig>) =>
+                        patchConfig("conversation", patch)
+                      }
+                      errorFor={errorLookup(fieldErrors, "config.conversation")}
+                    />
+                  ) : (
+                    <AdvancedHint>
+                      Interruptions, silence and call length are tuned for phone calls. Turn on
+                      advanced settings to change them.
+                    </AdvancedHint>
+                  )}
+                </Stack>
               ) : null}
 
               {activeSection === "voice" ? (
-                <VoiceTab
-                  value={draft.config.synthesizer}
-                  onChange={(patch: Partial<SynthesizerConfig>) =>
-                    patchConfig("synthesizer", patch)
-                  }
-                  errorFor={errorLookup(fieldErrors, "config.synthesizer")}
-                />
-              ) : null}
-
-              {activeSection === "transcriber" ? (
-                <TranscriberTab
-                  value={draft.config.transcriber}
-                  onChange={(patch: Partial<TranscriberConfig>) =>
-                    patchConfig("transcriber", patch)
-                  }
-                  errorFor={errorLookup(fieldErrors, "config.transcriber")}
-                />
-              ) : null}
-
-              {activeSection === "conversation" ? (
-                <ConversationTab
-                  value={draft.config.conversation}
-                  onChange={(patch: Partial<ConversationConfig>) =>
-                    patchConfig("conversation", patch)
-                  }
-                  errorFor={errorLookup(fieldErrors, "config.conversation")}
-                />
+                <Stack gap="xxl">
+                  <VoiceTab
+                    value={draft.config.synthesizer}
+                    onChange={(patch: Partial<SynthesizerConfig>) =>
+                      patchConfig("synthesizer", patch)
+                    }
+                    errorFor={errorLookup(fieldErrors, "config.synthesizer")}
+                  />
+                  {isAdvanced ? (
+                    <>
+                      <TranscriberTab
+                        value={draft.config.transcriber}
+                        onChange={(patch: Partial<TranscriberConfig>) =>
+                          patchConfig("transcriber", patch)
+                        }
+                        errorFor={errorLookup(fieldErrors, "config.transcriber")}
+                      />
+                      <ModelTab
+                        value={draft.config.llm}
+                        onChange={(patch: Partial<LlmConfig>) => patchConfig("llm", patch)}
+                        errorFor={errorLookup(fieldErrors, "config.llm")}
+                      />
+                    </>
+                  ) : (
+                    <AdvancedHint>
+                      Speech recognition uses{" "}
+                      {providerName("stt", draft.config.transcriber.provider)} and the agent thinks
+                      with {providerName("llm", draft.config.llm.provider)}. Turn on advanced
+                      settings to change them.
+                    </AdvancedHint>
+                  )}
+                </Stack>
               ) : null}
 
               {activeSection === "tools" ? (
@@ -627,6 +684,16 @@ export function AgentBuilder({
                   mcpServers={mcpServers}
                   selectedMcpServerIds={draft.config.mcpServerIds}
                   onMcpServersChange={(next) => setConfigField("mcpServerIds", [...next])}
+                  mcpToolChoices={draft.config.mcpToolChoices}
+                  onMcpToolChoicesChange={(next) => setConfigField("mcpToolChoices", [...next])}
+                  connectApp={
+                    <AddMcpServerDialog
+                      redirectUri={appRedirectUri}
+                      popup
+                      triggerVariant="secondary"
+                      onConnected={setPendingApp}
+                    />
+                  }
                   mcpServersError={errorFor("config.mcpServerIds")}
                   tools={tools}
                   knowledgeBases={knowledgeBases}
@@ -639,7 +706,7 @@ export function AgentBuilder({
                 />
               ) : null}
 
-              {activeSection === "telephony" ? (
+              {activeSection === "phone" ? (
                 <TelephonyTab
                   agentId={agentId}
                   telephonyProvider={draft.config.telephonyProvider}

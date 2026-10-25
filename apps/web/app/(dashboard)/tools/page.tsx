@@ -27,7 +27,7 @@ import { mcpRedirectUri } from "../../../lib/mcp-oauth";
 import { MCP_SIGN_IN_COOKIE, parseMcpSignInOutcome } from "../../../lib/mcp-sign-in-outcome";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 
-export const metadata: Metadata = { title: "Tools" };
+export const metadata: Metadata = { title: "Tools and apps" };
 
 /**
  * What agents can reach beyond their own prompt: custom tools, web search, and the
@@ -83,8 +83,8 @@ export default async function ToolsPage() {
   return (
     <PageBody>
       <PageHeader
-        title="Tools"
-        description="What your agents can look up or do during a call. Set them up here, then turn them on for each agent in its Tools tab."
+        title="Tools and apps"
+        description="What your agents can look up or do during a call. Connect apps and build tools here, then choose which ones each agent uses."
         actions={newToolLink}
       />
 
@@ -186,7 +186,7 @@ export default async function ToolsPage() {
         <Stack gap="md">
           <Row gap="md" align="center" justify="between">
             <Heading level={2} size="md">
-              MCP servers
+              Apps
             </Heading>
             {servers.length === 0 ? null : addDialog}
           </Row>
@@ -206,8 +206,8 @@ export default async function ToolsPage() {
             <Card padding="none">
               <EmptyState
                 icon={<Icon icon={WrenchIcon} size="display" />}
-                title="No MCP servers yet"
-                description="Connect a server, such as your CRM's or calendar's, and agents you turn it on for can use its tools during a call."
+                title="No apps connected yet"
+                description="Connect HubSpot, Notion, Linear and others, or any MCP server by its address. Agents you turn an app on for can use its tools during a call."
                 action={addDialog}
               />
             </Card>

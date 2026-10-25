@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
-import type { AgentConfig } from "@voxai/core";
+import { agentConfigSchema, type AgentConfig } from "@voxai/core";
 import { getDb, listMcpServers, schema } from "@voxai/db";
 
 /**
@@ -278,7 +278,13 @@ export async function getAgentDetail(
     )
     .limit(1);
 
-  return { ...agent, live: versionRows[0] ?? null };
+  const row = versionRows[0];
+  if (row === undefined) return { ...agent, live: null };
+  // Re-parsed so a version saved before a field existed gets that field's default.
+  // Without it, `mcpToolChoices` reached the builder as undefined on every agent saved
+  // before per-tool choice, and the tools tab crashed reading it.
+  const parsed = agentConfigSchema.safeParse(row.config);
+  return { ...agent, live: { ...row, config: parsed.success ? parsed.data : row.config } };
 }
 
 /** One entry in the version history panel. */
@@ -422,9 +428,13 @@ export type McpServerOption = {
   name: string;
   /** The server's own tool names, as of the last refresh. */
   toolNames: readonly string[];
+  /** Each tool with what it does, for choosing which ones an agent may use. */
+  tools: readonly McpToolSummary[];
   /** Why the last refresh failed, or null. */
   lastErrorMessage: string | null;
 };
+
+export type McpToolSummary = { readonly name: string; readonly description: string };
 
 /** The workspace's MCP servers, for the Tools tab's picker. Never their secrets. */
 export async function listMcpServerOptions(
@@ -435,6 +445,7 @@ export async function listMcpServerOptions(
     id: server.id,
     name: server.name,
     toolNames: server.tools.map((tool) => tool.name),
+    tools: server.tools.map((tool) => ({ name: tool.name, description: tool.description })),
     lastErrorMessage: server.lastErrorMessage,
   }));
 }

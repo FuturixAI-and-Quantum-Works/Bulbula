@@ -13,7 +13,6 @@ import {
   AGENT_NAME_INDEX,
   appendAgentVersion,
   archiveWorkspaceAgent,
-  createWorkspaceAgent,
   duplicateWorkspaceAgent,
   revertAgentVersion,
   setAgentNumber,
@@ -80,39 +79,6 @@ const saveAgentSchema = agentIdentitySchema.extend({
 
 /** What the builder sends. Inferred from the schema, so the two cannot disagree. */
 export type SaveAgentInput = z.input<typeof saveAgentSchema>;
-
-// --------------------------------------------------------------------- create
-
-/** Creates an agent with no version. See `createWorkspaceAgent`. */
-export async function createAgent(name: string, description: string): Promise<CreateAgentResult> {
-  return runAction(
-    { role: "member", returnTo: "/agents" },
-    async (context): Promise<CreateAgentResult> => {
-      const trimmedDescription = description.trim();
-      const parsed = agentIdentitySchema.safeParse({
-        name,
-        description: trimmedDescription === "" ? null : trimmedDescription,
-      });
-
-      if (!parsed.success) {
-        return {
-          status: "invalid",
-          message: "Check the highlighted fields.",
-          fieldErrors: fieldErrorsFrom(parsed.error.issues),
-        };
-      }
-
-      const result = await createWorkspaceAgent(context.db, {
-        workspaceId: context.workspace.id,
-        userId: context.user.id,
-        name: parsed.data.name,
-        description: parsed.data.description,
-      });
-      if (result.status === "created") context.revalidate("/agents");
-      return result;
-    },
-  );
-}
 
 // ------------------------------------------------------------------ duplicate
 

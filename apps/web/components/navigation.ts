@@ -59,62 +59,51 @@ export type NavSection = {
 };
 
 /**
- * The nav, grouped by what a user is doing rather than by our data model.
+ * The nav, grouped by the job a user is doing rather than by our data model.
  *
- * Three tiers. A pinned top: the overview, and Connections, which is the first
- * thing a self-hoster does — nothing else in the product works until a provider is
- * connected, so it sits where the eye lands rather than under a Settings heading
- * three scrolls down. Then the two working groups, which follow the working day:
- * the thing that is live now first, the things you configure second, each ordered
- * by how often it is opened. Then the workspace itself, at the foot.
+ * Build is what an agent is made of: the agent itself first, then what it can do
+ * and what it knows. Run is what happens on the phones: calls, campaigns that
+ * place them, and the numbers they come in on. Insights is how it is going. The
+ * order is the order a new workspace works through them, and an existing one
+ * opens Build and Run most.
  *
- * The top and the foot have no heading because neither is a group: a heading over
- * one or two items reads as a mistake.
+ * Settings sits at the foot: Connections is set up once and revisited rarely, and
+ * the workspace with it.
  */
-export const PINNED_ENTRIES = [
-  {
-    href: "/overview",
-    label: "Overview",
-    icon: DashboardSquare01Icon,
-  },
-  {
-    href: "/connections",
-    label: "Connections",
-    icon: PlugSocketIcon,
-  },
-] as const satisfies readonly NavEntry[];
-
 export const NAV_SECTIONS = [
   {
-    // What is happening on the phones. Checked many times a day.
-    title: "Operations",
-    entries: [
-      { href: "/calls", label: "Calls", icon: Call02Icon },
-      { href: "/campaigns", label: "Campaigns", icon: Megaphone01Icon },
-      { href: "/analytics", label: "Analytics", icon: Analytics01Icon },
-    ],
-  },
-  {
-    // What the agents are made of. Edited deliberately, in sessions, rather
-    // than monitored.
     title: "Build",
     entries: [
       { href: "/agents", label: "Agents", icon: Robot01Icon },
+      { href: "/tools", label: "Tools and apps", icon: WrenchIcon },
       { href: "/knowledge", label: "Knowledge", icon: BookOpen01Icon },
-      { href: "/tools", label: "Tools", icon: WrenchIcon },
-      { href: "/numbers", label: "Numbers", icon: TelephoneIcon },
+    ],
+  },
+  {
+    title: "Run",
+    entries: [
+      { href: "/calls", label: "Calls", icon: Call02Icon },
+      { href: "/campaigns", label: "Campaigns", icon: Megaphone01Icon },
+      { href: "/numbers", label: "Phone numbers", icon: TelephoneIcon },
+    ],
+  },
+  {
+    title: "Insights",
+    entries: [
+      { href: "/overview", label: "Overview", icon: DashboardSquare01Icon },
+      { href: "/analytics", label: "Analytics", icon: Analytics01Icon },
     ],
   },
 ] as const satisfies readonly NavSection[];
 
-/** Set up once, revisited rarely. Pinned to the foot of the rail. */
+/** Set up once, revisited rarely. Grouped under Settings at the foot of the rail. */
 export const FOOTER_ENTRIES = [
+  { href: "/connections", label: "Connections", icon: PlugSocketIcon },
   { href: "/settings/workspace", label: "Workspace", icon: Settings02Icon },
 ] as const satisfies readonly NavEntry[];
 
 /** Every destination, in nav order, for anything that lists them all. */
 export const ALL_NAV_ENTRIES: readonly NavEntry[] = [
-  ...PINNED_ENTRIES,
   ...NAV_SECTIONS.flatMap((section): readonly NavEntry[] => section.entries),
   ...FOOTER_ENTRIES,
 ];

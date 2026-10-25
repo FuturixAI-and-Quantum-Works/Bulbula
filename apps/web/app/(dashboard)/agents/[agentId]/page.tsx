@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
+import { findProvider } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
 import { ButtonLink, Icon, PageBody, PageHeader, Row, Stack, Text } from "@voxai/ui";
 import { AgentBuilder } from "../../../../components/agent-builder/AgentBuilder";
@@ -14,6 +15,7 @@ import {
   listPhoneNumbers,
   listTools,
 } from "../../../../lib/agent-queries";
+import { mcpRedirectUri } from "../../../../lib/mcp-oauth";
 import { requireWorkspace } from "../../../../lib/session";
 
 export const metadata: Metadata = { title: "Agent" };
@@ -52,8 +54,24 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
   }
 
   // The number side of the binding, because that is what routes an inbound call.
-  const inboundPhoneNumberId =
-    numbers.find((number) => number.inboundAgentId === agentId)?.id ?? null;
+  const inboundNumber = numbers.find((number) => number.inboundAgentId === agentId);
+  const inboundPhoneNumberId = inboundNumber?.id ?? null;
+  const carrier =
+    agent.live === null
+      ? null
+      : (findProvider("telephony", agent.live.config.telephonyProvider)?.name ??
+        agent.live.config.telephonyProvider);
+  // One line a business user reads first: is it working, and where does it pick up.
+  const summary =
+    agent.live === null
+      ? "A draft. Save it once and it can take calls."
+      : [
+          "Live",
+          inboundNumber === undefined ? "places calls" : `answers ${inboundNumber.e164}`,
+          carrier === null ? null : `on ${carrier}`,
+        ]
+          .filter((part) => part !== null)
+          .join(" · ");
 
   return (
     <PageBody>
@@ -75,11 +93,7 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
           </ButtonLink>
         </Row>
 
-        <PageHeader
-          eyebrow="Agent"
-          title={agent.name}
-          description="The prompt, the voice, the model, and the tools this agent can call."
-        />
+        <PageHeader eyebrow="Agent" title={agent.name} description={summary} />
       </Stack>
 
       <AgentBuilder
@@ -94,6 +108,7 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
         mcpServers={mcpServers}
         numbers={numbers}
         initialInboundPhoneNumberId={inboundPhoneNumberId}
+        appRedirectUri={mcpRedirectUri()}
       />
 
       {/*

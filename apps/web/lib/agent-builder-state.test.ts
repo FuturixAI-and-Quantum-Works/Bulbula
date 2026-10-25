@@ -66,14 +66,14 @@ describe("interpretSaveResult", () => {
       draft,
     );
 
-  it("sends a prompt-suffix error to the Prompt section", () => {
+  it("sends a prompt-suffix error to the Behaviour section", () => {
     const outcome = invalid("config.llm.systemPromptSuffix");
-    assert.equal(outcome.kind === "invalid" && outcome.section, "prompt");
+    assert.equal(outcome.kind === "invalid" && outcome.section, "behaviour");
   });
 
-  it("sends a model error to the Model section", () => {
+  it("sends a model error to the Voice and model section", () => {
     const outcome = invalid("config.llm.model");
-    assert.equal(outcome.kind === "invalid" && outcome.section, "model");
+    assert.equal(outcome.kind === "invalid" && outcome.section, "voice");
   });
 
   it("records a refusal with no field errors", () => {

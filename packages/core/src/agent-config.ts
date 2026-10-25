@@ -370,6 +370,29 @@ export const callGuardrailsSchema = z.object({
 
 export type CallGuardrails = z.infer<typeof callGuardrailsSchema>;
 
+// ----------------------------------------------------------------- MCP tools
+
+/** The tools of one MCP server an agent may call. An empty list turns them all off. */
+export const mcpToolChoiceSchema = z.object({
+  serverId: z.string().uuid(),
+  tools: z.array(z.string().min(1).max(128)).max(100),
+});
+
+export type McpToolChoice = z.infer<typeof mcpToolChoiceSchema>;
+
+/**
+ * Whether an agent may call one tool of a server. A server the agent has made no
+ * choice for offers all of its tools.
+ */
+export function isMcpToolAllowed(
+  choices: readonly McpToolChoice[],
+  serverId: string,
+  toolName: string,
+): boolean {
+  const choice = choices.find((entry) => entry.serverId === serverId);
+  return choice === undefined || choice.tools.includes(toolName);
+}
+
 // ------------------------------------------------------------------ calendar
 
 export const calendarConfigSchema = z.object({
@@ -430,6 +453,14 @@ export const agentConfigSchema = z.object({
   webSearch: z.boolean().default(false),
   /** The workspace's MCP servers whose tools the agent may call. */
   mcpServerIds: z.array(z.string().uuid()).max(10).default([]),
+  /**
+   * Which of a server's tools this agent may call, by the server's own tool names. A
+   * server with no entry offers every tool it has, which is what an agent saved before
+   * this field existed gets. An app like HubSpot lists dozens of tools; an agent on a
+   * call is faster and safer with the few its job needs, and two agents on the same
+   * server can need different ones.
+   */
+  mcpToolChoices: z.array(mcpToolChoiceSchema).max(10).default([]),
   /**
    * The calendar the agent checks free times in and books appointments into, through the
    * workspace's connected calendar provider. Absent means the agent cannot book.
@@ -556,4 +587,5 @@ export const defaultAgentConfig = {
   toolIds: [],
   webSearch: false,
   mcpServerIds: [],
+  mcpToolChoices: [],
 } satisfies AgentConfig;

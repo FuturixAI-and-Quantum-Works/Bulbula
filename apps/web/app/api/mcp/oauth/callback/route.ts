@@ -4,6 +4,7 @@ import { takeMcpOAuthFlow } from "@voxai/db";
 import { serverEnv } from "../../../../../lib/env";
 import { finishMcpSignIn } from "../../../../../lib/mcp-oauth";
 import {
+  MCP_POPUP_COOKIE,
   MCP_SIGN_IN_COOKIE,
   serializeMcpSignInOutcome,
   type McpSignInOutcome,
@@ -22,6 +23,10 @@ import { canAdminister, requireWorkspace } from "../../../../../lib/session";
 
 async function backToTools(outcome: McpSignInOutcome): Promise<Response> {
   const jar = await cookies();
+  // A sign-in opened in a pop-up from an agent page goes to a page that reports back
+  // to it and closes; one opened on the Tools page goes back there.
+  const isPopup = jar.get(MCP_POPUP_COOKIE)?.value === "1";
+  if (isPopup) jar.delete({ name: MCP_POPUP_COOKIE, path: "/api/mcp/oauth" });
   jar.set(MCP_SIGN_IN_COOKIE, serializeMcpSignInOutcome(outcome), {
     httpOnly: true,
     sameSite: "lax",
@@ -29,7 +34,8 @@ async function backToTools(outcome: McpSignInOutcome): Promise<Response> {
     path: "/tools",
     maxAge: 60,
   });
-  return NextResponse.redirect(new URL("/tools", serverEnv().APP_URL), 303);
+  const destination = isPopup ? "/tools/connected" : "/tools";
+  return NextResponse.redirect(new URL(destination, serverEnv().APP_URL), 303);
 }
 
 export async function GET(request: Request): Promise<Response> {

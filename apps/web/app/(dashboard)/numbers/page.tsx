@@ -28,7 +28,7 @@ import { NumberRoutingControl } from "../../../components/NumberRoutingControl";
 import { NumberRouteStatus } from "../../../components/NumberRouteStatus";
 import { RemoveNumberButton } from "../../../components/RemoveNumberButton";
 
-export const metadata: Metadata = { title: "Numbers" };
+export const metadata: Metadata = { title: "Phone numbers" };
 
 /** Where a carrier account is connected. One constant, since the page is moving. */
 const CONNECTIONS_HREF = "/settings/providers";
@@ -73,7 +73,7 @@ export default async function NumbersPage() {
   return (
     <PageBody>
       <PageHeader
-        title="Numbers"
+        title="Phone numbers"
         description="Numbers come from your carrier account. Choose which agent answers each one."
         actions={rows.length === 0 ? undefined : headerAction}
       />

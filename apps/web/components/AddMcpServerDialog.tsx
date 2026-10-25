@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowLeft01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { mcpDirectory, type McpDirectoryEntry } from "@voxai/core";
 import {
@@ -22,6 +23,7 @@ import {
   toast,
 } from "@voxai/ui";
 import { addMcpServer } from "../app/(dashboard)/tools/actions";
+import { appConnectedMessageSchema } from "../lib/mcp-sign-in-outcome";
 import type { FieldErrors } from "../lib/action-result";
 
 /**
@@ -42,14 +44,58 @@ import type { FieldErrors } from "../lib/action-result";
 export type AddMcpServerDialogProps = {
   /** The URL a server's sign-in returns to, for an app registered with the server. */
   redirectUri: string;
+  /**
+   * Opens the sign-in in a pop-up and stays on this page, for an agent page whose
+   * unsaved settings a redirect would lose. The Tools page leaves it off.
+   */
+  popup?: boolean;
+  /** Called with the app's name once it is connected, for the page to turn it on. */
+  onConnected?: (name: string) => void;
+  /** A quieter trigger, for use inside a form. */
+  triggerVariant?: "primary" | "secondary";
 };
 
 type Step =
   | { readonly kind: "pick" }
   | { readonly kind: "details"; readonly entry: McpDirectoryEntry | null };
 
-export function AddMcpServerDialog({ redirectUri }: AddMcpServerDialogProps) {
+export function AddMcpServerDialog({
+  redirectUri,
+  popup = false,
+  onConnected,
+  triggerVariant = "primary",
+}: AddMcpServerDialogProps) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [isWaitingForPopup, setIsWaitingForPopup] = useState(false);
+
+  /*
+    The pop-up's report. Only from our own origin, and only in the shape we post, so
+    another window cannot make this page claim an app was connected.
+  */
+  useEffect(() => {
+    if (!popup) return;
+    function handleMessage(event: MessageEvent): void {
+      if (event.origin !== window.location.origin) return;
+      const parsed = appConnectedMessageSchema.safeParse(event.data);
+      if (!parsed.success) return;
+      setIsWaitingForPopup(false);
+      if (!parsed.data.ok) {
+        toast.error("The app was not connected.");
+        return;
+      }
+      const connectedName = parsed.data.name ?? "The app";
+      toast.success(`${connectedName} connected`);
+      setIsOpen(false);
+      reset();
+      router.refresh();
+      onConnected?.(connectedName);
+    }
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+    // `reset` only sets state, so leaving it out cannot read stale values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [popup, onConnected, router]);
   const [step, setStep] = useState<Step>({ kind: "pick" });
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -95,6 +141,7 @@ export function AddMcpServerDialog({ redirectUri }: AddMcpServerDialogProps) {
         authValue,
         clientId,
         clientSecret,
+        popup,
       });
       if (result.status === "invalid") {
         setFieldErrors(result.fieldErrors);
@@ -111,7 +158,14 @@ export function AddMcpServerDialog({ redirectUri }: AddMcpServerDialogProps) {
         return;
       }
       if (result.status === "redirect") {
-        // Leaves the app for the server's sign-in page, which sends the person back.
+        if (popup) {
+          const opened = window.open(result.url, "voxai-connect-app", "popup,width=560,height=760");
+          if (opened !== null) {
+            setIsWaitingForPopup(true);
+            return;
+          }
+          // A blocked pop-up falls back to the full-page sign-in.
+        }
         window.location.assign(result.url);
         return;
       }
@@ -123,6 +177,8 @@ export function AddMcpServerDialog({ redirectUri }: AddMcpServerDialogProps) {
       );
       setIsOpen(false);
       reset();
+      router.refresh();
+      onConnected?.(name);
     });
   }
 
@@ -151,7 +207,7 @@ export function AddMcpServerDialog({ redirectUri }: AddMcpServerDialogProps) {
         </Button>
         <Button
           variant="primary"
-          loading={isPending}
+          loading={isPending || isWaitingForPopup}
           disabled={
             name.trim() === "" ||
             url.trim() === "" ||
@@ -167,11 +223,11 @@ export function AddMcpServerDialog({ redirectUri }: AddMcpServerDialogProps) {
   return (
     <>
       <Button
-        variant="primary"
+        variant={triggerVariant}
         startIcon={<Icon icon={PlusSignIcon} />}
         onClick={() => setIsOpen(true)}
       >
-        Add MCP server
+        Connect an app
       </Button>
 
       <Dialog

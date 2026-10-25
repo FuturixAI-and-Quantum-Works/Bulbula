@@ -17,8 +17,10 @@ import {
   Text,
   TextLink,
 } from "@voxai/ui";
+import type { McpToolChoice } from "@voxai/core";
 import type { KnowledgeBaseOption, McpServerOption, ToolOption } from "../../lib/agent-queries";
 import { CalendarFields, type CalendarFieldsProps } from "./CalendarFields";
+import { McpToolPicker } from "./McpToolPicker";
 import { TransferFields, type TransferFieldsProps } from "./TransferFields";
 
 /**
@@ -46,6 +48,14 @@ export type ToolsTabProps = {
   mcpServers: readonly McpServerOption[];
   selectedMcpServerIds: readonly string[];
   onMcpServersChange: (next: readonly string[]) => void;
+  /** Which tools of each app the agent may use. See `McpToolPicker`. */
+  mcpToolChoices: readonly McpToolChoice[];
+  onMcpToolChoicesChange: (next: readonly McpToolChoice[]) => void;
+  /**
+   * Opens the app connector without leaving the page, so unsaved settings are kept.
+   * Absent where connecting in place is not offered.
+   */
+  connectApp?: React.ReactNode;
   tools: readonly ToolOption[];
   knowledgeBases: readonly KnowledgeBaseOption[];
   selectedToolIds: readonly string[];
@@ -85,6 +95,9 @@ export function ToolsTab({
   mcpServers,
   selectedMcpServerIds,
   onMcpServersChange,
+  mcpToolChoices,
+  onMcpToolChoicesChange,
+  connectApp,
   tools,
   knowledgeBases,
   selectedToolIds,
@@ -139,63 +152,78 @@ export function ToolsTab({
       </Fieldset>
 
       <Fieldset
-        legend="MCP servers"
-        hint="Servers whose tools the agent can call mid-call. The model decides when, from each tool's description."
+        legend="Apps"
+        hint="Apps such as HubSpot or Notion, whose tools the agent can use during a call. Choose which tools each agent may use."
       >
         {mcpServers.length === 0 ? (
           <Card padding="none">
             <EmptyState
               compact
               icon={<Icon icon={WrenchIcon} size="lg" />}
-              title="No MCP servers in this workspace"
-              description="Connect your CRM's or calendar's MCP server and the agent can look things up or act in it during a call."
+              title="No apps connected yet"
+              description="Connect your CRM, docs or project tool, and the agent can look things up or act in it while it talks."
               action={
-                <ButtonLink as={Link} href="/tools" variant="secondary">
-                  Add an MCP server
-                </ButtonLink>
+                connectApp ?? (
+                  <ButtonLink as={Link} href="/tools" variant="secondary">
+                    Connect an app
+                  </ButtonLink>
+                )
               }
             />
           </Card>
         ) : (
-          <Stack gap="sm">
-            {mcpServers.map((server) => (
-              <Checkbox
-                key={server.id}
-                checked={selectedMcpServerIds.includes(server.id)}
-                onChange={(event) =>
-                  onMcpServersChange(toggle(selectedMcpServerIds, server.id, event.target.checked))
-                }
-                label={
-                  <Stack gap="xs">
-                    <Row gap="sm" align="center">
-                      <Text as="span" size="sm" weight="medium">
-                        {server.name}
-                      </Text>
-                      <Badge size="sm" tone="neutral">
-                        {server.toolNames.length === 1
-                          ? "1 tool"
-                          : `${server.toolNames.length} tools`}
-                      </Badge>
-                      {server.lastErrorMessage === null ? null : (
-                        <Badge size="sm" tone="warning">
-                          Last refresh failed
-                        </Badge>
-                      )}
-                    </Row>
-                    {server.toolNames.length === 0 ? null : (
-                      <Text size="xs" tone="muted" mono>
-                        {server.toolNames.join(", ")}
-                      </Text>
-                    )}
+          <Stack gap="md">
+            {mcpServers.map((server) => {
+              const isOn = selectedMcpServerIds.includes(server.id);
+              const choice = mcpToolChoices.find((entry) => entry.serverId === server.id);
+              return (
+                <Card key={server.id} variant="sunken" padding="md">
+                  <Stack gap="sm">
+                    <Switch
+                      label={server.name}
+                      hint={
+                        server.lastErrorMessage === null
+                          ? `${server.tools.length} ${server.tools.length === 1 ? "tool" : "tools"} available`
+                          : "Not working right now. Sign in again on the Tools and apps page."
+                      }
+                      labelFirst
+                      checked={isOn}
+                      onChange={(event) => {
+                        const next = event.target.checked;
+                        onMcpServersChange(toggle(selectedMcpServerIds, server.id, next));
+                        // A choice for an app the agent no longer uses is forgotten, so
+                        // turning it back on starts from every tool.
+                        if (!next && choice !== undefined) {
+                          onMcpToolChoicesChange(
+                            mcpToolChoices.filter((entry) => entry.serverId !== server.id),
+                          );
+                        }
+                      }}
+                    />
+                    {isOn ? (
+                      <McpToolPicker
+                        serverId={server.id}
+                        serverName={server.name}
+                        tools={server.tools}
+                        choice={choice}
+                        onChange={(next) =>
+                          onMcpToolChoicesChange([
+                            ...mcpToolChoices.filter((entry) => entry.serverId !== server.id),
+                            ...(next === undefined ? [] : [next]),
+                          ])
+                        }
+                      />
+                    ) : null}
                   </Stack>
-                }
-              />
-            ))}
+                </Card>
+              );
+            })}
             {mcpServersError === undefined ? null : (
               <Text size="xs" tone="danger" role="alert">
                 {mcpServersError}
               </Text>
             )}
+            {connectApp === undefined ? null : <Row>{connectApp}</Row>}
           </Stack>
         )}
       </Fieldset>

@@ -24,9 +24,9 @@ import { ElapsedTime } from "./ElapsedTime";
 /**
  * The calls happening right now.
  *
- * Two colours, two jobs. The orb is the voice moment and is coral: it is what an
+ * Two colours, two jobs. The orb is the voice moment and is violet: it is what an
  * agent sounds like, and it breathes only while at least one agent is talking. The
- * dots and clocks in the list are blue, the product's "live" colour, because they say
+ * dots and clocks in the list are teal, the product's "live" colour, because they say
  * a call is in progress and nothing about what is being said. Red never appears here;
  * it is for failure.
  *

@@ -105,8 +105,8 @@ const EXPECTED_CLASSES = [
   // content's full height and runs a long call's transcript down the whole page
   // instead of scrolling inside its card.
   "h-panel-scroll",
-  // The Studio additions. The coral call-to-action pair, the inverted save-bar
-  // plane, and the live (blue) status family: each is a `--color-*` alias in
+  // The voice call-to-action pair, the inverted save-bar plane, and the live
+  // (teal) status family: each is a `--color-*` alias in
   // `@theme inline`, and a name missing there emits no utility.
   "bg-voice-solid",
   "bg-voice-solid-hover",
@@ -222,9 +222,9 @@ const declared = new Set([...out.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
 const themeSource = readFileSync(new URL("../packages/ui/src/theme.css", import.meta.url), "utf8");
 for (const match of themeSource.matchAll(/var\((--[\w-]+)/g)) {
   const name = match[1];
-  // The two `next/font` variables are declared on `<html>` at runtime, not by the
-  // theme. Anything else under `--font-` must be declared here.
-  if (name === "--font-geist-sans" || name === "--font-geist-mono") continue;
+  // The `next/font` variables are declared on `<html>` at runtime, not by the theme.
+  // Anything else under `--font-` must be declared here.
+  if (["--font-geist-sans", "--font-geist-mono", "--font-devanagari"].includes(name)) continue;
   if (!declared.has(name)) {
     console.log(`\nDANGLING VAR   ${name} referenced in theme.css, declared nowhere`);
     failures += 1;

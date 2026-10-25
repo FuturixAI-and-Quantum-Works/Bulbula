@@ -26,6 +26,24 @@ test("each tool is named for its server, as a valid function name the server's o
   assert.match(tool?.name ?? "", /^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
 });
 
+test("an agent is offered only the tools it chose, and every tool of a server it made no choice for", () => {
+  const crm = server("CRM", [
+    { name: "find_contact", description: "Find.", inputSchema: { type: "object" } },
+    { name: "delete_contact", description: "Delete.", inputSchema: { type: "object" } },
+  ]);
+  const docs = server("Docs", [
+    { name: "search", description: "Search.", inputSchema: { type: "object" } },
+  ]);
+  const tools = mcpToolsForCall([crm, docs], [], [{ serverId: crm.id, tools: ["find_contact"] }]);
+  assert.deepEqual(
+    tools.map((tool) => tool.remoteName),
+    ["find_contact", "search"],
+  );
+
+  const none = mcpToolsForCall([crm], [], [{ serverId: crm.id, tools: [] }]);
+  assert.equal(none.length, 0);
+});
+
 test("names stay unique across servers and never take a builtin's or another tool's", () => {
   const tools = mcpToolsForCall(
     [

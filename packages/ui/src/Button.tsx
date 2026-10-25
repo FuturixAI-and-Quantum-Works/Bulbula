@@ -37,18 +37,18 @@ const button = cva(
       variant: {
         primary: [
           // `accent-solid`, not `accent`: the solid fill and its ink are measured
-          // as a pair (see `theme.css`). Ink on paper in light, paper on espresso
-          // in dark, so `on-accent` flips with the fill.
+          // as a pair (see `theme.css`). The signature violet with white ink in
+          // light, a lighter violet with dark ink in dark, so `on-accent` flips
+          // with the fill.
           "bg-accent-solid text-on-accent",
           "hover:bg-accent-solid-hover active:bg-accent-solid-hover",
           // A disabled control must stay readable: this is a state, not a
           // decoration, and the user needs to know what it would have done.
           "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
         ],
-        // The coral call-to-action: the one control on a screen that starts or
-        // answers a voice moment ("Talk to agent"). Everything else primary is
-        // ink, so coral stays scarce enough to mean something. Its ink is dark in
-        // both themes, because white on coral fails contrast.
+        // The voice call-to-action: the control that starts or answers a voice
+        // moment ("Talk to agent"). The same signature fill as primary today, kept
+        // as its own variant so the two can diverge without touching every caller.
         voice: [
           "bg-voice-solid text-on-voice",
           "hover:bg-voice-solid-hover active:bg-voice-solid-hover",

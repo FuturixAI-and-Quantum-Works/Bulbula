@@ -13,7 +13,7 @@ import { Box, Heading, Stack, Text, VoiceOrb } from "@voxai/ui";
  * on the left on a wide screen. On a phone it is a short banner above the form, without
  * the orb, which would push the form below the fold.
  *
- * The orb is the one coral object on these screens. It is the product's voice, and
+ * The orb is the one violet object on these screens. It is the product's voice, and
  * putting it here, before anyone has signed in, is what makes the first impression
  * "voice" rather than "form".
  */

@@ -151,15 +151,18 @@ export function changedPaths(initial: AgentDraft, current: AgentDraft): string[]
 
 // ------------------------------------------------------------------ sections
 
+/**
+ * The builder's sections, grouped by what someone wants to change rather than by the
+ * services behind it: what the agent is and says, how it behaves, how it sounds (with
+ * the speech and model providers under advanced settings), what it can do, and its
+ * phone line.
+ */
 export const SECTION_IDS = [
-  "basics",
-  "prompt",
-  "model",
+  "essentials",
+  "behaviour",
   "voice",
-  "transcriber",
-  "conversation",
   "tools",
-  "telephony",
+  "phone",
   "history",
 ] as const;
 
@@ -173,36 +176,53 @@ export function toSectionId(value: string): SectionId | undefined {
 /**
  * Which section a dotted path belongs to. The first match wins, so the more specific
  * prefix is listed before the one it sits inside: the prompt suffix is stored under
- * `config.llm` and belongs on the Prompt section, not the Model one.
+ * `config.llm` and belongs on Behaviour, not with the model.
  *
- * The essentials map to Basics, where a new agent is set up, even when another tab also
- * shows them: the voice and the greeting sit inside the Voice and Conversation configs,
- * and an error on either belongs where most people will look for it first.
+ * The essentials map to Essentials, where a new agent is set up, even when another tab
+ * also shows them: the voice and the greeting sit inside the Voice and Conversation
+ * configs, and an error on either belongs where most people will look for it first.
  */
 export const SECTION_FOR_PREFIX = [
-  { prefix: "name", section: "basics" },
-  { prefix: "description", section: "basics" },
-  { prefix: "systemPrompt", section: "basics" },
-  { prefix: "config.primaryLanguage", section: "basics" },
-  { prefix: "config.synthesizer.voiceId", section: "basics" },
-  { prefix: "config.synthesizer.voiceName", section: "basics" },
-  { prefix: "config.synthesizer.voiceGender", section: "basics" },
-  { prefix: "config.conversation.welcomeMessage", section: "basics" },
+  { prefix: "name", section: "essentials" },
+  { prefix: "description", section: "essentials" },
+  { prefix: "systemPrompt", section: "essentials" },
+  { prefix: "config.primaryLanguage", section: "essentials" },
+  { prefix: "config.synthesizer.voiceId", section: "essentials" },
+  { prefix: "config.synthesizer.voiceName", section: "essentials" },
+  { prefix: "config.synthesizer.voiceGender", section: "essentials" },
+  { prefix: "config.conversation.welcomeMessage", section: "essentials" },
   { prefix: "config.conversation.transfer", section: "tools" },
-  { prefix: "config.llm.systemPromptSuffix", section: "prompt" },
-  { prefix: "config.llm", section: "model" },
+  { prefix: "config.llm.systemPromptSuffix", section: "behaviour" },
+  { prefix: "config.llm", section: "voice" },
   { prefix: "config.synthesizer", section: "voice" },
-  { prefix: "config.transcriber", section: "transcriber" },
-  { prefix: "config.conversation", section: "conversation" },
+  { prefix: "config.transcriber", section: "voice" },
+  { prefix: "config.conversation", section: "behaviour" },
   { prefix: "config.toolIds", section: "tools" },
   { prefix: "config.knowledgeBaseIds", section: "tools" },
   { prefix: "config.webSearch", section: "tools" },
   { prefix: "config.mcpServerIds", section: "tools" },
+  { prefix: "config.mcpToolChoices", section: "tools" },
   { prefix: "config.calendar", section: "tools" },
-  { prefix: "config.telephonyProvider", section: "telephony" },
-  { prefix: "config.guardrails", section: "telephony" },
-  { prefix: "config.additionalLanguages", section: "telephony" },
+  { prefix: "config.telephonyProvider", section: "phone" },
+  { prefix: "config.guardrails", section: "phone" },
+  { prefix: "config.additionalLanguages", section: "phone" },
 ] as const satisfies readonly { prefix: string; section: SectionId }[];
+
+/**
+ * Whether a path is one of the provider settings hidden until advanced settings are
+ * on, so a refused save on one of them can turn them on and show it.
+ */
+export function isAdvancedPath(path: string): boolean {
+  return (
+    (path.startsWith("config.llm") && !path.startsWith("config.llm.systemPromptSuffix")) ||
+    path.startsWith("config.transcriber") ||
+    path === "config.synthesizer.provider" ||
+    path === "config.synthesizer.model" ||
+    (path.startsWith("config.conversation.") &&
+      !path.startsWith("config.conversation.welcomeMessage") &&
+      !path.startsWith("config.conversation.transfer"))
+  );
+}
 
 export function sectionForPath(path: string): SectionId | undefined {
   return SECTION_FOR_PREFIX.find(

@@ -1,3 +1,4 @@
+import { isMcpToolAllowed, type McpToolChoice } from "@voxai/core";
 import type { McpServerForCall } from "@voxai/db";
 import { builtinToolNames, type McpCallTool } from "./builtin-tools.js";
 
@@ -52,11 +53,15 @@ function parametersOf(inputSchema: McpCallTool["parameters"]): McpCallTool["para
 export function mcpToolsForCall(
   servers: readonly McpServerForCall[],
   takenNames: Iterable<string>,
+  choices: readonly McpToolChoice[] = [],
 ): readonly McpCallTool[] {
   const taken = new Set([...builtinToolNames, ...takenNames]);
   const tools: McpCallTool[] = [];
   for (const server of servers) {
     for (const tool of server.tools) {
+      // Only the tools this agent chose. The model never sees the others, so it
+      // cannot call them, and each one left out is fewer tokens on every turn.
+      if (!isMcpToolAllowed(choices, server.id, tool.name)) continue;
       const description =
         tool.description.trim() === ""
           ? `The ${tool.name} tool on ${server.name}.`

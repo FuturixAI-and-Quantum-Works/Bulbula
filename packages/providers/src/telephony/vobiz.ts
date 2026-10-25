@@ -110,6 +110,7 @@ const vobizDialect: PlivoDialect = {
     return withToken.toString();
   },
   playAudioCarriesStreamId: true,
+  accountUrlHasTrailingSlash: false,
 };
 
 const vobiz = plivoFamily(vobizDialect);

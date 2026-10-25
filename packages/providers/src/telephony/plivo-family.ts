@@ -95,6 +95,12 @@ export type PlivoDialect = {
   readonly callbackUrl: (url: string, auth: AccountAuth) => string;
   /** Whether `playAudio` names the stream. Vobiz's examples do; Plivo's schema does not. */
   readonly playAudioCarriesStreamId: boolean;
+  /**
+   * Whether the account resource, which the credential test fetches, ends in `/`. Plivo's
+   * does. Vobiz answers `/Account/{id}` at once and leaves `/Account/{id}/` hanging when a
+   * key is presented, which read as "did not respond" on a key that was fine.
+   */
+  readonly accountUrlHasTrailingSlash: boolean;
 };
 
 /** The webhook a carrier rejected as unproven, never with the signature in its details. */
@@ -412,8 +418,9 @@ export function plivoFamily(dialect: PlivoDialect) {
   const credentialProbe: CredentialProbe = async ({ credentials, signal }) => {
     const auth = readAuth(credentials);
     if (!auth.ok) return auth;
+    const account = accountPath(auth.value, "");
     return probeRequest({
-      url: accountPath(auth.value, ""),
+      url: dialect.accountUrlHasTrailingSlash ? account : account.replace(/\/$/, ""),
       headers: dialect.authHeaders(auth.value),
       providerId,
       signal,

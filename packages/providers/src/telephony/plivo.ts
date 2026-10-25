@@ -136,6 +136,7 @@ const plivoDialect: PlivoDialect = {
   },
   callbackUrl: (url) => url,
   playAudioCarriesStreamId: false,
+  accountUrlHasTrailingSlash: true,
 };
 
 const plivo = plivoFamily(plivoDialect);

@@ -47,6 +47,7 @@ function httpTool(http: Partial<HttpBinding>): Tool {
       headers: {},
       query: {},
       timeoutMs: 5_000,
+      argumentsIn: "none",
       ...http,
     },
     createdAt: new Date(now),

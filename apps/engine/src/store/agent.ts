@@ -10,7 +10,7 @@ import {
   type Result,
   type Tool,
 } from "@voxai/core";
-import { getDb, schema } from "@voxai/db";
+import { getDb, getToolSecretHeaders, schema } from "@voxai/db";
 import { z } from "zod";
 
 /**
@@ -226,5 +226,28 @@ async function loadTools(
     if (parsed.success) tools.push(parsed.data);
   }
 
-  return ok(tools);
+  return ok(await withSecretHeaders(workspaceId, tools));
+}
+
+/**
+ * The tools with each one's secret header added to its request headers.
+ *
+ * In memory only, for this call: the model is shown a tool's name, description and
+ * parameters and never its headers, and a transcript records arguments and results, not
+ * requests. The secret wins over a static header of the same name, since it is the one
+ * the author entered as the secret.
+ */
+export async function withSecretHeaders(
+  workspaceId: string,
+  tools: readonly Tool[],
+): Promise<readonly Tool[]> {
+  const secrets = await getToolSecretHeaders({
+    workspaceId,
+    ids: tools.filter((tool) => tool.kind === "http").map((tool) => tool.id),
+  });
+  return tools.map((tool) => {
+    const secret = secrets.get(tool.id);
+    if (tool.kind !== "http" || secret === undefined) return tool;
+    return { ...tool, http: { ...tool.http, headers: { ...tool.http.headers, ...secret } } };
+  });
 }

@@ -29,6 +29,7 @@ import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
 import { isInternalCaller } from "../secrets.js";
+import { testTool, toolTestRequestSchema, type ToolTestResult } from "../conversation/tool-test.js";
 import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
 import { receiveWebhook, type WebhookIntakeStore } from "./webhook-intake.js";
 
@@ -90,7 +91,8 @@ type ResponseBody =
   | { readonly status: "ok" | "draining"; readonly activeCalls: number }
   | { readonly ok: true }
   | EngineCallResponse
-  | EngineWebCallResponse;
+  | EngineWebCallResponse
+  | ToolTestResult;
 
 function sendJson(response: ServerResponse, status: number, body: ResponseBody): void {
   response.writeHead(status, { "content-type": "application/json" });
@@ -220,7 +222,10 @@ async function handleRequest(params: {
       ? handlePlaceCall
       : request.method === "POST" && path === "/calls/web"
         ? handleCreateWebCall
-        : null;
+        : request.method === "POST" && path === "/tools/test"
+          ? (route: { readonly request: IncomingMessage; readonly response: ServerResponse }) =>
+              handleTestTool({ ...route, env })
+          : null;
 
   if (internalRoute !== null) {
     if (
@@ -471,6 +476,44 @@ async function handlePlaceCall(params: {
  * already checked the user may use this workspace. `CallSetup.createWebCall` checks
  * everything that can fail before the browser connects.
  */
+/**
+ * `POST /tools/test`: runs one saved tool with sample arguments, for the dashboard's Test
+ * button. Internal, behind the same token as placing a call, because it makes a request
+ * with a workspace's stored secret.
+ */
+async function handleTestTool(params: {
+  readonly request: IncomingMessage;
+  readonly response: ServerResponse;
+  readonly env: Env;
+}): Promise<void> {
+  const { request, response } = params;
+  const json = await readJson(request);
+  if (!json.ok) {
+    sendError(response, json.error);
+    return;
+  }
+  const parsed = toolTestRequestSchema.safeParse(json.value);
+  if (!parsed.success) {
+    sendError(
+      response,
+      appError("invalid_input", "A tool test needs a workspaceId, a toolId and arguments.", {
+        retryable: false,
+        cause: parsed.error,
+      }),
+    );
+    return;
+  }
+  const result = await testTool({
+    request: parsed.data,
+    allowsPrivateNetworks: params.env.OUTBOUND_ALLOW_PRIVATE_NETWORKS,
+  });
+  if (!result.ok) {
+    sendError(response, result.error);
+    return;
+  }
+  sendJson(response, 200, result.value);
+}
+
 async function handleCreateWebCall(params: {
   readonly setup: CallSetup;
   readonly request: IncomingMessage;

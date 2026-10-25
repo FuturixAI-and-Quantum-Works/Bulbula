@@ -42,7 +42,11 @@ const SECTIONS = new Map<string, Section>([
 ]);
 
 /** Fixed second segments, which are pages rather than record ids. */
-const FIXED_CHILDREN = new Map([["campaigns/new", "New campaign"]]);
+const FIXED_CHILDREN = new Map([
+  ["campaigns/new", "New campaign"],
+  ["tools/new", "New tool"],
+  ["tools/custom", "Custom tool"],
+]);
 
 /**
  * The trail for a pathname, ancestors first and the current page last.

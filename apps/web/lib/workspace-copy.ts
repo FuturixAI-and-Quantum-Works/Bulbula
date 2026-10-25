@@ -254,6 +254,15 @@ async function copyTools(
       definition: schema.tool.definition,
       credentialId: schema.tool.credentialId,
       enabled: schema.tool.enabled,
+      // The secret header is copied as stored: it is encrypted under the install's
+      // master key, which both workspaces share, so the copy decrypts it as it is.
+      secretHeaderName: schema.tool.secretHeaderName,
+      secretCiphertext: schema.tool.secretCiphertext,
+      secretIv: schema.tool.secretIv,
+      secretAuthTag: schema.tool.secretAuthTag,
+      secretWrappedDataKey: schema.tool.secretWrappedDataKey,
+      secretKeyVersion: schema.tool.secretKeyVersion,
+      secretDisplayHint: schema.tool.secretDisplayHint,
     })
     .from(schema.tool)
     .where(eq(schema.tool.workspaceId, fromWorkspaceId));

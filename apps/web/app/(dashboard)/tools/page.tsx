@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { WrenchIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, WrenchIcon } from "@hugeicons/core-free-icons";
 import { and, eq, isNull } from "drizzle-orm";
 import { agentConfigSchema, searchProviders } from "@voxai/core";
-import { getDb, listCredentials, listMcpServers, schema } from "@voxai/db";
+import { getDb, listCredentials, listHttpTools, listMcpServers, schema } from "@voxai/db";
 import {
   ButtonLink,
   Card,
@@ -16,6 +16,7 @@ import {
   Stack,
   Status,
   Text,
+  TextLink,
 } from "@voxai/ui";
 import { AddMcpServerDialog } from "../../../components/AddMcpServerDialog";
 import { McpServerCard } from "../../../components/McpServerCard";
@@ -25,8 +26,8 @@ import { canAdminister, requireWorkspace } from "../../../lib/session";
 export const metadata: Metadata = { title: "Tools" };
 
 /**
- * What agents can reach beyond their own prompt: web search, and the workspace's MCP
- * servers.
+ * What agents can reach beyond their own prompt: custom tools, web search, and the
+ * workspace's MCP servers.
  *
  * Both are set up here once and turned on per agent in the agent's Tools tab, the same
  * split as providers on Connections: the workspace holds the keys, each agent chooses
@@ -36,7 +37,8 @@ export default async function ToolsPage() {
   const { workspace } = await requireWorkspace("/tools");
   const canManage = canAdminister(workspace.role);
 
-  const [servers, credentials, liveConfigs] = await Promise.all([
+  const [customTools, servers, credentials, liveConfigs] = await Promise.all([
+    listHttpTools({ workspaceId: workspace.id }),
     listMcpServers({ workspaceId: workspace.id }),
     listCredentials({ workspaceId: workspace.id }),
     // Every live agent's config, to count which use web search and each server.
@@ -65,16 +67,77 @@ export default async function ToolsPage() {
   );
 
   const addDialog = canManage ? <AddMcpServerDialog /> : undefined;
+  const newToolLink = canManage ? (
+    <ButtonLink as={Link} href="/tools/new" variant="primary" startIcon={<Icon icon={Add01Icon} />}>
+      New tool
+    </ButtonLink>
+  ) : undefined;
 
   return (
     <PageBody>
       <PageHeader
         title="Tools"
         description="What your agents can look up or do during a call. Set them up here, then turn them on for each agent in its Tools tab."
-        actions={addDialog}
+        actions={newToolLink}
       />
 
       <Stack gap="xl">
+        <Stack gap="md">
+          <Heading level={2} size="md">
+            Custom tools
+          </Heading>
+          {customTools.length === 0 ? (
+            <Card padding="none">
+              <EmptyState
+                icon={<Icon icon={WrenchIcon} size="display" />}
+                title="No custom tools yet"
+                description="Make one for anything your own systems can do during a call: book an appointment, look up an order, create a lead. Each agent chooses which tools it uses."
+                action={newToolLink}
+              />
+            </Card>
+          ) : (
+            <Stack gap="md">
+              {customTools.map((tool) => {
+                const agentCount = configs.filter((config) =>
+                  config.toolIds.includes(tool.id),
+                ).length;
+                const host = URL.canParse(tool.definition.http.url.replace(/\{[^}]*\}/g, "x"))
+                  ? new URL(tool.definition.http.url.replace(/\{[^}]*\}/g, "x")).host
+                  : tool.definition.http.url;
+                return (
+                  <Card key={tool.id}>
+                    <Stack gap="xs">
+                      <Row gap="md" align="center" justify="between">
+                        <Heading level={3} size="sm" className="min-w-0">
+                          <TextLink as={Link} href={`/tools/custom/${tool.id}`}>
+                            {tool.definition.name}
+                          </TextLink>
+                        </Heading>
+                        <Text size="xs" tone="muted" mono>
+                          {tool.definition.http.method} {host}
+                        </Text>
+                      </Row>
+                      <Text size="sm" tone="muted" clamp={2}>
+                        {tool.definition.description}
+                      </Text>
+                      <Text size="xs" tone="subtle">
+                        {agentCount === 0
+                          ? "Not used by any agent yet"
+                          : agentCount === 1
+                            ? "Used by 1 agent"
+                            : `Used by ${agentCount} agents`}
+                        {tool.secretDisplayHint === null
+                          ? ""
+                          : ` · secret ${tool.secretDisplayHint}`}
+                      </Text>
+                    </Stack>
+                  </Card>
+                );
+              })}
+            </Stack>
+          )}
+        </Stack>
+
         <Stack gap="md">
           <Heading level={2} size="md">
             Web search
@@ -114,9 +177,12 @@ export default async function ToolsPage() {
         </Stack>
 
         <Stack gap="md">
-          <Heading level={2} size="md">
-            MCP servers
-          </Heading>
+          <Row gap="md" align="center" justify="between">
+            <Heading level={2} size="md">
+              MCP servers
+            </Heading>
+            {servers.length === 0 ? null : addDialog}
+          </Row>
           {servers.length === 0 ? (
             <Card padding="none">
               <EmptyState

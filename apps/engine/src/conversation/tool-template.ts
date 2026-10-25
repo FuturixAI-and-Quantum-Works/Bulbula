@@ -246,9 +246,15 @@ type ResolvedRequestDraft = { -readonly [Key in keyof ResolvedRequest]: Resolved
 export function resolveRequest(
   binding: HttpBinding,
   values: TemplateValues,
+  /** The model's own arguments, for a binding that passes them through `argumentsIn`. */
+  toolArguments: Readonly<Record<string, JsonValue>> = {},
 ): Result<ResolvedRequest> {
   const filledUrl = fillTemplate(binding.url, values, "url");
   if (!filledUrl.ok) return filledUrl;
+
+  // An argument already placed by a `{placeholder}` in the URL is not sent a second time.
+  const inUrl = new Set(placeholdersIn(binding.url));
+  const passed = Object.entries(toolArguments).filter(([name]) => !inUrl.has(name));
 
   let url: URL;
   try {
@@ -275,6 +281,13 @@ export function resolveRequest(
     url.searchParams.set(filledName.value, filled.value);
   }
 
+  if (binding.argumentsIn === "query") {
+    for (const [name, value] of passed) {
+      // A query template the author wrote for this name wins over the pass-through.
+      if (!Object.hasOwn(binding.query, name)) url.searchParams.set(name, stringifyValue(value));
+    }
+  }
+
   const headers = new Map<string, string>();
   for (const [name, template] of Object.entries(binding.headers)) {
     const filled = fillTemplate(template, values, "raw");
@@ -293,10 +306,18 @@ export function resolveRequest(
   // GET bodies are dropped rather than rejected, matching `httpBindingSchema`'s own
   // comment that the body is "ignored for GET". A tool with a leftover body template
   // after someone switched its method should still work.
-  if (binding.body !== undefined && binding.method !== "GET") {
-    const filled = fillJsonValue(binding.body, values);
+  const passesBody = binding.argumentsIn === "body" && binding.method !== "GET";
+  if ((binding.body !== undefined || passesBody) && binding.method !== "GET") {
+    const filled = fillJsonValue(binding.body ?? {}, values);
     if (!filled.ok) return filled;
-    request.body = JSON.stringify(filled.value);
+    // The arguments keep their JSON types, so a number stays a number. A body template's
+    // own field of the same name wins, since its author put it there deliberately.
+    const template = classifyNode(filled.value);
+    const body =
+      passesBody && template?.node === "object"
+        ? { ...Object.fromEntries(passed), ...template.value }
+        : filled.value;
+    request.body = JSON.stringify(body);
     // Case-insensitive check: a tool author who typed `Content-Type` must not end up
     // sending two content types, which some servers reject and others resolve by picking
     // the wrong one.

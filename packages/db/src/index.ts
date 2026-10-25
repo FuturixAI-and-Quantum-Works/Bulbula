@@ -51,6 +51,17 @@ export {
   type EncryptedCredential,
 } from "./credentials";
 
+/** Custom HTTP tools, whose secret header is encrypted like a credential. */
+export {
+  deleteTool,
+  getToolSecretHeaders,
+  listHttpTools,
+  saveHttpTool,
+  type HttpToolInput,
+  type HttpToolSummary,
+  type ToolSecret,
+} from "./tools";
+
 /** MCP servers, whose secret header is encrypted like a credential. */
 export {
   createMcpServer,

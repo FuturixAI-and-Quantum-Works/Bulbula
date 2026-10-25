@@ -247,7 +247,7 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
   }
 
   const values = templateValues({ variables: params.variables, toolArguments });
-  const resolved = resolveRequest(tool.http, values);
+  const resolved = resolveRequest(tool.http, values, toolArguments);
   if (!resolved.ok) {
     return {
       invocation: invocationFor({

@@ -163,6 +163,22 @@ export const tool = pgTable(
      */
     credentialId: uuid("credential_id"),
 
+    // --- a secret header, all null when the tool needs none -------------------
+    //
+    // For a tool built in the dashboard, such as a booking endpoint behind an API key.
+    // Envelope-encrypted by `encryptCredential` in the same five columns a provider
+    // credential uses, and added to the request only when a call sends it, so it is never
+    // in `definition`, never shown to the model, and never in a transcript.
+    /** Which header the secret goes in. Plaintext: the name is not the secret. */
+    secretHeaderName: text("secret_header_name"),
+    secretCiphertext: text("secret_ciphertext"),
+    secretIv: text("secret_iv"),
+    secretAuthTag: text("secret_auth_tag"),
+    secretWrappedDataKey: text("secret_wrapped_data_key"),
+    secretKeyVersion: text("secret_key_version"),
+    /** The secret's last characters, so the dashboard can show which one is stored. */
+    secretDisplayHint: text("secret_display_hint"),
+
     enabled: boolean("enabled").notNull().default(true),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

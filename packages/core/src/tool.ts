@@ -75,6 +75,16 @@ export const httpBindingSchema = z.object({
    * passes through this object.
    */
   credentialId: z.string().uuid().optional(),
+  /**
+   * Where the model's arguments go besides any `{placeholder}` that names them: none
+   * further, every argument as a query parameter, or every argument merged over the body
+   * template as JSON.
+   *
+   * Exists so a tool built in the dashboard needs no templates at all, and so an optional
+   * argument the model leaves out is simply absent: a `{placeholder}` for it would fail
+   * the request, because a missing placeholder is refused rather than sent empty.
+   */
+  argumentsIn: z.enum(["none", "query", "body"]).default("none"),
 });
 
 export type HttpBinding = z.infer<typeof httpBindingSchema>;

@@ -158,6 +158,14 @@ mock.module("../store/agent.js", {
 
 mock.module("@voxai/db", { namedExports: { getCredential } });
 
+// The tool test route reads the database itself; these contracts never call it.
+mock.module("../conversation/tool-test.js", {
+  namedExports: {
+    testTool: unexpected("testTool"),
+    toolTestRequestSchema: { safeParse: unexpected("toolTestRequestSchema.safeParse") },
+  },
+});
+
 const { createCallSetup } = await import("../calls/setup.js");
 const { createEngineServer } = await import("./server.js");
 

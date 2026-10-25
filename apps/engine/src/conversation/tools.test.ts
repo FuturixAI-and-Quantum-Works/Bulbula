@@ -124,6 +124,7 @@ function binding(overrides: Partial<HttpBinding> = {}): HttpBinding {
     headers: {},
     query: {},
     timeoutMs: 5_000,
+    argumentsIn: "none",
     ...overrides,
   };
 }
@@ -189,6 +190,36 @@ test("a body value is JSON-escaped rather than percent-encoded", () => {
   const parsed: JsonValue = JSON.parse(resolved.ok ? (resolved.value.body ?? "") : "null");
   // Percent-encoding here would send the customer's API `A%26B` inside a JSON string.
   assert.deepEqual(parsed, { note: 'He said "A&B"' });
+});
+
+test("arguments passed in the query are added, except one the URL already places", () => {
+  const toolArguments = { orderId: "42", status: "open", limit: 5 };
+  const resolved = resolveRequest(
+    binding({ argumentsIn: "query" }),
+    templateValues({ variables: {}, toolArguments }),
+    toolArguments,
+  );
+  assert.equal(
+    resolved.ok && resolved.value.url,
+    "https://api.example.com/orders/42?status=open&limit=5",
+  );
+});
+
+test("arguments passed in the body keep their JSON types, and an omitted one is simply absent", () => {
+  const toolArguments = { name: "Priya", partySize: 4, confirmed: true };
+  const resolved = resolveRequest(
+    binding({
+      method: "POST",
+      url: "https://api.example.com/bookings",
+      argumentsIn: "body",
+      body: { source: "voxai" },
+    }),
+    templateValues({ variables: {}, toolArguments }),
+    toolArguments,
+  );
+  const parsed: JsonValue = JSON.parse(resolved.ok ? (resolved.value.body ?? "") : "null");
+  assert.deepEqual(parsed, { name: "Priya", partySize: 4, confirmed: true, source: "voxai" });
+  assert.equal(resolved.ok && resolved.value.headers["content-type"], "application/json");
 });
 
 test("a POST body sets a JSON content type when the tool did not", () => {

@@ -178,15 +178,25 @@ export function ToolsTab({
         )}
       </Fieldset>
 
-      {/*
-        HTTP tools have no screen to create them yet, so the section only appears in a
-        workspace that has some, rather than offering a button with nowhere to go.
-      */}
-      {tools.length === 0 ? null : (
-        <Fieldset
-          legend="HTTP tools"
-          hint="Your own endpoints the agent can call mid-call. The model decides when, from each description."
-        >
+      <Fieldset
+        legend="Custom tools"
+        hint="Requests to your own systems, such as booking an appointment. Each agent picks its own; the model decides when, from each description."
+      >
+        {tools.length === 0 ? (
+          <Card padding="none">
+            <EmptyState
+              compact
+              icon={<Icon icon={WrenchIcon} size="lg" />}
+              title="No custom tools in this workspace"
+              description="Make a tool for anything your systems can do during a call, such as booking an appointment or creating a lead."
+              action={
+                <ButtonLink as={Link} href="/tools/new" variant="secondary">
+                  Create a tool
+                </ButtonLink>
+              }
+            />
+          </Card>
+        ) : (
           <Stack gap="sm">
             {tools.map((tool) => (
               <Checkbox
@@ -228,9 +238,12 @@ export function ToolsTab({
                 {toolsError}
               </Text>
             )}
+            <TextLink as={Link} href="/tools/new">
+              Create another tool
+            </TextLink>
           </Stack>
-        </Fieldset>
-      )}
+        )}
+      </Fieldset>
 
       <Fieldset
         legend="Knowledge bases"

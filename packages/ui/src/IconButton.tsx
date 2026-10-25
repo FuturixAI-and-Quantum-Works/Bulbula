@@ -74,9 +74,11 @@ const iconButton = cva(
       // Only the visual box changes with size; the hit area above stays at least
       // 44px in every one.
       size: {
-        sm: "h-control-sm rounded-sm",
-        md: "h-control-md rounded-md",
-        lg: "h-control-lg rounded-md",
+        // Circles throughout, as ElevenLabs' icon buttons are, to sit with the pill
+        // buttons beside them.
+        sm: "h-control-sm rounded-full",
+        md: "h-control-md rounded-full",
+        lg: "h-control-lg rounded-full",
       },
       round: {
         true: "rounded-full",

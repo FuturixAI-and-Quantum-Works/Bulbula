@@ -65,12 +65,15 @@ export function Tabs({
       <RadixTabs.List
         aria-label={label}
         className={cn(
-          "flex items-stretch gap-1",
+          // A segmented pill, after ElevenLabs: the tabs sit in one tinted capsule
+          // and the selected one is a white pill lifted out of it. It reads as a
+          // single control with a state, where an underline reads as page structure.
+          "flex w-fit max-w-full items-stretch gap-1 p-1",
+          "rounded-full bg-neutral-subtle",
           // A row of tabs must scroll rather than wrap: wrapping changes the
           // header's height and pushes the panel down as the window narrows.
           "overflow-x-auto overflow-y-hidden",
           "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-          "border-b border-b-border-default",
         )}
       >
         {tabs.map((tab) => (
@@ -80,26 +83,21 @@ export function Tabs({
             disabled={tab.disabled ?? false}
             className={cn(
               "inline-flex items-center gap-2 shrink-0",
-              "min-h-control-md py-2 px-3",
-              "font-sans text-sm font-medium leading-none whitespace-nowrap",
-              "bg-transparent hover:bg-surface-hover",
-              "text-muted-foreground hover:text-foreground",
-              "rounded-t-sm cursor-pointer",
-              // The selected underline, drawn as a bottom border that sits on the
-              // list's own rule. Transparent when unselected so the tab never
-              // changes height.
-              "border-b-3 border-b-transparent",
-              // Pulls the tab down so its border covers the list's rule rather
-              // than stacking below it.
-              "-mb-px",
+              "min-h-control-sm py-1 px-4",
+              "font-sans text-sm font-normal leading-none whitespace-nowrap",
+              "text-muted-foreground not-data-[state=active]:hover:text-foreground",
+              "rounded-full cursor-pointer",
+              // A hairline on every tab, transparent until selected, so the selected
+              // pill never changes size.
+              "border border-transparent bg-transparent",
               "transition-[color,background-color,border-color] duration-instant ease-out",
-              // The focus ring is inset, because an outset ring on a tab sitting
-              // on the list's rule is clipped by the scroll container.
+              // The focus ring is inset, because an outset ring on a tab inside the
+              // capsule is clipped by the scroll container.
               "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-              // Radix sets this on the selected tab. Weight and color change
-              // together with the underline so selection survives without color
-              // vision.
-              "data-[state=active]:text-accent-foreground data-[state=active]:font-semibold data-[state=active]:border-b-accent",
+              // Radix sets this on the selected tab: a white pill with a hairline, and
+              // ink text. The fill and the border carry selection, so it survives
+              // without color vision.
+              "data-[state=active]:bg-surface data-[state=active]:border-border-default data-[state=active]:text-foreground",
               "disabled:text-disabled-foreground disabled:cursor-not-allowed disabled:bg-transparent",
             )}
           >

@@ -40,8 +40,8 @@ const heading = cva(
         sm: "text-lg leading-(--text-xl--line-height) tracking-normal",
         md: "text-xl tracking-tight",
         lg: "text-xl md:text-section tracking-tighter",
-        xl: "text-3xl md:text-title tracking-tightest",
-        display: "text-4xl md:text-display tracking-tightest",
+        xl: "text-3xl md:text-title tracking-tight",
+        display: "text-4xl md:text-display tracking-tight",
       },
       weight: {
         light: "font-light",

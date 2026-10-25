@@ -16,7 +16,9 @@ const button = cva(
     "inline-flex items-center justify-center gap-1 shrink-0",
     // Buttons sit in text flow but must never inherit a paragraph's line height,
     // or their height stops matching the inputs beside them.
-    "font-medium leading-none whitespace-nowrap",
+    // Regular weight, as on ElevenLabs: a pill's shape already marks it as a control,
+    // and medium on top of it reads heavy.
+    "font-normal leading-none whitespace-nowrap",
     "border border-transparent",
     "cursor-pointer select-none",
     // Removes the grey flash on tap on iOS, which reads as a rendering bug next
@@ -92,10 +94,12 @@ const button = cva(
         // primary hit area.
         xs: "h-control-xs px-1 text-xs rounded-xs",
         // Heights come from the shared control scale, so a button, an input, and
-        // a select in one row agree to the pixel.
-        sm: "h-control-sm px-3 text-sm rounded-sm",
-        md: "h-control-md px-4 text-base rounded-md",
-        lg: "h-control-lg px-6 text-lg rounded-md",
+        // a select in one row agree to the pixel. Full radius from `sm` up, after
+        // ElevenLabs, whose buttons are all pills; inputs stay rounded rectangles,
+        // so a field and its button read as two different kinds of thing.
+        sm: "h-control-sm px-3 text-sm rounded-full",
+        md: "h-control-md px-5 text-base rounded-full",
+        lg: "h-control-lg px-6 text-lg rounded-full",
       },
       fullWidth: {
         true: "w-full",

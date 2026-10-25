@@ -71,6 +71,21 @@ test("no suffix leaves the prompt untouched", () => {
   assert.equal(prompt, "You are a support agent.");
 });
 
+test("a call's variables the prompt does not use are given to the model as call details", () => {
+  const prompt = systemPrompt({
+    basePrompt: "You are calling about {product}.",
+    localizedPrompts: {},
+    language: "en-US",
+    config,
+    variables: { product: "solar panels", name: "Bulbula", empty: " " },
+  });
+
+  assert.equal(
+    prompt,
+    "You are calling about solar panels.\n\nDetails about this call, such as the name of the person you are speaking with. Use them naturally where they fit:\n- name: Bulbula",
+  );
+});
+
 test("a localized prompt replaces the base for that language", () => {
   const prompt = systemPrompt({
     basePrompt: "You are a support agent.",

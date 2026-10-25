@@ -61,7 +61,28 @@ export function systemPrompt(params: {
   const suffix = params.config.llm.systemPromptSuffix;
   if (suffix !== undefined && suffix !== "") parts.push(suffix);
 
-  return fillVariables(parts.join("\n\n"), params.variables).trim();
+  const template = parts.join("\n\n");
+  const details = unusedVariables(template, params.variables);
+  const filled = fillVariables(template, params.variables).trim();
+  return details === "" ? filled : `${filled}\n\n${details}`;
+}
+
+/**
+ * The call's variables that no placeholder in the prompt uses, as a block the model reads.
+ *
+ * A call placed with `{ name: "Bulbula" }` to an agent whose prompt never says `{name}`
+ * would otherwise drop the name silently, and the agent would talk to the person as a
+ * stranger. Empty when every variable is used, or there are none.
+ */
+function unusedVariables(template: string, variables: Readonly<Record<string, string>>): string {
+  const lines = Object.entries(variables)
+    .filter(([name, value]) => value.trim() !== "" && !template.includes(`{${name}}`))
+    .map(([name, value]) => `- ${name}: ${value}`);
+  if (lines.length === 0) return "";
+  return [
+    "Details about this call, such as the name of the person you are speaking with. Use them naturally where they fit:",
+    ...lines,
+  ].join("\n");
 }
 
 /**

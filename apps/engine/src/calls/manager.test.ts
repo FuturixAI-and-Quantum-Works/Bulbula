@@ -85,7 +85,7 @@ mock.module("../conversation/providers.js", {
 
 mock.module("../conversation/tool-sources.js", {
   namedExports: {
-    loadToolSources: async () => ({ webSearch: null, mcpServers: [] }),
+    loadToolSources: async () => ({ webSearch: null, mcpServers: [], calendar: null }),
   },
 });
 

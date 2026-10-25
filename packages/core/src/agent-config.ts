@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   audioEncodingSchema,
+  calendarProviderIdSchema,
   findProvider,
   isRunnable,
   llmProviderIdSchema,
@@ -369,6 +370,38 @@ export const callGuardrailsSchema = z.object({
 
 export type CallGuardrails = z.infer<typeof callGuardrailsSchema>;
 
+// ------------------------------------------------------------------ calendar
+
+export const calendarConfigSchema = z.object({
+  provider: calendarProviderIdSchema,
+  /**
+   * The event type to book: Cal.com's numeric id as text, or Calendly's event type URI.
+   * Text for both, so one field serves either provider.
+   */
+  eventTypeId: z.string().trim().min(1, "Choose the appointment type to book.").max(500),
+  /** Its name, stored so the dashboard can show it without asking the provider. */
+  eventTypeName: z.string().max(200).optional(),
+  /**
+   * The IANA time zone free times are read out in and a booking is made in, such as
+   * Asia/Kolkata. The caller hears "10 in the morning", which means nothing without one.
+   */
+  timeZone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .refine((zone) => {
+      // An unknown zone throws a RangeError, which is the whole test.
+      try {
+        return new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone !== "";
+      } catch {
+        return false;
+      }
+    }, "Choose a time zone such as Asia/Kolkata."),
+});
+
+export type CalendarConfig = z.infer<typeof calendarConfigSchema>;
+
 // -------------------------------------------------------------- agent config
 
 export const agentConfigSchema = z.object({
@@ -397,6 +430,11 @@ export const agentConfigSchema = z.object({
   webSearch: z.boolean().default(false),
   /** The workspace's MCP servers whose tools the agent may call. */
   mcpServerIds: z.array(z.string().uuid()).max(10).default([]),
+  /**
+   * The calendar the agent checks free times in and books appointments into, through the
+   * workspace's connected calendar provider. Absent means the agent cannot book.
+   */
+  calendar: calendarConfigSchema.optional(),
 });
 
 export type AgentConfig = z.infer<typeof agentConfigSchema>;

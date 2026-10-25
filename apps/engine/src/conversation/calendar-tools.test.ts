@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  availabilityRange,
+  availabilityText,
+  parseBookingArguments,
+  spokenTime,
+  todayIn,
+} from "./calendar-tools.js";
+
+const now = new Date("2026-10-25T20:00:00Z"); // 26 Oct, 01:30 in Kolkata
+
+test("today is the calendar's own date, not UTC's", () => {
+  assert.equal(todayIn("Asia/Kolkata", now), "2026-10-26");
+  assert.equal(todayIn("UTC", now), "2026-10-25");
+});
+
+test("a range defaults to a week from today, and is capped at two weeks", () => {
+  assert.deepEqual(availabilityRange({}, "Asia/Kolkata", now), {
+    fromDate: "2026-10-26",
+    toDate: "2026-11-01",
+  });
+  assert.deepEqual(
+    availabilityRange({ from_date: "2026-10-28", to_date: "2026-12-31" }, "Asia/Kolkata", now),
+    { fromDate: "2026-10-28", toDate: "2026-11-10" },
+  );
+  // A start in the past, or not a date at all, means today.
+  assert.equal(
+    availabilityRange({ from_date: "2026-01-01" }, "Asia/Kolkata", now).fromDate,
+    "2026-10-26",
+  );
+  assert.equal(
+    availabilityRange({ from_date: "Thursday" }, "Asia/Kolkata", now).fromDate,
+    "2026-10-26",
+  );
+});
+
+test("free times read as the caller hears them, with the exact value to book", () => {
+  const text = availabilityText(["2026-10-30T04:30:00Z", "2026-10-30T05:00:00Z"], "Asia/Kolkata", {
+    fromDate: "2026-10-30",
+    toDate: "2026-10-30",
+  });
+  assert.match(text, /Fri, 30 Oct, 10:00 am \(book with start=2026-10-30T04:30:00Z\)/);
+  assert.match(text, /Offer the caller two or three/);
+  assert.match(
+    availabilityText([], "Asia/Kolkata", { fromDate: "2026-10-30", toDate: "2026-11-05" }),
+    /No free times between 2026-10-30 and 2026-11-05/,
+  );
+  assert.equal(spokenTime("2026-10-30T04:30:00Z", "Asia/Kolkata"), "Fri, 30 Oct, 10:00 am");
+});
+
+test("a booking needs a future time, a name and a valid email; a bad phone is dropped", () => {
+  const ok = parseBookingArguments(
+    { start: "2026-10-30T04:30:00Z", name: "Priya", email: "priya@example.com", phone: "98765" },
+    now,
+  );
+  assert.ok(ok.ok);
+  assert.equal(ok.value.phone, undefined);
+
+  const badEmail = parseBookingArguments(
+    { start: "2026-10-30T04:30:00Z", name: "Priya", email: "priya at example" },
+    now,
+  );
+  assert.match(badEmail.ok ? "" : badEmail.reason, /spell it again/);
+
+  const past = parseBookingArguments(
+    { start: "2026-10-01T04:30:00Z", name: "Priya", email: "priya@example.com" },
+    now,
+  );
+  assert.match(past.ok ? "" : past.reason, /already passed/);
+});

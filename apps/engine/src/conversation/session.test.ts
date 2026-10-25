@@ -252,7 +252,7 @@ function fakeCall(params: {
     },
     signal: new AbortController().signal,
     drainMs: 0,
-    toolSources: params.toolSources ?? { webSearch: null, mcpServers: [] },
+    toolSources: params.toolSources ?? { webSearch: null, mcpServers: [], calendar: null },
   });
 
   media.push({
@@ -757,6 +757,7 @@ test("with a search key the agent is offered web_search, and its results reach t
     ],
     toolSources: {
       mcpServers: [],
+      calendar: null,
       webSearch: {
         credentials: { apiKey: "exa-key" },
         adapter: {
@@ -824,6 +825,7 @@ test("a model that goes straight to a search gets a filler said for it, once", a
     ],
     toolSources: {
       mcpServers: [],
+      calendar: null,
       webSearch: {
         credentials: { apiKey: "exa-key" },
         adapter: { providerId: "exa", search: async () => ok([]) },
@@ -839,6 +841,88 @@ test("a model that goes straight to a search gets a filler said for it, once", a
   assert.deepEqual(
     call.timeline.filter((entry) => entry.startsWith("say: एक पल")),
     ["say: एक पल, अभी देखते हैं।"],
+  );
+});
+
+test("with a calendar the agent can check free times and book one, in the calendar's zone", async () => {
+  const bookings: unknown[] = [];
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [toolCall("check_availability", { from_date: "2099-01-05", to_date: "2099-01-05" }), done],
+      [
+        { type: "text_delta", text: "Monday at ten works. " },
+        { type: "done", reason: "stop" },
+      ],
+      [
+        {
+          type: "tool_call",
+          call: {
+            id: "call-book",
+            name: "book_appointment",
+            argumentsJson: JSON.stringify({
+              start: "2099-01-05T04:30:00Z",
+              name: "Priya",
+              email: "priya@example.com",
+            }),
+          },
+        },
+        done,
+      ],
+      [
+        { type: "text_delta", text: "Done, you are booked." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    toolSources: {
+      webSearch: null,
+      mcpServers: [],
+      calendar: {
+        credentials: { apiKey: "cal_key" },
+        eventTypeId: "42",
+        timeZone: "Asia/Kolkata",
+        adapter: {
+          providerId: "cal-com",
+          listEventTypes: async () => ok([]),
+          availableTimes: async () => ok(["2099-01-05T04:30:00Z"]),
+          book: async (request) => {
+            bookings.push({
+              start: request.start,
+              attendee: request.attendee,
+              eventTypeId: request.eventTypeId,
+            });
+            return ok({ start: request.start });
+          },
+        },
+      },
+    },
+  });
+
+  call.say("Kal ek demo book karna hai");
+  await until(() => call.requests.length === 2, "the model to read the free times");
+  call.say("Haan, Priya, priya@example.com");
+  await until(() => call.requests.length === 4, "the model to hear the booking");
+  call.endStream();
+  await call.outcome;
+
+  const offered = call.requests[0]?.tools?.map((tool) => tool.name) ?? [];
+  assert.ok(offered.includes("check_availability") && offered.includes("book_appointment"));
+  const times = call.requests[1]?.messages.find((message) => message.role === "tool");
+  assert.match(
+    times?.role === "tool" ? times.content : "",
+    /Mon, 5 Jan, 10:00 am \(book with start=2099-01-05T04:30:00Z\)/,
+  );
+  assert.deepEqual(bookings, [
+    {
+      start: "2099-01-05T04:30:00Z",
+      eventTypeId: "42",
+      attendee: { name: "Priya", email: "priya@example.com", timeZone: "Asia/Kolkata" },
+    },
+  ]);
+  const confirmation = call.requests[3]?.messages.findLast((message) => message.role === "tool");
+  assert.match(
+    confirmation?.role === "tool" ? confirmation.content : "",
+    /^Booked for Mon, 5 Jan, 10:00 am/,
   );
 });
 

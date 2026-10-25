@@ -141,6 +141,15 @@ export {
 
 export type { KnowledgeDocument, KnowledgePassage, KnowledgeStoreAdapter } from "./knowledge/types";
 
+/** Booking calendars, for an agent checking free times and booking mid-call. */
+export { calendarAdapters, calendarFor } from "./calendar/registry";
+export type {
+  CalendarAdapter,
+  CalendarAttendee,
+  CalendarBooking,
+  CalendarEventType,
+} from "./calendar/types";
+
 /** Web search, for an agent looking something up mid-call. */
 export { webSearchAdapters, webSearchFor } from "./search/registry";
 export type { WebSearchAdapter, WebSearchResult } from "./search/types";

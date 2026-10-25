@@ -1,5 +1,7 @@
 import {
+  bookAppointmentToolDefinition,
   builtinToolKinds,
+  checkAvailabilityToolDefinition,
   endCallToolDefinition,
   switchLanguageToolDefinition,
   transferCallToolDefinition,
@@ -175,7 +177,22 @@ export const builtinTools: BuiltinToolRegistry = {
     // provider, which is said plainly rather than answered with no results.
     handle: () => refuse("web search is not connected for this agent"),
   },
+
+  // The calendar tools follow web search: offered by the session when the agent has a
+  // calendar and the workspace its key, run by `executeTool`, and refused here otherwise.
+  check_availability: {
+    handle: () => refuse("no calendar is connected for this agent"),
+  },
+  book_appointment: {
+    handle: () => refuse("no calendar is connected for this agent"),
+  },
 };
+
+/** The calendar tools, for a call whose agent has a calendar and whose workspace its key. */
+export const calendarTools: readonly CallBuiltinTool[] = [
+  { kind: "builtin", builtin: "check_availability", ...checkAvailabilityToolDefinition },
+  { kind: "builtin", builtin: "book_appointment", ...bookAppointmentToolDefinition },
+];
 
 /**
  * The tools a call offers the model: the workspace's tools, then the builtins the config

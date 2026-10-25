@@ -109,6 +109,13 @@ export const LAYERS = [
     description: "Lets agents look things up on the web mid-call, when you turn it on.",
     isRequired: false,
   },
+  {
+    kind: "calendar",
+    title: "Calendars",
+    short: "Calendar",
+    description: "Lets agents check free times and book appointments during a call.",
+    isRequired: false,
+  },
 ] as const satisfies readonly {
   kind: ProviderKind;
   title: string;

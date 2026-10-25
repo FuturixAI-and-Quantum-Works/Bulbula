@@ -44,6 +44,9 @@ export {
   type RunnableLlmProviderId,
   type RunnableProviderIds,
   type RunnableSearchProviderId,
+  type RunnableCalendarProviderId,
+  type CalendarProvider,
+  type CalendarProviderId,
   type SearchProvider,
   type SearchProviderId,
   type RunnableSttProviderId,
@@ -64,6 +67,8 @@ export {
   providerKinds,
   providerKindSchema,
   providers,
+  calendarProviderIdSchema,
+  calendarProviders,
   searchProviderIdSchema,
   searchProviders,
   sttProviderIdSchema,
@@ -119,6 +124,8 @@ export {
   type SynthesizerConfig,
   type TranscriberConfig,
   agentConfigSchema,
+  calendarConfigSchema,
+  type CalendarConfig,
   callGuardrailsSchema,
   conversationConfigSchema,
   defaultAgentConfig,
@@ -313,6 +320,8 @@ export {
   transferConfigSchema,
   transferModes,
   webSearchToolDefinition,
+  checkAvailabilityToolDefinition,
+  bookAppointmentToolDefinition,
 } from "./tool";
 
 export {

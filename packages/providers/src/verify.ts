@@ -8,6 +8,7 @@ import {
   type Result,
   type RunnableKnowledgeProviderId,
   type RunnableLlmProviderId,
+  type RunnableCalendarProviderId,
   type RunnableSearchProviderId,
   type RunnableSttProviderId,
   type RunnableTelephonyProviderId,
@@ -26,6 +27,8 @@ import {
 } from "./llm/openai-compatible";
 import type { CredentialProbe as Probe } from "./probe";
 import { exaCredentialProbe } from "./search/exa";
+import { calComCredentialProbe } from "./calendar/cal-com";
+import { calendlyCredentialProbe } from "./calendar/calendly";
 import { assemblyCredentialProbe } from "./stt/assembly";
 import { googleSpeechCredentialProbe } from "./stt/google";
 import { exotelCredentialProbe } from "./telephony/exotel";
@@ -135,6 +138,10 @@ const probes = {
   search: {
     exa: exaCredentialProbe,
   },
+  calendar: {
+    "cal-com": calComCredentialProbe,
+    calendly: calendlyCredentialProbe,
+  },
   // Each kind is checked against a record over that kind's runnable ids, so the table is
   // total: a runnable provider with neither a probe nor a stated reason fails typecheck,
   // and so does a key that is not a runnable id of its kind.
@@ -145,6 +152,7 @@ const probes = {
   readonly telephony: Readonly<Record<RunnableTelephonyProviderId, ProbeEntry>>;
   readonly knowledge: Readonly<Record<RunnableKnowledgeProviderId, ProbeEntry>>;
   readonly search: Readonly<Record<RunnableSearchProviderId, ProbeEntry>>;
+  readonly calendar: Readonly<Record<RunnableCalendarProviderId, ProbeEntry>>;
 };
 
 /**

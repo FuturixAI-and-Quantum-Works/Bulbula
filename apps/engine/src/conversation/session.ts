@@ -48,7 +48,7 @@ import {
   systemPrompt,
   type Exchange,
 } from "./prompt.js";
-import { toolsForCall, webSearchTool, type CallTool } from "./builtin-tools.js";
+import { calendarTools, toolsForCall, webSearchTool, type CallTool } from "./builtin-tools.js";
 import { takeSpeakable, toSpokenText } from "./speech-text.js";
 import { isLookupTool, lookupFiller } from "./lookup-filler.js";
 import { McpConnections } from "./mcp-connections.js";
@@ -343,6 +343,7 @@ class Session {
     const ownTools = [
       ...toolsForCall(params.config, params.tools),
       ...(sources.webSearch === null ? [] : [webSearchTool]),
+      ...(sources.calendar === null ? [] : calendarTools),
     ];
     this.tools = [
       ...ownTools,
@@ -417,6 +418,33 @@ class Session {
     }
     const mcp = this.mcp;
     if (mcp !== null) runtime.mcp = (call) => mcp.callTool(call);
+    const calendar = sources.calendar;
+    if (calendar !== null) {
+      runtime.calendar = {
+        timeZone: calendar.timeZone,
+        availableTimes: ({ fromDate, toDate, timeoutMs, signal }) =>
+          calendar.adapter.availableTimes({
+            credentials: calendar.credentials,
+            eventTypeId: calendar.eventTypeId,
+            fromDate,
+            toDate,
+            timeZone: calendar.timeZone,
+            timeoutMs,
+            signal,
+          }),
+        book: ({ start, attendee, notes, timeoutMs, signal }) => {
+          const request = {
+            credentials: calendar.credentials,
+            eventTypeId: calendar.eventTypeId,
+            start,
+            attendee: { ...attendee, timeZone: calendar.timeZone },
+            timeoutMs,
+            signal,
+          };
+          return calendar.adapter.book(notes === undefined ? request : { ...request, notes });
+        },
+      };
+    }
     return runtime;
   }
 

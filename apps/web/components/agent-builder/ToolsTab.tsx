@@ -18,6 +18,7 @@ import {
   TextLink,
 } from "@voxai/ui";
 import type { KnowledgeBaseOption, McpServerOption, ToolOption } from "../../lib/agent-queries";
+import { CalendarFields, type CalendarFieldsProps } from "./CalendarFields";
 import { TransferFields, type TransferFieldsProps } from "./TransferFields";
 
 /**
@@ -36,6 +37,8 @@ import { TransferFields, type TransferFieldsProps } from "./TransferFields";
 export type ToolsTabProps = {
   /** The transfer settings and what the agent's carrier can do. See `TransferFields`. */
   transfer: TransferFieldsProps;
+  /** The calendar the agent books into. See `CalendarFields`. */
+  calendar: CalendarFieldsProps;
   webSearch: boolean;
   onWebSearchChange: (next: boolean) => void;
   /** The workspace's connected search provider's name, or null when it has none. */
@@ -75,6 +78,7 @@ function knowledgeBaseTone(status: string): "neutral" | "success" | "danger" {
 
 export function ToolsTab({
   transfer,
+  calendar,
   webSearch,
   onWebSearchChange,
   searchProviderName,
@@ -98,6 +102,13 @@ export function ToolsTab({
         hint="Hands the caller to a colleague when they ask for one, or when the agent cannot help."
       >
         <TransferFields {...transfer} />
+      </Fieldset>
+
+      <Fieldset
+        legend="Appointments"
+        hint="Checks free times in your calendar and books one while the caller is on the line."
+      >
+        <CalendarFields {...calendar} />
       </Fieldset>
 
       <Fieldset

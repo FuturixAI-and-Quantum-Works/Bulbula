@@ -8,7 +8,18 @@ import {
   type ToolInvocation,
   type TransferConfig,
 } from "@voxai/core";
-import type { LlmToolDefinition, McpToolResult, WebSearchResult } from "@voxai/providers";
+import type {
+  CalendarBooking,
+  LlmToolDefinition,
+  McpToolResult,
+  WebSearchResult,
+} from "@voxai/providers";
+import {
+  availabilityRange,
+  availabilityText,
+  parseBookingArguments,
+  spokenTime,
+} from "./calendar-tools.js";
 import { z } from "zod";
 import {
   builtinTools,
@@ -166,7 +177,36 @@ export type ToolRuntime = {
     readonly timeoutMs: number;
     readonly signal: AbortSignal;
   }) => Promise<Result<McpToolResult>>;
+  /** The agent's calendar, with its event type and time zone already bound. */
+  readonly calendar?: {
+    readonly timeZone: string;
+    readonly availableTimes: (params: {
+      readonly fromDate: string;
+      readonly toDate: string;
+      readonly timeoutMs: number;
+      readonly signal: AbortSignal;
+    }) => Promise<Result<readonly string[]>>;
+    readonly book: (params: {
+      readonly start: string;
+      readonly attendee: BookingAttendee;
+      readonly notes?: string;
+      readonly timeoutMs: number;
+      readonly signal: AbortSignal;
+    }) => Promise<Result<CalendarBooking>>;
+  };
 };
+
+/** Who a booking is for. The calendar's time zone is added where the calendar is bound. */
+export type BookingAttendee = {
+  readonly name: string;
+  readonly email: string;
+  readonly phone?: string;
+};
+
+type BookingAttendeeDraft = { -readonly [Key in keyof BookingAttendee]: BookingAttendee[Key] };
+
+/** How long a calendar call may take: as an MCP tool, the caller is waiting. */
+const CALENDAR_TIMEOUT_MS = 8_000;
 
 /**
  * How long an MCP tool may take: the same ceiling an HTTP tool has, for the same reason —
@@ -240,6 +280,15 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
   const search = params.runtime?.webSearch;
   if (tool.kind === "builtin" && tool.builtin === "web_search" && search !== undefined) {
     return executeWebSearch({ tool, toolArguments, search, signal: params.signal, clock });
+  }
+
+  const calendar = params.runtime?.calendar;
+  if (
+    tool.kind === "builtin" &&
+    (tool.builtin === "check_availability" || tool.builtin === "book_appointment") &&
+    calendar !== undefined
+  ) {
+    return executeCalendarTool({ tool, toolArguments, calendar, signal: params.signal, clock });
   }
 
   if (tool.kind === "builtin") {
@@ -560,6 +609,85 @@ async function executeWebSearch(params: {
         snippet: result.snippet,
       })),
     }),
+    outcome: { kind: "result", content },
+  };
+}
+
+/**
+ * Checks free times in, or books into, the agent's calendar.
+ *
+ * Availability comes back as times the caller can hear, each with the exact value to
+ * book it with. A booking's arguments are checked first, and a problem is told to the
+ * model as something to ask the caller again, rather than sent to the provider to refuse.
+ */
+async function executeCalendarTool(params: {
+  readonly tool: CallBuiltinTool;
+  readonly toolArguments: Readonly<Record<string, JsonValue>>;
+  readonly calendar: NonNullable<ToolRuntime["calendar"]>;
+  readonly signal: AbortSignal;
+  readonly clock: () => number;
+}): Promise<ToolExecution> {
+  const { tool, toolArguments, calendar, clock } = params;
+  const startedAtMs = clock();
+  const now = new Date();
+
+  if (tool.builtin === "check_availability") {
+    const range = availabilityRange(toolArguments, calendar.timeZone, now);
+    const found = await calendar.availableTimes({
+      ...range,
+      timeoutMs: CALENDAR_TIMEOUT_MS,
+      signal: params.signal,
+    });
+    const durationMs = clock() - startedAtMs;
+    if (!found.ok)
+      return failedLookup({ tool, toolArguments, durationMs, reason: found.error.message });
+    const content = availabilityText(found.value, calendar.timeZone, range);
+    return {
+      invocation: invocationFor({
+        toolName: tool.name,
+        toolArguments,
+        durationMs,
+        result: content,
+      }),
+      outcome: { kind: "result", content },
+    };
+  }
+
+  const booking = parseBookingArguments(toolArguments, now);
+  if (!booking.ok) {
+    return failedLookup({ tool, toolArguments, durationMs: 0, reason: booking.reason });
+  }
+  const attendee: BookingAttendeeDraft = {
+    name: booking.value.name,
+    email: booking.value.email,
+  };
+  if (booking.value.phone !== undefined) attendee.phone = booking.value.phone;
+  const request: Parameters<NonNullable<ToolRuntime["calendar"]>["book"]>[0] =
+    booking.value.notes === undefined
+      ? {
+          start: booking.value.start,
+          attendee,
+          timeoutMs: CALENDAR_TIMEOUT_MS,
+          signal: params.signal,
+        }
+      : {
+          start: booking.value.start,
+          attendee,
+          notes: booking.value.notes,
+          timeoutMs: CALENDAR_TIMEOUT_MS,
+          signal: params.signal,
+        };
+  const booked = await calendar.book(request);
+  const durationMs = clock() - startedAtMs;
+  if (!booked.ok)
+    return failedLookup({ tool, toolArguments, durationMs, reason: booked.error.message });
+
+  const content =
+    `Booked for ${spokenTime(booked.value.start, calendar.timeZone)} (${calendar.timeZone}). ` +
+    `A confirmation goes to ${booking.value.email}.` +
+    (booked.value.link === undefined ? "" : ` Meeting link: ${booked.value.link}`);
+  return {
+    invocation: invocationFor({ toolName: tool.name, toolArguments, durationMs, result: content }),
     outcome: { kind: "result", content },
   };
 }

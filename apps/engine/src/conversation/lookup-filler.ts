@@ -27,5 +27,12 @@ export function lookupFiller(language: LanguageTag): string | undefined {
  * platform's call controls answer at once and need nothing said.
  */
 export function isLookupTool(tool: CallTool): boolean {
-  return tool.kind !== "builtin" || tool.builtin === "web_search";
+  return tool.kind !== "builtin" || NETWORK_BUILTINS.has(tool.builtin);
 }
+
+/** The platform's tools that reach another service, and so take a moment. */
+const NETWORK_BUILTINS: ReadonlySet<string> = new Set([
+  "web_search",
+  "check_availability",
+  "book_appointment",
+]);

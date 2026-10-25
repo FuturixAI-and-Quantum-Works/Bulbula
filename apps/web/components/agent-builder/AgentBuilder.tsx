@@ -23,6 +23,7 @@ import {
   VoiceIcon,
 } from "@hugeicons/core-free-icons";
 import {
+  calendarProviders,
   findProvider,
   searchProviders,
   type AgentConfig,
@@ -607,6 +608,16 @@ export function AgentBuilder({
                       findProvider("telephony", draft.config.telephonyProvider)?.name ??
                       draft.config.telephonyProvider,
                     errorFor: (field) => errorFor(`config.conversation.transfer.${field}`),
+                  }}
+                  calendar={{
+                    value: draft.config.calendar,
+                    onChange: (next) => setConfigField("calendar", next),
+                    connected: calendarProviders
+                      .filter((provider) => connected.has(provider.id))
+                      .map((provider) => ({ id: provider.id, name: provider.name })),
+                    // The viewer's zone, read when a calendar is first chosen.
+                    defaultTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    errorFor: (field) => errorFor(`config.calendar.${field}`),
                   }}
                   webSearch={draft.config.webSearch}
                   onWebSearchChange={(next) => setConfigField("webSearch", next)}

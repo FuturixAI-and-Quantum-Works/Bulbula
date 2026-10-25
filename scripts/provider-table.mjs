@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import prettier from "prettier";
 import { providers } from "../packages/core/src/provider-registry.ts";
 import {
+  calendarAdapters,
   knowledgeStoreAdapters,
   llmAdapters,
   synthesizerAdapters,
@@ -29,6 +30,7 @@ const kinds = [
   { kind: "telephony", label: "Telephony", adapters: telephonyAdapters },
   { kind: "knowledge", label: "Knowledge base storage", adapters: knowledgeStoreAdapters },
   { kind: "search", label: "Web search", adapters: webSearchAdapters },
+  { kind: "calendar", label: "Calendar", adapters: calendarAdapters },
 ];
 
 const names = (list) => list.map((provider) => provider.name).join(", ") || "None";

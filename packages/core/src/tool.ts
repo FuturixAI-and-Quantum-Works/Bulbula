@@ -109,6 +109,10 @@ export const builtinToolKinds = [
   "search_knowledge",
   /** Searches the web through the workspace's search provider. */
   "web_search",
+  /** Lists free appointment times in the agent's calendar. */
+  "check_availability",
+  /** Books an appointment in the agent's calendar. */
+  "book_appointment",
 ] as const;
 
 export const builtinToolKindSchema = z.enum(builtinToolKinds);
@@ -278,6 +282,69 @@ export const webSearchToolDefinition: BuiltinToolDefinition = {
       },
     },
     required: ["query"],
+    additionalProperties: false,
+  },
+};
+
+/**
+ * The availability tool, offered when the agent has a calendar.
+ *
+ * Dates rather than times: the caller says "Thursday" or "next week", and the agent
+ * should offer a few real times from that range rather than guess one and be refused.
+ */
+export const checkAvailabilityToolDefinition: BuiltinToolDefinition = {
+  name: "check_availability",
+  description:
+    "List free appointment times. Use it when the caller wants to book or asks when they " +
+    "can meet. Offer the caller two or three of the times it returns; never invent a time.",
+  parameters: {
+    type: "object",
+    properties: {
+      from_date: {
+        type: "string",
+        description: "The first day to look at, as YYYY-MM-DD. Today if the caller did not say.",
+      },
+      to_date: {
+        type: "string",
+        description: "The last day to look at, as YYYY-MM-DD. At most 14 days after from_date.",
+      },
+    },
+    required: ["from_date"],
+    additionalProperties: false,
+  },
+};
+
+/**
+ * The booking tool, offered when the agent has a calendar.
+ *
+ * `start` is one of the times `check_availability` returned, in the ISO form it gave, so
+ * the booking is for exactly the slot the caller agreed to. The description asks for a
+ * read-back first: a booking is the one tool whose mistake the caller has to undo.
+ */
+export const bookAppointmentToolDefinition: BuiltinToolDefinition = {
+  name: "book_appointment",
+  description:
+    "Book an appointment at a time check_availability returned. Before using it, read the " +
+    "time, name and email back to the caller and get a yes.",
+  parameters: {
+    type: "object",
+    properties: {
+      start: {
+        type: "string",
+        description: "The chosen time exactly as check_availability gave it, in ISO 8601.",
+      },
+      name: { type: "string", description: "The caller's full name." },
+      email: {
+        type: "string",
+        description: "The caller's email, for the confirmation. Spell it back to them first.",
+      },
+      phone: {
+        type: "string",
+        description: "The caller's phone number with country code, if they gave one.",
+      },
+      notes: { type: "string", description: "Anything the caller wants the host to know." },
+    },
+    required: ["start", "name", "email"],
     additionalProperties: false,
   },
 };

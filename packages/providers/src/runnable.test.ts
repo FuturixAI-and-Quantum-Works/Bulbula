@@ -4,6 +4,7 @@ import { providerKinds, providers } from "@voxai/core";
 import { knowledgeStoreAdapters } from "./knowledge/registry";
 import { llmAdapters, llmFor } from "./llm/registry";
 import { webSearchAdapters } from "./search/registry";
+import { calendarAdapters } from "./calendar/registry";
 import { transcriberAdapters, transcriberFor } from "./stt/registry";
 import { telephonyAdapters, telephonyFor } from "./telephony/registry";
 import { synthesizerAdapters, synthesizerFor } from "./tts/registry";
@@ -15,6 +16,7 @@ const adapterMaps = {
   telephony: telephonyAdapters,
   knowledge: knowledgeStoreAdapters,
   search: webSearchAdapters,
+  calendar: calendarAdapters,
 };
 
 for (const kind of providerKinds) {

@@ -498,10 +498,13 @@ export type SetupStep = {
  * are not among them: knowledge bases are optional and the built-in store needs no
  * provider, and web search is a tool an agent may turn on.
  */
-type RequiredKind = Exclude<ProviderKind, "knowledge" | "search">;
+type RequiredKind = Exclude<ProviderKind, "knowledge" | "search" | "calendar">;
+
+/** The kinds an agent may use but a call never needs. */
+const OPTIONAL_KINDS: ReadonlySet<ProviderKind> = new Set(["knowledge", "search", "calendar"]);
 
 const REQUIRED_KINDS = providerKinds.filter(
-  (kind): kind is RequiredKind => kind !== "knowledge" && kind !== "search",
+  (kind): kind is RequiredKind => !OPTIONAL_KINDS.has(kind),
 );
 
 const KIND_NAME = {

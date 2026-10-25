@@ -69,7 +69,15 @@ export type AudioProfile = {
 
 // ------------------------------------------------------------ provider kinds
 
-export const providerKinds = ["stt", "llm", "tts", "telephony", "knowledge", "search"] as const;
+export const providerKinds = [
+  "stt",
+  "llm",
+  "tts",
+  "telephony",
+  "knowledge",
+  "search",
+  "calendar",
+] as const;
 export type ProviderKind = (typeof providerKinds)[number];
 
 type ProviderBase = {
@@ -890,10 +898,60 @@ export const searchProviders = [
 
 export type SearchProviderId = (typeof searchProviders)[number]["id"];
 
+// ----------------------------------------------------------------- calendar
+
+/**
+ * A booking calendar an agent can check free times in and book appointments into
+ * mid-call, when its config names one. The agent books into one event type, chosen in
+ * its Tools tab.
+ */
+export type CalendarProvider = ProviderBase & { readonly kind: "calendar" };
+
+export const calendarProviders = [
+  {
+    kind: "calendar",
+    id: "cal-com",
+    name: "Cal.com",
+    runnable: true,
+    credentials: [
+      {
+        key: "apiKey",
+        label: "API key",
+        secret: true,
+        hint: "In Cal.com under Settings, Developer, API keys. It starts with cal_.",
+      },
+    ],
+    docsUrl: "https://app.cal.com/settings/developer/api-keys",
+  },
+  {
+    kind: "calendar",
+    id: "calendly",
+    name: "Calendly",
+    runnable: true,
+    credentials: [
+      {
+        key: "apiKey",
+        label: "Personal access token",
+        secret: true,
+        hint: "In Calendly under Integrations, API and webhooks. Booking needs a paid Calendly plan.",
+      },
+    ],
+    docsUrl: "https://calendly.com/integrations/api_webhooks",
+  },
+] as const satisfies readonly CalendarProvider[];
+
+export type CalendarProviderId = (typeof calendarProviders)[number]["id"];
+
 // ------------------------------------------------------------------ lookups
 
 export type Provider =
-  SttProvider | LlmProvider | TtsProvider | TelephonyProvider | KnowledgeProvider | SearchProvider;
+  | SttProvider
+  | LlmProvider
+  | TtsProvider
+  | TelephonyProvider
+  | KnowledgeProvider
+  | SearchProvider
+  | CalendarProvider;
 
 /** Every provider, keyed by kind then id, for a single lookup from config. */
 export const providers = {
@@ -903,6 +961,7 @@ export const providers = {
   telephony: telephonyProviders,
   knowledge: knowledgeProviders,
   search: searchProviders,
+  calendar: calendarProviders,
 } satisfies Record<ProviderKind, readonly Provider[]>;
 
 /** Every provider id in one flat list, for a settings page that lists all of them. */
@@ -913,6 +972,7 @@ export const allProviders: readonly Provider[] = [
   ...telephonyProviders,
   ...knowledgeProviders,
   ...searchProviders,
+  ...calendarProviders,
 ];
 
 /**
@@ -939,6 +999,7 @@ export type RunnableTtsProviderId = RunnableIdOf<typeof ttsProviders>;
 export type RunnableTelephonyProviderId = RunnableIdOf<typeof telephonyProviders>;
 export type RunnableKnowledgeProviderId = RunnableIdOf<typeof knowledgeProviders>;
 export type RunnableSearchProviderId = RunnableIdOf<typeof searchProviders>;
+export type RunnableCalendarProviderId = RunnableIdOf<typeof calendarProviders>;
 
 /** Every provider id in the catalogue, of any kind. */
 export type ProviderId =
@@ -947,7 +1008,8 @@ export type ProviderId =
   | TtsProviderId
   | TelephonyProviderId
   | KnowledgeProviderId
-  | SearchProviderId;
+  | SearchProviderId
+  | CalendarProviderId;
 
 /** The runnable ids of each kind, for a table keyed by kind and then by id. */
 export type RunnableProviderIds = {
@@ -957,6 +1019,7 @@ export type RunnableProviderIds = {
   readonly telephony: RunnableTelephonyProviderId;
   readonly knowledge: RunnableKnowledgeProviderId;
   readonly search: RunnableSearchProviderId;
+  readonly calendar: RunnableCalendarProviderId;
 };
 
 /**
@@ -996,6 +1059,7 @@ export const ttsProviderIdSchema = z.enum(idsOf(ttsProviders));
 export const telephonyProviderIdSchema = z.enum(idsOf(telephonyProviders));
 export const knowledgeProviderIdSchema = z.enum(idsOf(knowledgeProviders));
 export const searchProviderIdSchema = z.enum(idsOf(searchProviders));
+export const calendarProviderIdSchema = z.enum(idsOf(calendarProviders));
 export const providerKindSchema = z.enum(providerKinds);
 export const audioEncodingSchema = z.enum(audioEncodings);
 

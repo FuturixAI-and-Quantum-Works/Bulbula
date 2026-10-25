@@ -18,6 +18,7 @@ import {
   TextLink,
 } from "@voxai/ui";
 import type { KnowledgeBaseOption, McpServerOption, ToolOption } from "../../lib/agent-queries";
+import { TransferFields, type TransferFieldsProps } from "./TransferFields";
 
 /**
  * What the agent can do beyond talking: search the web, call its MCP servers' tools and
@@ -33,6 +34,8 @@ import type { KnowledgeBaseOption, McpServerOption, ToolOption } from "../../lib
  */
 
 export type ToolsTabProps = {
+  /** The transfer settings and what the agent's carrier can do. See `TransferFields`. */
+  transfer: TransferFieldsProps;
   webSearch: boolean;
   onWebSearchChange: (next: boolean) => void;
   /** The workspace's connected search provider's name, or null when it has none. */
@@ -71,6 +74,7 @@ function knowledgeBaseTone(status: string): "neutral" | "success" | "danger" {
 }
 
 export function ToolsTab({
+  transfer,
   webSearch,
   onWebSearchChange,
   searchProviderName,
@@ -89,6 +93,13 @@ export function ToolsTab({
 }: ToolsTabProps) {
   return (
     <Stack gap="xxl">
+      <Fieldset
+        legend="Transfer to a person"
+        hint="Hands the caller to a colleague when they ask for one, or when the agent cannot help."
+      >
+        <TransferFields {...transfer} />
+      </Fieldset>
+
       <Fieldset
         legend="Web search"
         hint="Looks up current facts the prompt does not cover, such as news, prices or opening hours."

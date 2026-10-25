@@ -188,6 +188,7 @@ export const SECTION_FOR_PREFIX = [
   { prefix: "config.synthesizer.voiceName", section: "basics" },
   { prefix: "config.synthesizer.voiceGender", section: "basics" },
   { prefix: "config.conversation.welcomeMessage", section: "basics" },
+  { prefix: "config.conversation.transfer", section: "tools" },
   { prefix: "config.llm.systemPromptSuffix", section: "prompt" },
   { prefix: "config.llm", section: "model" },
   { prefix: "config.synthesizer", section: "voice" },

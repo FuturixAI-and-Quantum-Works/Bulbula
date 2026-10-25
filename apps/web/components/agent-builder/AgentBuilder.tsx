@@ -23,6 +23,7 @@ import {
   VoiceIcon,
 } from "@hugeicons/core-free-icons";
 import {
+  findProvider,
   searchProviders,
   type AgentConfig,
   type CallGuardrails,
@@ -143,6 +144,12 @@ export type AgentBuilderProps = {
  */
 function subscribeToNothing(): () => void {
   return () => {};
+}
+
+/** Whether a carrier can hand a live call to another number, from the catalogue. */
+function carrierSupportsTransfer(telephonyProvider: string): boolean {
+  const provider = findProvider("telephony", telephonyProvider);
+  return provider !== undefined && "callTransfer" in provider && provider.callTransfer;
 }
 
 export function AgentBuilder({
@@ -590,6 +597,17 @@ export function AgentBuilder({
 
               {activeSection === "tools" ? (
                 <ToolsTab
+                  transfer={{
+                    value: draft.config.conversation.transfer,
+                    onChange: (next) => patchConfig("conversation", { transfer: next }),
+                    carrierSupportsTransfer: carrierSupportsTransfer(
+                      draft.config.telephonyProvider,
+                    ),
+                    carrierName:
+                      findProvider("telephony", draft.config.telephonyProvider)?.name ??
+                      draft.config.telephonyProvider,
+                    errorFor: (field) => errorFor(`config.conversation.transfer.${field}`),
+                  }}
                   webSearch={draft.config.webSearch}
                   onWebSearchChange={(next) => setConfigField("webSearch", next)}
                   searchProviderName={

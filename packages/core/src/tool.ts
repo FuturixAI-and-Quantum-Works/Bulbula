@@ -126,8 +126,15 @@ export const transferModes = [
 
 export const transferConfigSchema = z.object({
   mode: z.enum(transferModes).default("warm"),
-  /** E.164 destination. */
-  destination: z.string().min(1).max(20),
+  /**
+   * E.164 destination, checked here rather than left to the carrier, so a number typed
+   * without its country code is caught when the agent is saved and not when a caller is
+   * being handed over.
+   */
+  destination: z
+    .string()
+    .trim()
+    .regex(/^\+[1-9]\d{7,14}$/, "Use full international format, for example +919876543210."),
   /** Spoken to the caller before the transfer starts. */
   callerMessage: z.string().max(500).optional(),
   /** Spoken to the recipient on a warm transfer. */

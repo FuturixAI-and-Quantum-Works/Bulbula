@@ -439,7 +439,7 @@ export default async function CampaignDetailPage({
       {campaign.agentVersion === null ? (
         <Callout
           tone="danger"
-          title="This campaign's agent has no saved version"
+          title="This campaign's agent has not been saved yet"
           icon={<Icon icon={Clock01Icon} />}
         >
           {campaign.agentName} cannot place calls until it has been saved once, so nothing on this

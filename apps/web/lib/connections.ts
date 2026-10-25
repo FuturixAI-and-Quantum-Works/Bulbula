@@ -69,15 +69,15 @@ export type ComingSoonItem = {
 export const LAYERS = [
   {
     kind: "llm",
-    title: "Language models",
+    title: "Language model",
     short: "Model",
     description: "Decides what the agent says next.",
     isRequired: true,
   },
   {
     kind: "stt",
-    title: "Speech-to-text",
-    short: "Transcription",
+    title: "Speech recognition",
+    short: "Listening",
     description: "Turns what the caller says into text, as they say it.",
     isRequired: true,
   },
@@ -90,14 +90,14 @@ export const LAYERS = [
   },
   {
     kind: "telephony",
-    title: "Telephony",
-    short: "Telephony",
+    title: "Phone carrier",
+    short: "Phone",
     description: "Places and receives the calls themselves.",
     isRequired: true,
   },
   {
     kind: "knowledge",
-    title: "Knowledge bases",
+    title: "Knowledge storage",
     short: "Knowledge",
     description: "Stores documents agents look things up in.",
     isRequired: false,

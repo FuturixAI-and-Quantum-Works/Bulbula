@@ -323,7 +323,7 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
           </Card>
 
           <Card padding="lg">
-            <Fieldset legend="How to dial">
+            <Fieldset legend="Calling">
               <Field
                 label="Dial from"
                 hint={
@@ -360,8 +360,8 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
               </Field>
 
               <Field
-                label="Retry policy"
-                hint="Which outcomes get another attempt is fixed: no answer, busy, and a dropped connection. A number that failed outright is not retried, because it would fail the same way again."
+                label="Try again"
+                hint="People who did not answer, were busy, or got cut off are called again. A number that failed outright is not, because it would fail the same way again."
               >
                 {(control) => (
                   <Select

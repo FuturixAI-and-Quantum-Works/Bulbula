@@ -117,6 +117,7 @@ export { Callout, type CalloutProps, type CalloutTone } from "./Callout";
 export { Disclosure, type DisclosureProps } from "./Disclosure";
 export { ChoiceCards, type ChoiceCardOption, type ChoiceCardsProps } from "./ChoiceCards";
 export { StepIndicator, type StepIndicatorProps } from "./StepIndicator";
+export { NumberedSteps, type NumberedStep, type NumberedStepsProps } from "./NumberedSteps";
 
 // Overlays
 export { Dialog, DialogClose, DialogTrigger, type DialogProps } from "./Dialog";

@@ -9,6 +9,7 @@ import {
   EmptyState,
   Heading,
   Icon,
+  NumberedSteps,
   PageBody,
   PageHeader,
   Row,
@@ -84,12 +85,31 @@ export default async function KnowledgePage() {
 
       {bases.length === 0 ? (
         <Card padding="none">
-          <EmptyState
-            icon={<Icon icon={BookOpen01Icon} size="display" />}
-            title="No knowledge bases yet"
-            description="Add a page like your pricing or returns policy for agents to look things up in."
-            action={createDialog}
-          />
+          <Stack gap="lg" className="p-8">
+            <EmptyState
+              compact
+              icon={<Icon icon={BookOpen01Icon} size="display" />}
+              title="Teach your agents about your business"
+              description="Give them your pricing, policies or product pages, and they answer callers from those instead of guessing."
+              action={createDialog}
+            />
+            <NumberedSteps
+              steps={[
+                {
+                  title: "Create a knowledge base",
+                  description: "One per topic, such as pricing or returns.",
+                },
+                {
+                  title: "Add pages or files",
+                  description: "Paste a web address or upload a document.",
+                },
+                {
+                  title: "Turn it on for an agent",
+                  description: "In the agent's Tools and apps.",
+                },
+              ]}
+            />
+          </Stack>
         </Card>
       ) : (
         <Stack gap="md">

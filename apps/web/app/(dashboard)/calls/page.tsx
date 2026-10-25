@@ -32,6 +32,7 @@ import {
 import type { CallDirection } from "@voxai/core";
 import { AutoRefresh } from "../../../components/AutoRefresh";
 import { CallFilterBar } from "../../../components/CallFilterBar";
+import { CallQuickViews } from "../../../components/CallQuickViews";
 import { PhoneNumber } from "../../../components/PhoneNumber";
 import {
   callDirectionLabel,
@@ -151,6 +152,8 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
       {/* Quietly re-queries while something is happening, and not otherwise. */}
       {liveCount > 0 ? <AutoRefresh intervalMs={LIVE_REFRESH_MS} /> : null}
 
+      <CallQuickViews params={params} />
+
       <CallFilterBar agents={agents} hasFilters={filtered} />
 
       <Card padding="none">
@@ -169,7 +172,7 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
                   Clear filters
                 </ButtonLink>
               ) : (
-                <ButtonLink as={Link} href="/agents" variant="primary">
+                <ButtonLink as={Link} href="/agents/new" variant="primary">
                   Set up an agent
                 </ButtonLink>
               )

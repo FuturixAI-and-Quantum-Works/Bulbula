@@ -9,6 +9,7 @@ import {
   EmptyState,
   Heading,
   Icon,
+  NumberedSteps,
   PageBody,
   PageHeader,
   Row,
@@ -151,12 +152,31 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/campai
               }
             />
           ) : (
-            <EmptyState
-              icon={<Icon icon={Megaphone01Icon} size="display" />}
-              title="No campaigns yet"
-              description="A campaign pairs an agent with a contact list and calls through it on a schedule, retrying the numbers that did not answer."
-              action={newCampaign}
-            />
+            <Stack gap="lg" className="p-8">
+              <EmptyState
+                compact
+                icon={<Icon icon={Megaphone01Icon} size="display" />}
+                title="Call a list of people with an agent"
+                description="A campaign works through your contacts on a schedule, and tries again later for anyone who did not pick up."
+                action={newCampaign}
+              />
+              <NumberedSteps
+                steps={[
+                  {
+                    title: "Pick an agent",
+                    description: "The one that should make the calls, such as a reminder agent.",
+                  },
+                  {
+                    title: "Add your contacts",
+                    description: "Upload a spreadsheet of names and numbers.",
+                  },
+                  {
+                    title: "Choose when to call",
+                    description: "Set the days and hours, and how often to retry.",
+                  },
+                ]}
+              />
+            </Stack>
           )}
         </Card>
       ) : (
@@ -185,12 +205,9 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/campai
                               element in a link is invalid.
                             */}
                             <Heading level={2} size="sm">
-                              <Link
-                                href={`/campaigns/${campaign.id}`}
-                                className="no-underline text-inherit hover:underline"
-                              >
+                              <TextLink as={Link} href={`/campaigns/${campaign.id}`}>
                                 {campaign.name}
-                              </Link>
+                              </TextLink>
                             </Heading>
                             <Status tone={presentation.tone} size="sm">
                               {presentation.label}

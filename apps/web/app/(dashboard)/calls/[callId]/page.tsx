@@ -448,25 +448,27 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
               detail={call.durationSec === 0 ? "Never connected" : spokenDuration(call.durationSec)}
             />
             <StatTile
-              label="Turns"
+              label="Exchanges"
               value={String(call.turnCount)}
               detail={
                 call.talkToListenRatio === null
-                  ? "Exchanges in the conversation"
+                  ? "Back-and-forth in the conversation"
                   : // Above about 3 the agent is lecturing rather than conversing,
                     // whatever the transcript says.
-                    `Talk/listen ${call.talkToListenRatio.toFixed(1)}${call.talkToListenRatio > 3 ? ", agent dominates" : ""}`
+                    call.talkToListenRatio > 3
+                    ? `The agent talked ${call.talkToListenRatio.toFixed(1)}× as much as the caller`
+                    : `The agent talked ${call.talkToListenRatio.toFixed(1)}× as much as it listened`
               }
             />
             <StatTile
-              label="Median response"
+              label="Typical reply time"
               value={call.medianResponseMs === null ? "—" : formatLatency(call.medianResponseMs)}
-              detail="Caller finishing to agent speaking"
+              detail="From the caller stopping to the agent speaking"
             />
             <StatTile
-              label="Slowest responses"
+              label="Slowest replies"
               value={call.p95ResponseMs === null ? "—" : formatLatency(call.p95ResponseMs)}
-              detail="95th percentile"
+              detail="Only 1 in 20 replies took longer"
             />
           </Box>
         </Stack>

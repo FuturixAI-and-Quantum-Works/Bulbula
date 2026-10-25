@@ -97,8 +97,9 @@ export type IconProps = Omit<
  * `stroke` attribute unless it receives a width, so leaving this off renders the
  * outline set with no outline.
  *
- * Slightly lighter than the 2 the set is drawn at, because these sit next to text
- * at 400–500 weight and a 2px stroke reads heavier than the type beside it.
+ * Lighter than the 2 the set is drawn at: 1.5, the stroke ElevenLabs' interface
+ * icons use, so a glyph reads as a hairline drawing beside 14px type rather than
+ * as a bolder mark than the label it sits with.
  *
  * `absoluteStrokeWidth` is deliberately not set. It exists to rescale the stroke
  * against Hugeicons' own `size`, and since sizing here is a CSS class, `size`
@@ -106,7 +107,7 @@ export type IconProps = Omit<
  * scales with the box through the SVG viewport instead, which is what keeps a
  * `size-3` icon and a `size-8` icon optically consistent.
  */
-const STROKE_WIDTH = 1.8;
+const STROKE_WIDTH = 1.5;
 
 export function Icon({ icon: glyph, size, label, className, ...rest }: IconProps) {
   return (

@@ -22,6 +22,8 @@ export type ChoiceCardOption = {
   description?: React.ReactNode;
   /** A glyph above the title, usually an `Icon`. Decorative. */
   icon?: React.ReactNode;
+  /** A row of small tags under the description, such as what a template turns on. */
+  tags?: readonly string[];
   disabled?: boolean;
 };
 
@@ -34,6 +36,13 @@ export type ChoiceCardsProps = {
   value: string;
   onChange: (value: string) => void;
   hint?: React.ReactNode;
+  /**
+   * `grid` lays the cards out up to three across, icon above the title. `list` is
+   * the ElevenLabs template browser's card: two across at most, the icon inline
+   * before the title, the description clamped to two lines and the tags below, for
+   * a column beside a preview of the chosen option.
+   */
+  layout?: "grid" | "list";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -66,10 +75,12 @@ export function ChoiceCards({
   value,
   onChange,
   hint,
+  layout = "grid",
   className,
 }: ChoiceCardsProps) {
   const name = useId();
   const hintId = useId();
+  const isList = layout === "list";
 
   return (
     <fieldset
@@ -85,7 +96,12 @@ export function ChoiceCards({
         </legend>
       )}
       {hint === undefined ? null : <HelpText id={hintId}>{hint}</HelpText>}
-      <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      <div
+        className={cn(
+          "grid gap-3 grid-cols-1",
+          isList ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3",
+        )}
+      >
         {options.map((option) => (
           <label key={option.value} className={cn("group", card)}>
             <input
@@ -100,17 +116,49 @@ export function ChoiceCards({
               className="sr-only"
             />
             <span aria-hidden="true" className={mark} />
-            {option.icon === undefined ? null : (
-              <span aria-hidden="true" className="text-accent-foreground text-xl">
-                {option.icon}
+            {isList ? (
+              <span className="flex items-center gap-2 pe-6">
+                {option.icon === undefined ? null : (
+                  <span aria-hidden="true" className="inline-flex shrink-0 text-voice-foreground">
+                    {option.icon}
+                  </span>
+                )}
+                <span className="text-base font-medium text-foreground leading-snug truncate">
+                  {option.title}
+                </span>
+              </span>
+            ) : (
+              <>
+                {option.icon === undefined ? null : (
+                  <span aria-hidden="true" className="text-accent-foreground text-xl">
+                    {option.icon}
+                  </span>
+                )}
+                <span className="pe-6 text-base font-medium text-foreground leading-snug">
+                  {option.title}
+                </span>
+              </>
+            )}
+            {option.description === undefined ? null : (
+              <span
+                className={cn(
+                  "text-sm text-muted-foreground leading-normal",
+                  isList && "line-clamp-2",
+                )}
+              >
+                {option.description}
               </span>
             )}
-            <span className="pe-6 text-base font-medium text-foreground leading-snug">
-              {option.title}
-            </span>
-            {option.description === undefined ? null : (
-              <span className="text-sm text-muted-foreground leading-normal">
-                {option.description}
+            {option.tags === undefined || option.tags.length === 0 ? null : (
+              <span className="flex flex-wrap gap-1 mt-auto pt-1">
+                {option.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center h-control-xs px-2 rounded-sm border border-border-default bg-surface text-xs text-muted-foreground"
+                  >
+                    {tag}
+                  </span>
+                ))}
               </span>
             )}
           </label>

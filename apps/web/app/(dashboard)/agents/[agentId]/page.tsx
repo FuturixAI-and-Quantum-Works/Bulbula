@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { findProvider } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
-import { ButtonLink, Icon, PageBody, PageHeader, Row, Stack, Text } from "@voxai/ui";
+import { PageBody, PageHeader, Text } from "@voxai/ui";
 import { AgentBuilder } from "../../../../components/agent-builder/AgentBuilder";
 import { draftFromAgent } from "../../../../components/agent-builder/draft";
 import {
@@ -75,26 +73,12 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
 
   return (
     <PageBody>
-      <Stack gap="lg">
-        {/*
-          A way back to the list, above the title rather than beside it. A detail
-          page reached from a list needs one, and the browser's back button is not a
-          substitute when the page was opened from a link elsewhere.
-        */}
-        <Row gap="xs" align="center">
-          <ButtonLink
-            as={Link}
-            href="/agents"
-            variant="ghost"
-            size="sm"
-            startIcon={<Icon icon={ArrowLeft01Icon} />}
-          >
-            All agents
-          </ButtonLink>
-        </Row>
-
-        <PageHeader eyebrow="Agent" title={agent.name} description={summary} />
-      </Stack>
+      {/*
+        A compact title, as the ElevenLabs agent editor opens: the name and one line
+        on whether it is working. The way back to the list is the breadcrumb in the
+        header, which every page has, so a second back button here is gone.
+      */}
+      <PageHeader title={agent.name} description={summary} />
 
       <AgentBuilder
         agentId={agentId}

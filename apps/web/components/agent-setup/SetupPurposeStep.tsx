@@ -18,14 +18,17 @@ import {
   type IconSvgElement,
 } from "@voxai/ui";
 import { AGENT_LANGUAGES } from "../../lib/agent-languages";
-import { AGENT_TEMPLATES, type AgentTemplateId } from "../../lib/agent-templates";
+import { AGENT_TEMPLATES, templateById, type AgentTemplateId } from "../../lib/agent-templates";
 import type { SetupState } from "./setup-state";
+import { templateTags } from "./template-tags";
+import { TemplatePreview } from "./TemplatePreview";
 
 /**
  * Step one: what the agent is for, what it is called, and the language it speaks.
  *
  * The template is the biggest decision a business user makes here, so it leads, as
- * cards rather than a select: each one says what that agent does in one line.
+ * cards rather than a select, each saying what that agent does and what it turns on,
+ * beside a preview of the one chosen.
  */
 
 const TEMPLATE_ICONS = {
@@ -43,27 +46,48 @@ export type SetupPurposeStepProps = {
 };
 
 export function SetupPurposeStep({ state, onChange, nameError }: SetupPurposeStepProps) {
+  const chosen = templateById(state.templateId);
   return (
     <Stack gap="xl">
-      <ChoiceCards
-        label="What should this agent do?"
-        options={AGENT_TEMPLATES.map((template) => ({
-          value: template.id,
-          title: template.title,
-          description: template.description,
-          icon: <Icon icon={TEMPLATE_ICONS[template.id]} size="lg" />,
-        }))}
-        value={state.templateId}
-        onChange={(value) => {
-          const template = AGENT_TEMPLATES.find((candidate) => candidate.id === value);
-          if (template === undefined) return;
-          onChange(
-            state.nameEdited
-              ? { templateId: template.id }
-              : { templateId: template.id, name: template.defaultName },
-          );
-        }}
-      />
+      {/*
+        A template browser, after the ElevenLabs one: the templates down the left,
+        and the chosen one previewed on the right, so a user sees how the agent will
+        open a call before they commit to it.
+      */}
+      <Row
+        gap="lg"
+        align="stretch"
+        wrap={false}
+        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_var(--spacing-side-panel)]"
+      >
+        <ChoiceCards
+          label="Start from a template"
+          layout="list"
+          options={AGENT_TEMPLATES.map((template) => ({
+            value: template.id,
+            title: template.title,
+            description: template.description,
+            icon: <Icon icon={TEMPLATE_ICONS[template.id]} size="sm" />,
+            tags: templateTags(template),
+          }))}
+          value={state.templateId}
+          onChange={(value) => {
+            const template = AGENT_TEMPLATES.find((candidate) => candidate.id === value);
+            if (template === undefined) return;
+            onChange(
+              state.nameEdited
+                ? { templateId: template.id }
+                : { templateId: template.id, name: template.defaultName },
+            );
+          }}
+        />
+        <TemplatePreview
+          template={chosen}
+          icon={TEMPLATE_ICONS[chosen.id]}
+          business={state.business}
+          language={state.language}
+        />
+      </Row>
 
       <Row gap="lg" align="start" className="grid grid-cols-1 md:grid-cols-2">
         <Field

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Icon, NavItem, Stack, Text, VisuallyHidden } from "@voxai/ui";
+import { PlusSignIcon } from "@hugeicons/core-free-icons";
+import { Icon, NavItem, Row, Stack, Text, TextLink, VisuallyHidden } from "@voxai/ui";
 import {
   FOOTER_ENTRIES,
   isEntryActive,
@@ -19,6 +20,10 @@ import {
  * every layout. It renders the same list in the persistent sidebar and inside the
  * mobile drawer, which is why the collapsed rail and the drawer are props rather
  * than two components.
+ *
+ * Laid out after the ElevenLabs agents app: plain sentence-case group headings in
+ * muted ink rather than uppercase eyebrows, dense rows, and a "+" beside a group's
+ * heading where that group has something to create.
  */
 
 export type SidebarNavProps = {
@@ -35,73 +40,84 @@ export type SidebarNavProps = {
   onNavigate?: () => void;
 };
 
-/** Settings, at the foot of the rail. */
-const SETTINGS_SECTION: NavSection = { title: "Settings", entries: FOOTER_ENTRIES };
+/** Connections and settings, at the foot of the rail. */
+const FOOTER_SECTION: NavSection = { entries: FOOTER_ENTRIES };
 
 export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
   const pathname = usePathname();
 
-  const group = (section: NavSection, className: string) => (
-    /*
-      Each group is labelled, so "Build" and "Run" are structure rather than
-      decoration. `role="group"` with `aria-labelledby` is what ties the heading to
-      the items under it. `px-2` on the group rather than on each item, so the focus
-      ring and the hover fill still reach the full width of the rail.
-    */
-    <Stack
-      key={section.title}
-      gap="xs"
-      role="group"
-      aria-labelledby={`nav-section-${section.title}`}
-      className={className}
-    >
-      {collapsed ? (
-        // A 56px rail cannot hold the heading, and truncating it is noise. It stays
-        // in the accessibility tree so the grouping survives for a screen reader.
-        <VisuallyHidden as="span" id={`nav-section-${section.title}`}>
-          {section.title}
-        </VisuallyHidden>
-      ) : (
-        <Text
-          as="span"
-          id={`nav-section-${section.title}`}
-          eyebrow
-          size="xxs"
-          tone="subtle"
-          className="px-3 pt-2 pb-1"
-        >
-          {section.title}
-        </Text>
-      )}
-      {section.entries.map((entry: NavEntry) => (
-        <NavItem
-          key={entry.href}
-          // Next's `Link`, so a click is a client navigation rather than a full
-          // document load that rebuilds the shell.
-          as={Link}
-          href={entry.href}
-          label={entry.label}
-          icon={<Icon icon={entry.icon} size="md" />}
-          active={isEntryActive(entry, pathname)}
-          collapsed={collapsed}
-          onClick={onNavigate}
-        />
-      ))}
-    </Stack>
-  );
+  const group = (section: NavSection, key: string, className: string) => {
+    const headingId = `nav-section-${key}`;
+    return (
+      /*
+        A titled group is labelled, so "Configure" and "Monitor" are structure
+        rather than decoration. `role="group"` with `aria-labelledby` is what ties the
+        heading to the items under it.
+      */
+      <Stack
+        key={key}
+        gap="none"
+        {...(section.title === undefined ? {} : { role: "group", "aria-labelledby": headingId })}
+        className={className}
+      >
+        {section.title === undefined ? null : collapsed ? (
+          // A 48px rail cannot hold the heading, and truncating it is noise. It stays
+          // in the accessibility tree so the grouping survives for a screen reader.
+          <VisuallyHidden as="span" id={headingId}>
+            {section.title}
+          </VisuallyHidden>
+        ) : (
+          <Row gap="none" align="center" justify="between" wrap={false} className="px-2 pt-4 pb-1">
+            <Text as="span" id={headingId} size="sm" weight="medium" tone="subtle">
+              {section.title}
+            </Text>
+            {section.create === undefined ? null : (
+              // The group's quick create, as ElevenLabs puts a "+" beside "Agents".
+              // A link, so it opens in a new tab like any other destination.
+              <TextLink
+                as={Link}
+                href={section.create.href}
+                aria-label={section.create.label}
+                tone="muted"
+                onClick={onNavigate}
+              >
+                <Icon icon={PlusSignIcon} size="sm" />
+              </TextLink>
+            )}
+          </Row>
+        )}
+        {section.entries.map((entry: NavEntry) => (
+          <NavItem
+            key={entry.href}
+            // Next's `Link`, so a click is a client navigation rather than a full
+            // document load that rebuilds the shell.
+            as={Link}
+            href={entry.href}
+            label={entry.label}
+            icon={<Icon icon={entry.icon} size="md" />}
+            active={isEntryActive(entry, pathname)}
+            collapsed={collapsed}
+            onClick={onNavigate}
+          />
+        ))}
+      </Stack>
+    );
+  };
 
   return (
     /*
       A real `nav` with a name, so a screen reader listing navigation regions can
       tell this one apart. The name is hidden because its purpose is plain to see.
     */
-    <Stack as="nav" gap="lg" aria-labelledby="sidebar-nav-heading" className="py-4 grow">
+    <Stack as="nav" gap="none" aria-labelledby="sidebar-nav-heading" className="py-2 grow">
       <VisuallyHidden as="span" id="sidebar-nav-heading">
         Dashboard
       </VisuallyHidden>
-      {NAV_SECTIONS.map((section) => group(section, "px-2"))}
-      {/* `mt-auto` pushes Settings to the foot when the rail is taller than the list. */}
-      {group(SETTINGS_SECTION, "px-2 mt-auto")}
+      {NAV_SECTIONS.map((section: NavSection, index) =>
+        group(section, section.title ?? `top-${index}`, "px-2"),
+      )}
+      {/* `mt-auto` pushes the footer group down when the rail is taller than the list. */}
+      {group(FOOTER_SECTION, "footer", "px-2 pt-4 mt-auto")}
     </Stack>
   );
 }

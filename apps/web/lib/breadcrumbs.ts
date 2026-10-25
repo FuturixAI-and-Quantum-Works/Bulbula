@@ -24,25 +24,32 @@ export type Crumb =
 type Section = { label: string; href: string; record?: DynamicKind; singular: string };
 
 const SECTIONS = new Map<string, Section>([
-  ["overview", { label: "Overview", href: "/overview", singular: "Overview" }],
+  // Labels match the sidebar's, so the crumb names the page the nav says you are on.
+  ["overview", { label: "Home", href: "/overview", singular: "Home" }],
   ["connections", { label: "Connections", href: "/connections", singular: "Connections" }],
   ["calls", { label: "Calls", href: "/calls", record: "call", singular: "Call" }],
   [
     "campaigns",
-    { label: "Campaigns", href: "/campaigns", record: "campaign", singular: "Campaign" },
+    { label: "Outbound campaigns", href: "/campaigns", record: "campaign", singular: "Campaign" },
   ],
   ["analytics", { label: "Analytics", href: "/analytics", singular: "Analytics" }],
   ["agents", { label: "Agents", href: "/agents", record: "agent", singular: "Agent" }],
   [
     "knowledge",
-    { label: "Knowledge", href: "/knowledge", record: "knowledge", singular: "Knowledge base" },
+    {
+      label: "Knowledge base",
+      href: "/knowledge",
+      record: "knowledge",
+      singular: "Knowledge base",
+    },
   ],
-  ["numbers", { label: "Numbers", href: "/numbers", singular: "Number" }],
-  ["tools", { label: "Tools", href: "/tools", singular: "Tools" }],
+  ["numbers", { label: "Phone numbers", href: "/numbers", singular: "Number" }],
+  ["tools", { label: "Tools and apps", href: "/tools", singular: "Tools" }],
 ]);
 
 /** Fixed second segments, which are pages rather than record ids. */
 const FIXED_CHILDREN = new Map([
+  ["agents/new", "New agent"],
   ["campaigns/new", "New campaign"],
   ["tools/new", "New tool"],
   ["tools/custom", "Custom tool"],

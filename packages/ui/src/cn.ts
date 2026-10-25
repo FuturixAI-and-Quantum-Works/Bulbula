@@ -1,5 +1,22 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/**
+ * `twMerge`, taught the theme's named type sizes.
+ *
+ * Out of the box it knows only Tailwind's own steps (`text-sm`, `text-3xl`), so it
+ * reads `text-title` as a text colour, and a `text-foreground` later in the same list
+ * then "overrides" it and the size is dropped from the output. That bug shipped once:
+ * every page title rendered at body size. Naming the sizes here puts them in the
+ * font-size group, where they belong.
+ */
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      "font-size": [{ text: ["2xs", "caption", "body", "section", "title", "display"] }],
+    },
+  },
+});
 
 /**
  * Merges class names, with later Tailwind utilities winning over earlier ones.

@@ -114,7 +114,7 @@ export function WorkspaceSwitcher({ active, options, collapsed = false }: Worksp
             align="center"
             justify="center"
             wrap={false}
-            className="shrink-0 size-8 rounded-md bg-accent-subtle text-accent-foreground"
+            className="shrink-0 size-6 rounded-sm bg-voice-subtle text-voice-foreground"
           >
             <Icon icon={Building01Icon} size="sm" />
           </Row>

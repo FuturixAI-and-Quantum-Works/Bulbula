@@ -181,6 +181,8 @@ export {
 export { Breadcrumbs, type BreadcrumbItem, type BreadcrumbsProps } from "./Breadcrumbs";
 // A shortcut's key cap, for hints beside a control.
 export { Kbd, type KbdProps } from "./Kbd";
+export { SearchTrigger, type SearchTriggerProps } from "./SearchTrigger";
+export { ActionTile, type ActionTileProps } from "./ActionTile";
 export { Tabs, TabPanel, type TabsProps, type TabPanelProps, type TabDefinition } from "./Tabs";
 
 // Typography

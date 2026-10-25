@@ -2,9 +2,10 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, PlugSocketIcon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { mcpDirectory, type McpDirectoryEntry } from "@voxai/core";
 import {
+  ActionTile,
   Badge,
   Button,
   Callout,
@@ -51,8 +52,11 @@ export type AddMcpServerDialogProps = {
   popup?: boolean;
   /** Called with the app's name once it is connected, for the page to turn it on. */
   onConnected?: (name: string) => void;
-  /** A quieter trigger, for use inside a form. */
-  triggerVariant?: "primary" | "secondary";
+  /**
+   * A quieter trigger for use inside a form, or a tile for a page's row of ways to
+   * add something.
+   */
+  triggerVariant?: "primary" | "secondary" | "tile";
 };
 
 type Step =
@@ -222,13 +226,22 @@ export function AddMcpServerDialog({
 
   return (
     <>
-      <Button
-        variant={triggerVariant}
-        startIcon={<Icon icon={PlusSignIcon} />}
-        onClick={() => setIsOpen(true)}
-      >
-        Connect an app
-      </Button>
+      {triggerVariant === "tile" ? (
+        <ActionTile
+          icon={<Icon icon={PlugSocketIcon} size="md" />}
+          label="Connect an app"
+          aria-haspopup="dialog"
+          onClick={() => setIsOpen(true)}
+        />
+      ) : (
+        <Button
+          variant={triggerVariant}
+          startIcon={<Icon icon={PlusSignIcon} />}
+          onClick={() => setIsOpen(true)}
+        >
+          Connect an app
+        </Button>
+      )}
 
       <Dialog
         open={isOpen}

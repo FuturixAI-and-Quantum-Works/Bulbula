@@ -5,13 +5,11 @@ import { usePathname } from "next/navigation";
 import { Menu01Icon, Search01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import {
   AppShell,
-  Button,
-  Divider,
   Drawer,
   Icon,
   IconButton,
-  Kbd,
   Row,
+  SearchTrigger,
   SkipLink,
   Stack,
   Toaster,
@@ -19,6 +17,7 @@ import {
 } from "@voxai/ui";
 import { AppBreadcrumbs } from "./AppBreadcrumbs";
 import { AppCommandPalette } from "./AppCommandPalette";
+import { ProductMark } from "./ProductMark";
 import { SidebarNav } from "./SidebarNav";
 import { UserMenu } from "./UserMenu";
 import { WorkspaceSwitcher, type WorkspaceOption } from "./WorkspaceSwitcher";
@@ -124,45 +123,58 @@ export function DashboardShell({
         collapsed={isCollapsed}
         contentId={CONTENT_ID}
         sidebar={
+          /*
+            Laid out after the ElevenLabs agents app: the product's name, then a
+            search box that also creates, then the nav, with the workspace at the
+            foot. Search sits where the eye starts, and the workspace, which changes
+            rarely, sits where it is out of the way but always visible.
+          */
           <Stack gap="none" className="h-full overflow-y-auto overscroll-contain">
-            {/*
-              The switcher sits at the top of the sidebar rather than in the
-              header. Which workspace you are in is the frame for everything in the
-              nav below it — the agents, the calls, the numbers are all its own —
-              so it reads as the label on that column. In the header it would sit
-              beside the page title and imply it scopes the page instead.
-            */}
             <Row
-              gap="none"
+              gap="sm"
+              align="center"
+              justify={isCollapsed ? "center" : "start"}
               wrap={false}
-              className="shrink-0 p-2 min-h-header items-center border-b border-b-border-subtle"
+              className="shrink-0 h-header px-3"
             >
-              <WorkspaceSwitcher active={workspace} options={workspaces} collapsed={isCollapsed} />
+              <ProductMark showName={!isCollapsed} />
+            </Row>
+
+            <Row gap="none" justify="center" wrap={false} className="shrink-0 px-2 pt-1">
+              {isCollapsed ? (
+                <IconButton
+                  label="Search"
+                  icon={<Icon icon={Search01Icon} size="md" />}
+                  variant="ghost"
+                  size="sm"
+                  aria-haspopup="dialog"
+                  aria-keyshortcuts="Control+K Meta+K"
+                  onClick={() => setIsPaletteOpen(true)}
+                />
+              ) : (
+                <SearchTrigger
+                  label="Search"
+                  aria-keyshortcuts="Control+K Meta+K"
+                  {...(shortcutHint === null ? {} : { shortcut: shortcutHint })}
+                  onClick={() => setIsPaletteOpen(true)}
+                />
+              )}
             </Row>
 
             <SidebarNav collapsed={isCollapsed} />
 
             {/*
-              The collapse control is pinned to the bottom, away from the nav
-              items. Beside them it would be a fourteenth thing that looks like a
-              destination, and `mt-auto` keeps it at the foot of a short nav
-              without a spacer element.
+              The workspace, at the foot as ElevenLabs keeps its own. Which
+              workspace you are in frames everything above it, and it is changed
+              rarely, so it stays visible without taking the top of the column.
             */}
-            <Stack gap="none" className="mt-auto shrink-0 p-2">
-              <Divider className="mb-2" subtle />
-              <Row gap="none" justify={isCollapsed ? "center" : "start"} wrap={false}>
-                <IconButton
-                  label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                  icon={<Icon icon={SidebarLeftIcon} size="md" />}
-                  size="sm"
-                  variant="ghost"
-                  // `aria-expanded` on the button that controls the region, so the
-                  // state is announced rather than only visible in the icon.
-                  aria-expanded={!isCollapsed}
-                  onClick={() => setIsCollapsed((collapsed) => !collapsed)}
-                />
-              </Row>
-            </Stack>
+            <Row
+              gap="none"
+              wrap={false}
+              className="shrink-0 p-2 items-center border-t border-t-border-subtle"
+            >
+              <WorkspaceSwitcher active={workspace} options={workspaces} collapsed={isCollapsed} />
+            </Row>
           </Stack>
         }
         header={
@@ -200,6 +212,22 @@ export function DashboardShell({
                 className="md:hidden"
               />
               {/*
+                The collapse control, in the header beside the page's name as in the
+                ElevenLabs app, so it stays in the same place whether the sidebar is
+                open or folded to a rail.
+              */}
+              <IconButton
+                label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                icon={<Icon icon={SidebarLeftIcon} size="sm" />}
+                size="sm"
+                variant="ghost"
+                // `aria-expanded` on the button that controls the region, so the
+                // state is announced rather than only visible in the icon.
+                aria-expanded={!isCollapsed}
+                onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+                className="max-md:hidden"
+              />
+              {/*
                 Where you are, and the page's title. Not an `h1`: the page renders
                 its own, and a document with two is worse than one.
               */}
@@ -207,19 +235,7 @@ export function DashboardShell({
             </Row>
 
             <Row gap="sm" align="center" wrap={false} className="shrink-0">
-              {/* A button first, a shortcut second: it has to work with a pointer. */}
-              <Button
-                variant="secondary"
-                size="sm"
-                startIcon={<Icon icon={Search01Icon} />}
-                endIcon={shortcutHint === null ? undefined : <Kbd>{shortcutHint}</Kbd>}
-                aria-haspopup="dialog"
-                aria-keyshortcuts="Control+K Meta+K"
-                onClick={() => setIsPaletteOpen(true)}
-                className="max-md:hidden"
-              >
-                Search
-              </Button>
+              {/* Search lives in the sidebar on a wide screen; this is the phone's way in. */}
               <IconButton
                 label="Search"
                 icon={<Icon icon={Search01Icon} size="md" />}
@@ -258,10 +274,13 @@ export function DashboardShell({
         className="md:hidden"
       >
         <Stack gap="none" id="mobile-nav-drawer">
+          <Row gap="sm" align="center" wrap={false} className="shrink-0 h-header px-3">
+            <ProductMark showName />
+          </Row>
           <Row
             gap="none"
             wrap={false}
-            className="shrink-0 p-2 min-h-header items-center border-b border-b-border-subtle"
+            className="shrink-0 p-2 items-center border-b border-b-border-subtle"
           >
             <WorkspaceSwitcher active={workspace} options={workspaces} />
           </Row>

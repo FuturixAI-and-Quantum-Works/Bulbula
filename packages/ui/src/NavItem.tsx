@@ -74,13 +74,18 @@ export function NavItem({
       // somewhere the accessibility tree can still reach.
       aria-label={collapsed ? label : undefined}
       className={cn(
-        "flex items-center gap-3",
-        "min-h-touch py-2 px-3 rounded-md",
-        "font-sans text-base font-normal leading-none",
+        "flex items-center gap-2",
+        // The ElevenLabs app's dense row: 30px, so the whole nav fits a laptop
+        // screen without scrolling. Below `md` the nav is a drawer used with a
+        // finger, so it keeps the 44px touch target there.
+        "min-h-touch md:min-h-nav-item py-1 px-2 rounded-sm",
+        "font-sans text-base font-medium leading-none",
         // A sidebar has a fixed width, so a long label truncates rather than
         // wrapping to a second line and breaking the vertical rhythm.
         "whitespace-nowrap no-underline",
-        "text-muted-foreground hover:text-foreground",
+        // Full ink at rest, as ElevenLabs' nav is: the list is read, not skimmed
+        // past, and the active fill is enough to mark the current page.
+        "text-foreground",
         "bg-transparent hover:bg-surface-hover",
         "transition-[color,background-color] duration-instant ease-out",
         "outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
@@ -88,10 +93,10 @@ export function NavItem({
         // plus a marker rail, which said "you are here" three times and moved the
         // label sideways to make room for the third. `aria-current` carries the
         // same statement for assistive technology.
-        active && "text-foreground bg-surface-selected hover:bg-surface-selected",
+        active && "bg-surface-selected hover:bg-surface-selected",
         disabled && "text-disabled-foreground pointer-events-none",
         // Collapsed rail: icon only, centered, label hidden.
-        collapsed && "justify-center px-2",
+        collapsed && "justify-center px-0",
         className,
       )}
     >
@@ -99,7 +104,7 @@ export function NavItem({
         // Inherits the item's color so the icon and label always agree,
         // including in the active and hover states.
         <span
-          className="flex items-center justify-center shrink-0 size-5 text-current"
+          className="flex items-center justify-center shrink-0 size-4.5 text-current"
           aria-hidden="true"
         >
           {icon}

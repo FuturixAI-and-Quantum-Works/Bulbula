@@ -36,7 +36,9 @@ export function PageBody({ children, wide = false, className }: PageBodyProps) {
       className={cn(
         // Tighter gutters on a phone, where 16px of padding on each side of a
         // 390px screen is already a tenth of the width.
-        "px-4 py-6 md:px-6 md:py-8",
+        // A generous top margin, as the ElevenLabs app leaves above its titles, so a
+        // page opens with air under the header rather than pressed against it.
+        "px-4 py-6 md:px-8 md:pt-12 md:pb-10",
         // `w-full` with `mx-auto`: the column centers within the content region
         // once it hits its cap and fills the region before that.
         "w-full mx-auto",

@@ -11,10 +11,10 @@ import { cn } from "./cn";
  * dialog is still visually large even though it may be an `h2`.
  *
  * Larger sizes get tighter line height and negative tracking, because display
- * text set at body-copy metrics looks loose and unfinished. They also get a lighter
- * weight: a 48px title in semibold reads as a banner, in light it reads as
- * editorial. Weight carries the hierarchy, so `xl` and `display` default to light,
- * `lg` and `md` to medium, and only `sm` (a card title) holds semibold.
+ * text set at body-copy metrics looks loose and unfinished. A page title is 24px in
+ * regular weight, as in the ElevenLabs app: size alone marks it, and the content
+ * starts near the top. `lg` and `md` are medium, and only `sm` (a card title) holds
+ * semibold.
  */
 
 const heading = cva(
@@ -39,9 +39,11 @@ const heading = cva(
       size: {
         sm: "text-lg leading-(--text-xl--line-height) tracking-normal",
         md: "text-xl tracking-tight",
-        lg: "text-xl md:text-section tracking-tighter",
-        xl: "text-3xl md:text-title tracking-tight",
-        display: "text-4xl md:text-display tracking-tight",
+        // One size at every width: at a working tool's scale a 24px title already
+        // fits a phone, so the old step up at `md` is gone.
+        lg: "text-section tracking-tight",
+        xl: "text-title tracking-tight",
+        display: "text-display tracking-tight",
       },
       weight: {
         light: "font-light",
@@ -68,8 +70,8 @@ const defaultWeightForSize = {
   sm: "semibold",
   md: "medium",
   lg: "medium",
-  xl: "light",
-  display: "light",
+  xl: "regular",
+  display: "regular",
 } satisfies Record<HeadingSize, HeadingWeight>;
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;

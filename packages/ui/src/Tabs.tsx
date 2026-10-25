@@ -65,11 +65,12 @@ export function Tabs({
       <RadixTabs.List
         aria-label={label}
         className={cn(
-          // A segmented pill, after ElevenLabs: the tabs sit in one tinted capsule
-          // and the selected one is a white pill lifted out of it. It reads as a
-          // single control with a state, where an underline reads as page structure.
+          // A segmented control, after ElevenLabs' "Workflow | Preview": the tabs sit
+          // in one tinted tray and the selected one is a white tile lifted out of it.
+          // It reads as a single control with a state, where an underline reads as
+          // page structure.
           "flex w-fit max-w-full items-stretch gap-1 p-1",
-          "rounded-full bg-neutral-subtle",
+          "rounded-md bg-neutral-subtle",
           // A row of tabs must scroll rather than wrap: wrapping changes the
           // header's height and pushes the panel down as the window narrows.
           "overflow-x-auto overflow-y-hidden",
@@ -83,18 +84,18 @@ export function Tabs({
             disabled={tab.disabled ?? false}
             className={cn(
               "inline-flex items-center gap-2 shrink-0",
-              "min-h-control-sm py-1 px-4",
-              "font-sans text-sm font-normal leading-none whitespace-nowrap",
+              "min-h-control-xs py-1 px-3",
+              "font-sans text-sm font-medium leading-none whitespace-nowrap",
               "text-muted-foreground not-data-[state=active]:hover:text-foreground",
-              "rounded-full cursor-pointer",
+              "rounded-sm cursor-pointer",
               // A hairline on every tab, transparent until selected, so the selected
-              // pill never changes size.
+              // tile never changes size.
               "border border-transparent bg-transparent",
               "transition-[color,background-color,border-color] duration-instant ease-out",
               // The focus ring is inset, because an outset ring on a tab inside the
               // capsule is clipped by the scroll container.
               "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-              // Radix sets this on the selected tab: a white pill with a hairline, and
+              // Radix sets this on the selected tab: a white tile with a hairline, and
               // ink text. The fill and the border carry selection, so it survives
               // without color vision.
               "data-[state=active]:bg-surface data-[state=active]:border-border-default data-[state=active]:text-foreground",

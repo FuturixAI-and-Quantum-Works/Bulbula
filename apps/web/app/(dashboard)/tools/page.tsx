@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { Add01Icon, WrenchIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, WebhookIcon, WrenchIcon } from "@hugeicons/core-free-icons";
 import { and, eq, isNull } from "drizzle-orm";
 import { agentConfigSchema, searchProviders } from "@voxai/core";
 import { getDb, listCredentials, listHttpTools, listMcpServers, schema } from "@voxai/db";
 import {
+  ActionTile,
   ButtonLink,
   Callout,
   Card,
@@ -85,8 +86,24 @@ export default async function ToolsPage() {
       <PageHeader
         title="Tools and apps"
         description="What your agents can look up or do during a call. Connect apps and build tools here, then choose which ones each agent uses."
-        actions={newToolLink}
       />
+
+      {/*
+        Each way to add something, as a tile, after the ElevenLabs Tools page: a
+        custom tool and an app are different things to set up, and seeing both at
+        once says so better than one "Add" button.
+      */}
+      {canManage ? (
+        <Row gap="sm">
+          <ActionTile
+            as={Link}
+            href="/tools/new"
+            icon={<Icon icon={WebhookIcon} size="md" />}
+            label="Add custom tool"
+          />
+          <AddMcpServerDialog redirectUri={mcpRedirectUri()} triggerVariant="tile" />
+        </Row>
+      ) : null}
 
       <Stack gap="xl">
         <Stack gap="md">

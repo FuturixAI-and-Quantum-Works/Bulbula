@@ -153,18 +153,23 @@ export function CallFilterBar({ agents, hasFilters }: CallFilterBarProps) {
       // `className?: string` does not accept an explicit undefined.
       className={isPending ? "opacity-70 transition-opacity duration-fast" : ""}
     >
-      <Row gap="sm" align="center" wrap>
-        <Input
-          aria-label="Search calls"
-          type="search"
-          size="sm"
-          placeholder="Search number, summary or agent"
-          value={search}
-          onChange={(event) => setSearch(event.currentTarget.value)}
-          startAdornment={<Icon icon={Search01Icon} />}
-          className="min-w-0 grow basis-64"
-        />
+      {/*
+        Search across the full width, then the filters beneath it, as the ElevenLabs
+        conversation history lays them out: search is what most visits start with,
+        so it gets the most room.
+      */}
+      <Input
+        aria-label="Search calls"
+        type="search"
+        size="md"
+        placeholder="Search calls by number, summary or agent..."
+        value={search}
+        onChange={(event) => setSearch(event.currentTarget.value)}
+        startAdornment={<Icon icon={Search01Icon} />}
+        wrapperClassName="w-full"
+      />
 
+      <Row gap="sm" align="center" wrap>
         <Select
           aria-label="Status"
           size="sm"

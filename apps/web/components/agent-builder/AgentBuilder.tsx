@@ -560,25 +560,30 @@ export function AgentBuilder({
             />
           </Row>
 
+          {/*
+            The sections as tabs across the top, after the ElevenLabs agent editor,
+            so the form below gets the page's full width beside the test panel
+            rather than a third of it going to a menu.
+          */}
+          <SectionRail
+            label="Agent sections"
+            orientation="horizontal"
+            items={railItems}
+            value={activeSection}
+            onValueChange={(next) => {
+              const section = toSectionId(next);
+              if (section !== undefined) {
+                setActiveSection(section);
+              }
+            }}
+          />
+
           <Row
             gap="lg"
             align="start"
             wrap={false}
-            className="grid grid-cols-1 lg:grid-cols-[var(--spacing-rail)_minmax(0,1fr)] xl:grid-cols-[var(--spacing-rail)_minmax(0,1fr)_var(--spacing-side-panel)]"
+            className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_var(--spacing-side-panel)]"
           >
-            <SectionRail
-              label="Agent sections"
-              items={railItems}
-              value={activeSection}
-              onValueChange={(next) => {
-                const section = toSectionId(next);
-                if (section !== undefined) {
-                  setActiveSection(section);
-                }
-              }}
-              className="lg:sticky lg:top-6"
-            />
-
             <Card as="section" aria-label={sectionLabel} padding="lg">
               {activeSection === "essentials" ? (
                 <BasicsTab
@@ -787,7 +792,7 @@ export function AgentBuilder({
               ) : null}
             </Card>
 
-            <Stack gap="md" className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-6">
+            <Stack gap="md" className="xl:sticky xl:top-6">
               <TalkToAgentPanel
                 agentName={agentName}
                 session={testCall}

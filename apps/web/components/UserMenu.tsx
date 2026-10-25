@@ -9,7 +9,6 @@ import {
   Moon02Icon,
   Settings02Icon,
   Sun01Icon,
-  UserCircleIcon,
 } from "@hugeicons/core-free-icons";
 import {
   Icon,
@@ -35,6 +34,12 @@ const THEME_OPTIONS = [
   { value: "light", label: "Light", icon: Sun01Icon },
   { value: "dark", label: "Dark", icon: Moon02Icon },
 ] satisfies readonly { value: ThemePreference; label: string; icon: IconSvgElement }[];
+
+/** The first letter of a name, for the avatar. A question mark for an empty one. */
+function initialOf(name: string): string {
+  const first = name.trim().charAt(0);
+  return first === "" ? "?" : first.toLocaleUpperCase();
+}
 
 function handleThemeChange(next: ThemePreference): void {
   if (!saveThemePreference(next)) {
@@ -107,24 +112,24 @@ export function UserMenu({ name, email, canAdminister }: UserMenuProps) {
           // trigger should hug its content rather than push the row apart. A
           // layout adjustment, which §2 permits.
           className="w-auto"
+          compact
         >
+          {/*
+            A round initial and nothing else, as the ElevenLabs header shows: the
+            accessible name carries the full name and email, and the menu opens
+            with both.
+          */}
           <Row
             gap="none"
             align="center"
             justify="center"
             wrap={false}
-            className="shrink-0 size-7 rounded-full bg-accent-subtle text-accent-foreground"
+            className="shrink-0 size-7 rounded-full bg-voice-solid text-on-voice"
           >
-            <Icon icon={UserCircleIcon} size="sm" />
+            <Text as="span" size="xs" weight="semibold" tone="inherit">
+              {initialOf(name)}
+            </Text>
           </Row>
-          {/*
-            The name is hidden below `sm` rather than truncated: on a 390px header
-            the workspace name already competes with the menu button, and an avatar
-            alone is unambiguous once the accessible name carries the detail.
-          */}
-          <Text as="span" size="sm" weight="medium" truncate className="hidden sm:block min-w-0">
-            {name}
-          </Text>
         </TriggerButton>
       }
     >

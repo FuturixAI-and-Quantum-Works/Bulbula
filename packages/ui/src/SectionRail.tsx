@@ -38,13 +38,39 @@ export type SectionRailProps = {
   onValueChange: (value: string) => void;
   /** Names the navigation, for example "Agent sections". */
   label: string;
+  /**
+   * `vertical` is a rail down the side. `horizontal` is a strip of tabs across the
+   * top of the page, as the ElevenLabs agent editor lays out its sections, with an
+   * underline under the current one and no icons. The marks work the same in both.
+   */
+  orientation?: "vertical" | "horizontal";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
 
-export function SectionRail({ items, value, onValueChange, label, className }: SectionRailProps) {
+export function SectionRail({
+  items,
+  value,
+  onValueChange,
+  label,
+  orientation = "vertical",
+  className,
+}: SectionRailProps) {
+  const isHorizontal = orientation === "horizontal";
   return (
-    <nav aria-label={label} className={cn("flex flex-col gap-1", className)}>
+    <nav
+      aria-label={label}
+      className={cn(
+        isHorizontal
+          ? [
+              "flex items-stretch gap-1 border-b border-b-border-default",
+              // A strip that scrolls rather than wraps, so it never grows a second row.
+              "overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            ]
+          : "flex flex-col gap-1",
+        className,
+      )}
+    >
       {items.map((item) => {
         const isCurrent = item.value === value;
         return (
@@ -54,23 +80,36 @@ export function SectionRail({ items, value, onValueChange, label, className }: S
             aria-current={isCurrent ? "true" : undefined}
             onClick={() => onValueChange(item.value)}
             className={cn(
-              "flex items-center gap-2 w-full min-h-control-md px-3 py-2",
-              "font-sans text-sm leading-none text-left rounded-md cursor-pointer",
-              "transition-[background-color,color] duration-instant ease-out",
+              "flex items-center gap-2",
+              "font-sans text-sm leading-none text-left cursor-pointer",
+              "transition-[background-color,color,border-color] duration-instant ease-out",
               "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-              // Weight changes with the fill, so the current section survives without
-              // color vision.
-              isCurrent
-                ? "bg-surface-selected text-foreground font-semibold"
-                : "bg-transparent text-muted-foreground font-medium hover:bg-surface-hover hover:text-foreground",
+              isHorizontal
+                ? [
+                    "shrink-0 min-h-control-md px-3 font-medium whitespace-nowrap",
+                    // The underline sits on the strip's own rule, so the tab never
+                    // changes height.
+                    "border-b-2 -mb-px",
+                    isCurrent
+                      ? "border-b-foreground text-foreground"
+                      : "border-b-transparent text-muted-foreground hover:text-foreground",
+                  ]
+                : [
+                    "w-full min-h-control-md px-3 py-2 rounded-md",
+                    // Weight changes with the fill, so the current section survives
+                    // without color vision.
+                    isCurrent
+                      ? "bg-surface-selected text-foreground font-semibold"
+                      : "bg-transparent text-muted-foreground font-medium hover:bg-surface-hover hover:text-foreground",
+                  ],
             )}
           >
-            {item.icon === undefined ? null : (
+            {item.icon === undefined || isHorizontal ? null : (
               <span aria-hidden="true" className="inline-flex shrink-0">
                 {item.icon}
               </span>
             )}
-            <span className="grow min-w-0 truncate">{item.label}</span>
+            <span className={cn("min-w-0 truncate", !isHorizontal && "grow")}>{item.label}</span>
             {item.mark === undefined ? null : (
               <>
                 <span

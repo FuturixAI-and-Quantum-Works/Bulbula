@@ -68,21 +68,30 @@ export function EmptyState({
       role={variant === "error" ? "alert" : isProcessing ? "status" : undefined}
       {...rest}
       className={cn(
-        "flex flex-col items-center text-center gap-3 px-4",
-        // Inside a card or panel that already has its own padding.
-        compact ? "py-8" : "py-16",
+        "flex flex-col items-center text-center gap-2 px-4",
+        // `compact` sits inside a panel with its own padding. Otherwise it fills with
+        // a faint grey, after the ElevenLabs app, so the empty area reads as a place
+        // things will appear rather than as a gap. No border of its own: it is
+        // nearly always inside a card, whose hairline is the box's edge.
+        compact ? "py-8" : "py-12 rounded-lg bg-background-sunken",
         className,
       )}
     >
       {glyph === undefined ? null : (
         <div
           className={cn(
-            "flex items-center justify-center size-control-lg rounded-full mb-1",
+            // A small white tile with a hairline, as ElevenLabs draws it, rather
+            // than a tinted disc.
+            "flex items-center justify-center size-control-md rounded-md mb-1",
+            "border border-border-default",
+            // The tile owns its glyph's size, so a caller's larger icon cannot
+            // overflow it. Element-qualified, so it outranks the icon's own class.
+            "[&_svg]:size-5",
             variant === "error"
               ? "bg-danger-subtle text-danger-foreground"
               : isProcessing
-                ? "bg-accent-subtle text-muted-foreground"
-                : "bg-background-sunken text-subtle-foreground",
+                ? "bg-surface text-muted-foreground"
+                : "bg-surface text-foreground",
           )}
           aria-hidden="true"
         >

@@ -16,8 +16,15 @@ describe("buildBreadcrumbTrail", () => {
 
   it("treats campaigns/new as a page, not a record id", () => {
     assert.deepEqual(buildBreadcrumbTrail("/campaigns/new"), [
-      { kind: "static", label: "Campaigns", href: "/campaigns" },
+      { kind: "static", label: "Outbound campaigns", href: "/campaigns" },
       { kind: "static", label: "New campaign" },
+    ]);
+  });
+
+  it("treats agents/new as a page, not an agent to look up", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/agents/new"), [
+      { kind: "static", label: "Agents", href: "/agents" },
+      { kind: "static", label: "New agent" },
     ]);
   });
 

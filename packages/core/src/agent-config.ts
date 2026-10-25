@@ -389,6 +389,14 @@ export const agentConfigSchema = z.object({
   knowledgeBaseIds: z.array(z.string().uuid()).max(20).default([]),
   /** Tools the agent may call. */
   toolIds: z.array(z.string().uuid()).max(50).default([]),
+  /**
+   * Whether the agent may search the web mid-call, through the workspace's connected
+   * search provider. Off by default: a search adds a second or more to the turn it is
+   * used in, and an agent with a narrow job is better off not wandering.
+   */
+  webSearch: z.boolean().default(false),
+  /** The workspace's MCP servers whose tools the agent may call. */
+  mcpServerIds: z.array(z.string().uuid()).max(10).default([]),
 });
 
 export type AgentConfig = z.infer<typeof agentConfigSchema>;
@@ -508,4 +516,6 @@ export const defaultAgentConfig = {
   additionalLanguages: [],
   knowledgeBaseIds: [],
   toolIds: [],
+  webSearch: false,
+  mcpServerIds: [],
 } satisfies AgentConfig;

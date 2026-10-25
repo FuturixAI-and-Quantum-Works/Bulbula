@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen01Icon, PlugSocketIcon } from "@hugeicons/core-free-icons";
+import { BookOpen01Icon, WrenchIcon } from "@hugeicons/core-free-icons";
 import {
   Badge,
   ButtonLink,
@@ -9,29 +9,37 @@ import {
   Checkbox,
   EmptyState,
   Fieldset,
+  HelpText,
   Icon,
   Row,
   Stack,
+  Switch,
   Text,
+  TextLink,
 } from "@voxai/ui";
-import type { KnowledgeBaseOption, ToolOption } from "../../lib/agent-queries";
+import type { KnowledgeBaseOption, McpServerOption, ToolOption } from "../../lib/agent-queries";
 
 /**
- * What the agent can do beyond talking: the tools it may call and the documents it
- * may quote from.
+ * What the agent can do beyond talking: search the web, call its MCP servers' tools and
+ * its HTTP tools, and quote from knowledge bases.
  *
- * Both are workspace-scoped resources the agent references by id, so this tab picks
- * from what exists rather than creating anything. Building a tool means writing a
- * JSON Schema and binding an HTTP endpoint and a credential, which is its own screen
- * — putting it inside a checkbox list here would make a long tab unusable and
- * duplicate a surface that belongs elsewhere.
+ * Every one of these is set up for the workspace elsewhere, on the Tools, Connections and
+ * Knowledge pages, and only turned on here. A tool used to sit inside a checkbox list
+ * here alongside the screen that builds it, which made a long tab unusable.
  *
- * A disabled tool is still listed, with its state shown. Hiding it would leave
- * someone hunting for a tool they know they created, and the reason it will not fire
- * is exactly what they need to see.
+ * A server whose last connection failed, and a disabled HTTP tool, are still listed with
+ * their state shown. Hiding them would leave someone hunting for a thing they know they
+ * added, and the reason it will not work is exactly what they need to see.
  */
 
 export type ToolsTabProps = {
+  webSearch: boolean;
+  onWebSearchChange: (next: boolean) => void;
+  /** The workspace's connected search provider's name, or null when it has none. */
+  searchProviderName: string | null;
+  mcpServers: readonly McpServerOption[];
+  selectedMcpServerIds: readonly string[];
+  onMcpServersChange: (next: readonly string[]) => void;
   tools: readonly ToolOption[];
   knowledgeBases: readonly KnowledgeBaseOption[];
   selectedToolIds: readonly string[];
@@ -40,6 +48,7 @@ export type ToolsTabProps = {
   onKnowledgeBasesChange: (next: readonly string[]) => void;
   toolsError?: string | undefined;
   knowledgeBasesError?: string | undefined;
+  mcpServersError?: string | undefined;
 };
 
 /** Adds or removes an id, preserving the rest. */
@@ -62,6 +71,12 @@ function knowledgeBaseTone(status: string): "neutral" | "success" | "danger" {
 }
 
 export function ToolsTab({
+  webSearch,
+  onWebSearchChange,
+  searchProviderName,
+  mcpServers,
+  selectedMcpServerIds,
+  onMcpServersChange,
   tools,
   knowledgeBases,
   selectedToolIds,
@@ -70,28 +85,108 @@ export function ToolsTab({
   onKnowledgeBasesChange,
   toolsError,
   knowledgeBasesError,
+  mcpServersError,
 }: ToolsTabProps) {
   return (
     <Stack gap="xxl">
       <Fieldset
-        legend="Tools"
-        hint="Functions the agent can call mid-call. The model decides when, from each description."
+        legend="Web search"
+        hint="Looks up current facts the prompt does not cover, such as news, prices or opening hours."
       >
-        {tools.length === 0 ? (
+        <Switch
+          label="Search the web during calls"
+          hint="Each search adds a second or two, and the agent says it is checking first."
+          labelFirst
+          checked={webSearch}
+          // Left on when already on without a provider, so it can still be switched off.
+          disabled={searchProviderName === null && !webSearch}
+          onChange={(event) => onWebSearchChange(event.target.checked)}
+        />
+        {searchProviderName === null ? (
+          <HelpText tone={webSearch ? "error" : "muted"}>
+            {webSearch
+              ? "No search provider is connected, so the agent cannot search until one is. "
+              : "Connect a search provider to turn this on. "}
+            <TextLink as={Link} href="/connections">
+              Connect Exa
+            </TextLink>
+          </HelpText>
+        ) : (
+          <HelpText>Searches with {searchProviderName}.</HelpText>
+        )}
+      </Fieldset>
+
+      <Fieldset
+        legend="MCP servers"
+        hint="Servers whose tools the agent can call mid-call. The model decides when, from each tool's description."
+      >
+        {mcpServers.length === 0 ? (
           <Card padding="none">
             <EmptyState
               compact
-              icon={<Icon icon={PlugSocketIcon} size="lg" />}
-              title="No tools in this workspace"
-              description="A tool lets the agent check an order or book a slot instead of only talking about it. Tools are shared across agents, so one is enough to start."
+              icon={<Icon icon={WrenchIcon} size="lg" />}
+              title="No MCP servers in this workspace"
+              description="Connect your CRM's or calendar's MCP server and the agent can look things up or act in it during a call."
               action={
-                <ButtonLink as={Link} href="/connections" variant="secondary">
-                  Set up a tool
+                <ButtonLink as={Link} href="/tools" variant="secondary">
+                  Add an MCP server
                 </ButtonLink>
               }
             />
           </Card>
         ) : (
+          <Stack gap="sm">
+            {mcpServers.map((server) => (
+              <Checkbox
+                key={server.id}
+                checked={selectedMcpServerIds.includes(server.id)}
+                onChange={(event) =>
+                  onMcpServersChange(toggle(selectedMcpServerIds, server.id, event.target.checked))
+                }
+                label={
+                  <Stack gap="xs">
+                    <Row gap="sm" align="center">
+                      <Text as="span" size="sm" weight="medium">
+                        {server.name}
+                      </Text>
+                      <Badge size="sm" tone="neutral">
+                        {server.toolNames.length === 1
+                          ? "1 tool"
+                          : `${server.toolNames.length} tools`}
+                      </Badge>
+                      {server.lastErrorMessage === null ? null : (
+                        <Badge size="sm" tone="warning">
+                          Last refresh failed
+                        </Badge>
+                      )}
+                    </Row>
+                    {server.toolNames.length === 0 ? null : (
+                      <Text size="xs" tone="muted" mono>
+                        {server.toolNames.join(", ")}
+                      </Text>
+                    )}
+                  </Stack>
+                }
+              />
+            ))}
+            {mcpServersError === undefined ? null : (
+              <Text size="xs" tone="danger" role="alert">
+                {mcpServersError}
+              </Text>
+            )}
+          </Stack>
+        )}
+      </Fieldset>
+
+      {/*
+        HTTP tools have no screen to create them yet, so the section only appears in a
+        workspace that has some, rather than offering a button with nowhere to go.
+      */}
+      {tools.length === 0 ? null : (
+        <Fieldset
+          legend="HTTP tools"
+          hint="Your own endpoints the agent can call mid-call. The model decides when, from each description."
+        >
           <Stack gap="sm">
             {tools.map((tool) => (
               <Checkbox
@@ -134,8 +229,8 @@ export function ToolsTab({
               </Text>
             )}
           </Stack>
-        )}
-      </Fieldset>
+        </Fieldset>
+      )}
 
       <Fieldset
         legend="Knowledge bases"

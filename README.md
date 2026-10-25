@@ -48,6 +48,7 @@ fails at setup.
 | Text-to-speech         | ElevenLabs, Cartesia, Deepgram Aura, OpenAI, Google Text-to-Speech, Azure Speech, Sarvam, Smallest                                                                | Amazon Polly, Rime |
 | Telephony              | Twilio, Plivo, Exotel, Vonage, Telnyx, Browser call                                                                                                               | SIP trunk          |
 | Knowledge base storage | Cloudflare AI Search, Supermemory, Mem0                                                                                                                           | None               |
+| Web search             | Exa                                                                                                                                                               | None               |
 
 <!-- providers:end -->
 

@@ -8,6 +8,7 @@ import {
   Robot01Icon,
   Settings02Icon,
   TelephoneIcon,
+  WrenchIcon,
 } from "@hugeicons/core-free-icons";
 import type { Route } from "next";
 import type { IconSvgElement } from "@voxai/ui";
@@ -100,6 +101,7 @@ export const NAV_SECTIONS = [
     entries: [
       { href: "/agents", label: "Agents", icon: Robot01Icon },
       { href: "/knowledge", label: "Knowledge", icon: BookOpen01Icon },
+      { href: "/tools", label: "Tools", icon: WrenchIcon },
       { href: "/numbers", label: "Numbers", icon: TelephoneIcon },
     ],
   },

@@ -43,6 +43,9 @@ export {
   type RunnableKnowledgeProviderId,
   type RunnableLlmProviderId,
   type RunnableProviderIds,
+  type RunnableSearchProviderId,
+  type SearchProvider,
+  type SearchProviderId,
   type RunnableSttProviderId,
   type RunnableTelephonyProviderId,
   type RunnableTtsProviderId,
@@ -61,6 +64,8 @@ export {
   providerKinds,
   providerKindSchema,
   providers,
+  searchProviderIdSchema,
+  searchProviders,
   sttProviderIdSchema,
   sttProviders,
   telephonyProviderIdSchema,
@@ -307,4 +312,14 @@ export {
   transferCallToolDefinition,
   transferConfigSchema,
   transferModes,
+  webSearchToolDefinition,
 } from "./tool";
+
+export {
+  type McpServerAuth,
+  type McpTool,
+  mcpServerAuthSchema,
+  mcpServerUrlSchema,
+  mcpToolListSchema,
+  mcpToolSchema,
+} from "./mcp";

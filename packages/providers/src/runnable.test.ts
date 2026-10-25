@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { providerKinds, providers } from "@voxai/core";
 import { knowledgeStoreAdapters } from "./knowledge/registry";
 import { llmAdapters, llmFor } from "./llm/registry";
+import { webSearchAdapters } from "./search/registry";
 import { transcriberAdapters, transcriberFor } from "./stt/registry";
 import { telephonyAdapters, telephonyFor } from "./telephony/registry";
 import { synthesizerAdapters, synthesizerFor } from "./tts/registry";
@@ -13,6 +14,7 @@ const adapterMaps = {
   tts: synthesizerAdapters,
   telephony: telephonyAdapters,
   knowledge: knowledgeStoreAdapters,
+  search: webSearchAdapters,
 };
 
 for (const kind of providerKinds) {

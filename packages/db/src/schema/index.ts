@@ -16,3 +16,4 @@ export * from "./campaign";
 export * from "./knowledge-base";
 export * from "./usage";
 export * from "./job";
+export * from "./mcp";

@@ -141,6 +141,23 @@ export {
 
 export type { KnowledgeDocument, KnowledgePassage, KnowledgeStoreAdapter } from "./knowledge/types";
 
+/** Web search, for an agent looking something up mid-call. */
+export { webSearchAdapters, webSearchFor } from "./search/registry";
+export type { WebSearchAdapter, WebSearchResult } from "./search/types";
+
+/** MCP servers, whose tools an agent may call mid-call. */
+export {
+  guardedMcpTransport,
+  MCP_PROTOCOL_VERSION,
+  openMcpSession,
+  type CallOptions as McpCallOptions,
+  type McpHttpRequest,
+  type McpHttpResponse,
+  type McpSession,
+  type McpToolResult,
+  type McpTransport,
+} from "./mcp/client";
+
 export {
   engineOrigin,
   matchMediaStreamPath,

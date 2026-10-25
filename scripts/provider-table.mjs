@@ -19,6 +19,7 @@ import {
   synthesizerAdapters,
   telephonyAdapters,
   transcriberAdapters,
+  webSearchAdapters,
 } from "../packages/providers/src/index.ts";
 
 const kinds = [
@@ -27,6 +28,7 @@ const kinds = [
   { kind: "tts", label: "Text-to-speech", adapters: synthesizerAdapters },
   { kind: "telephony", label: "Telephony", adapters: telephonyAdapters },
   { kind: "knowledge", label: "Knowledge base storage", adapters: knowledgeStoreAdapters },
+  { kind: "search", label: "Web search", adapters: webSearchAdapters },
 ];
 
 const names = (list) => list.map((provider) => provider.name).join(", ") || "None";

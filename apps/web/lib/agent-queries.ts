@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { AgentConfig } from "@voxai/core";
-import { getDb, schema } from "@voxai/db";
+import { getDb, listMcpServers, schema } from "@voxai/db";
 
 /**
  * Reads for the agent screens.
@@ -414,4 +414,27 @@ export async function listKnowledgeBases(
     .from(schema.knowledgeBase)
     .where(eq(schema.knowledgeBase.workspaceId, workspaceId))
     .orderBy(schema.knowledgeBase.name);
+}
+
+/** An MCP server, as the Tools tab offers it. */
+export type McpServerOption = {
+  id: string;
+  name: string;
+  /** The server's own tool names, as of the last refresh. */
+  toolNames: readonly string[];
+  /** Why the last refresh failed, or null. */
+  lastErrorMessage: string | null;
+};
+
+/** The workspace's MCP servers, for the Tools tab's picker. Never their secrets. */
+export async function listMcpServerOptions(
+  workspaceId: string,
+): Promise<readonly McpServerOption[]> {
+  const servers = await listMcpServers({ workspaceId });
+  return servers.map((server) => ({
+    id: server.id,
+    name: server.name,
+    toolNames: server.tools.map((tool) => tool.name),
+    lastErrorMessage: server.lastErrorMessage,
+  }));
 }

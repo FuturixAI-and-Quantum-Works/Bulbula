@@ -38,6 +38,7 @@ const SECTIONS = new Map<string, Section>([
     { label: "Knowledge", href: "/knowledge", record: "knowledge", singular: "Knowledge base" },
   ],
   ["numbers", { label: "Numbers", href: "/numbers", singular: "Number" }],
+  ["tools", { label: "Tools", href: "/tools", singular: "Tools" }],
 ]);
 
 /** Fixed second segments, which are pages rather than record ids. */

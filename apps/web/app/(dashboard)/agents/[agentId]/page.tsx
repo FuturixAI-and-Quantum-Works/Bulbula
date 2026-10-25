@@ -10,6 +10,7 @@ import {
   getAgentDetail,
   listAgentVersions,
   listKnowledgeBases,
+  listMcpServerOptions,
   listPhoneNumbers,
   listTools,
 } from "../../../../lib/agent-queries";
@@ -32,16 +33,18 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
   const { agentId } = await params;
   const { workspace } = await requireWorkspace(`/agents/${agentId}`);
 
-  const [agent, versions, tools, knowledgeBases, numbers, credentials] = await Promise.all([
-    getAgentDetail(workspace.id, agentId),
-    listAgentVersions(workspace.id, agentId),
-    listTools(workspace.id),
-    listKnowledgeBases(workspace.id),
-    listPhoneNumbers(workspace.id),
-    // Metadata only, never the secret: the builder needs to know which providers are
-    // connected so a select can say so, and nothing more.
-    listCredentials({ workspaceId: workspace.id }),
-  ]);
+  const [agent, versions, tools, knowledgeBases, numbers, credentials, mcpServers] =
+    await Promise.all([
+      getAgentDetail(workspace.id, agentId),
+      listAgentVersions(workspace.id, agentId),
+      listTools(workspace.id),
+      listKnowledgeBases(workspace.id),
+      listPhoneNumbers(workspace.id),
+      // Metadata only, never the secret: the builder needs to know which providers are
+      // connected so a select can say so, and nothing more.
+      listCredentials({ workspaceId: workspace.id }),
+      listMcpServerOptions(workspace.id),
+    ]);
 
   // Null for an agent that is missing, archived, or in another workspace: all 404.
   if (agent === null) {
@@ -88,6 +91,7 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
         versions={versions}
         tools={tools}
         knowledgeBases={knowledgeBases}
+        mcpServers={mcpServers}
         numbers={numbers}
         initialInboundPhoneNumberId={inboundPhoneNumberId}
       />

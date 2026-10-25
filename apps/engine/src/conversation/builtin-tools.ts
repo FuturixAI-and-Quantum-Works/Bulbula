@@ -1,7 +1,9 @@
 import {
+  builtinToolKinds,
   endCallToolDefinition,
   switchLanguageToolDefinition,
   transferCallToolDefinition,
+  webSearchToolDefinition,
   type AgentConfig,
   type BuiltinTool,
   type BuiltinToolKind,
@@ -40,8 +42,24 @@ export type CallBuiltinTool = Pick<
   "kind" | "name" | "description" | "parameters" | "builtin" | "transfer" | "preCallMessage"
 >;
 
-/** Any tool a call can offer the model: a workspace HTTP tool, or a builtin. */
-export type CallTool = HttpTool | CallBuiltinTool;
+/**
+ * A tool on one of the workspace's MCP servers, as a call offers it.
+ *
+ * `name` is what the model calls, derived per call so it is unique and a valid function
+ * name; `remoteName` is what the server calls it. See `mcp-tools.ts`.
+ */
+export type McpCallTool = {
+  readonly kind: "mcp";
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: Readonly<Record<string, JsonValue>>;
+  readonly serverId: string;
+  readonly remoteName: string;
+  readonly preCallMessage?: string;
+};
+
+/** Any tool a call can offer the model: a workspace HTTP tool, an MCP tool, or a builtin. */
+export type CallTool = HttpTool | CallBuiltinTool | McpCallTool;
 
 /** What a builtin's handler decided: act on the call, or tell the model why not. */
 export type BuiltinDecision =
@@ -149,6 +167,14 @@ export const builtinTools: BuiltinToolRegistry = {
     // the caller.
     handle: () => refuse("knowledge base search is not available on this call"),
   },
+
+  web_search: {
+    // Offered by the session rather than by config alone, because it also needs the
+    // workspace's search key, and run by `executeTool`, because it needs the network. This
+    // handler is only reached when a stored tool row names it on a call with no search
+    // provider, which is said plainly rather than answered with no results.
+    handle: () => refuse("web search is not connected for this agent"),
+  },
 };
 
 /**
@@ -171,6 +197,19 @@ export function toolsForCall(
   }
   return offered;
 }
+
+/** The web search tool, for a call whose agent turns it on and whose workspace has a key. */
+export const webSearchTool: CallBuiltinTool = {
+  kind: "builtin",
+  builtin: "web_search",
+  ...webSearchToolDefinition,
+};
+
+/**
+ * The names the platform's own tools use, which an MCP tool must not take. Each builtin's
+ * function name is its kind.
+ */
+export const builtinToolNames: ReadonlySet<string> = new Set(builtinToolKinds);
 
 /**
  * A non-empty string argument from the model, trimmed.

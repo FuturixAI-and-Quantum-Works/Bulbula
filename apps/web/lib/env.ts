@@ -56,6 +56,16 @@ const serverSchema = z.object({
 
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("VoxAI <noreply@voxai.local>"),
+
+  /**
+   * Lets an MCP server's URL reach private, loopback and link-local addresses when the
+   * Tools page connects to it. Off by default, for the reason the worker's copy gives: any
+   * workspace admin types that URL. The engine reads its own copy for calls.
+   */
+  OUTBOUND_ALLOW_PRIVATE_NETWORKS: z
+    .enum(["0", "1", "false", "true"])
+    .default("0")
+    .transform((value) => value === "1" || value === "true"),
 });
 
 export type ServerEnv = z.infer<typeof serverSchema>;

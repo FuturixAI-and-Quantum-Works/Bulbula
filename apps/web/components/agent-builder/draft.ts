@@ -195,6 +195,8 @@ export const SECTION_FOR_PREFIX = [
   { prefix: "config.conversation", section: "conversation" },
   { prefix: "config.toolIds", section: "tools" },
   { prefix: "config.knowledgeBaseIds", section: "tools" },
+  { prefix: "config.webSearch", section: "tools" },
+  { prefix: "config.mcpServerIds", section: "tools" },
   { prefix: "config.telephonyProvider", section: "telephony" },
   { prefix: "config.guardrails", section: "telephony" },
   { prefix: "config.additionalLanguages", section: "telephony" },

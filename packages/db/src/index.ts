@@ -50,3 +50,14 @@ export {
   type CredentialSummary,
   type EncryptedCredential,
 } from "./credentials";
+
+/** MCP servers, whose secret header is encrypted like a credential. */
+export {
+  createMcpServer,
+  deleteMcpServer,
+  getMcpServersForCall,
+  listMcpServers,
+  recordMcpRefresh,
+  type McpServerForCall,
+  type McpServerSummary,
+} from "./mcp-servers";

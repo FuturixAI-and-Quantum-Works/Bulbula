@@ -1,8 +1,14 @@
 import { appError, audioProfileFor, err, isTerminalStatus, ok, type Result } from "@voxai/core";
 import { getCredential } from "@voxai/db";
-import { telephonyFor, telephonyWebhookUrl, type MediaSession } from "@voxai/providers";
+import {
+  guardedMcpTransport,
+  telephonyFor,
+  telephonyWebhookUrl,
+  type MediaSession,
+} from "@voxai/providers";
 import { providersForCall } from "../conversation/providers.js";
 import { guardedToolFetch } from "../conversation/tool-fetch.js";
+import { loadToolSources } from "../conversation/tool-sources.js";
 import { runSession, type CallControl } from "../conversation/session.js";
 import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
@@ -210,6 +216,14 @@ export class CallManager {
         return;
       }
 
+      // Web search and MCP servers. Never fails the call: a missing one only removes its
+      // tools, and `loadToolSources` logs which.
+      const toolSources = await loadToolSources({
+        workspaceId: call.workspaceId,
+        callId,
+        config: agent.value.config,
+      });
+
       const connected = await recordMediaConnected({
         callId,
         workspaceId: call.workspaceId,
@@ -253,6 +267,10 @@ export class CallManager {
         signal: controller.signal,
         fetch: guardedToolFetch({
           outbound: { allowsPrivateNetworks: this.env.OUTBOUND_ALLOW_PRIVATE_NETWORKS },
+        }),
+        toolSources,
+        mcpTransport: guardedMcpTransport({
+          allowsPrivateNetworks: this.env.OUTBOUND_ALLOW_PRIVATE_NETWORKS,
         }),
       });
 

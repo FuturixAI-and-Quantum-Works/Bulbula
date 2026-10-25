@@ -22,13 +22,14 @@ import {
   TelephoneIcon,
   VoiceIcon,
 } from "@hugeicons/core-free-icons";
-import type {
-  AgentConfig,
-  CallGuardrails,
-  ConversationConfig,
-  LlmConfig,
-  SynthesizerConfig,
-  TranscriberConfig,
+import {
+  searchProviders,
+  type AgentConfig,
+  type CallGuardrails,
+  type ConversationConfig,
+  type LlmConfig,
+  type SynthesizerConfig,
+  type TranscriberConfig,
 } from "@voxai/core";
 import {
   Badge,
@@ -54,6 +55,7 @@ import {
 import type {
   AgentVersionSummary,
   KnowledgeBaseOption,
+  McpServerOption,
   PhoneNumberOption,
   ToolOption,
 } from "../../lib/agent-queries";
@@ -126,6 +128,7 @@ export type AgentBuilderProps = {
   versions: readonly AgentVersionSummary[];
   tools: readonly ToolOption[];
   knowledgeBases: readonly KnowledgeBaseOption[];
+  mcpServers: readonly McpServerOption[];
   numbers: readonly PhoneNumberOption[];
   initialInboundPhoneNumberId: string | null;
   /** Registry ids of the providers this workspace has a credential for. */
@@ -150,6 +153,7 @@ export function AgentBuilder({
   versions,
   tools,
   knowledgeBases,
+  mcpServers,
   numbers,
   initialInboundPhoneNumberId,
   connectedProviders,
@@ -586,6 +590,15 @@ export function AgentBuilder({
 
               {activeSection === "tools" ? (
                 <ToolsTab
+                  webSearch={draft.config.webSearch}
+                  onWebSearchChange={(next) => setConfigField("webSearch", next)}
+                  searchProviderName={
+                    searchProviders.find((provider) => connected.has(provider.id))?.name ?? null
+                  }
+                  mcpServers={mcpServers}
+                  selectedMcpServerIds={draft.config.mcpServerIds}
+                  onMcpServersChange={(next) => setConfigField("mcpServerIds", [...next])}
+                  mcpServersError={errorFor("config.mcpServerIds")}
                   tools={tools}
                   knowledgeBases={knowledgeBases}
                   selectedToolIds={draft.config.toolIds}

@@ -12,8 +12,10 @@ import {
 } from "@voxai/core";
 import {
   durationMsForBytes,
+  guardedMcpTransport,
   type AudioChunk,
   type LlmAdapter,
+  type McpTransport,
   type MediaEvent,
   type MediaSession,
   type TranscriberSession,
@@ -46,11 +48,21 @@ import {
   systemPrompt,
   type Exchange,
 } from "./prompt.js";
-import { toolsForCall, type CallTool } from "./builtin-tools.js";
+import { toolsForCall, webSearchTool, type CallTool } from "./builtin-tools.js";
 import { takeSpeakable, toSpokenText } from "./speech-text.js";
+import { McpConnections } from "./mcp-connections.js";
+import { mcpToolsForCall } from "./mcp-tools.js";
+import { noToolSources, type ToolSources } from "./tool-sources.js";
 import type { CallProviders } from "./providers.js";
 import { guardedToolFetch } from "./tool-fetch.js";
-import { executeTool, parseToolArguments, toolDefinition, type ToolFetch } from "./tools.js";
+import {
+  executeTool,
+  parseToolArguments,
+  toolDefinition,
+  WEB_SEARCH_RESULTS,
+  type ToolFetch,
+  type ToolRuntime,
+} from "./tools.js";
 
 /**
  * The conversation loop: one live call, from first audio to final record.
@@ -187,6 +199,10 @@ export type SessionParams = {
   readonly signal: AbortSignal;
   /** Injected so tools are testable and so a call's own signal reaches them. */
   readonly fetch?: ToolFetch;
+  /** The web search key and MCP servers this call may use. None when absent. */
+  readonly toolSources?: ToolSources;
+  /** How the call reaches its MCP servers. Injected for tests; the guarded one otherwise. */
+  readonly mcpTransport?: McpTransport;
   /** How long a farewell or transfer message is given to play. Injected for tests. */
   readonly drainMs?: number;
 };
@@ -286,8 +302,22 @@ class Session {
   private language: LanguageTag;
   private hangup: { status: CallStatus; reason: HangupReason; message?: string } | null = null;
 
-  /** Every tool the model is offered: the workspace's, then the config's builtins. */
+  /**
+   * Every tool the model is offered: the workspace's, the config's builtins, web search
+   * when the workspace has a key, then the MCP servers' tools.
+   */
   private readonly tools: readonly CallTool[];
+  /** The call's MCP sessions, or null when the agent names no servers. */
+  private readonly mcp: McpConnections | null;
+  /**
+   * Whether any tool looks something up over the network, which takes long enough that
+   * the agent should say so first. The platform's own call controls do not.
+   */
+  private get hasLookupTools(): boolean {
+    return this.tools.some((tool) => tool.kind !== "builtin" || tool.builtin === "web_search");
+  }
+  /** What web search and MCP tools run through. */
+  private readonly toolRuntime: ToolRuntime;
   /** The carrier's live call id, from the stream's `start` frame. */
   private providerCallId: string | null = null;
   private transfer: TransferState = { state: "none" };
@@ -300,8 +330,29 @@ class Session {
 
   constructor(params: SessionParams) {
     this.params = params;
-    this.tools = toolsForCall(params.config, params.tools);
     this.language = params.config.primaryLanguage;
+
+    const sources = params.toolSources ?? noToolSources;
+    const ownTools = [
+      ...toolsForCall(params.config, params.tools),
+      ...(sources.webSearch === null ? [] : [webSearchTool]),
+    ];
+    this.tools = [
+      ...ownTools,
+      ...mcpToolsForCall(
+        sources.mcpServers,
+        ownTools.map((tool) => tool.name),
+      ),
+    ];
+    this.mcp =
+      sources.mcpServers.length === 0
+        ? null
+        : new McpConnections({
+            servers: sources.mcpServers,
+            transport: params.mcpTransport ?? guardedMcpTransport({ allowsPrivateNetworks: false }),
+            signal: params.signal,
+          });
+    this.toolRuntime = this.runtimeFor(sources);
 
     this.voice = new AgentVoice({
       callId: params.callId,
@@ -341,6 +392,25 @@ class Session {
     this.done = new Promise<void>((resolve) => {
       this.finished = resolve;
     });
+  }
+
+  /** Web search and MCP, bound to this call's key and connections. */
+  private runtimeFor(sources: ToolSources): ToolRuntime {
+    const runtime: { -readonly [Key in keyof ToolRuntime]: ToolRuntime[Key] } = {};
+    const search = sources.webSearch;
+    if (search !== null) {
+      runtime.webSearch = ({ query, timeoutMs, signal }) =>
+        search.adapter.search({
+          credentials: search.credentials,
+          query,
+          maxResults: WEB_SEARCH_RESULTS,
+          timeoutMs,
+          signal,
+        });
+    }
+    const mcp = this.mcp;
+    if (mcp !== null) runtime.mcp = (call) => mcp.callTool(call);
+    return runtime;
   }
 
   /** Milliseconds since the call's media stream opened. */
@@ -387,6 +457,9 @@ class Session {
     // its socket would then end a call the caller is still on.
     void this.pumpMedia();
     void this.pumpTranscripts();
+    // In the background: the handshakes finish while the greeting plays, so the first tool
+    // call does not pay for them.
+    this.mcp?.warm();
 
     this.armCallTimers();
     await this.greet();
@@ -987,7 +1060,7 @@ class Session {
     let sawFirstToken = false;
 
     const messages = buildMessages({
-      systemPrompt: `${spokenStyleRules(this.language, config.synthesizer.voiceGender)}\n\n${systemPrompt(
+      systemPrompt: `${spokenStyleRules(this.language, config.synthesizer.voiceGender, this.hasLookupTools)}\n\n${systemPrompt(
         {
           basePrompt: this.params.basePrompt,
           localizedPrompts: this.params.localizedPrompts,
@@ -1172,6 +1245,7 @@ class Session {
         toolArguments: args,
         config: this.params.config,
         variables: this.params.variables,
+        runtime: this.toolRuntime,
         // A caller that passes no fetch gets the safe default, private networks refused.
         fetch:
           this.params.fetch ?? guardedToolFetch({ outbound: { allowsPrivateNetworks: false } }),
@@ -1468,6 +1542,9 @@ class Session {
   private async teardown(): Promise<void> {
     this.clearTimers();
     await this.voice.close();
+    await this.safely("close the MCP sessions", async () => {
+      await this.mcp?.close();
+    });
     await this.safely("close the transcriber", async () => {
       await this.transcriber?.close();
     });

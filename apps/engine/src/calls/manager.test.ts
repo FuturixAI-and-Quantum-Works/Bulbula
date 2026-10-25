@@ -83,6 +83,12 @@ mock.module("../conversation/providers.js", {
   },
 });
 
+mock.module("../conversation/tool-sources.js", {
+  namedExports: {
+    loadToolSources: async () => ({ webSearch: null, mcpServers: [] }),
+  },
+});
+
 mock.module("../conversation/session.js", {
   namedExports: {
     runSession: (params: { readonly callId: string; readonly signal: AbortSignal }) =>

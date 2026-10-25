@@ -99,6 +99,13 @@
       "when": 1791970677379,
       "tag": "0013_knowledge_backends",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792925249133,
+      "tag": "0014_mcp_servers",
+      "breakpoints": true
     }
   ]
 }

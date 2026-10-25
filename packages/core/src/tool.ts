@@ -97,6 +97,8 @@ export const builtinToolKinds = [
   "switch_language",
   /** Retrieves from a knowledge base. */
   "search_knowledge",
+  /** Searches the web through the workspace's search provider. */
+  "web_search",
 ] as const;
 
 export const builtinToolKindSchema = z.enum(builtinToolKinds);
@@ -229,6 +231,36 @@ export const transferCallToolDefinition: BuiltinToolDefinition = {
       },
     },
     required: ["reason"],
+    additionalProperties: false,
+  },
+};
+
+/**
+ * The web search tool, offered when the agent's config turns `webSearch` on.
+ *
+ * The description steers the model away from searching for what it already knows or
+ * what the prompt answers, because every search is a second or more of the caller
+ * waiting. The query is asked for in the language the results are likeliest to be in,
+ * which for most facts is English even on a Hindi call.
+ */
+export const webSearchToolDefinition: BuiltinToolDefinition = {
+  name: "web_search",
+  description:
+    "Search the web for current or specific facts you do not know and your instructions do " +
+    "not cover, such as news, prices, opening hours or a company's details. Each search " +
+    "takes a moment, so say a few words to the caller first, and do not search for things " +
+    "you already know.",
+  parameters: {
+    type: "object",
+    properties: {
+      query: {
+        type: "string",
+        description:
+          "What to search for, as a short search-engine query. Use English unless the topic " +
+          "is local to another language.",
+      },
+    },
+    required: ["query"],
     additionalProperties: false,
   },
 };

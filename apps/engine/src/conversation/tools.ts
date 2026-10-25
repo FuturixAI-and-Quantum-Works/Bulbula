@@ -4,12 +4,18 @@ import {
   type AgentConfig,
   type AppError,
   type JsonValue,
+  type Result,
   type ToolInvocation,
   type TransferConfig,
 } from "@voxai/core";
-import type { LlmToolDefinition } from "@voxai/providers";
+import type { LlmToolDefinition, McpToolResult, WebSearchResult } from "@voxai/providers";
 import { z } from "zod";
-import { builtinTools, type CallBuiltinTool, type CallTool } from "./builtin-tools.js";
+import {
+  builtinTools,
+  type CallBuiltinTool,
+  type CallTool,
+  type McpCallTool,
+} from "./builtin-tools.js";
 import { resolveRequest, templateValues } from "./tool-template.js";
 
 /**
@@ -142,6 +148,45 @@ function failureContent(toolName: string, reason: string): string {
   return `The ${toolName} tool failed: ${reason}`;
 }
 
+/**
+ * What the network tools other than HTTP run through, injected by the session so they are
+ * testable and so a call's own connections and keys are used. Absent on a call whose agent
+ * has neither turned on, where such a tool is never offered.
+ */
+export type ToolRuntime = {
+  readonly webSearch?: (params: {
+    readonly query: string;
+    readonly timeoutMs: number;
+    readonly signal: AbortSignal;
+  }) => Promise<Result<readonly WebSearchResult[]>>;
+  readonly mcp?: (params: {
+    readonly serverId: string;
+    readonly name: string;
+    readonly args: Readonly<Record<string, JsonValue>>;
+    readonly timeoutMs: number;
+    readonly signal: AbortSignal;
+  }) => Promise<Result<McpToolResult>>;
+};
+
+/**
+ * How long an MCP tool may take: the same ceiling an HTTP tool has, for the same reason —
+ * the caller is listening to silence.
+ */
+const MCP_TOOL_TIMEOUT_MS = 8_000;
+
+/** How long a web search may take. Searches are fast or broken; past this they are broken. */
+const WEB_SEARCH_TIMEOUT_MS = 5_000;
+
+/** Results per search. Three is plenty to answer from, and each one is read in full. */
+export const WEB_SEARCH_RESULTS = 3;
+
+/**
+ * The most of a tool's result the model is given. A server may return a whole document,
+ * and the model reads every character before it can speak, so a long result is seconds of
+ * silence for detail no caller will hear.
+ */
+const MAX_RESULT_CHARACTERS = 3_000;
+
 export type ExecuteToolParams = {
   readonly tool: CallTool;
   readonly toolArguments: Readonly<Record<string, JsonValue>>;
@@ -157,6 +202,8 @@ export type ExecuteToolParams = {
   readonly signal: AbortSignal;
   /** Injected so a test asserts durations exactly rather than sleeping. */
   readonly now?: () => number;
+  /** Web search and MCP, for a call that offers them. */
+  readonly runtime?: ToolRuntime;
 };
 
 /**
@@ -171,6 +218,21 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
   const clock = params.now ?? Date.now;
   const startedAtMs = clock();
   const { tool, toolArguments } = params;
+
+  if (tool.kind === "mcp") {
+    return executeMcp({
+      tool,
+      toolArguments,
+      runtime: params.runtime,
+      signal: params.signal,
+      clock,
+    });
+  }
+
+  const search = params.runtime?.webSearch;
+  if (tool.kind === "builtin" && tool.builtin === "web_search" && search !== undefined) {
+    return executeWebSearch({ tool, toolArguments, search, signal: params.signal, clock });
+  }
 
   if (tool.kind === "builtin") {
     return executeBuiltin(tool, toolArguments, params.config, clock() - startedAtMs);
@@ -341,6 +403,157 @@ function invocationFor(params: {
     invocation.errorMessage = params.errorMessage.slice(0, 1000);
   }
   return invocation;
+}
+
+/** A result cut to what the model should read, marked so it knows there was more. */
+function capped(text: string): string {
+  return text.length <= MAX_RESULT_CHARACTERS
+    ? text
+    : `${text.slice(0, MAX_RESULT_CHARACTERS)}… (cut short)`;
+}
+
+/** A failed lookup, as both the transcript and the model see it. */
+function failedLookup(params: {
+  readonly tool: CallTool;
+  readonly toolArguments: Readonly<Record<string, JsonValue>>;
+  readonly durationMs: number;
+  readonly reason: string;
+}): ToolExecution {
+  return {
+    invocation: invocationFor({
+      toolName: params.tool.name,
+      toolArguments: params.toolArguments,
+      durationMs: params.durationMs,
+      errorMessage: params.reason,
+    }),
+    outcome: { kind: "result", content: failureContent(params.tool.name, params.reason) },
+  };
+}
+
+/**
+ * Calls a tool on an MCP server.
+ *
+ * A server's own failure (`isError`) is handed to the model as the tool failing, with the
+ * server's text, which usually says why: "order not found" is something the agent can tell
+ * the caller.
+ */
+async function executeMcp(params: {
+  readonly tool: McpCallTool;
+  readonly toolArguments: Readonly<Record<string, JsonValue>>;
+  readonly runtime: ToolRuntime | undefined;
+  readonly signal: AbortSignal;
+  readonly clock: () => number;
+}): Promise<ToolExecution> {
+  const { tool, toolArguments, clock } = params;
+  const startedAtMs = clock();
+  const mcp = params.runtime?.mcp;
+  if (mcp === undefined) {
+    return failedLookup({
+      tool,
+      toolArguments,
+      durationMs: 0,
+      reason: "its server is not connected",
+    });
+  }
+
+  const called = await mcp({
+    serverId: tool.serverId,
+    name: tool.remoteName,
+    args: toolArguments,
+    timeoutMs: MCP_TOOL_TIMEOUT_MS,
+    signal: params.signal,
+  });
+  const durationMs = clock() - startedAtMs;
+
+  if (!called.ok) {
+    return failedLookup({ tool, toolArguments, durationMs, reason: called.error.message });
+  }
+  if (called.value.isError) {
+    return failedLookup({
+      tool,
+      toolArguments,
+      durationMs,
+      reason: summarise(called.value.text) || "the server reported an error",
+    });
+  }
+
+  const content = capped(
+    called.value.text === "" ? "The tool returned nothing." : called.value.text,
+  );
+  return {
+    invocation: invocationFor({
+      toolName: tool.name,
+      toolArguments,
+      durationMs,
+      result: asJsonValue(content),
+    }),
+    outcome: { kind: "result", content },
+  };
+}
+
+/**
+ * Searches the web.
+ *
+ * The results go to the model as a short numbered list rather than JSON, because the model
+ * reads them to speak from them, and a list of titles, dates and snippets is the least it
+ * needs to do that.
+ */
+async function executeWebSearch(params: {
+  readonly tool: CallTool;
+  readonly toolArguments: Readonly<Record<string, JsonValue>>;
+  readonly search: NonNullable<ToolRuntime["webSearch"]>;
+  readonly signal: AbortSignal;
+  readonly clock: () => number;
+}): Promise<ToolExecution> {
+  const { tool, toolArguments, clock } = params;
+  const startedAtMs = clock();
+
+  const query = z.string().trim().min(1).safeParse(toolArguments["query"]);
+  if (!query.success) {
+    return failedLookup({
+      tool,
+      toolArguments,
+      durationMs: 0,
+      reason: "no search query was given",
+    });
+  }
+
+  const found = await params.search({
+    query: query.data,
+    timeoutMs: WEB_SEARCH_TIMEOUT_MS,
+    signal: params.signal,
+  });
+  const durationMs = clock() - startedAtMs;
+  if (!found.ok) {
+    return failedLookup({ tool, toolArguments, durationMs, reason: found.error.message });
+  }
+
+  const content =
+    found.value.length === 0
+      ? "The search found nothing. Say you could not find it rather than guessing."
+      : capped(
+          found.value
+            .map((result, index) => {
+              const date =
+                result.publishedDate === undefined ? "" : ` (${result.publishedDate.slice(0, 10)})`;
+              return `${index + 1}. ${result.title}${date}: ${result.snippet}`;
+            })
+            .join("\n"),
+        );
+
+  return {
+    invocation: invocationFor({
+      toolName: tool.name,
+      toolArguments,
+      durationMs,
+      result: found.value.map((result) => ({
+        title: result.title,
+        url: result.url,
+        snippet: result.snippet,
+      })),
+    }),
+    outcome: { kind: "result", content },
+  };
 }
 
 /**

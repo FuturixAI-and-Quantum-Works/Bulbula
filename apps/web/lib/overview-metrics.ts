@@ -494,12 +494,15 @@ export type SetupStep = {
 };
 
 /**
- * The kinds a workspace needs before it can place a call. A knowledge provider is not one
- * of them: knowledge bases are optional, and the built-in store needs no provider at all.
+ * The kinds a workspace needs before it can place a call. Knowledge and search providers
+ * are not among them: knowledge bases are optional and the built-in store needs no
+ * provider, and web search is a tool an agent may turn on.
  */
-type RequiredKind = Exclude<ProviderKind, "knowledge">;
+type RequiredKind = Exclude<ProviderKind, "knowledge" | "search">;
 
-const REQUIRED_KINDS = providerKinds.filter((kind): kind is RequiredKind => kind !== "knowledge");
+const REQUIRED_KINDS = providerKinds.filter(
+  (kind): kind is RequiredKind => kind !== "knowledge" && kind !== "search",
+);
 
 const KIND_NAME = {
   stt: "transcription",

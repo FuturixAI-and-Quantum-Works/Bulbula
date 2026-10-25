@@ -78,6 +78,7 @@ export function systemPrompt(params: {
 export function spokenStyleRules(
   language: LanguageTag,
   voiceGender?: AgentConfig["synthesizer"]["voiceGender"],
+  hasLookupTools = false,
 ): string {
   const rules = [
     "You are on a live phone call. Everything you write is spoken aloud by a voice.",
@@ -99,6 +100,14 @@ export function spokenStyleRules(
   } else if (voiceGender === "male") {
     rules.push(
       "- Your voice is a man's. Use masculine forms for yourself, for example in Hindi «मैं बता सकता हूँ» and «मैं कर रहा हूँ».",
+    );
+  }
+
+  // A lookup takes a second or more. Said aloud first, it is the agent checking; unsaid,
+  // it is dead air the caller fills with "hello?".
+  if (hasLookupTools) {
+    rules.push(
+      '- Before using a tool that looks something up, say a short phrase such as "one moment, let me check" in the caller\'s language, then use it. Afterwards give the answer in a sentence or two, not the whole result.',
     );
   }
 

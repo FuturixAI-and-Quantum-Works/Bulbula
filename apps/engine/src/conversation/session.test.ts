@@ -20,6 +20,7 @@ import type {
 } from "@voxai/providers";
 import type { TurnRecord } from "../store/call.js";
 import type { CallControl, SessionOutcome } from "./session.js";
+import type { ToolSources } from "./tool-sources.js";
 
 /**
  * The conversation loop driven end to end with a scripted model and fake carrier.
@@ -118,6 +119,8 @@ function fakeCall(params: {
    * then throws as a real response body does when its request is aborted.
    */
   readonly holdFirstReplyOpen?: boolean;
+  /** Web search and MCP servers for the call. None when absent. */
+  readonly toolSources?: ToolSources;
 }) {
   const media = channel<MediaEvent>();
   const endStream = () => media.push({ type: "stop" });
@@ -249,6 +252,7 @@ function fakeCall(params: {
     },
     signal: new AbortController().signal,
     drainMs: 0,
+    toolSources: params.toolSources ?? { webSearch: null, mcpServers: [] },
   });
 
   media.push({
@@ -734,6 +738,72 @@ test("the voice's gender reaches the model as a grammar rule", async () => {
 
   const system = call.requests[0]?.messages[0];
   assert.match(system?.role === "system" ? system.content : "", /Use feminine forms for yourself/);
+});
+
+test("with a search key the agent is offered web_search, and its results reach the next reply", async () => {
+  const queries: string[] = [];
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Ek second, main dekhti hoon. " },
+        toolCall("web_search", { query: "Mumbai weather today" }),
+        done,
+      ],
+      [
+        { type: "text_delta", text: "Aaj Mumbai mein baarish hai." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    toolSources: {
+      mcpServers: [],
+      webSearch: {
+        credentials: { apiKey: "exa-key" },
+        adapter: {
+          providerId: "exa",
+          search: async ({ query }) => {
+            queries.push(query);
+            return ok([
+              { title: "Weather", url: "https://w.example", snippet: "Heavy rain in Mumbai." },
+            ]);
+          },
+        },
+      },
+    },
+  });
+
+  call.say("Mumbai ka mausam kaisa hai?");
+  await until(() => call.requests.length === 2, "the model to answer with the results");
+  await until(
+    () => call.timeline.some((entry) => entry.endsWith("Aaj Mumbai mein baarish hai.")),
+    "the answer",
+  );
+  call.endStream();
+  await call.outcome;
+
+  assert.ok(call.requests[0]?.tools?.some((tool) => tool.name === "web_search"));
+  assert.deepEqual(queries, ["Mumbai weather today"]);
+  const result = call.requests[1]?.messages.find((message) => message.role === "tool");
+  assert.equal(result?.role === "tool" ? result.content : "", "1. Weather: Heavy rain in Mumbai.");
+  assert.equal(
+    call.timeline[0],
+    "say: Ek second, main dekhti hoon.",
+    "the agent spoke before searching",
+  );
+  const system = call.requests[0]?.messages[0];
+  assert.match(system?.role === "system" ? system.content : "", /one moment, let me check/);
+});
+
+test("without a search key no web_search is offered, even with search turned on", async () => {
+  const call = fakeCall({
+    config: { ...withConversation({ allowModelHangup: false }), webSearch: true },
+    replies: [[{ type: "done", reason: "stop" }]],
+  });
+  call.say("Hello");
+  await until(() => call.requests.length === 1, "the model to be asked");
+  call.endStream();
+  await call.outcome;
+  assert.equal(call.requests[0]?.tools, undefined);
 });
 
 test("once the reply has been heard, the caller's next words are a turn", async () => {

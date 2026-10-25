@@ -69,7 +69,7 @@ export type AudioProfile = {
 
 // ------------------------------------------------------------ provider kinds
 
-export const providerKinds = ["stt", "llm", "tts", "telephony", "knowledge"] as const;
+export const providerKinds = ["stt", "llm", "tts", "telephony", "knowledge", "search"] as const;
 export type ProviderKind = (typeof providerKinds)[number];
 
 type ProviderBase = {
@@ -869,10 +869,31 @@ export const knowledgeProviders = [
 
 export type KnowledgeProviderId = (typeof knowledgeProviders)[number]["id"];
 
+// ------------------------------------------------------------------- search
+
+/**
+ * A web search API an agent can look things up with mid-call, when its config turns
+ * `webSearch` on. One per workspace is enough: the agent does not choose between them.
+ */
+export type SearchProvider = ProviderBase & { readonly kind: "search" };
+
+export const searchProviders = [
+  {
+    kind: "search",
+    id: "exa",
+    name: "Exa",
+    runnable: true,
+    credentials: [apiKeyField],
+    docsUrl: "https://dashboard.exa.ai/api-keys",
+  },
+] as const satisfies readonly SearchProvider[];
+
+export type SearchProviderId = (typeof searchProviders)[number]["id"];
+
 // ------------------------------------------------------------------ lookups
 
 export type Provider =
-  SttProvider | LlmProvider | TtsProvider | TelephonyProvider | KnowledgeProvider;
+  SttProvider | LlmProvider | TtsProvider | TelephonyProvider | KnowledgeProvider | SearchProvider;
 
 /** Every provider, keyed by kind then id, for a single lookup from config. */
 export const providers = {
@@ -881,6 +902,7 @@ export const providers = {
   tts: ttsProviders,
   telephony: telephonyProviders,
   knowledge: knowledgeProviders,
+  search: searchProviders,
 } satisfies Record<ProviderKind, readonly Provider[]>;
 
 /** Every provider id in one flat list, for a settings page that lists all of them. */
@@ -890,6 +912,7 @@ export const allProviders: readonly Provider[] = [
   ...ttsProviders,
   ...telephonyProviders,
   ...knowledgeProviders,
+  ...searchProviders,
 ];
 
 /**
@@ -915,10 +938,16 @@ export type RunnableLlmProviderId = RunnableIdOf<typeof llmProviders>;
 export type RunnableTtsProviderId = RunnableIdOf<typeof ttsProviders>;
 export type RunnableTelephonyProviderId = RunnableIdOf<typeof telephonyProviders>;
 export type RunnableKnowledgeProviderId = RunnableIdOf<typeof knowledgeProviders>;
+export type RunnableSearchProviderId = RunnableIdOf<typeof searchProviders>;
 
 /** Every provider id in the catalogue, of any kind. */
 export type ProviderId =
-  SttProviderId | LlmProviderId | TtsProviderId | TelephonyProviderId | KnowledgeProviderId;
+  | SttProviderId
+  | LlmProviderId
+  | TtsProviderId
+  | TelephonyProviderId
+  | KnowledgeProviderId
+  | SearchProviderId;
 
 /** The runnable ids of each kind, for a table keyed by kind and then by id. */
 export type RunnableProviderIds = {
@@ -927,6 +956,7 @@ export type RunnableProviderIds = {
   readonly tts: RunnableTtsProviderId;
   readonly telephony: RunnableTelephonyProviderId;
   readonly knowledge: RunnableKnowledgeProviderId;
+  readonly search: RunnableSearchProviderId;
 };
 
 /**
@@ -965,6 +995,7 @@ export const llmProviderIdSchema = z.enum(idsOf(llmProviders));
 export const ttsProviderIdSchema = z.enum(idsOf(ttsProviders));
 export const telephonyProviderIdSchema = z.enum(idsOf(telephonyProviders));
 export const knowledgeProviderIdSchema = z.enum(idsOf(knowledgeProviders));
+export const searchProviderIdSchema = z.enum(idsOf(searchProviders));
 export const providerKindSchema = z.enum(providerKinds);
 export const audioEncodingSchema = z.enum(audioEncodings);
 

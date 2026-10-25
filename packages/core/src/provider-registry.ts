@@ -696,6 +696,26 @@ export const telephonyProviders = [
   },
   {
     kind: "telephony",
+    id: "vobiz",
+    name: "Vobiz",
+    runnable: true,
+    // Plivo's stream protocol, asked for the same 8kHz linear16.
+    audio: { encoding: "linear16", sampleRate: 8000 },
+    callTransfer: true,
+    dtmf: true,
+    credentials: [
+      {
+        key: "authId",
+        label: "Auth ID",
+        secret: false,
+        hint: "Starts with MA_. In the Vobiz console under API Credentials.",
+      },
+      { key: "authToken", label: "Auth token", secret: true },
+    ],
+    docsUrl: "https://console.vobiz.ai",
+  },
+  {
+    kind: "telephony",
     id: "exotel",
     name: "Exotel",
     runnable: true,

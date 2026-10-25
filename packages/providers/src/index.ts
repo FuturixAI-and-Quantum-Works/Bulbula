@@ -193,10 +193,14 @@ export {
 export {
   engineOrigin,
   matchMediaStreamPath,
+  matchOutboundAnswerPath,
   matchTelephonyWebhookPath,
+  matchXmlTransferPath,
   mediaStreamUrl,
+  outboundAnswerUrl,
   plivoTransferPath,
   telephonyWebhookUrl,
+  type OutboundAnswerRoute,
   type TelephonyWebhookKind,
   type TelephonyWebhookRoute,
 } from "./telephony/routes";
@@ -211,6 +215,7 @@ export {
 export { exotelAdapter } from "./telephony/exotel";
 export { vonageAdapter } from "./telephony/vonage";
 export { plivoAdapter, plivoTransferXml } from "./telephony/plivo";
+export { vobizAdapter } from "./telephony/vobiz";
 export { telnyxAdapter } from "./telephony/telnyx";
 export { twilioAdapter } from "./telephony/twilio";
 export { webAdapter } from "./telephony/web";

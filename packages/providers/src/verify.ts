@@ -35,6 +35,7 @@ import { exotelCredentialProbe } from "./telephony/exotel";
 import { plivoCredentialProbe } from "./telephony/plivo";
 import { telnyxCredentialProbe } from "./telephony/telnyx";
 import { twilioCredentialProbe } from "./telephony/twilio";
+import { vobizCredentialProbe } from "./telephony/vobiz";
 import { vonageCredentialProbe } from "./telephony/vonage";
 import { cartesiaCredentialProbe } from "./tts/cartesia";
 import { deepgramCredentialProbe } from "./tts/deepgram";
@@ -122,6 +123,7 @@ const probes = {
   telephony: {
     twilio: twilioCredentialProbe,
     plivo: plivoCredentialProbe,
+    vobiz: vobizCredentialProbe,
     telnyx: telnyxCredentialProbe,
     exotel: exotelCredentialProbe,
     vonage: vonageCredentialProbe,

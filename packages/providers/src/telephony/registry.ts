@@ -5,6 +5,7 @@ import { plivoAdapter } from "./plivo";
 import { telnyxAdapter } from "./telnyx";
 import type { TelephonyAdapter } from "./types";
 import { twilioAdapter } from "./twilio";
+import { vobizAdapter } from "./vobiz";
 import { vonageAdapter } from "./vonage";
 import { webAdapter } from "./web";
 
@@ -28,6 +29,7 @@ import { webAdapter } from "./web";
 export const telephonyAdapters = {
   twilio: twilioAdapter,
   plivo: plivoAdapter,
+  vobiz: vobizAdapter,
   telnyx: telnyxAdapter,
   exotel: exotelAdapter,
   vonage: vonageAdapter,

@@ -291,6 +291,8 @@ export function recordingRequestHeaders(params: {
   switch (authorization.value.kind) {
     case "header":
       return ok({ authorization: authorization.value.authorization });
+    case "headers":
+      return ok(authorization.value.headers);
     case "anonymous":
       return ok({});
   }

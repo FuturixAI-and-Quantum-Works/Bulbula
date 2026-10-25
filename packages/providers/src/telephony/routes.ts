@@ -46,11 +46,62 @@ export function matchTelephonyWebhookPath(path: string): TelephonyWebhookRoute |
 }
 
 /** The path a carrier fetches transfer instructions from, for carriers that redirect by URL. */
-export const plivoTransferPath = "/telephony/plivo/transfer";
+export function xmlTransferPath(provider: string): string {
+  return `/telephony/${encodeURIComponent(provider)}/transfer`;
+}
+
+export const plivoTransferPath = xmlTransferPath("plivo");
+
+export function xmlTransferUrl(
+  origin: string,
+  provider: string,
+  to: string,
+  mode: "warm" | "cold",
+): string {
+  const query = new URLSearchParams({ to, mode });
+  return `${engineOrigin(origin)}${xmlTransferPath(provider)}?${query.toString()}`;
+}
 
 export function plivoTransferUrl(origin: string, to: string, mode: "warm" | "cold"): string {
-  const query = new URLSearchParams({ to, mode });
-  return `${engineOrigin(origin)}${plivoTransferPath}?${query.toString()}`;
+  return xmlTransferUrl(origin, "plivo", to, mode);
+}
+
+const transferPathPattern = /^\/telephony\/([A-Za-z0-9_-]+)\/transfer$/;
+
+/** The carrier a transfer path names, or null when the path is not one. */
+export function matchXmlTransferPath(path: string): string | null {
+  return transferPathPattern.exec(path)?.[1] ?? null;
+}
+
+/**
+ * Where a carrier that asks for instructions when an outbound call is answered fetches
+ * them: Plivo and Vobiz take a URL that must return XML, and cannot be handed the media
+ * socket's address directly. The call's media token rides in the path, as on the socket,
+ * so only the carrier we dialled through can learn the socket's URL from it.
+ */
+export function outboundAnswerUrl(
+  origin: string,
+  provider: string,
+  callId: string,
+  token: string,
+): string {
+  return `${engineOrigin(origin)}/telephony/${encodeURIComponent(provider)}/answer/${encodeURIComponent(callId)}/${encodeURIComponent(token)}`;
+}
+
+export type OutboundAnswerRoute = {
+  readonly provider: string;
+  readonly callId: string;
+  readonly token: string;
+};
+
+const answerPathPattern =
+  /^\/telephony\/([A-Za-z0-9_-]+)\/answer\/([A-Za-z0-9-]+)\/([A-Za-z0-9._~-]+)$/;
+
+export function matchOutboundAnswerPath(path: string): OutboundAnswerRoute | null {
+  const match = answerPathPattern.exec(path);
+  const [, provider, callId, token] = match ?? [];
+  if (provider === undefined || callId === undefined || token === undefined) return null;
+  return { provider, callId, token };
 }
 
 /**

@@ -14,6 +14,7 @@ import { getCredential } from "@voxai/db";
 import type { z } from "zod";
 import {
   mediaStreamUrl,
+  outboundAnswerUrl,
   telephonyFor,
   telephonyWebhookUrl,
   type MediaSession,
@@ -334,6 +335,7 @@ export function createCallSetup(deps: {
         from: fromNumber,
         credentials: credentials.value,
         streamUrl: mediaStreamUrl(env.PUBLIC_ENGINE_URL, created.value.callId, token),
+        answerUrl: outboundAnswerUrl(env.PUBLIC_ENGINE_URL, provider, created.value.callId, token),
         statusCallbackUrl: telephonyWebhookUrl(env.PUBLIC_ENGINE_URL, provider, "status"),
         // The provider enforces its own ceiling as a backstop, "so a bug in our engine must
         // not be able to hold a line open indefinitely."

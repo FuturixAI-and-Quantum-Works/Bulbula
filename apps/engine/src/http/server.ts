@@ -16,10 +16,13 @@ import {
 } from "@voxai/core";
 import {
   matchMediaStreamPath,
+  matchOutboundAnswerPath,
   matchTelephonyWebhookPath,
-  plivoTransferPath,
+  matchXmlTransferPath,
+  mediaStreamUrl,
   plivoTransferXml,
   telephonyFor,
+  type OutboundAnswerRoute,
 } from "@voxai/providers";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
@@ -28,7 +31,7 @@ import type { CallSetup, MediaRefusal } from "../calls/setup.js";
 import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
 import { bridgeMediaSocket } from "../media/socket.js";
-import { isInternalCaller } from "../secrets.js";
+import { isInternalCaller, verifyMediaToken } from "../secrets.js";
 import { testTool, toolTestRequestSchema, type ToolTestResult } from "../conversation/tool-test.js";
 import { flattenHeaders, publicUrlFor, readBody } from "./body.js";
 import { receiveWebhook, type WebhookIntakeStore } from "./webhook-intake.js";
@@ -212,8 +215,15 @@ async function handleRequest(params: {
     return;
   }
 
-  if (request.method === "GET" && path === plivoTransferPath) {
+  const transferProvider = request.method === "GET" ? matchXmlTransferPath(path) : null;
+  if (transferProvider !== null && xmlTransferProviders.has(transferProvider)) {
     handlePlivoTransfer(url, response);
+    return;
+  }
+
+  const answer = matchOutboundAnswerPath(path);
+  if ((request.method === "POST" || request.method === "GET") && answer !== null) {
+    await handleOutboundAnswer({ env, request, response, route: answer });
     return;
   }
 
@@ -374,6 +384,61 @@ function handlePlivoTransfer(url: URL, response: ServerResponse): void {
 }
 
 const transferModeSchema = z.enum(transferModes);
+
+/** The carriers that transfer by fetching a `<Dial>` from the engine. */
+const xmlTransferProviders: ReadonlySet<string> = new Set(["plivo", "vobiz"]);
+
+/**
+ * Serves the XML that starts an outbound call's media stream, for carriers that fetch
+ * instructions when the call is answered (Plivo, Vobiz).
+ *
+ * The path carries the call's media token, checked here exactly as the socket checks it,
+ * so the XML, which names the socket's URL with that token, goes only to whoever already
+ * holds it: the carrier this call was dialled through.
+ */
+async function handleOutboundAnswer(params: {
+  readonly env: Env;
+  readonly request: IncomingMessage;
+  readonly response: ServerResponse;
+  readonly route: OutboundAnswerRoute;
+}): Promise<void> {
+  const { env, request, response, route } = params;
+  // Drained so the carrier's POST completes; its fields are not needed.
+  await readBody(request);
+
+  const verified = verifyMediaToken({
+    masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
+    callId: route.callId,
+    token: route.token,
+  });
+  const adapter = telephonyFor(route.provider);
+  if (!verified.ok || adapter === undefined) {
+    sendError(
+      response,
+      appError("forbidden", "This answer URL is not valid for any call.", { retryable: false }),
+    );
+    return;
+  }
+
+  const answer = await adapter.answerIncoming({
+    providerCallId: "",
+    streamUrl: mediaStreamUrl(env.PUBLIC_ENGINE_URL, route.callId, route.token),
+    credentials: {},
+  });
+  if (!answer.ok || answer.value.kind !== "respond") {
+    sendError(
+      response,
+      answer.ok
+        ? appError("invalid_state", "This carrier does not fetch its stream from a URL.", {
+            retryable: false,
+          })
+        : answer.error,
+    );
+    return;
+  }
+  response.writeHead(200, { "content-type": answer.value.contentType });
+  response.end(answer.value.body);
+}
 
 /**
  * The webhook's parameters as text: the body for a POST, the query string for a GET.

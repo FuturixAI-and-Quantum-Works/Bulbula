@@ -10,6 +10,7 @@ import type {
   createInboundCall,
   findCallWorkspace,
 } from "../store/call.js";
+import { issueMediaToken } from "../secrets.js";
 import type { EngineCalls } from "./server.js";
 import type { WebhookIntakeStore } from "./webhook-intake.js";
 
@@ -478,6 +479,47 @@ test("the Plivo transfer endpoint refuses a destination that is not a phone numb
   await response.body?.cancel();
 
   assert.equal(response.status, 400);
+});
+
+test("the Vobiz transfer endpoint is served like Plivo's", async () => {
+  const response = await fetch(`${baseUrl}/telephony/vobiz/transfer?to=%2B918766315644&mode=cold`);
+  const xml = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.match(xml, /<Dial><Number>\+918766315644<\/Number><\/Dial>/);
+});
+
+test("an outbound Vobiz call's answer URL serves the stream XML for that call's socket", async () => {
+  const outboundCallId = "6f1c2d3e-4a5b-4c6d-8e7f-901234567890";
+  const token = issueMediaToken({
+    masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
+    callId: outboundCallId,
+  });
+  const response = await fetch(
+    `${baseUrl}/telephony/vobiz/answer/${outboundCallId}/${encodeURIComponent(token)}`,
+    { method: "POST", body: "CallUUID=c-1&Event=StartApp" },
+  );
+  const xml = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.match(xml, /<Stream bidirectional="true" keepCallAlive="true"/);
+  assert.ok(
+    xml.includes(`wss://engine.voxai.test/media/${outboundCallId}/${encodeURIComponent(token)}`),
+  );
+});
+
+test("an answer URL with a token for another call serves nothing", async () => {
+  const token = issueMediaToken({
+    masterKey: env.CREDENTIAL_ENCRYPTION_KEY,
+    callId: "11111111-1111-4111-8111-111111111111",
+  });
+  const response = await fetch(
+    `${baseUrl}/telephony/vobiz/answer/22222222-2222-4222-8222-222222222222/${encodeURIComponent(token)}`,
+    { method: "POST" },
+  );
+  await response.body?.cancel();
+
+  assert.equal(response.status, 403);
 });
 
 test("a Twilio inbound call still routes by its form-encoded To", async () => {

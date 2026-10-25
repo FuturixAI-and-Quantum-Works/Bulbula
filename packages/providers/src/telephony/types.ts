@@ -32,6 +32,11 @@ export type PlaceCallParams = {
    * attaching to a call by guessing the URL.
    */
   readonly streamUrl: string;
+  /**
+   * Where a carrier that fetches instructions on answer (Plivo, Vobiz) gets the XML that
+   * starts the media stream. Carriers that take the stream URL on the dial ignore it.
+   */
+  readonly answerUrl?: string;
   /** Where the provider should POST status changes. */
   readonly statusCallbackUrl: string;
   /**
@@ -183,7 +188,10 @@ export type IncomingCallAnswer =
  * credentials must not travel anywhere else.
  */
 export type RecordingAuthorization =
-  { readonly kind: "header"; readonly authorization: string } | { readonly kind: "anonymous" };
+  | { readonly kind: "header"; readonly authorization: string }
+  /** Several headers, for a carrier whose credentials are not one `Authorization` value. */
+  | { readonly kind: "headers"; readonly headers: Readonly<Record<string, string>> }
+  | { readonly kind: "anonymous" };
 
 /**
  * Which workspace an unverified webhook concerns, read before its signature can be

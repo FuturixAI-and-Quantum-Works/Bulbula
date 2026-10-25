@@ -11,11 +11,14 @@ import {
   DtmfKeypad,
   Heading,
   LiveWaveform,
+  MessageBubble,
   Row,
+  ShimmeringText,
   Stack,
   Text,
   TranscriptTurn,
   TranscriptView,
+  VoiceBar,
   VoiceOrb,
   WaveformScrubber,
   type AgentState,
@@ -54,6 +57,7 @@ const agentStates = ["idle", "listening", "thinking", "talking"] as const;
 
 export default function VoiceGalleryPage() {
   const [level, setLevel] = useState(0.3);
+  const [voiceBarMuted, setVoiceBarMuted] = useState(false);
   const [state, setState] = useState<AgentState>("listening");
   const [currentTime, setCurrentTime] = useState(42);
   const [pressed, setPressed] = useState<string[]>([]);
@@ -236,6 +240,72 @@ export default function VoiceGalleryPage() {
               />
             </TranscriptView>
           </Card>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
+          <Heading level={2}>Voice bar</Heading>
+          <Text size="sm" tone="muted">
+            One control for a call: idle, connecting, live, and muted. The keyboard button turns
+            into a chevron and opens a text box when the call is live.
+          </Text>
+          <Row gap="lg" align="start" wrap>
+            <Box className="w-full max-w-sm">
+              <VoiceBar
+                phase="idle"
+                label="Order support"
+                isMuted={false}
+                onToggleMute={() => undefined}
+                onToggleCall={() => undefined}
+                onSendText={() => undefined}
+              />
+            </Box>
+            <Box className="w-full max-w-sm">
+              <VoiceBar
+                phase="connecting"
+                label="Order support"
+                isMuted={false}
+                onToggleMute={() => undefined}
+                onToggleCall={() => undefined}
+                onSendText={() => undefined}
+              />
+            </Box>
+            <Box className="w-full max-w-sm">
+              <VoiceBar
+                phase="live"
+                label="Order support"
+                isMuted={voiceBarMuted}
+                onToggleMute={() => setVoiceBarMuted((muted) => !muted)}
+                onToggleCall={() => undefined}
+                onSendText={() => undefined}
+              />
+            </Box>
+          </Row>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
+          <Heading level={2}>Shimmering text and messages</Heading>
+          <Row gap="xl" wrap align="center">
+            <Text size="lg">
+              <ShimmeringText>Connecting…</ShimmeringText>
+            </Text>
+            <Text size="lg">
+              <ShimmeringText>Checking availability…</ShimmeringText>
+            </Text>
+          </Row>
+          <Stack gap="sm" className="max-w-xl">
+            <MessageBubble role="agent" avatar="OS">
+              Hello, this is Order support. How can I help?
+            </MessageBubble>
+            <MessageBubble role="user">Where is my order? It was due on Monday.</MessageBubble>
+            <MessageBubble role="agent" avatar="OS" variant="flat">
+              Let me check that for you. It shipped on Monday and is due on Thursday. I can text you
+              the tracking link now if you like.
+            </MessageBubble>
+          </Stack>
         </Stack>
 
         <Divider />

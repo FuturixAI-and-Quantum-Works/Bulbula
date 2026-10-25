@@ -1,13 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  Call02Icon,
-  CallEnd01Icon,
-  InformationCircleIcon,
-  Mic01Icon,
-  MicOff01Icon,
-} from "@hugeicons/core-free-icons";
+import { Call02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons";
 import type { TurnLatency } from "@voxai/core";
 import {
   AgentStateIndicator,
@@ -18,12 +12,13 @@ import {
   Card,
   Divider,
   Icon,
-  LiveWaveform,
   Row,
+  ShimmeringText,
   Stack,
   Text,
   TranscriptTurn,
   TranscriptView,
+  VoiceBar,
   VoiceOrb,
   type BadgeTone,
 } from "@voxai/ui";
@@ -135,12 +130,6 @@ export function TalkToAgentPanel({
             label={`${agentName} is ${session.agentState}`}
           />
           <AgentStateIndicator state={session.agentState} level={session.level} />
-          <LiveWaveform
-            tone="user"
-            label="Your microphone level"
-            paused={!isInCall}
-            {...(session.microphone === undefined ? {} : { stream: session.microphone })}
-          />
         </Stack>
 
         <Divider />
@@ -151,11 +140,15 @@ export function TalkToAgentPanel({
               <Text size="sm" weight="medium">
                 The transcript appears here
               </Text>
-              <Text size="xs" tone="muted">
-                {isInCall
-                  ? "Say something. Each turn shows up as it is said."
-                  : "Start a call and speak. Each turn shows up as it is said."}
-              </Text>
+              {isInCall ? (
+                <Text size="xs" tone="muted">
+                  <ShimmeringText>Listening… say something</ShimmeringText>
+                </Text>
+              ) : (
+                <Text size="xs" tone="muted">
+                  Start a call and speak. Each turn shows up as it is said.
+                </Text>
+              )}
             </Stack>
           ) : (
             <TranscriptView label="Test call transcript" live={isInCall}>
@@ -223,26 +216,14 @@ export function TalkToAgentPanel({
           )}
 
           {isInCall ? (
-            <Row gap="sm">
-              <Button
-                variant="secondary"
-                size="lg"
-                disabled={session.phase !== "live"}
-                startIcon={<Icon icon={session.isMuted ? MicOff01Icon : Mic01Icon} />}
-                onClick={session.toggleMute}
-              >
-                {session.isMuted ? "Unmute" : "Mute"}
-              </Button>
-              <Button
-                variant="danger"
-                size="lg"
-                className="flex-1"
-                startIcon={<Icon icon={CallEnd01Icon} />}
-                onClick={session.end}
-              >
-                {session.phase === "live" ? "End call" : "Cancel"}
-              </Button>
-            </Row>
+            <VoiceBar
+              phase={session.phase === "live" ? "live" : "connecting"}
+              label={agentName}
+              isMuted={session.isMuted}
+              onToggleMute={session.toggleMute}
+              onToggleCall={session.end}
+              {...(session.microphone === undefined ? {} : { stream: session.microphone })}
+            />
           ) : (
             <Button
               variant="voice"

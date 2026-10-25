@@ -118,6 +118,9 @@ export { Disclosure, type DisclosureProps } from "./Disclosure";
 export { ChoiceCards, type ChoiceCardOption, type ChoiceCardsProps } from "./ChoiceCards";
 export { StepIndicator, type StepIndicatorProps } from "./StepIndicator";
 export { NumberedSteps, type NumberedStep, type NumberedStepsProps } from "./NumberedSteps";
+export { ShimmeringText, type ShimmeringTextProps } from "./ShimmeringText";
+export { MessageBubble, type MessageBubbleProps, type MessageRole } from "./MessageBubble";
+export { VoiceBar, type VoiceBarPhase, type VoiceBarProps } from "./VoiceBar";
 
 // Overlays
 export { Dialog, DialogClose, DialogTrigger, type DialogProps } from "./Dialog";

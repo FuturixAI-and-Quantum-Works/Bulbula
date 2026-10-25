@@ -31,6 +31,11 @@ const EXPECTED_CLASSES = [
   "w-orb-lg",
   "shadow-orb-volume",
   "animate-orb-drift",
+  // The shimmering text's sweep and its band; a missing name here emits no CSS and
+  // leaves the text transparent, which is invisible text.
+  "animate-text-shimmer",
+  "bg-text-shimmer",
+  "ease-spring",
   "animate-orb-counter-drift",
   "animate-orb-breathe",
   "duration-instant",

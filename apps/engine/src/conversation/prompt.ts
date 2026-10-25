@@ -75,10 +75,17 @@ export function systemPrompt(params: {
  * The language line is why an agent whose primary language is Hindi opens in Hindi
  * rather than in the language its prompt happens to be written in.
  */
+export type ToolRuleOptions = {
+  /** Any tool that looks something up over the network. */
+  readonly hasLookupTools?: boolean;
+  /** Web search specifically, which can answer what the prompt does not. */
+  readonly hasWebSearch?: boolean;
+};
+
 export function spokenStyleRules(
   language: LanguageTag,
   voiceGender?: AgentConfig["synthesizer"]["voiceGender"],
-  hasLookupTools = false,
+  tools: ToolRuleOptions = {},
 ): string {
   const rules = [
     "You are on a live phone call. Everything you write is spoken aloud by a voice.",
@@ -104,10 +111,25 @@ export function spokenStyleRules(
   }
 
   // A lookup takes a second or more. Said aloud first, it is the agent checking; unsaid,
-  // it is dead air the caller fills with "hello?".
-  if (hasLookupTools) {
+  // it is dead air the caller fills with "hello?". The engine also says a filler when the
+  // model does not (`lookup-filler.ts`); this asks for one in the model's own words.
+  if (tools.hasLookupTools === true) {
     rules.push(
       '- Before using a tool that looks something up, say a short phrase such as "one moment, let me check" in the caller\'s language, then use it. Afterwards give the answer in a sentence or two, not the whole result.',
+    );
+  }
+
+  // On the first live call the agent told a caller the founders' names were not published,
+  // and searched only when told to; then it gave an age no search result contained. Both
+  // rules exist because of that call.
+  if (tools.hasWebSearch === true) {
+    rules.push(
+      "- If the caller asks something your instructions do not answer, search the web before saying you do not know. Never tell the caller something is unavailable without searching first.",
+    );
+  }
+  if (tools.hasLookupTools === true) {
+    rules.push(
+      "- State only what your instructions or a tool's result actually say. If they do not answer the question, say you could not find it. Never guess or work out a number, date or name that is not there.",
     );
   }
 

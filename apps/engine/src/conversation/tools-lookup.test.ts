@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appError, defaultAgentConfig, err, ok } from "@voxai/core";
 import { webSearchTool, type McpCallTool } from "./builtin-tools.js";
-import { executeTool, type ToolFetch, type ToolRuntime } from "./tools.js";
+import { executeTool, SEARCH_RESULT_REMINDER, type ToolFetch, type ToolRuntime } from "./tools.js";
 
 /** Web search and MCP tools through `executeTool`, with their network faked. */
 
@@ -102,7 +102,7 @@ test("web search results reach the model as a short numbered list", async () => 
   );
   assert.deepEqual(execution.outcome, {
     kind: "result",
-    content: "1. Pricing (2026-09-01): Plans start at ₹999.\n2. About: Enterprise AI.",
+    content: `1. Pricing (2026-09-01): Plans start at ₹999.\n2. About: Enterprise AI.\n${SEARCH_RESULT_REMINDER}`,
   });
 });
 

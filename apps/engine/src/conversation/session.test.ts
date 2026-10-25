@@ -784,14 +784,62 @@ test("with a search key the agent is offered web_search, and its results reach t
   assert.ok(call.requests[0]?.tools?.some((tool) => tool.name === "web_search"));
   assert.deepEqual(queries, ["Mumbai weather today"]);
   const result = call.requests[1]?.messages.find((message) => message.role === "tool");
-  assert.equal(result?.role === "tool" ? result.content : "", "1. Weather: Heavy rain in Mumbai.");
+  assert.match(
+    result?.role === "tool" ? result.content : "",
+    /^1\. Weather: Heavy rain in Mumbai\.\nAnswer only from these results\./,
+  );
   assert.equal(
     call.timeline[0],
     "say: Ek second, main dekhti hoon.",
     "the agent spoke before searching",
   );
+  assert.equal(
+    call.timeline.filter((entry) => entry.includes("अभी देखते हैं")).length,
+    0,
+    "no filler is added when the model already spoke",
+  );
   const system = call.requests[0]?.messages[0];
-  assert.match(system?.role === "system" ? system.content : "", /one moment, let me check/);
+  const rules = system?.role === "system" ? system.content : "";
+  assert.match(rules, /one moment, let me check/);
+  assert.match(rules, /search the web before saying you do not know/);
+  assert.match(rules, /Never guess or work out a number, date or name/);
+});
+
+test("a model that goes straight to a search gets a filler said for it, once", async () => {
+  const call = fakeCall({
+    config: { ...withConversation({ allowModelHangup: false }), primaryLanguage: "hi-IN" },
+    replies: [
+      [
+        toolCall("web_search", { query: "FuturixAI founder" }),
+        {
+          type: "tool_call",
+          call: { id: "call-2", name: "web_search", argumentsJson: '{"query":"x"}' },
+        },
+        done,
+      ],
+      [
+        { type: "text_delta", text: "Rudransh Agnihotri founder hain." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    toolSources: {
+      mcpServers: [],
+      webSearch: {
+        credentials: { apiKey: "exa-key" },
+        adapter: { providerId: "exa", search: async () => ok([]) },
+      },
+    },
+  });
+
+  call.say("Founder kaun hai?");
+  await until(() => call.requests.length === 2, "the model to answer");
+  call.endStream();
+  await call.outcome;
+
+  assert.deepEqual(
+    call.timeline.filter((entry) => entry.startsWith("say: एक पल")),
+    ["say: एक पल, अभी देखते हैं।"],
+  );
 });
 
 test("without a search key no web_search is offered, even with search turned on", async () => {

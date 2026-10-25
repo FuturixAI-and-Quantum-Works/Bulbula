@@ -181,6 +181,14 @@ const WEB_SEARCH_TIMEOUT_MS = 5_000;
 export const WEB_SEARCH_RESULTS = 3;
 
 /**
+ * Sent after the results, the last thing the model reads before it answers. On the first
+ * live call the agent gave the founders' ages, which no result contained, after reading
+ * that one was "a second-year student".
+ */
+export const SEARCH_RESULT_REMINDER =
+  "Answer only from these results. If they do not say, tell the caller you could not find it rather than guessing.";
+
+/**
  * The most of a tool's result the model is given. A server may return a whole document,
  * and the model reads every character before it can speak, so a long result is seconds of
  * silence for detail no caller will hear.
@@ -531,7 +539,7 @@ async function executeWebSearch(params: {
   const content =
     found.value.length === 0
       ? "The search found nothing. Say you could not find it rather than guessing."
-      : capped(
+      : `${capped(
           found.value
             .map((result, index) => {
               const date =
@@ -539,7 +547,7 @@ async function executeWebSearch(params: {
               return `${index + 1}. ${result.title}${date}: ${result.snippet}`;
             })
             .join("\n"),
-        );
+        )}\n${SEARCH_RESULT_REMINDER}`;
 
   return {
     invocation: invocationFor({

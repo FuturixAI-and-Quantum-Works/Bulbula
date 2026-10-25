@@ -50,6 +50,7 @@ import {
 } from "./prompt.js";
 import { toolsForCall, webSearchTool, type CallTool } from "./builtin-tools.js";
 import { takeSpeakable, toSpokenText } from "./speech-text.js";
+import { isLookupTool, lookupFiller } from "./lookup-filler.js";
 import { McpConnections } from "./mcp-connections.js";
 import { mcpToolsForCall } from "./mcp-tools.js";
 import { noToolSources, type ToolSources } from "./tool-sources.js";
@@ -314,8 +315,14 @@ class Session {
    * the agent should say so first. The platform's own call controls do not.
    */
   private get hasLookupTools(): boolean {
-    return this.tools.some((tool) => tool.kind !== "builtin" || tool.builtin === "web_search");
+    return this.tools.some(isLookupTool);
   }
+
+  /** Whether the agent can search the web on this call. */
+  private get hasWebSearch(): boolean {
+    return this.tools.some((tool) => tool.kind === "builtin" && tool.builtin === "web_search");
+  }
+
   /** What web search and MCP tools run through. */
   private readonly toolRuntime: ToolRuntime;
   /** The carrier's live call id, from the stream's `start` frame. */
@@ -1008,7 +1015,7 @@ class Session {
       });
 
       // eslint-disable-next-line no-await-in-loop -- pass two depends on pass one's results
-      const executed = await this.runTools(generated.toolCalls, turn);
+      const executed = await this.runTools(generated.toolCalls, turn, generated.spokenText !== "");
       invocations.push(...executed.invocations);
       if (executed.stop || turn.isStale() || this.hangup !== null) {
         // eslint-disable-next-line no-await-in-loop -- the turn ends here; nothing follows
@@ -1060,15 +1067,16 @@ class Session {
     let sawFirstToken = false;
 
     const messages = buildMessages({
-      systemPrompt: `${spokenStyleRules(this.language, config.synthesizer.voiceGender, this.hasLookupTools)}\n\n${systemPrompt(
-        {
-          basePrompt: this.params.basePrompt,
-          localizedPrompts: this.params.localizedPrompts,
-          language: this.language,
-          config,
-          variables: this.params.variables,
-        },
-      )}`,
+      systemPrompt: `${spokenStyleRules(this.language, config.synthesizer.voiceGender, {
+        hasLookupTools: this.hasLookupTools,
+        hasWebSearch: this.hasWebSearch,
+      })}\n\n${systemPrompt({
+        basePrompt: this.params.basePrompt,
+        localizedPrompts: this.params.localizedPrompts,
+        language: this.language,
+        config,
+        variables: this.params.variables,
+      })}`,
       history: this.history,
     });
 
@@ -1202,8 +1210,11 @@ class Session {
   private async runTools(
     calls: readonly RequestedToolCall[],
     turn: VoiceTurn,
+    /** Whether the model said anything before asking for these tools. */
+    hasSpoken: boolean,
   ): Promise<ToolRunResult> {
     const invocations: RecordedInvocation[] = [];
+    let isGapCovered = hasSpoken;
 
     for (const call of calls) {
       if (turn.isStale() || this.hangup !== null) return { invocations, stop: true };
@@ -1237,6 +1248,15 @@ class Session {
       if (tool.preCallMessage !== undefined && tool.preCallMessage !== "") {
         // eslint-disable-next-line no-await-in-loop -- must be spoken before its own tool runs
         await this.voice.say(fillVariables(tool.preCallMessage, this.params.variables), "speaking");
+        isGapCovered = true;
+      } else if (!isGapCovered && isLookupTool(tool)) {
+        // The model went straight to the tool without a word. See `lookup-filler.ts`.
+        const filler = lookupFiller(this.language);
+        if (filler !== undefined) {
+          // eslint-disable-next-line no-await-in-loop -- must be spoken before its own tool runs
+          await this.voice.say(filler, "speaking");
+        }
+        isGapCovered = true;
       }
 
       // eslint-disable-next-line no-await-in-loop -- tools run in the order the model asked

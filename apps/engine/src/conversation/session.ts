@@ -49,6 +49,7 @@ import {
   type Exchange,
 } from "./prompt.js";
 import { calendarTools, toolsForCall, webSearchTool, type CallTool } from "./builtin-tools.js";
+import type { PreparedAudio } from "./greeting-audio.js";
 import { takeSpeakable, toSpokenText } from "./speech-text.js";
 import { isLookupTool, lookupFiller } from "./lookup-filler.js";
 import { McpConnections } from "./mcp-connections.js";
@@ -64,6 +65,9 @@ import {
   type ToolFetch,
   type ToolRuntime,
 } from "./tools.js";
+
+/** Caller audio held while the transcriber opens: about five seconds of 20ms frames. */
+const MAX_EARLY_CHUNKS = 250;
 
 /**
  * The conversation loop: one live call, from first audio to final record.
@@ -206,6 +210,12 @@ export type SessionParams = {
   readonly mcpTransport?: McpTransport;
   /** How long a farewell or transfer message is given to play. Injected for tests. */
   readonly drainMs?: number;
+  /**
+   * The greeting, synthesised ahead (while an outbound call rang, or for an earlier call),
+   * so it plays the moment the call connects instead of after the voice provider opens.
+   * Absent or failed, the greeting is spoken live.
+   */
+  readonly preparedGreeting?: PreparedAudio | null;
 };
 
 /**
@@ -297,6 +307,11 @@ class Session {
   private userSpeechMs = 0;
 
   private transcriber: TranscriberSession | null = null;
+  /**
+   * Caller audio that arrived before the transcriber opened, held so a "hello?" said over
+   * a greeting that started early is still heard. Null once the transcriber has it.
+   */
+  private earlyCallerAudio: AudioChunk[] | null = [];
 
   private readonly voice: AgentVoice;
 
@@ -480,7 +495,21 @@ class Session {
       { once: true },
     );
 
-    const opened = await this.openProviderSessions();
+    const opening = this.openProviderSessions();
+
+    // A greeting synthesised ahead plays now, while the transcriber and synthesizer are
+    // still opening, so the caller hears it the moment they answer rather than after both
+    // handshakes. The media pump starts with it, because the media stream is what carries
+    // the `start` frame, a hangup, and caller audio, which is held until the transcriber
+    // is ready.
+    const prepared = await this.usablePreparedGreeting();
+    let greeting: Promise<void> | undefined;
+    if (prepared !== null) {
+      void this.pumpMedia();
+      greeting = this.greet(prepared);
+    }
+
+    const opened = await opening;
     if (!opened) {
       await this.teardown();
       return this.outcome();
@@ -490,14 +519,14 @@ class Session {
     // `this.done` is what decides when the call is over, and awaiting a pump would tie the
     // call's lifetime to whichever stream happened to end first — a transcriber that drops
     // its socket would then end a call the caller is still on.
-    void this.pumpMedia();
+    if (prepared === null) void this.pumpMedia();
     void this.pumpTranscripts();
     // In the background: the handshakes finish while the greeting plays, so the first tool
     // call does not pay for them.
     this.mcp?.warm();
 
     this.armCallTimers();
-    await this.greet();
+    await (greeting ?? this.greet(null));
 
     await this.done;
     await this.teardown();
@@ -514,42 +543,61 @@ class Session {
   private async openProviderSessions(): Promise<boolean> {
     const { params } = this;
 
-    const transcriber = await params.providers.transcriber.adapter.open({
-      config: params.config.transcriber,
-      credentials: params.providers.transcriber.credentials,
-      // The telephony leg's format, not the transcriber's preference: the provider
-      // transcodes rather than us. Getting this wrong yields audio that flows and is
-      // unintelligible, with nothing raising an error.
-      encoding: params.mediaAudio.encoding,
-      sampleRate: params.mediaAudio.sampleRate,
-      signal: params.signal,
-    });
+    // Opened together: each is a WebSocket handshake of about half a second, and opening
+    // them one after the other put both in front of the greeting.
+    const [transcriber, synthesizer] = await Promise.all([
+      params.providers.transcriber.adapter.open({
+        config: params.config.transcriber,
+        credentials: params.providers.transcriber.credentials,
+        // The telephony leg's format, not the transcriber's preference: the provider
+        // transcodes rather than us. Getting this wrong yields audio that flows and is
+        // unintelligible, with nothing raising an error.
+        encoding: params.mediaAudio.encoding,
+        sampleRate: params.mediaAudio.sampleRate,
+        signal: params.signal,
+      }),
+      params.providers.synthesizer.adapter.open({
+        config: params.config.synthesizer,
+        credentials: params.providers.synthesizer.credentials,
+        encoding: params.mediaAudio.encoding,
+        sampleRate: params.mediaAudio.sampleRate,
+        language: params.config.primaryLanguage,
+        signal: params.signal,
+      }),
+    ]);
 
     if (!transcriber.ok) {
       logError("The transcriber could not be opened.", transcriber.error, {
         callId: params.callId,
       });
+      if (synthesizer.ok)
+        await this.safely("close the synthesizer", () => synthesizer.value.close());
       this.stop("failed", "provider_failure", transcriber.error.message);
       return false;
     }
-    this.transcriber = transcriber.value;
-
-    const synthesizer = await params.providers.synthesizer.adapter.open({
-      config: params.config.synthesizer,
-      credentials: params.providers.synthesizer.credentials,
-      encoding: params.mediaAudio.encoding,
-      sampleRate: params.mediaAudio.sampleRate,
-      language: params.config.primaryLanguage,
-      signal: params.signal,
-    });
 
     if (!synthesizer.ok) {
       logError("The synthesizer could not be opened.", synthesizer.error, {
         callId: params.callId,
       });
+      await this.safely("close the transcriber", () => transcriber.value.close());
       this.stop("failed", "provider_failure", synthesizer.error.message);
       return false;
     }
+
+    // Caller audio that arrived during the handshake, in order, before live audio flows.
+    // Anything arriving while these are written is queued behind them, because the
+    // transcriber is not assigned until the queue is empty.
+    while (this.earlyCallerAudio !== null && this.earlyCallerAudio.length > 0) {
+      const chunk = this.earlyCallerAudio.shift();
+      if (chunk === undefined) break;
+      // eslint-disable-next-line no-await-in-loop -- order matters to the transcriber
+      await this.safely("send early caller audio", () =>
+        transcriber.value.write(toAudioProfile(chunk, params.mediaAudio)),
+      );
+    }
+    this.earlyCallerAudio = null;
+    this.transcriber = transcriber.value;
     // Started after both are open, so a failed handshake does not leave a pump reading a
     // session that will never produce anything.
     this.voice.start(synthesizer.value);
@@ -610,7 +658,20 @@ class Session {
    * before the callee actually hears anything, so a greeting at 0ms gets its first word
    * clipped."
    */
-  private async greet(): Promise<void> {
+  /**
+   * The prepared greeting, once its first audio is in, or null when there is none or it
+   * failed before making any. Waiting here is never longer than synthesising live would
+   * be, since the prepared synthesis started earlier.
+   */
+  private async usablePreparedGreeting(): Promise<PreparedAudio | null> {
+    const prepared = this.params.preparedGreeting;
+    if (prepared === undefined || prepared === null) return null;
+    if (this.params.config.conversation.welcomeMessage.trim() === "") return null;
+    await prepared.firstChunkOrEnd();
+    return prepared.isEmpty ? null : prepared;
+  }
+
+  private async greet(prepared: PreparedAudio | null): Promise<void> {
     const { conversation } = this.params.config;
     const message = fillVariables(conversation.welcomeMessage, this.params.variables);
     if (message.trim() === "") return;
@@ -641,7 +702,10 @@ class Session {
     this.sequence += 1;
 
     // Started before the write is awaited, so the transcript row never delays the greeting.
-    const speaking = this.voice.say(message, "welcome");
+    const speaking =
+      prepared === null
+        ? this.voice.say(message, "welcome")
+        : this.voice.playPrepared(prepared.stream(), "welcome");
     await appendTurn(turn);
     await this.publish({
       event: "turn",
@@ -749,7 +813,14 @@ class Session {
 
   private async onCallerAudio(chunk: AudioChunk): Promise<void> {
     const transcriber = this.transcriber;
-    if (transcriber === null) return;
+    if (transcriber === null) {
+      // Held while the transcriber opens, up to a few seconds' worth, which is longer
+      // than any handshake that has not already failed.
+      if (this.earlyCallerAudio !== null && this.earlyCallerAudio.length < MAX_EARLY_CHUNKS) {
+        this.earlyCallerAudio.push(chunk);
+      }
+      return;
+    }
 
     // Silence is measured from caller audio rather than from transcripts, so a caller who
     // is audibly there but unintelligible does not get hung up on.

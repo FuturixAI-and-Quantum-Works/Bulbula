@@ -1,5 +1,10 @@
 import { appError, type AudioProfile } from "@voxai/core";
-import type { MediaSession, SynthesizerSession, TranscriptEvent } from "@voxai/providers";
+import type {
+  AudioChunk,
+  MediaSession,
+  SynthesizerSession,
+  TranscriptEvent,
+} from "@voxai/providers";
 import { log, logError } from "../log.js";
 import { toAudioProfile } from "./audio-format.js";
 import {
@@ -260,6 +265,34 @@ export class AgentVoice {
       await this.synthesizer?.speak(text);
       await this.synthesizer?.flush();
     });
+  }
+
+  /**
+   * Plays audio synthesised ahead of time, such as a greeting made while the phone rang.
+   *
+   * Treated exactly like a fixed line: the agent is audible until the carrier echoes the
+   * mark written behind the last chunk, and an interruption stops forwarding and clears
+   * what the carrier has queued. Needs no synthesizer session, which is the point: it can
+   * play before the voice provider's connection has opened.
+   */
+  async playPrepared(chunks: AsyncIterable<AudioChunk>, kind: UtteranceKind): Promise<void> {
+    this.beginSpeaking(kind);
+    const generation = this.turn.generation;
+    for await (const chunk of chunks) {
+      if (!this.isForwarding || this.turn.generation !== generation || this.params.isCallOver()) {
+        return;
+      }
+      this.drainMark = null;
+      this.isAwaitingAudio = false;
+      await this.params.safely("write audio to the caller", () =>
+        this.params.media.writeAudio(toAudioProfile(chunk, this.params.mediaAudio)),
+      );
+    }
+    if (!this.isForwarding || this.turn.generation !== generation) return;
+    this.markSequence += 1;
+    const name = `utterance-${this.markSequence}`;
+    this.drainMark = name;
+    await this.params.safely("mark the end of an utterance", () => this.params.media.mark(name));
   }
 
   /**

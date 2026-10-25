@@ -6,6 +6,8 @@ import {
   telephonyWebhookUrl,
   type MediaSession,
 } from "@voxai/providers";
+import { prepareGreeting } from "../conversation/greeting-audio.js";
+import { fillVariables } from "../conversation/prompt.js";
 import { providersForCall } from "../conversation/providers.js";
 import { guardedToolFetch } from "../conversation/tool-fetch.js";
 import { loadToolSources } from "../conversation/tool-sources.js";
@@ -216,6 +218,18 @@ export class CallManager {
         return;
       }
 
+      // The greeting made while an outbound call rang, or for an earlier call of this agent.
+      // Started now when there is none, so it is synthesising while the rest is loaded.
+      const mediaAudio = audioProfileFor(call.telephonyProvider);
+      const preparedGreeting = prepareGreeting({
+        callId,
+        text: fillVariables(agent.value.config.conversation.welcomeMessage, call.variables),
+        synthesizer: providers.value.synthesizer,
+        config: agent.value.config.synthesizer,
+        language: agent.value.config.primaryLanguage,
+        audio: mediaAudio,
+      });
+
       // Web search and MCP servers. Never fails the call: a missing one only removes its
       // tools, and `loadToolSources` logs which.
       const toolSources = await loadToolSources({
@@ -257,7 +271,8 @@ export class CallManager {
         variables: call.variables,
         tools: agent.value.tools,
         media,
-        mediaAudio: audioProfileFor(call.telephonyProvider),
+        mediaAudio,
+        preparedGreeting,
         providers: providers.value,
         callControl: this.callControlFor({
           call,

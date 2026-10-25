@@ -19,6 +19,7 @@ import type {
   TranscriptEvent,
 } from "@voxai/providers";
 import type { TurnRecord } from "../store/call.js";
+import { PreparedAudio } from "./greeting-audio.js";
 import type { CallControl, SessionOutcome } from "./session.js";
 import type { ToolSources } from "./tool-sources.js";
 
@@ -121,6 +122,10 @@ function fakeCall(params: {
   readonly holdFirstReplyOpen?: boolean;
   /** Web search and MCP servers for the call. None when absent. */
   readonly toolSources?: ToolSources;
+  /** A greeting synthesised ahead, as one made while the phone rang. */
+  readonly preparedGreeting?: PreparedAudio;
+  /** Awaited by both provider handshakes, so a test can act while they are opening. */
+  readonly openGate?: Promise<void>;
 }) {
   const media = channel<MediaEvent>();
   const endStream = () => media.push({ type: "stop" });
@@ -133,6 +138,8 @@ function fakeCall(params: {
   const transfers: TransferRequest[] = [];
   const synthesizerLanguages: (string | undefined)[] = [];
   let hangups = 0;
+  let audioWrites = 0;
+  let transcriberOpened = false;
   let clears = 0;
   let cancels = 0;
   const marks: string[] = [];
@@ -173,7 +180,9 @@ function fakeCall(params: {
     tools: [],
     media: {
       events: media,
-      writeAudio: async () => {},
+      writeAudio: async () => {
+        audioWrites += 1;
+      },
       clear: async () => {
         clears += 1;
       },
@@ -193,13 +202,16 @@ function fakeCall(params: {
         credentials: {},
         adapter: {
           providerId: "deepgram",
-          open: async () =>
-            ok({
+          open: async () => {
+            await params.openGate;
+            transcriberOpened = true;
+            return ok({
               write: async () => {},
               finish: async () => {},
               events: transcripts,
               close: async () => transcripts.close(),
-            }),
+            });
+          },
         },
       },
       llm: { adapter: llm, credentials: {} },
@@ -209,6 +221,7 @@ function fakeCall(params: {
           providerId: "elevenlabs",
           listVoices: async () => ok([]),
           open: async ({ language }) => {
+            await params.openGate;
             synthesizerLanguages.push(language);
             return ok({
               speak: async (text: string) => {
@@ -253,6 +266,7 @@ function fakeCall(params: {
     signal: new AbortController().signal,
     drainMs: 0,
     toolSources: params.toolSources ?? { webSearch: null, mcpServers: [], calendar: null },
+    preparedGreeting: params.preparedGreeting ?? null,
   });
 
   media.push({
@@ -269,6 +283,8 @@ function fakeCall(params: {
     transfers,
     synthesizerLanguages,
     hangups: () => hangups,
+    audioWrites: () => audioWrites,
+    transcriberOpened: () => transcriberOpened,
     /** The caller says something and stops talking. */
     say(text: string) {
       transcripts.push({ type: "final", text, timestampMs: 0, audioDurationMs: 500 });
@@ -485,6 +501,91 @@ test("the caller talking over the greeting interrupts it", async () => {
   const outcome = await call.outcome;
   assert.equal(call.cancels(), 1);
   assert.equal(outcome.userInterruptedAgent, 1);
+});
+
+/** A promise a test resolves when it chooses. */
+type Gate = { readonly promise: Promise<void>; readonly resolve: () => void };
+
+function openGate(): Gate {
+  let resolveGate: (() => void) | undefined;
+  const promise = new Promise<void>((resolve) => {
+    resolveGate = resolve;
+  });
+  return { promise, resolve: () => resolveGate?.() };
+}
+
+/** A prepared greeting of `chunks` 20ms frames, complete. */
+function preparedGreeting(chunks: number): PreparedAudio {
+  const audio = new PreparedAudio();
+  const profile = audioProfileFor("twilio");
+  for (let index = 0; index < chunks; index += 1) {
+    audio.push({
+      data: new Uint8Array(160),
+      encoding: profile.encoding,
+      sampleRate: profile.sampleRate,
+      timestampMs: 0,
+    });
+  }
+  audio.finish(false);
+  return audio;
+}
+
+test("a prepared greeting plays before the transcriber and synthesizer have opened", async () => {
+  const gate = openGate();
+  const call = fakeCall({
+    config: withConversation({ welcomeMessage: "Hello, this is Vox.", allowModelHangup: false }),
+    replies: [],
+    preparedGreeting: preparedGreeting(3),
+    openGate: gate.promise,
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  assert.equal(call.audioWrites(), 3);
+  assert.equal(call.transcriberOpened(), false);
+
+  gate.resolve();
+  call.say("Hi.");
+  await until(() => call.requests.length === 1, "the reply to the caller");
+  call.endStream();
+  await call.outcome;
+  // Played from the prepared audio, so the synthesizer was never asked to say it, and the
+  // model still knows it greeted.
+  assert.equal(call.timeline.includes("say: Hello, this is Vox."), false);
+  assert.deepEqual(call.requests[0]?.messages.slice(1, 3), [
+    { role: "assistant", content: "Hello, this is Vox." },
+    { role: "user", content: "Hi." },
+  ]);
+});
+
+test("the caller talking over a prepared greeting interrupts it", async () => {
+  const call = fakeCall({
+    config: withConversation({ welcomeMessage: "Hello, this is Vox.", allowModelHangup: false }),
+    replies: [],
+    echoMarks: false,
+    preparedGreeting: preparedGreeting(3),
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  call.say("Hi, who is this?");
+  await until(() => call.clears() === 1, "the barge-in");
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.userInterruptedAgent, 1);
+});
+
+test("a prepared greeting that made no audio falls back to speaking it live", async () => {
+  const failed = new PreparedAudio();
+  failed.finish(true);
+  const call = fakeCall({
+    config: withConversation({ welcomeMessage: "Hello, this is Vox.", allowModelHangup: false }),
+    replies: [],
+    preparedGreeting: failed,
+  });
+
+  await until(() => call.timeline.includes("say: Hello, this is Vox."), "the live greeting");
+  call.endStream();
+  await call.outcome;
 });
 
 test("with discardPreWelcomeUtterance a reply over the greeting does not interrupt it", async () => {

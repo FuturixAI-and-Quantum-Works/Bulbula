@@ -1,5 +1,6 @@
 import {
   appError,
+  audioProfileFor,
   err,
   isTerminalStatus,
   ok,
@@ -18,6 +19,8 @@ import {
   type MediaSession,
   type TelephonyAdapter,
 } from "@voxai/providers";
+import { prepareGreeting } from "../conversation/greeting-audio.js";
+import { fillVariables } from "../conversation/prompt.js";
 import { providersForCall } from "../conversation/providers.js";
 import type { Env } from "../env.js";
 import { log, logError, redactUrl } from "../log.js";
@@ -302,6 +305,24 @@ export function createCallSetup(deps: {
         // account reported."
         return ok({ callId: created.value.callId, reused: true });
       }
+
+      // The greeting is synthesised while the phone rings, so it plays the moment the call
+      // is answered. In the background: dialling never waits on it, and a failure only
+      // means the greeting is spoken live.
+      const agentConfig = agent.value.config;
+      void providersForCall(env, { workspaceId: body.workspaceId, config: agentConfig }).then(
+        (providers) => {
+          if (!providers.ok) return;
+          prepareGreeting({
+            callId: created.value.callId,
+            text: fillVariables(agentConfig.conversation.welcomeMessage, body.variables),
+            synthesizer: providers.value.synthesizer,
+            config: agentConfig.synthesizer,
+            language: agentConfig.primaryLanguage,
+            audio: audioProfileFor(provider),
+          });
+        },
+      );
 
       const token = issueMediaToken({
         masterKey: env.CREDENTIAL_ENCRYPTION_KEY,

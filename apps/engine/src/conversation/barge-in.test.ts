@@ -243,6 +243,43 @@ test("one interruption per agent turn, however many partials follow", () => {
   assert.equal(effects.length, 3);
 });
 
+test("the late final of the caller's last turn does not cut off the reply to it", () => {
+  // From a live Hindi call: the caller asked «उनके बारे में बताओ», endpointing ended the
+  // turn, the reply began, and then the transcriber's final for those same words arrived.
+  // Counted as an interruption, it killed the reply before a sound, and the caller sat
+  // through 33 seconds of silence until they asked «कुछ पता लगा?».
+  const { interruptions, state } = run(defaults, [
+    { type: "speech_started", atMs: 1_000 },
+    { type: "partial", text: "उनके बारे में", atMs: 1_400 },
+    { type: "agent_started", atMs: 2_000 },
+    { type: "final", text: "उनके बारे में बताओ।", atMs: 2_100 },
+  ]);
+
+  assert.equal(interruptions, 0);
+  assert.equal(state.phase, "speaking");
+});
+
+test("speech that starts while the agent talks still interrupts it", () => {
+  const { interruptions } = run(defaults, [
+    { type: "speech_started", atMs: 500 },
+    { type: "final", text: "पहला सवाल", atMs: 900 },
+    { type: "agent_started", atMs: 2_000 },
+    { type: "speech_started", atMs: 2_600 },
+    { type: "partial", text: "रुको ज़रा", atMs: 2_900 },
+  ]);
+
+  assert.equal(interruptions, 1);
+});
+
+test("a transcriber that reports no onsets interrupts on words alone, as before", () => {
+  const { interruptions } = run(defaults, [
+    { type: "agent_started", atMs: 1_000 },
+    { type: "partial", text: "hold on", atMs: 1_300 },
+  ]);
+
+  assert.equal(interruptions, 1);
+});
+
 test("a finished caller turn stops an agent that is still talking, whatever its length", () => {
   const { effects, state, interruptions } = run(defaults, [
     { type: "agent_started", atMs: 1_000 },

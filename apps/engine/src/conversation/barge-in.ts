@@ -119,10 +119,22 @@ export type BargeInState = {
   readonly speakableAtMs: number;
   /** Interruptions this call, for `ConversationMetrics.userInterruptedAgent`. */
   readonly interruptionCount: number;
+  /**
+   * Whether the transcriber reports speech onsets at all. Once it has, words count as an
+   * interruption only when their onset came while the agent was audible. See the
+   * `partial` case.
+   */
+  readonly reportsSpeechStarts: boolean;
 };
 
 export function initialBargeInState(): BargeInState {
-  return { phase: "idle", armedAtMs: null, speakableAtMs: 0, interruptionCount: 0 };
+  return {
+    phase: "idle",
+    armedAtMs: null,
+    speakableAtMs: 0,
+    interruptionCount: 0,
+    reportsSpeechStarts: false,
+  };
 }
 
 /**
@@ -182,26 +194,37 @@ export function reduceBargeIn(
       return unchanged({ ...state, phase: "idle", armedAtMs: null });
 
     case "speech_started": {
-      if (!isAgentAudible(state.phase)) return unchanged(state);
-      if (state.phase === "welcome" && config.discardPreWelcomeUtterance) {
+      const heard = state.reportsSpeechStarts ? state : { ...state, reportsSpeechStarts: true };
+      if (!isAgentAudible(heard.phase)) return unchanged(heard);
+      if (heard.phase === "welcome" && config.discardPreWelcomeUtterance) {
         // Deliberately not even armed. Arming would let a later partial interrupt the
         // greeting, which is exactly what this setting exists to prevent.
-        return unchanged(state);
+        return unchanged(heard);
       }
 
       // The documented meaning of 1 is "any noise is an interruption", so onset is the
       // whole signal and there is nothing to wait for.
       if (config.interruptionWordCount <= 1) {
-        return interrupt(config, state, event.atMs);
+        return interrupt(config, heard, event.atMs);
       }
 
-      return unchanged({ ...state, armedAtMs: event.atMs });
+      return unchanged({ ...heard, armedAtMs: event.atMs });
     }
 
     case "partial":
     case "final": {
       if (!isAgentAudible(state.phase)) return unchanged(state);
       if (state.phase === "welcome" && config.discardPreWelcomeUtterance) {
+        return unchanged(state);
+      }
+
+      // Words from speech that began before the agent started are the tail of the
+      // caller's previous turn, not an interruption: a transcriber's final often lands
+      // after endpointing has ended the turn and the reply has begun. Counting it killed
+      // that reply before it made a sound, and the caller heard nothing until they
+      // spoke again. `agent_started` disarms, so only an onset heard while the agent was
+      // audible arms. A transcriber that never reports onsets keeps the old rule.
+      if (state.reportsSpeechStarts && state.armedAtMs === null) {
         return unchanged(state);
       }
 
@@ -242,6 +265,7 @@ function interrupt(config: BargeInConfig, state: BargeInState, atMs: number): Ba
       // both-parties-cutting-each-other-off spiral the config exists to damp.
       speakableAtMs: atMs + config.interruptionBackoffMs,
       interruptionCount: state.interruptionCount + 1,
+      reportsSpeechStarts: state.reportsSpeechStarts,
     },
     effects: interruptEffects,
     interrupted: true,

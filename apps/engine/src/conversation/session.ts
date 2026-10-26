@@ -1087,8 +1087,13 @@ class Session {
       if (generated.abandoned) {
         // Cut off mid-generation. The part already spoken is kept, marked interrupted, so
         // the model knows what the caller heard. A reply cut off before any text was
-        // spoken leaves nothing to record.
-        if (spokenText !== "") {
+        // spoken leaves nothing to record, so it is logged instead: otherwise a caller's
+        // question that went unanswered leaves no trace of why.
+        if (spokenText === "") {
+          log.info("A reply was abandoned before the caller heard any of it.", {
+            callId: this.params.callId,
+          });
+        } else {
           // eslint-disable-next-line no-await-in-loop -- the turn ends here; nothing follows
           await this.recordAgentTurn({
             text: spokenText,
@@ -1235,6 +1240,14 @@ class Session {
             // it with "hello?". Logged so the reason, usually a `length` stop, is visible.
             if (text === "" && buffered.trim() === "" && toolCalls.length === 0) {
               log.warn("The model returned an empty reply.", {
+                callId: this.params.callId,
+                reason: event.reason,
+              });
+            } else if (event.reason === "length" || event.reason === "content_filter") {
+              // A reply cut off by the token ceiling or a filter is spoken as far as it
+              // got, which a caller hears as the agent stopping mid-sentence. Logged so
+              // that is traceable: a live call had replies ending at «मेरा नाम».
+              log.warn("The model's reply was cut short.", {
                 callId: this.params.callId,
                 reason: event.reason,
               });

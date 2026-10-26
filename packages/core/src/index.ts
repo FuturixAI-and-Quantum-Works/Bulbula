@@ -161,6 +161,9 @@ export {
   type JobPayload,
   callAnalyzeKey,
   callAnalyzePayloadSchema,
+  callPlaceKey,
+  callPlacePayloadSchema,
+  scheduledCallIdempotencyKey,
   campaignRunKey,
   campaignRunPayloadSchema,
   defaultAttempts,
@@ -204,6 +207,9 @@ export {
   hangupReasonSchema,
   isTerminalStatus,
   placeCallRequestSchema,
+  scheduledCallStatuses,
+  scheduledCallStatusSchema,
+  type ScheduledCallStatus,
   retryableCallStatuses,
   telephonyMetadataSchema,
   terminalCallStatuses,
@@ -254,6 +260,23 @@ export {
  * Checking a model's reading of a finished campaign call against the campaign's brief.
  * Shared because the worker stores what it returns and the dashboard formats it.
  */
+/**
+ * What a call used and what it cost at the workspace's rates. Shared because the engine
+ * measures the usage and the dashboard prices it.
+ */
+export {
+  type CallCost,
+  type CallUsage,
+  type CostLine,
+  type ProviderRate,
+  type RateKind,
+  callUsageSchema,
+  costOfCall,
+  providerRateSchema,
+  rateKinds,
+  rateKindUnits,
+} from "./call-cost";
+
 export {
   type CallAnalysis,
   coerceCollectedValue,

@@ -50,6 +50,7 @@ import {
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import { callStatusLabel } from "../../../../lib/call-display";
 import { campaignStatusPresentation } from "../../../../lib/campaign-status";
+import { campaignCost, formatMoney, loadRates } from "../../../../lib/call-costs";
 import { formatCollectedValue, tallyOutcomes } from "../../../../lib/campaign-brief";
 import { formatRetryGap } from "../../../../lib/campaign-plan";
 import {
@@ -225,6 +226,15 @@ export default async function CampaignDetailPage({
         )
         .groupBy(schema.call.outcome, analyzedExpression);
   const tally = tallyOutcomes(brief.outcomes, outcomeCounts);
+
+  // What the campaign's calls have cost so far, retries included, at the workspace's rates.
+  const cost = await campaignCost(db, {
+    workspaceId: workspace.id,
+    campaignId,
+    rates: await loadRates(db, workspace.id),
+  });
+  const successes = tally.rows.filter((row) => row.isSuccess).reduce((sum, row) => sum + row.total, 0);
+  const hasAnyRate = cost !== null && cost.lines.some((line) => line.cost !== 0);
 
   const unit = chooseActivityUnit({ startedAt: campaign.startedAt, now });
   const activity = fillActivityGaps(
@@ -558,7 +568,11 @@ export default async function CampaignDetailPage({
                 </Text>
               )}
 
-              <Row gap="lg" align="stretch" className="grid grid-cols-1 sm:grid-cols-3">
+              <Row
+                gap="lg"
+                align="stretch"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+              >
                 <StatTile
                   label="Finished"
                   value={formatCount(progress.done + progress.failed)}
@@ -568,6 +582,23 @@ export default async function CampaignDetailPage({
                   label="Answered"
                   value={formatPercent(progress.connectRate)}
                   detail="Of every call placed, retries included"
+                />
+                <StatTile
+                  label="Cost so far"
+                  value={
+                    cost === null || !hasAnyRate
+                      ? "–"
+                      : `${formatMoney(cost.total, workspace.currency)}${cost.isComplete ? "" : "+"}`
+                  }
+                  detail={
+                    cost === null
+                      ? "Appears once calls are made"
+                      : !hasAnyRate
+                        ? "Set your provider rates under Settings, Costs"
+                        : successes > 0
+                          ? `${formatMoney(cost.total / successes, workspace.currency)} per success, ${formatCount(cost.calls)} calls`
+                          : `Across ${formatCount(cost.calls)} calls`
+                  }
                 />
                 <StatTile
                   label={campaign.status === "aborted" ? "Never called" : "Still to call"}

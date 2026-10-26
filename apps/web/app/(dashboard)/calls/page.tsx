@@ -52,10 +52,12 @@ import {
   hasActiveFilters,
   listAgentOptions,
   listCalls,
+  listUpcomingScheduledCalls,
   normalizeSearchParams,
   type CallListRow,
 } from "../../../lib/queries/calls";
-import { requireWorkspace } from "../../../lib/session";
+import { canAdminister, requireWorkspace } from "../../../lib/session";
+import { CancelScheduledCallButton } from "../../../components/CancelScheduledCallButton";
 
 export const metadata: Metadata = { title: "Calls" };
 
@@ -124,14 +126,16 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
   const cursor = decodeCursor(params["cursor"]);
   const now = new Date();
 
-  const [page, agents, liveCount] = await Promise.all([
+  const [page, agents, liveCount, scheduled] = await Promise.all([
     // The preset becomes a concrete start instant here, in the workspace's zone.
     listCalls(workspace.id, applyRange(filters, now, workspace.timezone), cursor),
     listAgentOptions(workspace.id),
     countLiveCalls(workspace.id),
+    listUpcomingScheduledCalls(workspace.id),
   ]);
 
   const filtered = hasActiveFilters(filters);
+  const mayPlaceCalls = canAdminister(workspace.role);
 
   return (
     // `wide` because this is a dense table. Capping it at the reading measure would
@@ -141,16 +145,91 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
         title="Calls"
         description="Every call this workspace has placed or received, with its transcript and recording."
         actions={
-          liveCount === 0 ? null : (
-            <TextLink as={Link} href="/calls?status=in_progress">
-              <Status tone="live">{`${formatCount(liveCount)} live now`}</Status>
-            </TextLink>
-          )
+          <Row gap="md" align="center">
+            {liveCount === 0 ? null : (
+              <TextLink as={Link} href="/calls?status=in_progress">
+                <Status tone="live">{`${formatCount(liveCount)} live now`}</Status>
+              </TextLink>
+            )}
+            {mayPlaceCalls ? (
+              <ButtonLink
+                as={Link}
+                href="/calls/new"
+                variant="primary"
+                startIcon={<Icon icon={CallOutgoing01Icon} />}
+              >
+                Place a call
+              </ButtonLink>
+            ) : null}
+          </Row>
         }
       />
 
       {/* Quietly re-queries while something is happening, and not otherwise. */}
       {liveCount > 0 ? <AutoRefresh intervalMs={LIVE_REFRESH_MS} /> : null}
+
+      {/*
+        Calls placed from the dashboard that have not happened yet, or could not be placed.
+        Above the history, since these are the ones that still need attention.
+      */}
+      {scheduled.length === 0 ? null : (
+        <Card padding="none">
+          <Stack gap="none">
+            <Text size="sm" weight="medium" className="p-4 pb-2">
+              Scheduled
+            </Text>
+            <Table caption="Calls scheduled from the dashboard, soonest first">
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>When</TableHeaderCell>
+                  <TableHeaderCell>Calling</TableHeaderCell>
+                  <TableHeaderCell>Agent</TableHeaderCell>
+                  <TableHeaderCell>State</TableHeaderCell>
+                  <TableHeaderCell align="end">
+                    <VisuallyHidden>Actions</VisuallyHidden>
+                  </TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {scheduled.map((call) => (
+                  <TableRow key={call.id}>
+                    <TableCell nowrap>
+                      <Text size="sm">{formatDateTime(call.scheduledAt, workspace.timezone)}</Text>
+                    </TableCell>
+                    <TableCell nowrap>
+                      <PhoneNumber value={call.toNumber} fallback={call.toNumber} />
+                    </TableCell>
+                    <TableCell>
+                      <Text size="sm">{call.agentName}</Text>
+                    </TableCell>
+                    <TableCell>
+                      {call.status === "failed" ? (
+                        <Stack gap="none">
+                          <Status tone="danger">Not placed</Status>
+                          {call.errorMessage === null ? null : (
+                            <Text size="xs" tone="muted" clamp={2}>
+                              {call.errorMessage}
+                            </Text>
+                          )}
+                        </Stack>
+                      ) : call.status === "placing" ? (
+                        <Status tone="live">Dialling</Status>
+                      ) : (
+                        <Status tone="neutral">Waiting</Status>
+                      )}
+                    </TableCell>
+                    <TableCell align="end" nowrap>
+                      {mayPlaceCalls && call.status === "pending" ? (
+                        <CancelScheduledCallButton scheduledCallId={call.id} />
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Stack>
+        </Card>
+      )}
 
       <CallQuickViews params={params} />
 

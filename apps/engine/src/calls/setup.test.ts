@@ -75,6 +75,8 @@ let adapterAvailable: boolean;
 let hasCredentials: boolean;
 let webCallResult: Result<{ readonly callId: string }>;
 let outboundReused: boolean;
+/** The workspace's number on the agent's carrier, or null when it has none. */
+let defaultFromNumber: string | null;
 let placeResult: Result<{ readonly providerCallId: string }>;
 let numberWorkspace: string;
 let callRow: Result<CallRow>;
@@ -120,6 +122,7 @@ mock.module("../store/call.js", {
       return ok(undefined);
     },
     findInboundAgent: async () => ok({ workspaceId: numberWorkspace, agentId }),
+    findDefaultFromNumber: async () => defaultFromNumber,
     loadCall: async (id: string) => {
       seen.loadCall.push(id);
       return callRow;
@@ -233,6 +236,7 @@ beforeEach(() => {
   hasCredentials = true;
   webCallResult = ok({ callId });
   outboundReused = false;
+  defaultFromNumber = null;
   placeResult = ok({ providerCallId: "CA-live-call" });
   numberWorkspace = workspaceId;
   callRow = ok(row("queued", "outbound"));
@@ -346,7 +350,7 @@ test("placeOutbound refuses while the instance is not admitting calls, touching 
   assert.deepEqual(seen.placed, []);
 });
 
-test("placeOutbound refuses a request without a fromNumber, before creating a call", async () => {
+test("placeOutbound with no fromNumber and no number on the agent's carrier refuses, before creating a call", async () => {
   const result = await setup.placeOutbound({
     workspaceId,
     agentId,
@@ -355,7 +359,24 @@ test("placeOutbound refuses a request without a fromNumber, before creating a ca
   });
 
   assert.equal(errorOf(result).code, "invalid_input");
+  assert.match(errorOf(result).message, /Import one on the Phone numbers page/);
   assert.deepEqual(seen.outboundCalls, []);
+});
+
+test("placeOutbound with no fromNumber dials from the agent's own number", async () => {
+  // The live call that needed this: a test call placed by hand was refused for want of a
+  // number the workspace plainly had.
+  defaultFromNumber = "+918065354620";
+  const result = await setup.placeOutbound({
+    workspaceId,
+    agentId,
+    toNumber: outboundRequest.toNumber,
+    variables: {},
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(seen.outboundCalls[0]?.fromNumber, "+918065354620");
+  assert.equal(seen.placed[0]?.from, "+918065354620");
 });
 
 test("placeOutbound refuses an agent whose carrier has no adapter, before creating a call", async () => {

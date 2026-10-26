@@ -13,7 +13,7 @@ import { resolveRecordLabel } from "../../../../lib/shell-search";
  */
 
 const querySchema = z.object({
-  record: z.enum(["agent", "call", "campaign", "knowledge"]),
+  record: z.enum(["agent", "call", "campaign", "knowledge", "audience"]),
   id: z.string().min(1).max(64),
 });
 

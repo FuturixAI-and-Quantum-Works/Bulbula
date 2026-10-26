@@ -15,6 +15,7 @@ import {
   Input,
   MultiSelect,
   Row,
+  SegmentedControl,
   Select,
   Stack,
   Status,
@@ -91,10 +92,22 @@ export type CampaignFormNumber = {
   readonly label: string | null;
 };
 
+/** A saved contact list the campaign could call instead of an upload. */
+export type CampaignFormAudience = {
+  readonly id: string;
+  readonly name: string;
+  readonly contactCount: number;
+  readonly columns: readonly string[];
+};
+
 export type CampaignFormProps = {
   agents: readonly CampaignFormAgent[];
   numbers: readonly CampaignFormNumber[];
+  audiences: readonly CampaignFormAudience[];
 };
+
+/** Where the campaign's contacts come from. */
+type ContactSource = "upload" | "saved";
 
 /**
  * Retry presets.
@@ -143,11 +156,13 @@ function missingSteps(params: {
   if (params.name.trim() === "") missing.push("Name the campaign");
   if (params.agentId === "") missing.push("Choose an agent");
   else if (!params.agentIsCallable) missing.push("Choose an agent that has a saved version");
-  if (params.contactCount === 0) missing.push("Upload a contact list with at least one usable row");
+  if (params.contactCount === 0) {
+    missing.push("Upload a contact list with at least one usable row, or choose a saved one");
+  }
   return missing;
 }
 
-export function CampaignForm({ agents, numbers }: CampaignFormProps) {
+export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -162,12 +177,21 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
   const [goal, setGoal] = useState("");
   const [fields, setFields] = useState<readonly CollectField[]>([]);
   const [outcomes, setOutcomes] = useState<readonly CampaignOutcome[]>([]);
+  const [contactSource, setContactSource] = useState<ContactSource>("upload");
+  const [audienceId, setAudienceId] = useState("");
+  const [saveList, setSaveList] = useState(false);
+  const [listName, setListName] = useState("");
+
+  const audience =
+    contactSource === "saved"
+      ? audiences.find((candidate) => candidate.id === audienceId)
+      : undefined;
 
   /** The contact list's columns, which the goal can name as `{column}`. */
-  const columns = useMemo(
-    () => (parsed === null ? [] : Object.keys(parsed.contacts[0]?.variables ?? {})),
-    [parsed],
-  );
+  const columns = useMemo(() => {
+    if (contactSource === "saved") return audience?.columns ?? [];
+    return parsed === null ? [] : Object.keys(parsed.contacts[0]?.variables ?? {});
+  }, [contactSource, audience, parsed]);
 
   const agent = agents.find((candidate) => candidate.id === agentId);
   const preset =
@@ -207,7 +231,8 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
     [numbers],
   );
 
-  const contactCount = parsed?.contacts.length ?? 0;
+  const contactCount =
+    contactSource === "saved" ? (audience?.contactCount ?? 0) : (parsed?.contacts.length ?? 0);
   const namedFields = fields.filter((field) => field.label.trim() !== "").length;
   const namedOutcomes = outcomes.filter((outcome) => outcome.label.trim() !== "").length;
   const missing = missingSteps({
@@ -230,7 +255,13 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
 
   function handleSubmit(): void {
     setError(null);
-    if (!canSubmit || agent === undefined || parsed === null) return;
+    if (!canSubmit || agent === undefined) return;
+    const usesSaved = contactSource === "saved";
+    if (!usesSaved && parsed === null) return;
+    if (!usesSaved && saveList && listName.trim() === "") {
+      setError("Name the list to save it, or untick saving it.");
+      return;
+    }
 
     startTransition(async () => {
       const result = await createCampaign({
@@ -240,11 +271,16 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
         concurrency,
         maxRetries: preset.maxRetries,
         intervalsMinutes: [...preset.intervalsMinutes],
-        contacts: parsed.contacts.map(({ toNumber, variables, referenceId }) =>
-          referenceId === undefined
-            ? { toNumber, variables }
-            : { toNumber, variables, referenceId },
-        ),
+        contacts:
+          usesSaved || parsed === null
+            ? []
+            : parsed.contacts.map(({ toNumber, variables, referenceId }) =>
+                referenceId === undefined
+                  ? { toNumber, variables }
+                  : { toNumber, variables, referenceId },
+              ),
+        audienceId: usesSaved ? audienceId : null,
+        saveListAs: !usesSaved && saveList ? listName.trim() : null,
         brief: {
           goal: goal.trim(),
           // A row left with no name is an unfinished thought, not a field to collect.
@@ -356,7 +392,62 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
               legend="Contacts"
               hint="Every row is checked before anything is created. Rows that cannot be used are listed with the reason and the line to fix."
             >
-              <ContactUploadField onContactsChange={setParsed} />
+              {audiences.length === 0 ? null : (
+                <SegmentedControl<ContactSource>
+                  label="Where the contacts come from"
+                  options={[
+                    { value: "upload", label: "Upload a list" },
+                    { value: "saved", label: "Use a saved list" },
+                  ]}
+                  value={contactSource}
+                  onChange={setContactSource}
+                />
+              )}
+
+              {contactSource === "saved" ? (
+                <Field
+                  label="Contact list"
+                  hint="Its contacts are copied into this campaign, so changing the list later does not change who this campaign calls."
+                  required
+                >
+                  {(control) => (
+                    <Select
+                      {...control}
+                      placeholder="Choose a list"
+                      value={audienceId}
+                      onChange={(event) => setAudienceId(event.target.value)}
+                    >
+                      {audiences.map((list) => (
+                        <option key={list.id} value={list.id}>
+                          {`${list.name} · ${list.contactCount} ${list.contactCount === 1 ? "contact" : "contacts"}`}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              ) : (
+                <>
+                  <ContactUploadField onContactsChange={setParsed} />
+                  <Checkbox
+                    label="Also save this list, to call again in another campaign"
+                    checked={saveList}
+                    onChange={(event) => setSaveList(event.target.checked)}
+                  />
+                  {saveList ? (
+                    <Field label="List name" required>
+                      {(control) => (
+                        <Input
+                          {...control}
+                          placeholder="Overdue EMIs, October"
+                          maxLength={120}
+                          value={listName}
+                          onChange={(event) => setListName(event.target.value)}
+                        />
+                      )}
+                    </Field>
+                  ) : null}
+                </>
+              )}
             </Fieldset>
           </Card>
 
@@ -533,7 +624,7 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
                   {agent === undefined ? "Agent chosen" : `Agent: ${agent.name}`}
                 </ChecklistItem>
                 <ChecklistItem done={contactCount > 0}>
-                  {contactCount > 0 ? `${plan.contacts} ready` : "Contacts uploaded"}
+                  {contactCount > 0 ? `${plan.contacts} ready` : "Contacts chosen"}
                 </ChecklistItem>
                 <ChecklistItem done={goal.trim() !== ""}>
                   {goal.trim() === "" ? "Goal written (optional)" : "Goal written"}

@@ -1374,6 +1374,35 @@ test("an acknowledgement followed by a question is answered as one turn", async 
   await call.outcome;
 });
 
+test("a call's usage is recorded by provider, for pricing", async () => {
+  const call = fakeCall({
+    config: withConversation({ welcomeMessage: "Hello there.", allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Sure, happy to help." },
+        { type: "done", reason: "stop", usage: { promptTokens: 900, completionTokens: 12 } },
+      ],
+    ],
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  call.say("Can you help me?");
+  await until(() => call.timeline.includes("say: Sure, happy to help."), "the reply");
+  call.endStream();
+  const outcome = await call.outcome;
+
+  assert.equal(outcome.usage.llmInputTokens, 900);
+  assert.equal(outcome.usage.llmOutputTokens, 12);
+  // The greeting and the reply, as they were sent to the voice.
+  assert.equal(outcome.usage.ttsCharacters, "Hello there.".length + "Sure, happy to help.".length);
+  assert.deepEqual(outcome.usage.providers, {
+    stt: defaultAgentConfig.transcriber.provider,
+    llm: defaultAgentConfig.llm.provider,
+    tts: defaultAgentConfig.synthesizer.provider,
+    telephony: defaultAgentConfig.telephonyProvider,
+  });
+});
+
 test("a second round of tools is run rather than dropped into silence", async () => {
   const call = fakeCall({
     config: {

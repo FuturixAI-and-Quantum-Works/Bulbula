@@ -316,6 +316,7 @@ export class CallManager {
         p95ResponseMs: outcome.p95ResponseMs,
         talkToListenRatio: outcome.talkToListenRatio,
         answeredByVoicemail: outcome.answeredByVoicemail,
+        usage: outcome.usage,
       };
       if (outcome.errorMessage !== undefined) record.errorMessage = outcome.errorMessage;
       if (outcome.transferredTo !== undefined) record.transferredTo = outcome.transferredTo;

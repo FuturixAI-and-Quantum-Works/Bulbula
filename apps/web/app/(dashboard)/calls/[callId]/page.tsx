@@ -29,7 +29,14 @@ import {
   type DescriptionItem,
   type IconSvgElement,
 } from "@voxai/ui";
-import type { CallDirection, JsonValue } from "@voxai/core";
+import {
+  costOfCall,
+  findProvider,
+  type CallDirection,
+  type JsonValue,
+  type RateKind,
+} from "@voxai/core";
+import { getDb } from "@voxai/db";
 import { z } from "zod";
 import { AutoRefresh } from "../../../../components/AutoRefresh";
 import { CallPlaybackProvider } from "../../../../components/CallPlayback";
@@ -53,6 +60,7 @@ import {
   spokenDuration,
 } from "../../../../lib/format";
 import { formatCollectedValue } from "../../../../lib/campaign-brief";
+import { formatMoney, loadRates } from "../../../../lib/call-costs";
 import { relativeTime } from "../../../../lib/format-time";
 import {
   getAdjacentCalls,
@@ -118,6 +126,38 @@ function extractedValueText(value: JsonValue): string {
   return asString.success ? asString.data : JSON.stringify(value);
 }
 
+/** Each part of a call's cost, named for someone reading the bill. */
+const COST_LINE_LABELS = {
+  stt: "Speech to text",
+  llm_input: "Model input",
+  llm_output: "Model output",
+  tts: "Voice",
+  telephony: "Phone line",
+} satisfies Record<RateKind, string>;
+
+/** A provider id by its catalogue name, whichever kind of provider it is. */
+function providerDisplayName(id: string): string {
+  for (const kind of ["stt", "llm", "tts", "telephony"] as const) {
+    const entry = findProvider(kind, id);
+    if (entry !== undefined) return entry.name;
+  }
+  return id === "web" ? "Browser" : id;
+}
+
+/** How much of a part was used, in its own unit. */
+function costLineQuantity(kind: RateKind, quantity: number): string {
+  switch (kind) {
+    case "stt":
+    case "telephony":
+      return `${quantity.toFixed(1)} min`;
+    case "llm_input":
+    case "llm_output":
+      return `${Math.round(quantity * 1_000_000).toLocaleString("en-IN")} tokens`;
+    case "tts":
+      return `${Math.round(quantity * 1_000).toLocaleString("en-IN")} characters`;
+  }
+}
+
 /**
  * What an empty transcript means, per status.
  *
@@ -157,10 +197,12 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
     notFound();
   }
 
-  const [turns, adjacent] = await Promise.all([
+  const [turns, adjacent, rates] = await Promise.all([
     getCallTranscript(workspace.id, callId),
     getAdjacentCalls(workspace.id, { id: call.id, createdAt: call.createdAt }),
+    loadRates(getDb(), workspace.id),
   ]);
+  const cost = call.usage === null ? null : costOfCall(call.usage, rates);
 
   const isLive = call.status === "in_progress";
   const hasPlayableRecording = call.hasRecording && call.recordingStored;
@@ -610,6 +652,51 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                       ...collected,
                     ]}
                   />
+                )}
+              </Stack>
+            </Card>
+          )}
+
+          {/*
+            What the call cost, part by part, at the workspace's rates. A part with no
+            rate shows its usage and says so, rather than counting as free.
+          */}
+          {cost === null ? null : (
+            <Card>
+              <Stack gap="md">
+                <Row gap="sm" align="baseline" justify="between">
+                  <Heading level={2} size="sm">
+                    Cost
+                  </Heading>
+                  <Text size="md" weight="medium" tabular>
+                    {cost.lines.every((line) => line.cost === null)
+                      ? "–"
+                      : `${formatMoney(cost.total, workspace.currency)}${cost.isComplete ? "" : "+"}`}
+                  </Text>
+                </Row>
+                <DescriptionList
+                  layout="stacked"
+                  items={cost.lines
+                    .filter((line) => line.quantity > 0)
+                    .map((line) => ({
+                      term: `${COST_LINE_LABELS[line.kind]}${line.provider === undefined ? "" : ` · ${providerDisplayName(line.provider)}`}`,
+                      value: (
+                        <Text as="span" size="sm" tabular>
+                          {line.cost === null ? "No rate set" : formatMoney(line.cost, workspace.currency)}
+                          <Text as="span" size="xs" tone="muted">
+                            {` · ${costLineQuantity(line.kind, line.quantity)}`}
+                          </Text>
+                        </Text>
+                      ),
+                    }))}
+                />
+                {cost.isComplete ? null : (
+                  <Text size="xs" tone="muted">
+                    Some parts have no rate yet, so the total is a minimum.{" "}
+                    <TextLink as={Link} href="/settings/costs" variant="inline">
+                      Set rates
+                    </TextLink>
+                  </Text>
                 )}
               </Stack>
             </Card>

@@ -10,6 +10,7 @@ import {
 import { enqueueJob, schema, type DatabaseExecutor } from "@voxai/db";
 import type { ActionResult } from "./action-result";
 import { loadAgentLifecycleState } from "./agent-lifecycle";
+import { copyAudienceIntoCampaign } from "./audiences";
 import { canTransition, deletableCampaignStatuses, statusUpdate } from "./campaign-status";
 
 /**
@@ -41,6 +42,10 @@ export type CreateCampaignInput = {
     readonly variables: Readonly<Record<string, string>>;
     readonly referenceId?: string;
   }[];
+  /** A saved contact list to call instead of `contacts`, which is then empty. */
+  readonly audienceId: string | null;
+  /** A name to keep the uploaded `contacts` under as a contact list, or null not to. */
+  readonly saveListAs: string | null;
   /** What the calls are for and what to collect. Validated by `campaignBriefSchema`. */
   readonly brief: {
     readonly goal: string;
@@ -238,11 +243,33 @@ export async function createWorkspaceCampaign(
     readonly workspaceId: string;
     readonly userId: string;
     readonly campaign: CreateCampaign;
+    /**
+     * A saved contact list to call, copied in alongside `campaign.contacts` (which is then
+     * usually empty). See `copyAudienceIntoCampaign`.
+     */
+    readonly audienceId?: string | null;
     readonly startNow: boolean;
     readonly now: Date;
   },
 ): Promise<ActionResult<{ readonly status: "created"; readonly campaignId: string }>> {
   const { workspaceId, campaign, startNow } = params;
+  const audienceId = params.audienceId ?? null;
+
+  if (audienceId !== null) {
+    const lists = await db
+      .select({ contactCount: schema.audience.contactCount })
+      .from(schema.audience)
+      .where(and(eq(schema.audience.id, audienceId), eq(schema.audience.workspaceId, workspaceId)))
+      .limit(1);
+    if (lists[0] === undefined) {
+      return { status: "error", message: "That contact list no longer exists." };
+    }
+    if (lists[0].contactCount === 0) {
+      return { status: "error", message: "That contact list is empty." };
+    }
+  } else if (campaign.contacts.length === 0) {
+    return { status: "error", message: "Upload a contact list or choose a saved one." };
+  }
 
   // The agent must belong to this workspace and be callable. The workspace is checked
   // in the query rather than after it, so another tenant's agent id finds nothing.
@@ -340,6 +367,17 @@ export async function createWorkspaceCampaign(
           referenceId: contact.referenceId ?? null,
         })),
       );
+    }
+
+    if (audienceId !== null) {
+      const copied = await copyAudienceIntoCampaign(tx, {
+        workspaceId,
+        audienceId,
+        campaignId: row.id,
+      });
+      // Checked non-empty above; a list emptied in between rolls the campaign back rather
+      // than leaving one with nobody to call.
+      if (copied === 0) throw new Error("The contact list was emptied while the campaign was made.");
     }
 
     // The scheduler would pick a running campaign up within five minutes anyway; queueing

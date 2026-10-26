@@ -13,6 +13,7 @@ export * from "./agent";
 export * from "./call";
 export * from "./telephony";
 export * from "./campaign";
+export * from "./audience";
 export * from "./knowledge-base";
 export * from "./usage";
 export * from "./job";

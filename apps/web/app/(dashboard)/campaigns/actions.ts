@@ -3,6 +3,7 @@
 import { createCampaignSchema, type CampaignStatus } from "@voxai/core";
 import { runAction } from "../../../lib/action";
 import { actionError, firstIssue, type ActionResult } from "../../../lib/action-result";
+import { createWorkspaceAudience } from "../../../lib/audiences";
 import {
   changeCampaignStatus,
   createWorkspaceCampaign,
@@ -127,10 +128,24 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
         );
       }
 
+      // An uploaded list the user asked to keep is saved first, as its own thing: a list
+      // they wanted saved stays saved even if the campaign is then refused.
+      if (input.audienceId === null && input.saveListAs !== null) {
+        const saved = await createWorkspaceAudience(context.db, {
+          workspaceId: context.workspace.id,
+          userId: context.user.id,
+          name: input.saveListAs,
+          contacts: parsed.data.contacts,
+        });
+        if (saved.status === "error") return saved;
+        context.revalidate("/audiences");
+      }
+
       const result = await createWorkspaceCampaign(context.db, {
         workspaceId: context.workspace.id,
         userId: context.user.id,
         campaign: parsed.data,
+        audienceId: input.audienceId,
         startNow: input.startNow,
         now: new Date(),
       });

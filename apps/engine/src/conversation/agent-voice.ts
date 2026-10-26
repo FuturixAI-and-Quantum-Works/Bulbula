@@ -177,6 +177,9 @@ export class AgentVoice {
    */
   private playbackEndsAtMs = 0;
 
+  /** Characters sent to the synthesizer this call, which is what voices bill by. */
+  private synthesizedCharacters = 0;
+
   /**
    * When a turn's first synthesised audio arrived and when it reached the caller.
    *
@@ -216,10 +219,12 @@ export class AgentVoice {
       startSpeaking: () => {
         this.beginSpeaking("speaking");
       },
-      speak: (text) =>
-        this.params.safely("send text to the synthesizer", async () => {
+      speak: (text) => {
+        this.synthesizedCharacters += text.length;
+        return this.params.safely("send text to the synthesizer", async () => {
           await this.synthesizer?.speak(text);
-        }),
+        });
+      },
       finish: () =>
         this.params.safely("flush the synthesizer", async () => {
           await this.synthesizer?.flush();
@@ -273,6 +278,7 @@ export class AgentVoice {
   async say(text: string, kind: UtteranceKind): Promise<void> {
     if (text.trim() === "" || this.synthesizer === null) return;
 
+    this.synthesizedCharacters += text.length;
     this.beginSpeaking(kind);
     await this.params.safely("speak", async () => {
       await this.synthesizer?.speak(text);
@@ -392,6 +398,14 @@ export class AgentVoice {
   /** Interruptions this call, for `userInterruptedAgent`. */
   interruptionCount(): number {
     return this.bargeIn.interruptionCount;
+  }
+
+  /**
+   * Characters sent to the synthesizer this call. A greeting synthesised ahead of time is
+   * counted by whoever prepared it, since it never passes through here as text.
+   */
+  charactersSynthesized(): number {
+    return this.synthesizedCharacters;
   }
 
   /** Aborts the current turn and closes the synthesizer. */

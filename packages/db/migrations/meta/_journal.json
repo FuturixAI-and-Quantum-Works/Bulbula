@@ -127,6 +127,13 @@
       "when": 1793048482486,
       "tag": "0017_campaign_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793050449237,
+      "tag": "0018_audiences_scheduled_calls_costs",
+      "breakpoints": true
     }
   ]
 }

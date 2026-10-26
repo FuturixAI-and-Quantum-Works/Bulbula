@@ -137,7 +137,7 @@ export async function searchWorkspace(workspaceId: string, term: string): Promis
 }
 
 /** Whether a string is a UUID, so a malformed id never reaches a `uuid` column. */
-function isUuid(value: string): boolean {
+export function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
@@ -170,6 +170,14 @@ export async function resolveRecordLabel(
         .select({ name: schema.campaign.name })
         .from(schema.campaign)
         .where(and(eq(schema.campaign.id, id), eq(schema.campaign.workspaceId, workspaceId)))
+        .limit(1);
+      return rows[0]?.name ?? null;
+    }
+    case "audience": {
+      const rows = await db
+        .select({ name: schema.audience.name })
+        .from(schema.audience)
+        .where(and(eq(schema.audience.id, id), eq(schema.audience.workspaceId, workspaceId)))
         .limit(1);
       return rows[0]?.name ?? null;
     }

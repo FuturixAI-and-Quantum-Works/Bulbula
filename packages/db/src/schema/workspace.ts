@@ -48,6 +48,9 @@ export const workspace = pgTable(
     /** IANA zone used for scheduling and for rendering timestamps. */
     timezone: text("timezone").notNull().default("UTC"),
 
+    /** ISO 4217 code the workspace's provider rates, and so its call costs, are in. */
+    currency: text("currency").notNull().default("INR"),
+
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()

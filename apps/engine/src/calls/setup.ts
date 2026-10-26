@@ -32,6 +32,7 @@ import {
   createInboundCall,
   createOutboundCall,
   createWebCall,
+  findDefaultFromNumber,
   findInboundAgent,
   loadCall,
   type CallRow,
@@ -265,16 +266,23 @@ export function createCallSetup(deps: {
         );
       }
 
-      const fromNumber = body.fromNumber;
-      if (fromNumber === undefined) {
-        // Resolving the agent's bound number needs a `phone_number` lookup by agent, which
-        // nothing in the store layer offers yet. Reported plainly rather than guessed at:
-        // dialling from the wrong number is worse than refusing.
+      // The agent's own number when the request names none, as a campaign with no "dial
+      // from" does. Refused rather than guessed at when the workspace has no number on the
+      // agent's carrier: dialling from a number on another carrier is not possible, and
+      // from the wrong one is worse than refusing.
+      const fromNumber =
+        body.fromNumber ??
+        (await findDefaultFromNumber({
+          workspaceId: body.workspaceId,
+          agentId: body.agentId,
+          provider,
+        }));
+      if (fromNumber === null) {
         return err(
           appError(
             "invalid_input",
-            "This call needs a fromNumber. Resolving the agent's bound number is not implemented yet.",
-            { retryable: false },
+            `There is no ${provider} number in this workspace to call from. Import one on the Phone numbers page.`,
+            { details: { provider }, retryable: false },
           ),
         );
       }

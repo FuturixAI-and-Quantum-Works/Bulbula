@@ -8,7 +8,7 @@
  * file testable without a database and keeps names out of the URL.
  */
 
-export type DynamicKind = "agent" | "call" | "campaign" | "knowledge";
+export type DynamicKind = "agent" | "call" | "campaign" | "knowledge" | "audience";
 
 export type Crumb =
   | { readonly kind: "static"; readonly label: string; readonly href?: string }
@@ -44,6 +44,10 @@ const SECTIONS = new Map<string, Section>([
     },
   ],
   ["numbers", { label: "Phone numbers", href: "/numbers", singular: "Number" }],
+  [
+    "audiences",
+    { label: "Contact lists", href: "/audiences", record: "audience", singular: "Contact list" },
+  ],
   ["tools", { label: "Tools and apps", href: "/tools", singular: "Tools" }],
 ]);
 
@@ -51,6 +55,8 @@ const SECTIONS = new Map<string, Section>([
 const FIXED_CHILDREN = new Map([
   ["agents/new", "New agent"],
   ["campaigns/new", "New campaign"],
+  ["calls/new", "Place a call"],
+  ["audiences/new", "New contact list"],
   ["tools/new", "New tool"],
   ["tools/custom", "Custom tool"],
 ]);
@@ -68,7 +74,8 @@ export function buildBreadcrumbTrail(pathname: string): readonly Crumb[] {
 
   if (first === "settings") {
     // `/settings` itself has no page, so the only crumb is the page that exists.
-    return second === "workspace" ? [{ kind: "static", label: "Workspace" }] : [];
+    if (second === "workspace") return [{ kind: "static", label: "Workspace" }];
+    return second === "costs" ? [{ kind: "static", label: "Costs" }] : [];
   }
 
   if (first === "workspaces") {

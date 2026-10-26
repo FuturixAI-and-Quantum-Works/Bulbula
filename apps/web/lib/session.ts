@@ -30,6 +30,8 @@ export type ActiveWorkspace = {
   name: string;
   slug: string;
   timezone: string;
+  /** ISO 4217 code that the workspace's provider rates, and so its call costs, are in. */
+  currency: string;
   /** The signed-in user's role in this workspace. */
   role: string;
 };
@@ -117,6 +119,7 @@ export async function requireWorkspace(returnTo?: string): Promise<{
         name: schema.workspace.name,
         slug: schema.workspace.slug,
         timezone: schema.workspace.timezone,
+        currency: schema.workspace.currency,
       })
       .from(schema.workspace)
       .where(eq(schema.workspace.organizationId, organizationId))

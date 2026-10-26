@@ -1,5 +1,6 @@
 import {
   callAnalyzeKey,
+  callPlaceKey,
   callGuardrailsSchema,
   campaignRunKey,
   knowledgeIngestKey,
@@ -58,6 +59,7 @@ const MAX_CAMPAIGNS = 100;
 const MAX_RETRY_CONTACTS = 500;
 const MAX_RECORDINGS = 200;
 const MAX_CALL_ANALYSES = 200;
+const MAX_SCHEDULED_CALLS = 200;
 
 /**
  * How far back the analysis reconciler looks. A campaign call older than this that was
@@ -89,6 +91,7 @@ export type TickSummary = {
   readonly recordingsEnqueued: number;
   readonly knowledgeSourcesEnqueued: number;
   readonly callAnalysesEnqueued: number;
+  readonly scheduledCallsEnqueued: number;
   readonly sessionsSwept: number;
   readonly verificationsSwept: number;
   readonly rollupsEnqueued: number;
@@ -132,6 +135,11 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
   );
   failedSteps = analyses.failedSteps;
 
+  const scheduledCalls = await step(logger, "enqueue_scheduled_calls", failedSteps, () =>
+    enqueueScheduledCalls({ ...dependencies, now }),
+  );
+  failedSteps = scheduledCalls.failedSteps;
+
   const swept = await step(logger, "sweep_expired", failedSteps, () =>
     sweepExpired({ logger, now }),
   );
@@ -150,6 +158,7 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
     recordingsEnqueued: recordings.value?.enqueued ?? 0,
     knowledgeSourcesEnqueued: knowledge.value?.enqueued ?? 0,
     callAnalysesEnqueued: analyses.value?.enqueued ?? 0,
+    scheduledCallsEnqueued: scheduledCalls.value?.enqueued ?? 0,
     sessionsSwept: swept.value?.sessions ?? 0,
     verificationsSwept: swept.value?.verifications ?? 0,
     rollupsEnqueued: rollups.value?.enqueued ?? 0,
@@ -517,6 +526,43 @@ async function enqueueCallAnalyses(params: {
     const result = await params.queue.enqueue(
       { kind: "call.analyze", payload: call },
       { idempotencyKey: callAnalyzeKey(call.callId) },
+    );
+    if (!result.deduplicated) enqueued += 1;
+  }
+  return { enqueued };
+}
+
+/**
+ * Enqueues a dial for every scheduled call that has fallen due and is still pending.
+ *
+ * The dashboard enqueues each one to run at its time when it is scheduled; this is the
+ * reconciler behind that, for a job the queue lost. Keyed on the scheduled call, so one
+ * already queued deduplicates.
+ */
+async function enqueueScheduledCalls(params: {
+  readonly queue: JobQueue;
+  readonly now: Date;
+}): Promise<{ readonly enqueued: number }> {
+  const db = getDb();
+  const due = await db
+    .select({
+      scheduledCallId: schema.scheduledCall.id,
+      workspaceId: schema.scheduledCall.workspaceId,
+    })
+    .from(schema.scheduledCall)
+    .where(
+      and(
+        eq(schema.scheduledCall.status, "pending"),
+        lte(schema.scheduledCall.scheduledAt, params.now),
+      ),
+    )
+    .limit(MAX_SCHEDULED_CALLS);
+
+  let enqueued = 0;
+  for (const call of due) {
+    const result = await params.queue.enqueue(
+      { kind: "call.place", payload: call },
+      { idempotencyKey: callPlaceKey(call.scheduledCallId) },
     );
     if (!result.deduplicated) enqueued += 1;
   }

@@ -12,8 +12,16 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { CallDirection, CallStatus, HangupReason, JsonValue } from "@voxai/core";
+import type {
+  CallDirection,
+  CallStatus,
+  CallUsage,
+  HangupReason,
+  JsonValue,
+  ScheduledCallStatus,
+} from "@voxai/core";
 import { agent } from "./agent";
+import { phoneNumber } from "./telephony";
 import { workspace } from "./workspace";
 
 /**
@@ -114,6 +122,13 @@ export const call = pgTable(
      * what the scheduler's reconciler looks for.
      */
     analyzedAt: timestamp("analyzed_at", { withTimezone: true }),
+    /**
+     * What the call used, by provider: transcription seconds, model tokens, voice
+     * characters, line seconds. Written by the engine when the call ends; `callUsageSchema`
+     * in `@voxai/core` is the shape, and `costOfCall` prices it. Null on calls from before
+     * usage was measured, and on calls that never connected.
+     */
+    usage: jsonb("usage").$type<CallUsage>(),
     /** Whether an answering machine was detected. */
     answeredByVoicemail: boolean("answered_by_voicemail").notNull().default(false),
 
@@ -247,6 +262,53 @@ export const transcriptTurn = pgTable(
   (table) => [
     // The only query this table serves: one call's turns in order.
     uniqueIndex("transcript_turn_call_sequence_key").on(table.callId, table.sequence),
+  ],
+);
+
+/**
+ * One call someone asked for from the dashboard, to be dialled now or at a set time.
+ *
+ * Kept apart from `call` because a call row is made by the engine at the moment it dials,
+ * with the agent version pinned and the carrier involved; until then this is only an
+ * intention, which can be cancelled. The worker dials it when it falls due and links the
+ * call it placed.
+ */
+export const scheduledCall = pgTable(
+  "scheduled_call",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    /** E.164. */
+    toNumber: text("to_number").notNull(),
+    /** Which of our numbers to call from; null for the agent's own. */
+    fromNumberId: uuid("from_number_id").references(() => phoneNumber.id, {
+      onDelete: "set null",
+    }),
+    variables: jsonb("variables").$type<Record<string, string>>().notNull().default({}),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<ScheduledCallStatus>().notNull().default("pending"),
+    /** The call it became, once placed. */
+    callId: uuid("call_id").references(() => call.id, { onDelete: "set null" }),
+    /** Why it could not be placed, written for the person who scheduled it. */
+    errorMessage: text("error_message"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
+  },
+  (table) => [
+    // The scheduler's due query. Partial: placed and cancelled rows are history.
+    index("scheduled_call_due_idx")
+      .on(table.scheduledAt)
+      .where(sql`${table.status} = 'pending'`),
+    index("scheduled_call_workspace_idx").on(table.workspaceId, table.scheduledAt),
   ],
 );
 

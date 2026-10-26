@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
+import Link from "next/link";
 import {
+  ButtonLink,
   Card,
   DescriptionList,
   Heading,
@@ -106,6 +108,11 @@ export default async function WorkspaceSettingsPage() {
         eyebrow="Settings"
         title="Workspace"
         description="The name, the timezone campaigns are scheduled in, and who has access."
+        actions={
+          <ButtonLink as={Link} href="/settings/costs" variant="secondary">
+            Call costs
+          </ButtonLink>
+        }
       />
 
       <Stack gap="md" as="section" aria-labelledby="workspace-details-heading">

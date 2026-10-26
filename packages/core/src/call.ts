@@ -238,6 +238,17 @@ export const placeCallRequestSchema = z.object({
 export type PlaceCallRequest = z.infer<typeof placeCallRequestSchema>;
 
 /**
+ * Where a call scheduled from the dashboard stands.
+ *
+ * `placing` is the worker's claim, taken before it asks the engine to dial, so two
+ * deliveries of the same job cannot both dial. Once `placed`, the call itself has a row
+ * and its own status takes over.
+ */
+export const scheduledCallStatuses = ["pending", "placing", "placed", "failed", "canceled"] as const;
+export const scheduledCallStatusSchema = z.enum(scheduledCallStatuses);
+export type ScheduledCallStatus = z.infer<typeof scheduledCallStatusSchema>;
+
+/**
  * The engine's internal `POST /calls` request, which the worker sends and the engine parses.
  *
  * One schema for both sides, because they drifted when each kept its own: the worker sent the

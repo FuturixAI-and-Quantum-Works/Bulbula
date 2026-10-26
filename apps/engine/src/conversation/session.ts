@@ -3,6 +3,7 @@ import {
   err,
   type AgentConfig,
   type AppError,
+  type CallUsage,
   type CampaignBrief,
   type AudioProfile,
   type CallStatus,
@@ -168,6 +169,8 @@ export type SessionOutcome = {
   readonly p95ResponseMs: number;
   readonly talkToListenRatio: number;
   readonly answeredByVoicemail: boolean;
+  /** What the call used, by provider, for pricing. See `callUsageSchema`. */
+  readonly usage: CallUsage;
   /** The number the carrier handed the caller to. Present only when it confirmed. */
   readonly transferredTo?: string;
   readonly errorMessage?: string;
@@ -374,7 +377,14 @@ class Session {
 
   /** Speech durations, for `talkToListenRatio`. */
   private agentSpeechMs = 0;
+  /** All caller audio sent on, which is also what the transcriber bills by. */
   private userSpeechMs = 0;
+
+  /** Model tokens this call, as the provider reported them, for pricing. */
+  private llmInputTokens = 0;
+  private llmOutputTokens = 0;
+  /** A greeting synthesised ahead of time, which `AgentVoice` never saw as text. */
+  private preparedCharacters = 0;
 
   private transcriber: TranscriberSession | null = null;
   /**
@@ -776,6 +786,7 @@ class Session {
     this.sequence += 1;
 
     // Started before the write is awaited, so the transcript row never delays the greeting.
+    if (prepared !== null) this.preparedCharacters += message.length;
     const speaking =
       prepared === null
         ? this.voice.say(message, "welcome")
@@ -1495,6 +1506,10 @@ class Session {
 
           case "done":
             finishReason = event.reason;
+            if (event.usage !== undefined) {
+              this.llmInputTokens += event.usage.promptTokens;
+              this.llmOutputTokens += event.usage.completionTokens;
+            }
             if (event.reason === "length" || event.reason === "content_filter") {
               // A reply cut off by the token ceiling or a filter is spoken as far as it
               // got, which a caller hears as the agent stopping mid-sentence. Logged so
@@ -2075,6 +2090,19 @@ class Session {
       // produce Infinity, which fails the numeric column on write.
       talkToListenRatio: this.userSpeechMs === 0 ? 0 : this.agentSpeechMs / this.userSpeechMs,
       answeredByVoicemail: this.answeredByVoicemail,
+      usage: {
+        sttSeconds: Math.round(this.userSpeechMs) / 1_000,
+        llmInputTokens: this.llmInputTokens,
+        llmOutputTokens: this.llmOutputTokens,
+        ttsCharacters: this.voice.charactersSynthesized() + this.preparedCharacters,
+        telephonySeconds: Math.round(durationMs / 1_000),
+        providers: {
+          stt: this.params.config.transcriber.provider,
+          llm: this.params.config.llm.provider,
+          tts: this.params.config.synthesizer.provider,
+          telephony: this.params.direction === "web" ? "web" : this.params.config.telephonyProvider,
+        },
+      },
     };
     if (hangup.message !== undefined) outcome.errorMessage = hangup.message;
     if (this.transfer.state === "transferred") outcome.transferredTo = this.transfer.to;

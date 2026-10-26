@@ -200,7 +200,11 @@ export const createCampaignSchema = z.object({
   concurrency: z.number().int().min(1).max(100).default(10),
   retryConfig: retryConfigSchema.optional(),
   scheduledAt: z.coerce.date().optional(),
-  contacts: z.array(campaignContactInputSchema).min(1).max(150_000),
+  /**
+   * Who to call. May be empty only when the campaign calls a saved contact list instead,
+   * which the code creating the campaign checks: a schema cannot see the other argument.
+   */
+  contacts: z.array(campaignContactInputSchema).max(150_000),
 });
 
 export type CreateCampaign = z.infer<typeof createCampaignSchema>;

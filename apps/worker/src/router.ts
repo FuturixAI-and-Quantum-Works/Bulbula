@@ -6,6 +6,7 @@ import { createEngineClient } from "./clients/engine-client";
 import { createStorageClient, type StorageClient } from "./clients/storage-client";
 import { hasStorageConfig, type WorkerEnv } from "./config/env";
 import { createCallAnalyzeHandler } from "./jobs/call-analyze";
+import { createCallPlaceHandler } from "./jobs/call-place";
 import { createCampaignRunner } from "./jobs/campaign-runner";
 import { createKnowledgeIngestHandler } from "./jobs/knowledge-ingest";
 import { createKnowledgeRemoveHandler } from "./jobs/knowledge-remove";
@@ -147,6 +148,8 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
     createCallAnalyzeHandler({ logger, llmFor, credentialFor: getCredential, now }),
   );
 
+  queue.register("call.place", createCallPlaceHandler({ engine, logger, now }));
+
   // Every kind in `jobKinds` must have a handler. The check is cheap and catches the
   // one mistake this file exists to prevent: adding a kind to the union and forgetting
   // to register it, which typechecks perfectly and dead-letters every such job.
@@ -158,6 +161,7 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
     "webhook.deliver",
     "usage.rollup",
     "call.analyze",
+    "call.place",
   ]);
   const missing = jobKinds.filter((kind) => !registered.has(kind));
   if (missing.length > 0) {

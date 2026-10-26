@@ -1,15 +1,19 @@
-import { and, asc, desc, eq, gte, ilike, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
 import {
   callDirectionSchema,
   callStatusSchema,
+  callUsageSchema,
   campaignBriefSchema,
   emptyCampaignBrief,
   hangupReasonSchema,
+  scheduledCallStatusSchema,
   toolInvocationSchema,
   turnRoleSchema,
   type CampaignBrief,
+  type ScheduledCallStatus,
   type CallDirection,
+  type CallUsage,
   type CallStatus,
   type HangupReason,
   type JsonValue,
@@ -472,6 +476,8 @@ export type CallDetail = {
   readonly outcome: string | null;
   /** Whether the campaign analysis has read this call yet. */
   readonly isAnalyzed: boolean;
+  /** What the call used, by provider, or null on a call that never connected. */
+  readonly usage: CallUsage | null;
   readonly scheduledAt: Date | null;
   readonly startedAt: Date | null;
   readonly endedAt: Date | null;
@@ -496,6 +502,57 @@ function parseToolCalls(raw: readonly JsonValue[] | null): readonly ToolInvocati
     if (result.success) parsed.push(result.data);
   }
   return parsed;
+}
+
+/** A call scheduled from the dashboard that still needs attention. */
+export type UpcomingScheduledCall = {
+  readonly id: string;
+  readonly scheduledAt: Date;
+  readonly toNumber: string;
+  readonly agentName: string;
+  readonly status: ScheduledCallStatus;
+  readonly errorMessage: string | null;
+};
+
+/**
+ * Scheduled calls not yet placed, and recent ones that could not be.
+ *
+ * Placed and cancelled ones leave the list: a placed call is in the history below it, and
+ * a cancelled one is nothing. A failure stays for a day, so whoever scheduled it sees why.
+ */
+export async function listUpcomingScheduledCalls(
+  workspaceId: string,
+): Promise<readonly UpcomingScheduledCall[]> {
+  const rows = await getDb()
+    .select({
+      id: schema.scheduledCall.id,
+      scheduledAt: schema.scheduledCall.scheduledAt,
+      toNumber: schema.scheduledCall.toNumber,
+      agentName: schema.agent.name,
+      status: schema.scheduledCall.status,
+      errorMessage: schema.scheduledCall.errorMessage,
+    })
+    .from(schema.scheduledCall)
+    .innerJoin(schema.agent, eq(schema.agent.id, schema.scheduledCall.agentId))
+    .where(
+      and(
+        eq(schema.scheduledCall.workspaceId, workspaceId),
+        or(
+          inArray(schema.scheduledCall.status, ["pending", "placing"]),
+          and(
+            eq(schema.scheduledCall.status, "failed"),
+            gte(schema.scheduledCall.updatedAt, new Date(Date.now() - 86_400_000)),
+          ),
+        ),
+      ),
+    )
+    .orderBy(asc(schema.scheduledCall.scheduledAt))
+    .limit(50);
+
+  return rows.flatMap((row) => {
+    const status = scheduledCallStatusSchema.safeParse(row.status);
+    return status.success ? [{ ...row, status: status.data }] : [];
+  });
 }
 
 /**
@@ -545,6 +602,7 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
       extractedData: schema.call.extractedData,
       outcome: schema.call.outcome,
       analyzedAt: schema.call.analyzedAt,
+      usage: schema.call.usage,
       campaignGoal: schema.campaign.goal,
       campaignFields: schema.campaign.collectFields,
       campaignOutcomes: schema.campaign.outcomes,
@@ -584,6 +642,8 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
   const hangup = row.hangupReason === null ? null : hangupReasonSchema.safeParse(row.hangupReason);
   // The campaign's columns are null when the call has no campaign, which the schema reads
   // as an empty brief; a brief that does not parse is shown as none.
+  // A `jsonb` column written by the engine, perhaps an older one, so parsed rather than trusted.
+  const usage = row.usage === null ? null : callUsageSchema.safeParse(row.usage);
   const brief = campaignBriefSchema.safeParse({
     goal: row.campaignGoal ?? undefined,
     fields: row.campaignFields ?? undefined,
@@ -624,6 +684,7 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
     campaignBrief: brief.success ? brief.data : emptyCampaignBrief,
     outcome: row.outcome,
     isAnalyzed: row.analyzedAt !== null,
+    usage: usage?.success === true ? usage.data : null,
     scheduledAt: row.scheduledAt,
     startedAt: row.startedAt,
     endedAt: row.endedAt,

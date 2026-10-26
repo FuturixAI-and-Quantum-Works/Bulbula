@@ -22,6 +22,8 @@ export const jobKinds = [
   "usage.rollup",
   /** Read a finished campaign call against its brief: collected data, outcome, summary. */
   "call.analyze",
+  /** Dial one call someone scheduled from the dashboard, when its time comes. */
+  "call.place",
 ] as const;
 
 export const jobKindSchema = z.enum(jobKinds);
@@ -85,6 +87,10 @@ export const callAnalyzePayloadSchema = workspaceScoped.extend({
   callId: z.string().uuid(),
 });
 
+export const callPlacePayloadSchema = workspaceScoped.extend({
+  scheduledCallId: z.string().uuid(),
+});
+
 export const usageRollupPayloadSchema = z.object({
   /**
    * The UTC day to roll up, as `YYYY-MM-DD`.
@@ -117,6 +123,7 @@ export const jobSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("webhook.deliver"), payload: webhookDeliverPayloadSchema }),
   z.object({ kind: z.literal("usage.rollup"), payload: usageRollupPayloadSchema }),
   z.object({ kind: z.literal("call.analyze"), payload: callAnalyzePayloadSchema }),
+  z.object({ kind: z.literal("call.place"), payload: callPlacePayloadSchema }),
 ]);
 
 export type Job = z.infer<typeof jobSchema>;
@@ -141,6 +148,9 @@ export const defaultAttempts = {
   // A model call that may meet a provider having a bad minute; the scheduler re-creates
   // it from the call row if it is lost, so a few attempts are enough.
   "call.analyze": 4,
+  // A person is expecting this call at a time they chose, so a carrier's bad minute is
+  // worth a few tries; past that the call is late enough to report as failed.
+  "call.place": 3,
 } satisfies Record<JobKind, number>;
 
 /**
@@ -226,6 +236,22 @@ export function knowledgeRemoveKey(sourceId: string): string {
  */
 export function callAnalyzeKey(callId: string): string {
   return `call-analyze:${callId}`;
+}
+
+/**
+ * The key for dialling one scheduled call.
+ *
+ * The scheduled call alone: the dashboard enqueues it when the call is scheduled and the
+ * scheduler re-enqueues one still owed, and the two must not dial the person twice. The
+ * engine is also given `scheduledCallIdempotencyKey` as the call's own idempotency key, so
+ * even a duplicate job that got past this one finds the call it already placed.
+ */
+export function callPlaceKey(scheduledCallId: string): string {
+  return `call-place:${scheduledCallId}`;
+}
+
+export function scheduledCallIdempotencyKey(scheduledCallId: string): string {
+  return `scheduled-call:${scheduledCallId}`;
 }
 
 /**

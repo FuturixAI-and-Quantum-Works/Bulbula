@@ -146,6 +146,7 @@ mock.module("../store/call.js", {
     },
     attachProviderCallId: unexpected("attachProviderCallId"),
     createWebCall: unexpected("createWebCall"),
+    findDefaultFromNumber: unexpected("findDefaultFromNumber"),
   },
 });
 

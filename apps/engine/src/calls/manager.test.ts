@@ -53,6 +53,14 @@ const outcome: SessionOutcome = {
   p95ResponseMs: 1200,
   talkToListenRatio: 0.9,
   answeredByVoicemail: false,
+  usage: {
+    sttSeconds: 42,
+    llmInputTokens: 1_200,
+    llmOutputTokens: 80,
+    ttsCharacters: 300,
+    telephonySeconds: 42,
+    providers: { stt: "deepgram", llm: "openai", tts: "elevenlabs", telephony: "twilio" },
+  },
 };
 
 /** The outcome a session aborted by the manager reports. */

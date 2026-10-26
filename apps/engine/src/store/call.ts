@@ -7,6 +7,7 @@ import {
   ok,
   type CallDirection,
   type CallStatus,
+  type CallUsage,
   type HangupReason,
   type JsonValue,
   type Result,
@@ -368,6 +369,39 @@ export async function createInboundCall(params: {
     return err(appError("internal", "The call record was not created.", { retryable: true }));
   }
   return ok({ callId: row.id });
+}
+
+/**
+ * The number an outbound call goes out from when the request names none.
+ *
+ * One of the workspace's active numbers on the agent's own carrier, preferring the one that
+ * answers for this agent, so a person called back by the agent sees the number they would
+ * ring to reach it. Then the oldest, so the choice is stable from call to call. Null when
+ * the workspace has no number on that carrier, which the caller reports rather than
+ * guessing at another carrier's number.
+ */
+export async function findDefaultFromNumber(params: {
+  readonly workspaceId: string;
+  readonly agentId: string;
+  readonly provider: string;
+}): Promise<string | null> {
+  const rows = await getDb()
+    .select({ e164: schema.phoneNumber.e164 })
+    .from(schema.phoneNumber)
+    .where(
+      and(
+        eq(schema.phoneNumber.workspaceId, params.workspaceId),
+        eq(schema.phoneNumber.provider, params.provider),
+        eq(schema.phoneNumber.voiceEnabled, true),
+        isNull(schema.phoneNumber.releasedAt),
+      ),
+    )
+    .orderBy(
+      sql`${schema.phoneNumber.inboundAgentId} is not distinct from ${params.agentId} desc`,
+      schema.phoneNumber.acquiredAt,
+    )
+    .limit(1);
+  return rows[0]?.e164 ?? null;
 }
 
 /** Creates the queued row for an outbound call, before the carrier is asked to dial. */
@@ -754,6 +788,8 @@ export async function finaliseCall(params: {
   readonly p95ResponseMs: number;
   readonly talkToListenRatio: number;
   readonly answeredByVoicemail: boolean;
+  /** What the call used, by provider, which the dashboard prices. */
+  readonly usage?: CallUsage;
   readonly transferredTo?: string;
   readonly errorMessage?: string;
 }): Promise<void> {
@@ -773,6 +809,7 @@ export async function finaliseCall(params: {
         p95ResponseMs: params.p95ResponseMs,
         talkToListenRatio: params.talkToListenRatio,
         answeredByVoicemail: params.answeredByVoicemail,
+        usage: params.usage ?? null,
         transferredTo: params.transferredTo ?? null,
         errorMessage: params.errorMessage ?? null,
       })

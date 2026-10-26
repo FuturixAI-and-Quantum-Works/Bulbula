@@ -8,6 +8,7 @@ import {
   Robot01Icon,
   Settings02Icon,
   SmartPhone01Icon,
+  UserGroupIcon,
   WrenchIcon,
 } from "@hugeicons/core-free-icons";
 import type { Route } from "next";
@@ -82,6 +83,7 @@ export const NAV_SECTIONS = [
     entries: [
       { href: "/numbers", label: "Phone numbers", icon: SmartPhone01Icon },
       { href: "/campaigns", label: "Outbound campaigns", icon: Megaphone01Icon },
+      { href: "/audiences", label: "Contact lists", icon: UserGroupIcon },
     ],
   },
 ] as const satisfies readonly NavSection[];

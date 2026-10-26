@@ -107,7 +107,10 @@ export type InputType =
   | "number"
   // The browser's own date picker: it brings the OS picker on mobile, keyboard entry
   // and locale-correct display, none of which a div-based calendar gets right.
-  | "date";
+  | "date"
+  // Its time counterpart, for the same reasons: an hour and minute, in the viewer's own
+  // 12- or 24-hour convention, with the OS picker on mobile.
+  | "time";
 
 export type InputProps = Omit<
   React.ComponentPropsWithRef<"input">,

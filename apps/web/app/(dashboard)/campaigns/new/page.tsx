@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { callGuardrailsSchema } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { ButtonLink, Icon, PageBody, PageHeader, Row, Stack } from "@voxai/ui";
@@ -10,6 +10,7 @@ import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import {
   CampaignForm,
   type CampaignFormAgent,
+  type CampaignFormAudience,
   type CampaignFormNumber,
 } from "../../../../components/CampaignForm";
 
@@ -96,6 +97,18 @@ export default async function NewCampaignPage() {
 
   const numbers: readonly CampaignFormNumber[] = numberRows;
 
+  // Saved contact lists, newest first, for "use a saved list".
+  const audiences: readonly CampaignFormAudience[] = await db
+    .select({
+      id: schema.audience.id,
+      name: schema.audience.name,
+      contactCount: schema.audience.contactCount,
+      columns: schema.audience.columns,
+    })
+    .from(schema.audience)
+    .where(eq(schema.audience.workspaceId, workspace.id))
+    .orderBy(desc(schema.audience.createdAt));
+
   return (
     <PageBody>
       <Stack gap="lg">
@@ -118,7 +131,7 @@ export default async function NewCampaignPage() {
         />
       </Stack>
 
-      <CampaignForm agents={agents} numbers={numbers} />
+      <CampaignForm agents={agents} numbers={numbers} audiences={audiences} />
     </PageBody>
   );
 }

@@ -129,7 +129,9 @@ function fakeCall(params: {
 }) {
   const media = channel<MediaEvent>();
   const endStream = () => media.push({ type: "stop" });
-  const transcripts = channel<TranscriptEvent>();
+  /** The open transcriber's events. Replaced on each open, as a real reconnect is. */
+  let transcripts = channel<TranscriptEvent>();
+  let transcriberOpens = 0;
   const synthesis = channel<SynthesisEvent>();
 
   /** What happened on the call, in order, so a test can assert sequence. */
@@ -205,11 +207,14 @@ function fakeCall(params: {
           open: async () => {
             await params.openGate;
             transcriberOpened = true;
+            if (transcriberOpens > 0) transcripts = channel<TranscriptEvent>();
+            transcriberOpens += 1;
+            const events = transcripts;
             return ok({
               write: async () => {},
               finish: async () => {},
-              events: transcripts,
-              close: async () => transcripts.close(),
+              events,
+              close: async () => events.close(),
             });
           },
         },
@@ -285,6 +290,11 @@ function fakeCall(params: {
     hangups: () => hangups,
     audioWrites: () => audioWrites,
     transcriberOpened: () => transcriberOpened,
+    transcriberOpens: () => transcriberOpens,
+    /** The transcriber's connection closes on its own, mid-call, as Sarvam's did. */
+    dropTranscriber() {
+      transcripts.close();
+    },
     /** The caller says something and stops talking. */
     say(text: string) {
       transcripts.push({ type: "final", text, timestampMs: 0, audioDurationMs: 500 });
@@ -371,6 +381,37 @@ test("the synthesizer is opened in the agent's primary language", async () => {
   await call.outcome;
 
   assert.deepEqual(call.synthesizerLanguages, ["hi-IN"]);
+});
+
+test("a transcriber that closes mid-call is reopened, so the agent still hears the caller", async () => {
+  // A live Vobiz call went deaf after 34 seconds: Sarvam closed its socket with an
+  // ordinary code, the stream ended quietly, and nothing the caller said for the next 85
+  // seconds was heard.
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "Ji, boliye." },
+        { type: "done", reason: "stop" },
+      ],
+      [
+        { type: "text_delta", text: "Mera naam Aarti hai." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+  });
+
+  call.say("Hello?");
+  await until(() => call.requests.length === 1, "the first answer");
+  call.dropTranscriber();
+  await until(() => call.transcriberOpens() === 2, "the transcriber to be reopened");
+  call.say("Aapka naam kya hai?");
+  await until(() => call.requests.length === 2, "the question after the reconnect");
+  call.endStream();
+  await call.outcome;
+
+  const last = call.requests[1]?.messages.at(-1);
+  assert.equal(last?.role === "user" && last.content, "Aapka naam kya hai?");
 });
 
 test("an agent that may not hang up is not offered end_call", async () => {

@@ -69,6 +69,9 @@ import {
 /** Caller audio held while the transcriber opens: about five seconds of 20ms frames. */
 const MAX_EARLY_CHUNKS = 250;
 
+/** How many times one call reopens a transcriber that closed mid-call before giving up. */
+const MAX_TRANSCRIBER_REOPENINGS = 5;
+
 /**
  * The conversation loop: one live call, from first audio to final record.
  *
@@ -868,25 +871,96 @@ class Session {
 
   // ------------------------------------------------------------- transcripts
 
+  /**
+   * Feeds transcript events to the call, reopening the transcriber if it drops mid-call.
+   *
+   * A transcriber's stream ending while the caller is still on the line is not the end of
+   * the call: Sarvam closes its realtime socket with an ordinary close code now and then,
+   * and its adapter, rightly, reports that as a quiet end. Before this reopened it, the
+   * call carried on deaf: caller audio went to a closed socket, nothing was transcribed,
+   * and on a live call the agent answered nothing for the last 85 seconds while the caller
+   * kept talking. Reopening is bounded, so a provider that keeps refusing does not spin.
+   */
   private async pumpTranscripts(): Promise<void> {
-    const transcriber = this.transcriber;
-    if (transcriber === null) return;
+    for (let reopenings = 0; ; reopenings += 1) {
+      const transcriber = this.transcriber;
+      if (transcriber === null) return;
 
-    try {
-      for await (const event of transcriber.events) {
-        if (this.hangup !== null) break;
-        await this.onTranscriptEvent(event);
+      try {
+        // eslint-disable-next-line no-await-in-loop -- one transcriber at a time, in order
+        for await (const event of transcriber.events) {
+          if (this.hangup !== null) break;
+          // eslint-disable-next-line no-await-in-loop -- events are handled in order
+          await this.onTranscriptEvent(event);
+        }
+      } catch (cause) {
+        logError(
+          "The transcriber stream failed.",
+          appError("provider_error", "The transcriber stream ended unexpectedly.", {
+            details: { callId: this.params.callId },
+            retryable: false,
+            cause,
+          }),
+        );
       }
-    } catch (cause) {
-      logError(
-        "The transcriber stream failed.",
-        appError("provider_error", "The transcriber stream ended unexpectedly.", {
-          details: { callId: this.params.callId },
-          retryable: false,
-          cause,
-        }),
+
+      if (this.hangup !== null) return;
+      if (reopenings >= MAX_TRANSCRIBER_REOPENINGS) {
+        log.error("The transcriber kept closing, so the agent can no longer hear the caller.", {
+          callId: this.params.callId,
+          reopenings,
+        });
+        return;
+      }
+      log.warn("The transcriber closed mid-call. Reopening it.", { callId: this.params.callId });
+      // eslint-disable-next-line no-await-in-loop -- the next pass reads the reopened one
+      if (!(await this.reopenTranscriber(transcriber))) return;
+    }
+  }
+
+  /**
+   * Replaces a transcriber that closed mid-call with a fresh one.
+   *
+   * Caller audio arriving meanwhile is held, as during the first handshake, and written to
+   * the new session before live audio, so a reply the caller starts during the reconnect
+   * is not lost.
+   */
+  private async reopenTranscriber(closed: TranscriberSession): Promise<boolean> {
+    const { params } = this;
+    this.transcriber = null;
+    this.earlyCallerAudio = [];
+    await this.safely("close the closed transcriber", () => closed.close());
+
+    const reopened = await params.providers.transcriber.adapter.open({
+      config: params.config.transcriber,
+      credentials: params.providers.transcriber.credentials,
+      encoding: params.mediaAudio.encoding,
+      sampleRate: params.mediaAudio.sampleRate,
+      signal: params.signal,
+    });
+    if (!reopened.ok) {
+      this.earlyCallerAudio = null;
+      logError("The transcriber could not be reopened.", reopened.error, {
+        callId: params.callId,
+      });
+      return false;
+    }
+    if (this.hangup !== null) {
+      await this.safely("close the reopened transcriber", () => reopened.value.close());
+      return false;
+    }
+
+    while (this.earlyCallerAudio !== null && this.earlyCallerAudio.length > 0) {
+      const chunk = this.earlyCallerAudio.shift();
+      if (chunk === undefined) break;
+      // eslint-disable-next-line no-await-in-loop -- order matters to the transcriber
+      await this.safely("send held caller audio", () =>
+        reopened.value.write(toAudioProfile(chunk, params.mediaAudio)),
       );
     }
+    this.earlyCallerAudio = null;
+    this.transcriber = reopened.value;
+    return true;
   }
 
   private async onTranscriptEvent(event: TranscriptEvent): Promise<void> {

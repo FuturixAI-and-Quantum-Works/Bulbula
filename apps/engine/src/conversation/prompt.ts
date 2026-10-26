@@ -117,6 +117,9 @@ export function spokenStyleRules(
     "- Say email addresses, phone numbers and websites the way a person reads them out.",
     `- Speak ${languageName(language)} unless the caller speaks another language. Then reply in theirs, mixing languages the way they do.`,
     "- Write each language in its own script, for example Hindi in Devanagari.",
+    // Without this the model takes a cut-off reply in its history as a sample of its own
+    // speech and repeats it. See `INTERRUPTED_MARKER`.
+    `- A reply of yours ending in ${INTERRUPTED_MARKER} was cut off by the caller there; they did not hear the rest. Answer what they said next, and repeat anything important they missed in full sentences. Never write ${INTERRUPTED_MARKER} yourself, and never repeat a cut-off reply as it stands.`,
   ];
 
   // The model cannot hear its own voice, and without this it defaults to masculine forms,
@@ -260,6 +263,17 @@ export function buildMessages(params: {
 }
 
 /**
+ * What ends a reply the caller cut off, in the history the model reads.
+ *
+ * A word in brackets rather than the bare " —" it used to be. On a live Hindi call the
+ * model read its cut-off "नमस्ते, मैं —" as its own way of speaking and wrote exactly that
+ * as its next eleven replies, each copy making the pattern stronger. A dash is
+ * punctuation the model can mistake for style; "[interrupted]" is plainly a note about
+ * the reply, and `spokenStyleRules` tells the model what it means and never to write it.
+ */
+export const INTERRUPTED_MARKER = "[interrupted]";
+
+/**
  * Marks a reply the caller cut off.
  *
  * The marker goes in the text the model reads, not just in our own metadata. Without it the
@@ -267,8 +281,11 @@ export function buildMessages(params: {
  * turn, talking past whatever the caller interrupted to say.
  */
 function markInterrupted(text: string, interrupted: boolean): string {
-  return interrupted ? `${text} —` : text;
+  return interrupted ? `${text} ${INTERRUPTED_MARKER}` : text;
 }
+
+/** Splits text into letters as a reader sees them, whatever the script. */
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
  * How much of a generated reply the caller actually heard.
@@ -289,17 +306,24 @@ export function spokenPrefix(params: {
   /** `synthesizer.speed`, where 1 is the voice's natural pace. */
   readonly speed: number;
 }): string {
-  // ~14 characters a second is close to conversational English at a natural pace. Not a
+  // ~14 letters a second is close to conversational English at a natural pace. Not a
   // tuning knob: it is only ever used to decide where to cut a sentence for the model's
   // benefit, and precision beyond "roughly the right clause" buys nothing.
-  const charactersPerMs = (14 * params.speed) / 1000;
-  const spokenCharacters = Math.ceil(params.spokenMs * charactersPerMs);
+  const lettersPerMs = (14 * params.speed) / 1000;
+  const spokenLetters = Math.ceil(params.spokenMs * lettersPerMs);
 
-  if (spokenCharacters >= params.text.length) return params.text;
-  if (spokenCharacters <= 0) return "";
+  // Counted in letters as a reader sees them (grapheme clusters), not UTF-16 code units.
+  // In English the two are the same. In Devanagari a single syllable such as «मैं» is three
+  // code units, so counting units cut a Hindi reply to a third of what the caller heard:
+  // two seconds of speech came out as just «नमस्ते, मैं».
+  const letterStarts = Array.from(graphemes.segment(params.text), (segment) => segment.index);
+  if (spokenLetters >= letterStarts.length) return params.text;
+  if (spokenLetters <= 0) return "";
+  // SAFETY: `spokenLetters` is in 1..length-1 here, so it indexes an existing letter.
+  const spokenIndex = letterStarts[spokenLetters] as number;
 
   // Cut at a word boundary. Mid-word truncation reads to the model as a typo and
   // occasionally provokes it to "correct" the word on its next turn.
-  const cut = params.text.lastIndexOf(" ", spokenCharacters);
-  return params.text.slice(0, cut === -1 ? spokenCharacters : cut);
+  const cut = params.text.lastIndexOf(" ", spokenIndex);
+  return params.text.slice(0, cut === -1 ? spokenIndex : cut);
 }

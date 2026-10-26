@@ -4,6 +4,7 @@ import { defaultAgentConfig, type AgentConfig } from "@voxai/core";
 import {
   buildMessages,
   fillVariables,
+  INTERRUPTED_MARKER,
   spokenPrefix,
   spokenStyleRules,
   systemPrompt,
@@ -192,8 +193,16 @@ test("an interrupted agent turn is marked so the model knows it was cut off", ()
   assert.equal(messages[2]?.role, "assistant");
   assert.equal(
     messages[2]?.role === "assistant" && messages[2].content,
-    "Of course, our policy is that —",
+    "Of course, our policy is that [interrupted]",
   );
+});
+
+test("the model is told what the interruption marker means and not to write it", () => {
+  // A bare dash once read as the agent's own style: on a Hindi call it wrote its cut-off
+  // "नमस्ते, मैं —" as eleven replies in a row.
+  const rules = spokenStyleRules("hi-IN");
+  assert.equal(rules.includes(INTERRUPTED_MARKER), true);
+  assert.match(rules, /Never write \[interrupted\] yourself/);
 });
 
 test("an agent turn that produced no audio is dropped entirely", () => {
@@ -283,6 +292,17 @@ test("the prefix is cut at a word boundary", () => {
   assert.equal(text.startsWith(heard), true);
   const nextCharacter = text.slice(heard.length, heard.length + 1);
   assert.equal(nextCharacter === "" || nextCharacter === " ", true);
+});
+
+test("a Hindi reply is measured in letters, not code units", () => {
+  // The call that found this: about two seconds of speech was recorded as only «नमस्ते, मैं»,
+  // because each Devanagari syllable is several UTF-16 code units.
+  const text = "नमस्ते, मैं FuturixAI से बात कर रही हूँ। बताइए, मैं आपकी क्या मदद कर सकती हूँ?";
+  const heard = spokenPrefix({ text, spokenMs: 2_000, speed: 1 });
+
+  assert.equal(text.startsWith(heard), true);
+  assert.equal(heard.startsWith("नमस्ते, मैं FuturixAI से"), true);
+  assert.equal(heard.length < text.length, true);
 });
 
 test("a faster speaking rate means more was heard in the same time", () => {

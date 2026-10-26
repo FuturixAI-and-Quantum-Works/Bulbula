@@ -51,6 +51,10 @@ test("emphasis, headings, bullets, links, code and emoji are not read out", () =
   assert.equal(toSpokenText("Run `setup` 📧 now ✅"), "Run setup now ");
 });
 
+test("the engine's interruption marker is never spoken, if the model copies it", () => {
+  assert.equal(toSpokenText("नमस्ते, मैं [interrupted]"), "नमस्ते, मैं ");
+});
+
 test("an email address keeps its underscores and dots", () => {
   assert.equal(toSpokenText("Mail first_last@futurixai.com"), "Mail first_last@futurixai.com");
 });

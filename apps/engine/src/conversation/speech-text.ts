@@ -63,6 +63,9 @@ export function takeSpeakable(buffered: string, maxChars: number): SpeakableSpli
 export function toSpokenText(text: string): string {
   return (
     text
+      // The engine's own note on a cut-off reply (`INTERRUPTED_MARKER`), if the model ever
+      // copies it: it is meant for the model, never for the caller's ear.
+      .replace(/\[interrupted\]/gi, "")
       // A link reads as its label.
       .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
       // Headings and bullets, at the start of a line.

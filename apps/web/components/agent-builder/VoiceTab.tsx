@@ -4,7 +4,6 @@ import { findProvider, type SynthesizerConfig } from "@voxai/core";
 import { Field, Fieldset, HelpText, Slider, Stack, Switch } from "@voxai/ui";
 import { formatFraction, guided, VOICE_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
-import { ProviderModelFields } from "./ProviderModelFields";
 import { VoiceGenderField } from "./VoiceGenderField";
 import { VoicePicker } from "./VoicePicker";
 
@@ -34,21 +33,7 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
 
   return (
     <Stack gap="xxl">
-      <Fieldset legend="Provider" hint="Which service speaks, and with which model.">
-        <ProviderModelFields
-          kind="tts"
-          provider={value.provider}
-          model={value.model}
-          onChange={(next) => onChange(next)}
-          providerLabel={VOICE_GUIDANCE.provider.label}
-          providerHint={VOICE_GUIDANCE.provider.hint}
-          modelLabel={VOICE_GUIDANCE.model.label}
-          modelHint={VOICE_GUIDANCE.model.hint}
-          providerError={errorFor("provider")}
-          modelError={errorFor("model")}
-        />
-      </Fieldset>
-
+      {/* The provider and model are chosen in `ProviderStack`, above this. */}
       <Fieldset legend="Voice" hint="Pick a voice and press play to hear it first.">
         <VoicePicker
           provider={value.provider}

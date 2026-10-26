@@ -88,6 +88,7 @@ import { AdvancedHint } from "./AdvancedHint";
 import { ToolsTab } from "./ToolsTab";
 import { useAdvancedSettings } from "./use-advanced-settings";
 import { TranscriberTab } from "./TranscriberTab";
+import { ProviderStack } from "./ProviderStack";
 import { VoiceTab } from "./VoiceTab";
 
 /**
@@ -149,11 +150,6 @@ export type AgentBuilderProps = {
  */
 function subscribeToNothing(): () => void {
   return () => {};
-}
-
-/** A provider's display name from the catalogue, or its id when it is not listed. */
-function providerName(kind: "stt" | "llm", id: string): string {
-  return findProvider(kind, id)?.name ?? id;
 }
 
 /** Whether a carrier can hand a live call to another number, from the catalogue. */
@@ -498,11 +494,7 @@ export function AgentBuilder({
   const railItems: SectionRailItem[] = [
     railItem("essentials", "Essentials", <Icon icon={Settings02Icon} size="sm" />),
     railItem("behaviour", "Behaviour", <Icon icon={Chat01Icon} size="sm" />),
-    railItem(
-      "voice",
-      isAdvanced ? "Voice and model" : "Voice",
-      <Icon icon={VoiceIcon} size="sm" />,
-    ),
+    railItem("voice", "Voice and model", <Icon icon={VoiceIcon} size="sm" />),
     railItem("tools", "Tools and apps", <Icon icon={WrenchIcon} size="sm" />),
     railItem("phone", "Phone", <Icon icon={TelephoneIcon} size="sm" />),
     railItem("history", "History", <Icon icon={Clock01Icon} size="sm" />),
@@ -625,6 +617,15 @@ export function AgentBuilder({
 
               {activeSection === "voice" ? (
                 <Stack gap="xxl">
+                  <ProviderStack
+                    transcriber={draft.config.transcriber}
+                    llm={draft.config.llm}
+                    synthesizer={draft.config.synthesizer}
+                    onTranscriberChange={(patch) => patchConfig("transcriber", patch)}
+                    onLlmChange={(patch) => patchConfig("llm", patch)}
+                    onSynthesizerChange={(patch) => patchConfig("synthesizer", patch)}
+                    errorFor={errorLookup(fieldErrors, "config")}
+                  />
                   <VoiceTab
                     value={draft.config.synthesizer}
                     onChange={(patch: Partial<SynthesizerConfig>) =>
@@ -649,10 +650,8 @@ export function AgentBuilder({
                     </>
                   ) : (
                     <AdvancedHint>
-                      Speech recognition uses{" "}
-                      {providerName("stt", draft.config.transcriber.provider)} and the agent thinks
-                      with {providerName("llm", draft.config.llm.provider)}. Turn on advanced
-                      settings to change them.
+                      Turn-taking, recognition language and the model&apos;s sampling are tuned for
+                      phone calls. Turn on advanced settings to change them.
                     </AdvancedHint>
                   )}
                 </Stack>

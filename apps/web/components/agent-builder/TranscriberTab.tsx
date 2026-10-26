@@ -4,7 +4,6 @@ import { findProvider, type TranscriberConfig } from "@voxai/core";
 import { Field, Fieldset, HelpText, Input, Slider, Stack, Switch, TagInput } from "@voxai/ui";
 import { formatFraction, guided, TRANSCRIBER_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
-import { ProviderModelFields } from "./ProviderModelFields";
 
 /**
  * Speech-to-text: what the agent hears, and when it decides you have finished.
@@ -39,26 +38,9 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
 
   return (
     <Stack gap="xxl">
+      {/* The provider and model are chosen in `ProviderStack`, at the top of the section. */}
       <Fieldset
-        legend="Provider"
-        hint="Which service transcribes the caller, and which of its models to use."
-      >
-        <ProviderModelFields
-          kind="stt"
-          provider={value.provider}
-          model={value.model}
-          onChange={(next) => onChange(next)}
-          providerLabel={TRANSCRIBER_GUIDANCE.provider.label}
-          providerHint={TRANSCRIBER_GUIDANCE.provider.hint}
-          modelLabel={TRANSCRIBER_GUIDANCE.model.label}
-          modelHint={TRANSCRIBER_GUIDANCE.model.hint}
-          providerError={errorFor("provider")}
-          modelError={errorFor("model")}
-        />
-      </Fieldset>
-
-      <Fieldset
-        legend="Language"
+        legend="Speech recognition language"
         hint="Region matters as much as language: en-IN and en-US sound different."
       >
         <Field

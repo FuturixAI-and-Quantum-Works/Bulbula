@@ -4,7 +4,6 @@ import { reasoningEfforts, type LlmConfig } from "@voxai/core";
 import { Field, Fieldset, HelpText, Select, Slider, Stack } from "@voxai/ui";
 import { guided, LLM_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
-import { ProviderModelFields } from "./ProviderModelFields";
 
 /**
  * The model and its sampling settings. The prompt lives in `PromptTab`.
@@ -20,21 +19,7 @@ export type ModelTabProps = SectionProps<LlmConfig>;
 export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
   return (
     <Stack gap="xxl">
-      <Fieldset legend="Provider" hint="Which model generates the replies.">
-        <ProviderModelFields
-          kind="llm"
-          provider={value.provider}
-          model={value.model}
-          onChange={(next) => onChange(next)}
-          providerLabel={LLM_GUIDANCE.provider.label}
-          providerHint={LLM_GUIDANCE.provider.hint}
-          modelLabel={LLM_GUIDANCE.model.label}
-          modelHint={LLM_GUIDANCE.model.hint}
-          providerError={errorFor("provider")}
-          modelError={errorFor("model")}
-        />
-      </Fieldset>
-
+      {/* The provider and model are chosen in `ProviderStack`, at the top of the section. */}
       <Fieldset
         legend="Response shape"
         hint="How long the agent talks and how much it thinks first; both add latency."

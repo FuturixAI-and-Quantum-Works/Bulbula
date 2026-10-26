@@ -4,7 +4,7 @@ import { useState } from "react";
 import { findProvider, providers, type Provider, type ProviderKind } from "@voxai/core";
 import { Field, Input, Select } from "@voxai/ui";
 import { guided } from "../../lib/agent-guidance";
-import { ProviderConnectionNote } from "./ProviderConnectionNote";
+import { ProviderConnectionNote, useConnectedProviders } from "./ProviderConnectionNote";
 
 /**
  * The provider picker and its model picker, driven by the registry.
@@ -60,6 +60,7 @@ export function ProviderModelFields({
     select would show the first option and misreport the agent; the server rejects
     saving it until the user picks a runnable one.
   */
+  const connected = useConnectedProviders();
   const catalogue: readonly Provider[] = providers[kind];
   const options = catalogue.filter((entry) => entry.runnable || entry.id === provider);
   const selected = findProvider(kind, provider);
@@ -133,7 +134,7 @@ export function ProviderModelFields({
           >
             {options.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.runnable ? entry.name : `${entry.name} (coming soon)`}
+                {optionLabel(entry, connected)}
               </option>
             ))}
           </Select>
@@ -178,6 +179,21 @@ export function ProviderModelFields({
       )}
     </>
   );
+}
+
+/**
+ * A provider's name as the select lists it, saying when it cannot run a call yet.
+ *
+ * The connection is in the list rather than only in the note under the select, because
+ * mixing providers means choosing among them, and a key that is missing should be visible
+ * before one is picked, not after.
+ */
+function optionLabel(entry: Provider, connected: ReadonlySet<string>): string {
+  if (!entry.runnable) return `${entry.name} (coming soon)`;
+  if (entry.credentials.length > 0 && !connected.has(entry.id)) {
+    return `${entry.name} (not connected)`;
+  }
+  return entry.name;
 }
 
 /**

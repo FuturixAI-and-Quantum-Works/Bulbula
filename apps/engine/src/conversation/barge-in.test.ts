@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   countWords,
   initialBargeInState,
+  isAcknowledgement,
   reduceBargeIn,
   speakDelayMs,
   type BargeInConfig,
@@ -98,6 +99,42 @@ test("a second word later in the same utterance completes the interruption", () 
 
   assert.equal(interruptions, 1);
   assert.deepEqual(effects, ["stop_forwarding", "clear_playback", "cancel_synthesis"]);
+});
+
+test("listening noises are told apart from something to say", () => {
+  assert.equal(isAcknowledgement("हाँ जी।"), true);
+  assert.equal(isAcknowledgement("ठीक है"), true);
+  assert.equal(isAcknowledgement("Haan ji"), true);
+  assert.equal(isAcknowledgement("okay, right"), true);
+  assert.equal(isAcknowledgement("हाँ, लेकिन कीमत क्या है?"), false);
+  assert.equal(isAcknowledgement("नहीं"), false);
+  assert.equal(isAcknowledgement("wait stop"), false);
+  assert.equal(isAcknowledgement("ok ok ok ok"), false, "more than three words is talking");
+  assert.equal(isAcknowledgement(""), false);
+});
+
+test("«हाँ जी» while the agent talks does not cut it off, though it is two words", () => {
+  // On Hindi calls this was the commonest interruption, and the agent then answered it.
+  const { interruptions, state } = run(defaults, [
+    { type: "agent_started", atMs: 1_000 },
+    { type: "speech_started", atMs: 1_200 },
+    { type: "partial", text: "हाँ जी", atMs: 1_400 },
+    { type: "final", text: "हाँ जी।", atMs: 1_500 },
+  ]);
+
+  assert.equal(interruptions, 0);
+  assert.equal(state.phase, "speaking");
+});
+
+test("an acknowledgement that turns into a question interrupts once it does", () => {
+  const { interruptions } = run(defaults, [
+    { type: "agent_started", atMs: 1_000 },
+    { type: "speech_started", atMs: 1_200 },
+    { type: "partial", text: "हाँ जी", atMs: 1_400 },
+    { type: "partial", text: "हाँ जी लेकिन कीमत", atMs: 1_700 },
+  ]);
+
+  assert.equal(interruptions, 1);
 });
 
 test("speech onset alone does not interrupt at the default threshold", () => {

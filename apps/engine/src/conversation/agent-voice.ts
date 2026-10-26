@@ -1,9 +1,10 @@
 import { appError, type AudioProfile } from "@voxai/core";
-import type {
-  AudioChunk,
-  MediaSession,
-  SynthesizerSession,
-  TranscriptEvent,
+import {
+  durationMsForBytes,
+  type AudioChunk,
+  type MediaSession,
+  type SynthesizerSession,
+  type TranscriptEvent,
 } from "@voxai/providers";
 import { log, logError } from "../log.js";
 import { toAudioProfile } from "./audio-format.js";
@@ -85,6 +86,8 @@ export type AgentVoiceParams = {
    * history to what the caller heard.
    */
   readonly onInterrupted?: () => void;
+  /** The caller has heard everything the agent queued, and it is silent again. */
+  readonly onFinishedSpeaking?: () => void;
 };
 
 /**
@@ -163,6 +166,16 @@ export class AgentVoice {
    * end an utterance that has not made a sound yet.
    */
   private isAwaitingAudio = false;
+
+  /**
+   * When the audio forwarded so far finishes playing, on the session clock, by its length.
+   *
+   * An estimate, since the carrier's buffer is not visible: audio is assumed to start the
+   * moment it is written, and synthesis usually runs ahead of playback. Good enough to tell
+   * "the agent is mid-sentence" from "it is on its last word", which the mark echo cannot,
+   * since it only arrives once everything has played.
+   */
+  private playbackEndsAtMs = 0;
 
   /**
    * When a turn's first synthesised audio arrived and when it reached the caller.
@@ -284,9 +297,7 @@ export class AgentVoice {
       }
       this.drainMark = null;
       this.isAwaitingAudio = false;
-      await this.params.safely("write audio to the caller", () =>
-        this.params.media.writeAudio(toAudioProfile(chunk, this.params.mediaAudio)),
-      );
+      await this.forward(chunk);
     }
     if (!this.isForwarding || this.turn.generation !== generation) return;
     this.markSequence += 1;
@@ -356,11 +367,21 @@ export class AgentVoice {
     if (name !== this.drainMark || this.isAwaitingAudio) return;
     this.drainMark = null;
     this.endSpeaking();
+    this.params.onFinishedSpeaking?.();
   }
 
   /** Whether the caller may still hear the agent: its newest audio has not been echoed. */
   isAudible(): boolean {
     return this.bargeIn.phase !== "idle";
+  }
+
+  /**
+   * Roughly how much of what the agent queued the caller has still to hear, or 0 once it
+   * has all played. See `playbackEndsAtMs`.
+   */
+  remainingPlaybackMs(): number {
+    if (this.bargeIn.phase === "idle") return 0;
+    return Math.max(0, this.playbackEndsAtMs - this.params.now());
   }
 
   /** How long the interruption backoff holds the agent before it may speak again. */
@@ -398,6 +419,7 @@ export class AgentVoice {
     // pending mark back. Forgetting them here means those echoes change nothing.
     this.drainMark = null;
     this.isAwaitingAudio = false;
+    this.playbackEndsAtMs = this.params.now();
     this.params.onInterrupted?.();
 
     for (const effect of effects) {
@@ -471,6 +493,16 @@ export class AgentVoice {
     );
   }
 
+  /** Writes one chunk to the caller, and counts its length into `playbackEndsAtMs`. */
+  private async forward(chunk: AudioChunk): Promise<void> {
+    const audio = toAudioProfile(chunk, this.params.mediaAudio);
+    const lengthMs = durationMsForBytes(audio.data.byteLength, audio.encoding, audio.sampleRate);
+    this.playbackEndsAtMs = Math.max(this.params.now(), this.playbackEndsAtMs) + lengthMs;
+    await this.params.safely("write audio to the caller", () =>
+      this.params.media.writeAudio(audio),
+    );
+  }
+
   /**
    * Consumes synthesised audio and forwards it to the caller.
    *
@@ -515,9 +547,7 @@ export class AgentVoice {
 
         const generation = this.turn.generation;
         const receivedAtMs = this.params.now();
-        await this.params.safely("write audio to the caller", () =>
-          this.params.media.writeAudio(toAudioProfile(event.chunk, this.params.mediaAudio)),
-        );
+        await this.forward(event.chunk);
         if (this.firstAudio?.generation !== generation) {
           this.firstAudio = { generation, receivedAtMs, sentAtMs: this.params.now() };
           this.wakeFirstAudioWaiters(generation);

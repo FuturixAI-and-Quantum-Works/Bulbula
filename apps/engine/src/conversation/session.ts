@@ -2,6 +2,7 @@ import {
   appError,
   err,
   type AgentConfig,
+  type AppError,
   type AudioProfile,
   type CallStatus,
   type HangupReason,
@@ -13,6 +14,7 @@ import {
 import {
   durationMsForBytes,
   guardedMcpTransport,
+  isReasoningModel,
   type AudioChunk,
   type LlmAdapter,
   type McpTransport,
@@ -24,6 +26,7 @@ import {
 import { log, logError } from "../log.js";
 import { appendTurn, type TurnRecord } from "../store/call.js";
 import { AgentVoice, type UtteranceKind, type VoiceTurn } from "./agent-voice.js";
+import { isAcknowledgement } from "./barge-in.js";
 import { toAudioProfile } from "./audio-format.js";
 import {
   initialEndpointingState,
@@ -53,6 +56,7 @@ import type { PreparedAudio } from "./greeting-audio.js";
 import { takeSpeakable, toSpokenText } from "./speech-text.js";
 import { isLookupTool, lookupFiller } from "./lookup-filler.js";
 import { McpConnections } from "./mcp-connections.js";
+import { recoveryLine, withStallTimeout, type StallTiming } from "./model-recovery.js";
 import { mcpToolsForCall } from "./mcp-tools.js";
 import { noToolSources, type ToolSources } from "./tool-sources.js";
 import type { CallProviders } from "./providers.js";
@@ -71,6 +75,41 @@ const MAX_EARLY_CHUNKS = 250;
 
 /** How many times one call reopens a transcriber that closed mid-call before giving up. */
 const MAX_TRANSCRIBER_REOPENINGS = 5;
+
+/**
+ * Model requests in one turn: up to three rounds of tools, then the answer.
+ *
+ * Two used to be the cap, and a model that needed a second lookup (search, then search
+ * again; check a slot, then book it) had its second request dropped and said nothing at
+ * all. Still bounded, because a model that keeps calling tools holds the caller in silence.
+ */
+const MAX_MODEL_PASSES = 4;
+
+/**
+ * Turns in a row the model may fail before the call is ended. One failure is answered with
+ * `recoveryLine` and the call goes on; a provider that keeps failing is not going to recover
+ * while the caller waits.
+ */
+const MAX_CONSECUTIVE_MODEL_FAILURES = 3;
+
+/**
+ * How long a reply may go silent before it is retried. A first token normally arrives within
+ * a second or two; eight leaves room for a slow provider without leaving the caller wondering
+ * whether anyone is there. A model told to reason sends nothing while it thinks, so it is
+ * given longer before its first event.
+ */
+const defaultStallTiming: StallTiming = { firstEventMs: 8_000, idleMs: 8_000 };
+const reasoningStallTiming: StallTiming = { firstEventMs: 20_000, idleMs: 8_000 };
+
+/**
+ * How close to the end of the agent's audio an acknowledgement is taken as an answer at
+ * once, rather than held until the agent finishes. «हाँ» over the last word of a question
+ * is the answer to it; over the middle of a sentence, it is the caller listening.
+ */
+const ACKNOWLEDGEMENT_TAIL_MS = 1_500;
+
+/** How long after its estimated end a held acknowledgement waits for the mark echo. */
+const ACKNOWLEDGEMENT_GRACE_MS = 1_000;
 
 /**
  * The conversation loop: one live call, from first audio to final record.
@@ -213,6 +252,8 @@ export type SessionParams = {
   readonly mcpTransport?: McpTransport;
   /** How long a farewell or transfer message is given to play. Injected for tests. */
   readonly drainMs?: number;
+  /** How long a model reply may go silent before it is retried. Injected for tests. */
+  readonly modelStallTiming?: StallTiming;
   /**
    * The greeting, synthesised ahead (while an outbound call rang, or for an earlier call),
    * so it plays the moment the call connects instead of after the voice provider opens.
@@ -244,14 +285,26 @@ type RequestedToolCall = {
   readonly argumentsJson: string;
 };
 
-/** What one pass of generation produced. */
-type Generated = {
-  readonly marks: LatencyMarks;
-  readonly spokenText: string;
-  readonly toolCalls: readonly RequestedToolCall[];
-  /** The caller cut the reply off before it finished; `spokenText` is what was sent. */
-  readonly abandoned: boolean;
-};
+/** What one pass of generation produced. `spokenText` is the reply so far, as sent. */
+type Generated =
+  | {
+      readonly kind: "complete";
+      readonly marks: LatencyMarks;
+      readonly spokenText: string;
+      readonly toolCalls: readonly RequestedToolCall[];
+    }
+  /** The caller cut the reply off before it finished. */
+  | { readonly kind: "abandoned"; readonly marks: LatencyMarks; readonly spokenText: string }
+  /**
+   * The model failed, went silent, or answered with nothing. Whatever it said before that
+   * has been flushed to the voice.
+   */
+  | {
+      readonly kind: "failed";
+      readonly marks: LatencyMarks;
+      readonly spokenText: string;
+      readonly error: AppError;
+    };
 
 /**
  * What running a turn's tools produced.
@@ -298,6 +351,17 @@ class Session {
    */
   private lastReply: { readonly index: number; audioStartedAtMs: number } | null = null;
   private responseTimes: number[] = [];
+  /** Turns in a row the model gave no reply to. See `MAX_CONSECUTIVE_MODEL_FAILURES`. */
+  private consecutiveModelFailures = 0;
+  /**
+   * An acknowledgement the caller made while the agent was mid-reply, waiting for the
+   * agent to finish. See `holdAcknowledgement`. Its timer is not one of `timers`, which
+   * every frame of caller audio clears.
+   */
+  private heldAcknowledgement: {
+    readonly text: string;
+    readonly timer: NodeJS.Timeout;
+  } | null = null;
 
   /** Wall-clock start, so every event timestamp is relative to the call rather than the epoch. */
   private startedAtMs = Date.now();
@@ -398,6 +462,9 @@ class Session {
       },
       onInterrupted: () => {
         this.onAgentInterrupted();
+      },
+      onFinishedSpeaking: () => {
+        this.releaseAcknowledgement();
       },
     });
 
@@ -1048,6 +1115,14 @@ class Session {
   ): Promise<void> {
     if (text.trim() === "") return;
 
+    if (isAcknowledgement(text) && this.voice.remainingPlaybackMs() > ACKNOWLEDGEMENT_TAIL_MS) {
+      this.holdAcknowledgement(text);
+      return;
+    }
+    // Whatever the caller acknowledged earlier leads into what they say now.
+    const held = this.takeHeldAcknowledgement();
+    if (held !== null) text = `${held} ${text}`;
+
     // Before anything is awaited: the rest of the previous reply must stop now, not play
     // out ahead of the answer to what the caller just said.
     await this.voice.yieldToCaller(endedAtMs);
@@ -1080,6 +1155,48 @@ class Session {
     if (this.hangup !== null) return;
 
     await this.runAgentTurn(endedAtMs);
+  }
+
+  /**
+   * Lets the agent finish a reply the caller is only acknowledging.
+   *
+   * «हाँ जी» halfway through a sentence used to stop the agent there and be answered as a
+   * turn of its own, so the caller heard the agent cut itself off over and over. It is not
+   * dropped, though: once the agent has finished, an acknowledgement nothing has followed
+   * is answered, since the reply may have ended on a question it was the answer to.
+   */
+  private holdAcknowledgement(text: string): void {
+    const earlier = this.takeHeldAcknowledgement();
+    log.debug("The caller acknowledged the agent mid-reply, so the agent carries on.", {
+      callId: this.params.callId,
+    });
+    // A fallback for a carrier whose mark echo is lost; the echo normally comes first.
+    const timer = setTimeout(
+      () => this.releaseAcknowledgement(),
+      this.voice.remainingPlaybackMs() + ACKNOWLEDGEMENT_GRACE_MS,
+    );
+    this.heldAcknowledgement = { text: earlier === null ? text : `${earlier} ${text}`, timer };
+  }
+
+  /** Answers a held acknowledgement, now that the agent has finished. */
+  private releaseAcknowledgement(): void {
+    if (this.hangup !== null) return;
+    const text = this.takeHeldAcknowledgement();
+    if (text === null) return;
+    // More audio was queued meanwhile, such as a second sentence: wait for that too.
+    if (this.voice.remainingPlaybackMs() > ACKNOWLEDGEMENT_TAIL_MS) {
+      this.holdAcknowledgement(text);
+      return;
+    }
+    void this.onUserTurn(text, this.nowMs(), undefined);
+  }
+
+  private takeHeldAcknowledgement(): string | null {
+    const held = this.heldAcknowledgement;
+    if (held === null) return null;
+    clearTimeout(held.timer);
+    this.heldAcknowledgement = null;
+    return held.text;
   }
 
   /**
@@ -1134,19 +1251,26 @@ class Session {
 
     const toolsForModel = this.tools.map(toolDefinition);
     let spokenText = "";
-    let requestedTools = false;
+    /**
+     * How much of `spokenText` the history already holds, in the agent entries that asked
+     * for tools. What the model said after its last tool call is added when the turn is
+     * recorded, so the model knows it answered.
+     */
+    let inHistoryUpTo = 0;
     const invocations: RecordedInvocation[] = [];
     const startedAtMs = this.nowMs();
 
-    // A turn can take two passes: one to call tools, one to answer with their results.
-    // Bounded rather than looped freely, because a model that keeps calling tools would
-    // hold the caller in silence indefinitely.
-    for (let pass = 0; pass < 2; pass += 1) {
+    // Passes that call tools, then one that answers with their results; see
+    // `MAX_MODEL_PASSES`. A failed pass that said nothing is asked once more before the
+    // caller is told, since a stalled or empty reply is usually a one-off.
+    let pass = 0;
+    let hasRetried = false;
+    while (pass < MAX_MODEL_PASSES) {
       if (turn.isStale() || this.hangup !== null) return;
 
       marks = mark(marks, "llmRequestedAtMs", this.nowMs());
 
-      // eslint-disable-next-line no-await-in-loop -- pass two answers with pass one's results
+      // eslint-disable-next-line no-await-in-loop -- each pass answers with the last one's results
       const generated = await this.generate({
         turn,
         tools: toolsForModel,
@@ -1156,9 +1280,34 @@ class Session {
 
       if (generated === null) return;
       marks = generated.marks;
+      const saidMore = generated.spokenText !== spokenText;
       spokenText = generated.spokenText;
 
-      if (generated.abandoned) {
+      if (generated.kind === "failed") {
+        if (!saidMore && generated.error.retryable && !hasRetried) {
+          hasRetried = true;
+          log.warn("The model gave no reply, so it was asked again.", {
+            callId: this.params.callId,
+            code: generated.error.code,
+          });
+          continue;
+        }
+        if (saidMore) {
+          // Part of a reply reached the caller, so it stands as the answer. Asking again
+          // would repeat it.
+          logError("The model failed partway through a reply.", generated.error, {
+            callId: this.params.callId,
+          });
+        } else {
+          // eslint-disable-next-line no-await-in-loop -- the call may end here
+          if (!(await this.onModelFailure(generated.error))) return;
+          // eslint-disable-next-line no-await-in-loop -- said in place of the reply
+          spokenText = await this.sayRecoveryLine(turn, spokenText);
+        }
+        break;
+      }
+
+      if (generated.kind === "abandoned") {
         // Cut off mid-generation. The part already spoken is kept, marked interrupted, so
         // the model knows what the caller heard. A reply cut off before any text was
         // spoken leaves nothing to record, so it is logged instead: otherwise a caller's
@@ -1175,26 +1324,40 @@ class Session {
             marks: turn.withFirstAudio(marks),
             interrupted: true,
             toolCalls: invocations,
-            alreadyInHistory: requestedTools,
+            inHistoryUpTo,
           });
         }
         return;
       }
 
+      this.consecutiveModelFailures = 0;
       if (generated.toolCalls.length === 0) break;
-      requestedTools = true;
+      if (pass === MAX_MODEL_PASSES - 1) {
+        // Out of passes with the model still asking for tools. Its request is not run, and
+        // a caller who has heard nothing this turn is asked to go on rather than left waiting.
+        log.warn("The model asked for more tool rounds than one turn allows.", {
+          callId: this.params.callId,
+        });
+        if (spokenText === "") {
+          // eslint-disable-next-line no-await-in-loop -- said in place of the reply
+          spokenText = await this.sayRecoveryLine(turn, spokenText);
+        }
+        break;
+      }
 
       // The assistant turn that requested the tools has to be in history before their
-      // results, or the `tool` messages reference a call the model cannot see.
+      // results, or the `tool` messages reference a call the model cannot see. Only this
+      // pass's words go in it: the earlier passes' are in their own entries already.
       this.history.push({
         role: "agent",
-        text: generated.spokenText,
+        text: spokenText.slice(inHistoryUpTo).trim(),
         interrupted: false,
         toolCalls: generated.toolCalls,
       });
+      inHistoryUpTo = spokenText.length;
 
-      // eslint-disable-next-line no-await-in-loop -- pass two depends on pass one's results
-      const executed = await this.runTools(generated.toolCalls, turn, generated.spokenText !== "");
+      // eslint-disable-next-line no-await-in-loop -- the next pass depends on these results
+      const executed = await this.runTools(generated.toolCalls, turn, spokenText !== "");
       invocations.push(...executed.invocations);
       if (executed.stop || turn.isStale() || this.hangup !== null) {
         // eslint-disable-next-line no-await-in-loop -- the turn ends here; nothing follows
@@ -1204,10 +1367,11 @@ class Session {
           marks: turn.withFirstAudio(marks),
           interrupted: false,
           toolCalls: invocations,
-          alreadyInHistory: true,
+          inHistoryUpTo,
         });
         return;
       }
+      pass += 1;
     }
 
     const interrupted = turn.isStale();
@@ -1220,7 +1384,7 @@ class Session {
         : turn.awaitFirstAudio(marks, firstAudioWaitMs),
       interrupted,
       toolCalls: invocations,
-      alreadyInHistory: requestedTools,
+      inHistoryUpTo,
     });
   }
 
@@ -1262,21 +1426,37 @@ class Session {
     // `tools` is assigned only when the agent has some. An empty array is not the same as
     // an absent one: several providers reject `tools: []`, and one of them 400s the whole
     // turn rather than ignoring it.
+    // Its own abort as well as the turn's, so a stalled request can be given up on without
+    // abandoning the turn, which goes on to ask again.
+    const attempt = new AbortController();
     const request: LlmRequestDraft = {
       config: config.llm,
       credentials: providers.llm.credentials,
       messages,
-      signal: params.turn.signal,
+      signal: AbortSignal.any([params.turn.signal, attempt.signal]),
     };
     if (params.tools.length > 0) request.tools = params.tools;
 
-    const stream = providers.llm.adapter.generate(request);
+    const stream = withStallTimeout(
+      providers.llm.adapter.generate(request),
+      this.stallTiming(),
+      () => attempt.abort(),
+    );
 
     // The caller interrupted, or a newer turn replaced this one. Not a failure: the call
     // goes on, and whatever was already spoken is reported so it can be recorded.
     const abandon = (): Generated | null =>
-      this.hangup !== null ? null : { marks, spokenText: text, toolCalls: [], abandoned: true };
+      this.hangup !== null ? null : { kind: "abandoned", marks, spokenText: text };
 
+    // The model let the turn down. What it said so far is flushed, so the voice speaks it
+    // rather than holding it, and the turn decides whether to ask again.
+    const fail = async (error: AppError): Promise<Generated> => {
+      if (buffered !== "") text = await this.speakPiece(params.turn, text, buffered);
+      if (text !== params.alreadySpoken) await params.turn.finish();
+      return { kind: "failed", marks, spokenText: text, error };
+    };
+
+    let finishReason: string | undefined;
     try {
       for await (const event of stream) {
         if (params.turn.isStale() || this.hangup !== null) return abandon();
@@ -1310,14 +1490,8 @@ class Session {
             break;
 
           case "done":
-            // A reply with nothing to say is silence on the line, and the caller answers
-            // it with "hello?". Logged so the reason, usually a `length` stop, is visible.
-            if (text === "" && buffered.trim() === "" && toolCalls.length === 0) {
-              log.warn("The model returned an empty reply.", {
-                callId: this.params.callId,
-                reason: event.reason,
-              });
-            } else if (event.reason === "length" || event.reason === "content_filter") {
+            finishReason = event.reason;
+            if (event.reason === "length" || event.reason === "content_filter") {
               // A reply cut off by the token ceiling or a filter is spoken as far as it
               // got, which a caller hears as the agent stopping mid-sentence. Logged so
               // that is traceable: a live call had replies ending at «मेरा नाम».
@@ -1328,35 +1502,33 @@ class Session {
             }
             break;
 
+          case "stalled":
+            return await fail(
+              appError("provider_timeout", `The model sent nothing for ${event.afterMs}ms.`, {
+                details: { callId: this.params.callId },
+                retryable: true,
+              }),
+            );
+
           case "error":
             // An interruption aborts the request, and an adapter whose request was
             // aborted before the response arrived reports that as an error event. Ending
             // the call for it would hang up on a caller for talking.
             if (params.turn.isStale()) return abandon();
-            logError("The model failed mid-reply.", event.error, {
-              callId: this.params.callId,
-            });
-            // A model failure ends the call rather than retrying: the caller is waiting in
-            // silence, and a second attempt doubles that wait for something that usually
-            // fails the same way.
-            this.stop("completed", "provider_failure", event.error.message);
-            return null;
+            return await fail(event.error);
         }
       }
     } catch (cause) {
       // Aborting the turn's signal mid-stream makes the response body throw. That is the
       // interruption working, not the model failing.
       if (params.turn.isStale() || this.hangup !== null) return abandon();
-      logError(
-        "The model stream failed.",
+      return await fail(
         appError("provider_error", "The model stream ended unexpectedly.", {
           details: { callId: this.params.callId },
-          retryable: false,
+          retryable: true,
           cause,
         }),
       );
-      this.stop("completed", "provider_failure");
-      return null;
     }
 
     // An adapter may end its stream quietly when the turn's signal aborts, rather than
@@ -1366,11 +1538,70 @@ class Session {
 
     if (buffered !== "") text = await this.speakPiece(params.turn, text, buffered);
 
+    // A reply with nothing to say is silence on the line, and the caller answers it with
+    // "hello?". The reason, usually a `length` stop spent on reasoning, goes in the error.
+    if (text === params.alreadySpoken && toolCalls.length === 0) {
+      return await fail(
+        appError("provider_error", "The model returned an empty reply.", {
+          details: { callId: this.params.callId, reason: finishReason ?? "none" },
+          retryable: true,
+        }),
+      );
+    }
+
     // Flush marks the end of the utterance, so the provider synthesises what it is holding
     // rather than waiting for more text. Without it the last clause of every reply is lost.
     await params.turn.finish();
 
-    return { marks, spokenText: text, toolCalls, abandoned: false };
+    return { kind: "complete", marks, spokenText: text, toolCalls };
+  }
+
+  /** How long this agent's model may go silent; see `defaultStallTiming`. */
+  private stallTiming(): StallTiming {
+    if (this.params.modelStallTiming !== undefined) return this.params.modelStallTiming;
+    const { reasoningEffort, model } = this.params.config.llm;
+    // Unset means the provider's default: on for OpenAI's reasoning families, off elsewhere
+    // (Sarvam's adapter turns its default off; see `sarvamReasoningEffort`).
+    const reasons =
+      reasoningEffort === undefined
+        ? isReasoningModel(model)
+        : reasoningEffort !== "none" && reasoningEffort !== "minimal";
+    return reasons ? reasoningStallTiming : defaultStallTiming;
+  }
+
+  /**
+   * The model gave no reply to a turn. Returns whether the call goes on.
+   *
+   * It used to end the call on the first failure, so one dropped request from the provider
+   * hung up on the caller mid-conversation. Now only an error that will recur (a rejected
+   * key, a request the provider refuses) ends it at once, and otherwise a run of failed
+   * turns does, with the farewell.
+   */
+  private async onModelFailure(error: AppError): Promise<boolean> {
+    this.consecutiveModelFailures += 1;
+    logError("The model gave no reply.", error, {
+      callId: this.params.callId,
+      consecutiveFailures: this.consecutiveModelFailures,
+    });
+    if (!error.retryable) {
+      this.stop("completed", "provider_failure", error.message);
+      return false;
+    }
+    if (this.consecutiveModelFailures >= MAX_CONSECUTIVE_MODEL_FAILURES) {
+      await this.speakAndDrain(this.localized(this.params.config.conversation.farewellMessage));
+      this.stop("completed", "provider_failure", error.message);
+      return false;
+    }
+    return true;
+  }
+
+  /** Says `recoveryLine` within the turn, so an interruption stops it like any reply. */
+  private async sayRecoveryLine(turn: VoiceTurn, spokenSoFar: string): Promise<string> {
+    if (turn.isStale() || this.hangup !== null) return spokenSoFar;
+    turn.startSpeaking();
+    const text = await this.speakPiece(turn, spokenSoFar, recoveryLine(this.language));
+    await turn.finish();
+    return text;
   }
 
   /**
@@ -1582,7 +1813,15 @@ class Session {
     readonly marks: LatencyMarks | Promise<LatencyMarks>;
     readonly interrupted: boolean;
     readonly toolCalls: NonNullable<TurnRecord["toolCalls"]>[number][];
-    readonly alreadyInHistory: boolean;
+    /**
+     * How much of `text` is already in history, in the entries that asked for tools.
+     *
+     * Only the rest is added. This used to be all or nothing, and a turn that called a
+     * tool added nothing: the answer the caller heard after the lookup never reached the
+     * model's history, so on the next turn it did not know it had answered, and answered
+     * again.
+     */
+    readonly inHistoryUpTo: number;
   }): Promise<void> {
     const endMs = this.nowMs();
 
@@ -1598,9 +1837,13 @@ class Session {
       : params.text;
 
     let reply: { readonly index: number; audioStartedAtMs: number } | null = null;
-    if (!params.alreadyInHistory) {
-      this.history.push({ role: "agent", text: heard, interrupted: params.interrupted });
-      if (!params.interrupted) {
+    // A reply cut off before the tool entries' words were all heard has nothing to add.
+    const unrecorded = params.inHistoryUpTo === 0 ? heard : heard.slice(params.inHistoryUpTo).trim();
+    if (params.inHistoryUpTo === 0 || unrecorded !== "") {
+      this.history.push({ role: "agent", text: unrecorded, interrupted: params.interrupted });
+      // Only a reply with no tool entries is shortened on a later interruption, because
+      // its entry is the whole reply and `audioStartedAtMs` is where its audio began.
+      if (!params.interrupted && params.inHistoryUpTo === 0) {
         reply = { index: this.history.length - 1, audioStartedAtMs: params.startedAtMs };
         this.lastReply = reply;
       }
@@ -1737,6 +1980,7 @@ class Session {
       clearTimeout(this.endpointingTimer);
       this.endpointingTimer = null;
     }
+    this.takeHeldAcknowledgement();
     this.finished();
   }
 

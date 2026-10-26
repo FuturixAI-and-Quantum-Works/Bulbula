@@ -148,6 +148,69 @@ export function countWords(text: string): number {
   return text.split(/\s+/).filter((word) => word !== "").length;
 }
 
+/**
+ * Words a caller says to show they are listening, not to take the turn.
+ *
+ * Hindi callers say «हाँ जी» or «अच्छा» all through an agent's reply. Counted as speech,
+ * two of them met `interruptionWordCount`, so the agent stopped mid-sentence and then
+ * answered «हाँ जी» as if it were a question: what callers heard as being cut off, and as a
+ * loop when it happened every few seconds. Written out in Devanagari and romanised, since
+ * the transcriber returns either, with English for agents that speak it.
+ */
+const ACKNOWLEDGEMENTS: ReadonlySet<string> = new Set([
+  "हाँ",
+  "हां",
+  "हा",
+  "जी",
+  "हम्म",
+  "हम",
+  "हूँ",
+  "हूं",
+  "अच्छा",
+  "ठीक",
+  "है",
+  "ओके",
+  "haan",
+  "han",
+  "haa",
+  "ji",
+  "jee",
+  "achha",
+  "accha",
+  "acha",
+  "theek",
+  "thik",
+  "hai",
+  "hmm",
+  "hm",
+  "mm",
+  "mhm",
+  "mm-hmm",
+  "uh-huh",
+  "ok",
+  "okay",
+  "yeah",
+  "yes",
+  "yep",
+  "right",
+  "sure",
+]);
+
+/**
+ * Whether an utterance is only listening noises, such as «हाँ जी» or "okay, right".
+ *
+ * Three words at most: a caller who says more than that has something to say.
+ */
+export function isAcknowledgement(text: string): boolean {
+  const words = text
+    .toLowerCase()
+    // Punctuation, including the danda, which the transcriber adds to Hindi.
+    .replace(/[.,!?;:।॥"'…]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  return words.length > 0 && words.length <= 3 && words.every((word) => ACKNOWLEDGEMENTS.has(word));
+}
+
 /** The interruption's effects, in the order the session must apply them. */
 const interruptEffects: readonly BargeInEffect[] = [
   "stop_forwarding",
@@ -233,6 +296,10 @@ export function reduceBargeIn(
       if (countWords(event.text) < config.interruptionWordCount) {
         return unchanged(state);
       }
+
+      // Listening noises are not an interruption however many there are. Partials being
+      // cumulative, an acknowledgement that turns into a question interrupts once it does.
+      if (isAcknowledgement(event.text)) return unchanged(state);
 
       return interrupt(config, state, event.atMs);
     }

@@ -118,6 +118,7 @@ export { openEventStream, schemaError, sseLines, streamStatusError, SSE_DONE } f
 export { transcriberAdapters, transcriberFor, type ImplementedSttProviderId } from "./stt/registry";
 
 export { llmAdapters, llmFor, type ImplementedLlmProviderId } from "./llm/registry";
+export { isReasoningModel } from "./llm/openai";
 
 export { synthesizerAdapters, synthesizerFor, type ImplementedTtsProviderId } from "./tts/registry";
 

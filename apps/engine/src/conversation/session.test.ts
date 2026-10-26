@@ -98,6 +98,15 @@ type ModelRequest = {
 
 type TransferRequest = Parameters<CallControl["transfer"]>[0];
 
+/**
+ * A reply for tests that do not care what the model says. Not empty: an empty reply is a
+ * failure the session asks again about, which would add requests the test did not expect.
+ */
+const okReply: readonly LlmEvent[] = [
+  { type: "text_delta", text: "Okay." },
+  { type: "done", reason: "stop" },
+];
+
 /** A fake call: carrier, transcriber, synthesizer and a model that replays `replies`. */
 function fakeCall(params: {
   readonly config: AgentConfig;
@@ -120,6 +129,13 @@ function fakeCall(params: {
    * then throws as a real response body does when its request is aborted.
    */
   readonly holdFirstReplyOpen?: boolean;
+  /**
+   * Replies, by index, whose stream sends nothing at all until its request is aborted, as
+   * a provider that accepted a request and then went quiet did on a live call.
+   */
+  readonly stallReplies?: readonly number[];
+  /** Bytes of audio each utterance makes. Default 160, one 20ms frame. */
+  readonly replyAudioBytes?: number;
   /** Web search and MCP servers for the call. None when absent. */
   readonly toolSources?: ToolSources;
   /** A greeting synthesised ahead, as one made while the phone rang. */
@@ -153,20 +169,25 @@ function fakeCall(params: {
     providerId: "openai",
     generate: (request) => {
       requests.push({ messages: request.messages, tools: request.tools });
-      const events = params.replies[reply] ?? [{ type: "done", reason: "stop" }];
+      const events = params.replies[reply] ?? okReply;
       const holdsOpen = params.holdFirstReplyOpen === true && reply === 0;
+      const stalls = params.stallReplies?.includes(reply) === true;
       reply += 1;
-      return (async function* () {
-        await params.modelGate;
-        yield* events;
-        if (!holdsOpen) return;
-        await new Promise<never>((_resolve, reject) => {
+      /** Throws once the request is aborted, as a real response body does. */
+      const untilAborted = () =>
+        new Promise<never>((_resolve, reject) => {
           request.signal.addEventListener(
             "abort",
             () => reject(new DOMException("The operation was aborted.", "AbortError")),
             { once: true },
           );
         });
+      return (async function* () {
+        await params.modelGate;
+        if (stalls) await untilAborted();
+        yield* events;
+        if (!holdsOpen) return;
+        await untilAborted();
       })();
     },
   };
@@ -239,7 +260,7 @@ function fakeCall(params: {
                 synthesis.push({
                   type: "audio",
                   chunk: {
-                    data: new Uint8Array(160),
+                    data: new Uint8Array(params.replyAudioBytes ?? 160),
                     encoding: profile.encoding,
                     sampleRate: profile.sampleRate,
                     timestampMs: 0,
@@ -270,6 +291,7 @@ function fakeCall(params: {
     },
     signal: new AbortController().signal,
     drainMs: 0,
+    modelStallTiming: { firstEventMs: 50, idleMs: 50 },
     toolSources: params.toolSources ?? { webSearch: null, mcpServers: [], calendar: null },
     preparedGreeting: params.preparedGreeting ?? null,
   });
@@ -509,7 +531,7 @@ test("a refused transfer is told to the model, and the call carries on", async (
 test("an agent with a second language is offered switch_language limited to its languages", async () => {
   const call = fakeCall({
     config: { ...withConversation({ allowModelHangup: false }), additionalLanguages: ["hi-IN"] },
-    replies: [[{ type: "done", reason: "stop" }]],
+    replies: [okReply],
   });
 
   call.say("Namaste");
@@ -790,7 +812,10 @@ test("a reply is spoken a sentence at a time, without its markdown", async () =>
   call.say("Aur batao");
   await until(() => call.requests.length === 2, "the model to be asked again");
 
-  assert.deepEqual(call.timeline, ["say: Ji, bilkul.", "say:  Humare products: ZeroDesk"]);
+  assert.deepEqual(call.timeline.slice(0, 2), [
+    "say: Ji, bilkul.",
+    "say:  Humare products: ZeroDesk",
+  ]);
   const reply = call.requests[1]?.messages.find((message) => message.role === "assistant");
   assert.equal(reply?.content, "Ji, bilkul. Humare products: ZeroDesk");
 
@@ -801,7 +826,7 @@ test("a reply is spoken a sentence at a time, without its markdown", async () =>
 test("every request opens with the phone-call rules, in the agent's language", async () => {
   const call = fakeCall({
     config: { ...withConversation({ allowModelHangup: false }), primaryLanguage: "hi-IN" },
-    replies: [[{ type: "done", reason: "stop" }]],
+    replies: [okReply],
   });
 
   call.say("Hello");
@@ -820,7 +845,7 @@ test("every request opens with the phone-call rules, in the agent's language", a
 test("the welcome message is in the model's history, so it does not greet twice", async () => {
   const call = fakeCall({
     config: withConversation({ welcomeMessage: "Namaste, main Aarti.", allowModelHangup: false }),
-    replies: [[{ type: "done", reason: "stop" }]],
+    replies: [okReply],
   });
 
   await until(() => call.marks.length === 1, "the greeting's mark");
@@ -870,7 +895,7 @@ test("the voice's gender reaches the model as a grammar rule", async () => {
   const config = withConversation({ allowModelHangup: false });
   const call = fakeCall({
     config: { ...config, synthesizer: { ...config.synthesizer, voiceGender: "female" } },
-    replies: [[{ type: "done", reason: "stop" }]],
+    replies: [okReply],
   });
 
   call.say("Hello");
@@ -1071,7 +1096,7 @@ test("with a calendar the agent can check free times and book one, in the calend
 test("without a search key no web_search is offered, even with search turned on", async () => {
   const call = fakeCall({
     config: { ...withConversation({ allowModelHangup: false }), webSearch: true },
-    replies: [[{ type: "done", reason: "stop" }]],
+    replies: [okReply],
   });
   call.say("Hello");
   await until(() => call.requests.length === 1, "the model to be asked");
@@ -1129,4 +1154,245 @@ test("the agent starting to talk while the caller is mid-utterance counts as cut
   call.endStream();
   const outcome = await call.outcome;
   assert.equal(outcome.agentInterruptedUser, 1);
+});
+
+test("a model that sends nothing is asked again, and the caller hears the second answer", async () => {
+  // On a live call the model never answered, the caller heard sixteen seconds of
+  // silence, and nothing was logged because nothing had failed.
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [{ type: "text_delta", text: "Never sent." }],
+      [
+        { type: "text_delta", text: "Here you go." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    stallReplies: [0],
+  });
+
+  call.say("Are you there?");
+  await until(() => call.timeline.includes("say: Here you go."), "the second answer");
+
+  assert.equal(call.requests.length, 2);
+  assert.equal(call.timeline.includes("say: Never sent."), false);
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.hangupReason, "caller_hangup");
+});
+
+test("an empty reply is asked again rather than left as silence", async () => {
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [{ type: "done", reason: "length" }],
+      [
+        { type: "text_delta", text: "Sure, here it is." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+  });
+
+  call.say("Tell me the price");
+  await until(() => call.timeline.includes("say: Sure, here it is."), "the second answer");
+  call.endStream();
+  await call.outcome;
+});
+
+test("a model that fails twice gets the caller asked to repeat, and the call goes on", async () => {
+  // A model failure used to hang up on the caller at once.
+  const failure: LlmEvent = {
+    type: "error",
+    error: appError("provider_error", "sarvam returned 503: busy", { retryable: true }),
+  };
+  const call = fakeCall({
+    config: { ...withConversation({ allowModelHangup: false }), primaryLanguage: "hi-IN" },
+    replies: [[failure], [failure]],
+  });
+
+  call.say("Mujhe ek appointment chahiye");
+  const line = "माफ़ कीजिए, क्या आप एक बार फिर से बता सकते हैं?";
+  await until(() => call.timeline.includes(`say: ${line}`), "the recovery line");
+
+  assert.equal(call.hangups(), 0);
+  call.say("Kal subah");
+  await until(() => call.requests.length === 3, "the next turn to be answered");
+  const history = call.requests[2]?.messages.slice(1);
+  assert.deepEqual(history?.slice(-2), [
+    { role: "assistant", content: line },
+    { role: "user", content: "Kal subah" },
+  ]);
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.hangupReason, "caller_hangup");
+});
+
+test("a model that keeps failing ends the call after three turns", async () => {
+  const failure: LlmEvent = {
+    type: "error",
+    error: appError("provider_error", "sarvam returned 503: busy", { retryable: true }),
+  };
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: Array.from({ length: 6 }, () => [failure]),
+  });
+
+  call.say("Hello");
+  await until(() => call.requests.length === 2, "the first turn");
+  await call.settled();
+  call.say("Hello?");
+  await until(() => call.requests.length === 4, "the second turn");
+  await call.settled();
+  call.say("Is anyone there?");
+
+  const outcome = await call.outcome;
+  assert.equal(outcome.hangupReason, "provider_failure");
+  assert.equal(call.requests.length, 6);
+});
+
+test("a rejected key ends the call at once, since asking again cannot help", async () => {
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        {
+          type: "error",
+          error: appError("credential_missing", "sarvam rejected the credentials.", {
+            retryable: false,
+          }),
+        },
+      ],
+    ],
+  });
+
+  call.say("Hello");
+  const outcome = await call.outcome;
+  assert.equal(outcome.hangupReason, "provider_failure");
+  assert.equal(call.requests.length, 1);
+});
+
+test("the answer after a tool call is in history, so the model knows it answered", async () => {
+  // It never was: the turn's history entry was the tool request alone, and on the next
+  // turn the model answered the earlier question again.
+  const call = fakeCall({
+    config: { ...withConversation({ allowModelHangup: false }), additionalLanguages: ["hi-IN"] },
+    replies: [
+      [toolCall("switch_language", { language: "hi-IN" }), done],
+      [
+        { type: "text_delta", text: "Ab main Hindi mein baat karungi." },
+        { type: "done", reason: "stop" },
+      ],
+      okReply,
+    ],
+  });
+
+  call.say("Hindi mein baat kijiye");
+  await until(
+    () => call.timeline.includes("say: Ab main Hindi mein baat karungi."),
+    "the answer after the tool",
+  );
+  await call.settled();
+  call.say("Theek hai");
+  await until(() => call.requests.length === 3, "the next turn");
+
+  const history = call.requests[2]?.messages.slice(1) ?? [];
+  assert.deepEqual(
+    history.slice(-2),
+    [
+      { role: "assistant", content: "Ab main Hindi mein baat karungi." },
+      { role: "user", content: "Theek hai" },
+    ],
+  );
+  call.endStream();
+  await call.outcome;
+});
+
+/** Four seconds of 8kHz μ-law, so the agent is plainly mid-reply when the caller speaks. */
+const fourSecondsOfAudio = 8 * 4_000;
+
+test("«हाँ जी» mid-reply lets the agent finish, and is answered once it has", async () => {
+  const call = fakeCall({
+    config: { ...withConversation({ allowModelHangup: false }), primaryLanguage: "hi-IN" },
+    replies: [
+      [
+        { type: "text_delta", text: "Hamare teen plan hain, main ek ek karke batati hoon." },
+        { type: "done", reason: "stop" },
+      ],
+      okReply,
+    ],
+    echoMarks: false,
+    replyAudioBytes: fourSecondsOfAudio,
+  });
+
+  call.say("Plans batao");
+  await until(() => call.marks.length === 1, "the reply's mark");
+  await call.settled();
+  call.say("हाँ जी");
+  await call.settled();
+
+  assert.equal(call.clears(), 0, "the reply is not cut off");
+  assert.equal(call.requests.length, 1, "nor answered while it plays");
+
+  call.reachLastMark();
+  await until(() => call.requests.length === 2, "the acknowledgement to be answered");
+  assert.deepEqual(call.requests[1]?.messages.at(-1), { role: "user", content: "हाँ जी" });
+
+  call.endStream();
+  const outcome = await call.outcome;
+  assert.equal(outcome.userInterruptedAgent, 0);
+});
+
+test("an acknowledgement followed by a question is answered as one turn", async () => {
+  const call = fakeCall({
+    config: { ...withConversation({ allowModelHangup: false }), primaryLanguage: "hi-IN" },
+    replies: [
+      [
+        { type: "text_delta", text: "Hamare teen plan hain, main ek ek karke batati hoon." },
+        { type: "done", reason: "stop" },
+      ],
+      okReply,
+    ],
+    echoMarks: false,
+    replyAudioBytes: fourSecondsOfAudio,
+  });
+
+  call.say("Plans batao");
+  await until(() => call.marks.length === 1, "the reply's mark");
+  await call.settled();
+  call.say("हाँ जी");
+  await call.settled();
+  call.say("Sabse sasta kaunsa hai?");
+  await until(() => call.requests.length === 2, "the question to be answered");
+
+  assert.equal(call.clears(), 1, "a real question still stops the agent");
+  assert.deepEqual(call.requests[1]?.messages.at(-1), {
+    role: "user",
+    content: "हाँ जी Sabse sasta kaunsa hai?",
+  });
+  call.endStream();
+  await call.outcome;
+});
+
+test("a second round of tools is run rather than dropped into silence", async () => {
+  const call = fakeCall({
+    config: {
+      ...withConversation({ allowModelHangup: false }),
+      additionalLanguages: ["hi-IN", "ta-IN"],
+    },
+    replies: [
+      [toolCall("switch_language", { language: "hi-IN" }), done],
+      [toolCall("switch_language", { language: "ta-IN" }), done],
+      [
+        { type: "text_delta", text: "Done switching." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+  });
+
+  call.say("Switch twice");
+  await until(() => call.timeline.includes("say: Done switching."), "the answer");
+  assert.equal(call.requests.length, 3);
+  call.endStream();
+  await call.outcome;
 });

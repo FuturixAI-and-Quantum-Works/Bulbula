@@ -151,6 +151,7 @@ function row(status: CallStatus): CallRow {
     toNumber: null,
     variables: {},
     startedAt: null,
+    batchId: null,
   };
 }
 

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultAgentConfig, type AgentConfig } from "@voxai/core";
+import { defaultAgentConfig, type AgentConfig, type CampaignBrief } from "@voxai/core";
 import {
   buildMessages,
+  campaignInstructions,
   fillVariables,
   INTERRUPTED_MARKER,
   spokenPrefix,
@@ -311,4 +312,59 @@ test("a faster speaking rate means more was heard in the same time", () => {
   const fast = spokenPrefix({ text, spokenMs: 1_000, speed: 1.5 });
 
   assert.equal(fast.length > normal.length, true);
+});
+
+// ------------------------------------------------------------------- campaign
+
+const debtBrief: CampaignBrief = {
+  goal: "Remind {name} that their EMI of {amount_due} is overdue and agree a date to pay.",
+  fields: [
+    {
+      key: "promised_to_pay",
+      label: "Promised to pay",
+      description: "Whether they agree to pay.",
+      type: "yes_no",
+      required: true,
+      options: [],
+    },
+    {
+      key: "payment_mode",
+      label: "Payment mode",
+      description: "",
+      type: "choice",
+      required: false,
+      options: ["UPI", "Card", "Branch"],
+    },
+  ],
+  outcomes: [],
+};
+
+test("a campaign's goal and fields come last in the prompt, with the contact filled in", () => {
+  const prompt = systemPrompt({
+    basePrompt: "You are Aarti from Acme Finance.",
+    localizedPrompts: {},
+    language: "hi-IN",
+    config,
+    variables: { name: "Ravi", amount_due: "₹4,500" },
+    campaign: debtBrief,
+  });
+
+  assert.ok(prompt.startsWith("You are Aarti from Acme Finance."));
+  assert.match(prompt, /Remind Ravi that their EMI of ₹4,500 is overdue/);
+  assert.match(prompt, /- Promised to pay: yes or no\. Whether they agree to pay\. This one is needed/);
+  assert.match(prompt, /- Payment mode: one of a few answers \(one of: UPI, Card, Branch\)\./);
+  // The variables used by the goal are not listed again as unused details.
+  assert.doesNotMatch(prompt, /- name: Ravi/);
+});
+
+test("a call with no campaign, or an empty brief, gets no campaign section", () => {
+  const plain = systemPrompt({
+    basePrompt: "You are Aarti.",
+    localizedPrompts: {},
+    language: "en-US",
+    config,
+    variables: {},
+  });
+  assert.equal(plain, "You are Aarti.");
+  assert.equal(campaignInstructions({ goal: "", fields: [], outcomes: [] }), "");
 });

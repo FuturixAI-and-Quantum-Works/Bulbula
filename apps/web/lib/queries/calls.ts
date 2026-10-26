@@ -3,9 +3,12 @@ import { getDb, schema } from "@voxai/db";
 import {
   callDirectionSchema,
   callStatusSchema,
+  campaignBriefSchema,
+  emptyCampaignBrief,
   hangupReasonSchema,
   toolInvocationSchema,
   turnRoleSchema,
+  type CampaignBrief,
   type CallDirection,
   type CallStatus,
   type HangupReason,
@@ -463,6 +466,12 @@ export type CallDetail = {
    * and narrows properly.
    */
   readonly extractedData: Readonly<Record<string, JsonValue>> | null;
+  /** The campaign's brief, which names and formats the collected data. Empty with no campaign. */
+  readonly campaignBrief: CampaignBrief;
+  /** The key of the campaign outcome this call ended in, or null. */
+  readonly outcome: string | null;
+  /** Whether the campaign analysis has read this call yet. */
+  readonly isAnalyzed: boolean;
   readonly scheduledAt: Date | null;
   readonly startedAt: Date | null;
   readonly endedAt: Date | null;
@@ -534,6 +543,11 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
       talkToListenRatio: schema.call.talkToListenRatio,
       variables: schema.call.variables,
       extractedData: schema.call.extractedData,
+      outcome: schema.call.outcome,
+      analyzedAt: schema.call.analyzedAt,
+      campaignGoal: schema.campaign.goal,
+      campaignFields: schema.campaign.collectFields,
+      campaignOutcomes: schema.campaign.outcomes,
       scheduledAt: schema.call.scheduledAt,
       startedAt: schema.call.startedAt,
       endedAt: schema.call.endedAt,
@@ -568,6 +582,13 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
   if (!status.success || !direction.success) return null;
 
   const hangup = row.hangupReason === null ? null : hangupReasonSchema.safeParse(row.hangupReason);
+  // The campaign's columns are null when the call has no campaign, which the schema reads
+  // as an empty brief; a brief that does not parse is shown as none.
+  const brief = campaignBriefSchema.safeParse({
+    goal: row.campaignGoal ?? undefined,
+    fields: row.campaignFields ?? undefined,
+    outcomes: row.campaignOutcomes ?? undefined,
+  });
 
   return {
     id: row.id,
@@ -600,6 +621,9 @@ export async function getCall(workspaceId: string, callId: string): Promise<Call
     talkToListenRatio: row.talkToListenRatio,
     variables: row.variables,
     extractedData: row.extractedData,
+    campaignBrief: brief.success ? brief.data : emptyCampaignBrief,
+    outcome: row.outcome,
+    isAnalyzed: row.analyzedAt !== null,
     scheduledAt: row.scheduledAt,
     startedAt: row.startedAt,
     endedAt: row.endedAt,

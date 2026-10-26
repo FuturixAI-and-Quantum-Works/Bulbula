@@ -77,6 +77,12 @@ mock.module("../store/agent.js", {
   },
 });
 
+mock.module("../store/campaign.js", {
+  namedExports: {
+    loadCampaignBrief: async () => null,
+  },
+});
+
 mock.module("../conversation/providers.js", {
   namedExports: {
     providersForCall: async () => providersResult,
@@ -162,6 +168,7 @@ function callRow(id: string): CallRow {
     toNumber: "+14155550123",
     variables: {},
     startedAt: null,
+    batchId: null,
   };
 }
 

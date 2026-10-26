@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { defaultAgentConfig, type CampaignStatus, type ContactStatus } from "@voxai/core";
+import {
+  campaignBriefSchema,
+  defaultAgentConfig,
+  emptyCampaignBrief,
+  type CampaignStatus,
+  type ContactStatus,
+} from "@voxai/core";
 import { closeDb, schema, type Database } from "@voxai/db";
 import { prepareTestDatabase } from "@voxai/db/testing";
 import { and, eq, sql } from "drizzle-orm";
@@ -236,6 +242,7 @@ describe(
         campaign: {
           agentId,
           name: "Renewals",
+          brief: emptyCampaignBrief,
           fromNumberIds: [],
           concurrency: 10,
           contacts: [{ toNumber: "+14155550100", variables: {} }],
@@ -247,6 +254,42 @@ describe(
       assert.equal(result.status, "created");
       const campaignId = result.status === "created" ? result.campaignId : "";
       assert.equal((await runJobsFor(campaignId)).length, 1);
+    });
+
+    it("stores the brief: the goal, the fields to collect and the outcomes", async () => {
+      const workspaceId = await createWorkspace();
+      const agentId = await createAgent(workspaceId);
+      const brief = campaignBriefSchema.parse({
+        goal: "Agree a date to pay with {name}.",
+        fields: [{ key: "payment_date", label: "Payment date", type: "date", required: true }],
+        outcomes: [{ key: "promised", label: "Promised to pay", isSuccess: true }],
+      });
+
+      const result = await createWorkspaceCampaign(db, {
+        workspaceId,
+        userId,
+        campaign: {
+          agentId,
+          name: "EMI reminders",
+          brief,
+          fromNumberIds: [],
+          concurrency: 5,
+          contacts: [{ toNumber: "+14155550100", variables: { name: "Ravi" } }],
+        },
+        startNow: false,
+        now,
+      });
+
+      assert.equal(result.status, "created");
+      const [stored] = await db
+        .select({
+          goal: schema.campaign.goal,
+          fields: schema.campaign.collectFields,
+          outcomes: schema.campaign.outcomes,
+        })
+        .from(schema.campaign)
+        .where(eq(schema.campaign.id, result.status === "created" ? result.campaignId : ""));
+      assert.deepEqual(stored, brief);
     });
 
     it("lets only one of two concurrent transitions apply", async () => {
@@ -320,6 +363,7 @@ describe(
         campaign: {
           agentId,
           name: "Renewals",
+          brief: emptyCampaignBrief,
           fromNumberIds: [foreignNumber],
           concurrency: 10,
           contacts: [{ toNumber: "+14155550100", variables: {} }],

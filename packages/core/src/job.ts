@@ -20,6 +20,8 @@ export const jobKinds = [
   "webhook.deliver",
   /** Aggregate a day's calls into `dailyUsage` counts and durations. */
   "usage.rollup",
+  /** Read a finished campaign call against its brief: collected data, outcome, summary. */
+  "call.analyze",
 ] as const;
 
 export const jobKindSchema = z.enum(jobKinds);
@@ -79,6 +81,10 @@ export const webhookDeliverPayloadSchema = workspaceScoped.extend({
   event: z.string().min(1).max(100),
 });
 
+export const callAnalyzePayloadSchema = workspaceScoped.extend({
+  callId: z.string().uuid(),
+});
+
 export const usageRollupPayloadSchema = z.object({
   /**
    * The UTC day to roll up, as `YYYY-MM-DD`.
@@ -110,6 +116,7 @@ export const jobSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("recording.fetch"), payload: recordingFetchPayloadSchema }),
   z.object({ kind: z.literal("webhook.deliver"), payload: webhookDeliverPayloadSchema }),
   z.object({ kind: z.literal("usage.rollup"), payload: usageRollupPayloadSchema }),
+  z.object({ kind: z.literal("call.analyze"), payload: callAnalyzePayloadSchema }),
 ]);
 
 export type Job = z.infer<typeof jobSchema>;
@@ -131,6 +138,9 @@ export const defaultAttempts = {
   "recording.fetch": 8,
   "webhook.deliver": 6,
   "usage.rollup": 3,
+  // A model call that may meet a provider having a bad minute; the scheduler re-creates
+  // it from the call row if it is lost, so a few attempts are enough.
+  "call.analyze": 4,
 } satisfies Record<JobKind, number>;
 
 /**
@@ -206,6 +216,16 @@ export function knowledgeIngestKey(sourceId: string): string {
  */
 export function knowledgeRemoveKey(sourceId: string): string {
   return `kb-remove:${sourceId}`;
+}
+
+/**
+ * The key for analysing one call.
+ *
+ * The call alone: a call is analysed once, and the engine at hangup and the scheduler's
+ * reconciler both enqueue it, so the two must collapse into one job.
+ */
+export function callAnalyzeKey(callId: string): string {
+  return `call-analyze:${callId}`;
 }
 
 /**

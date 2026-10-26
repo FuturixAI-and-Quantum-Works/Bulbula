@@ -1,10 +1,11 @@
 import { campaignRunKey, jobKinds } from "@voxai/core";
 import { getCredential } from "@voxai/db";
-import { knowledgeStoreFor } from "@voxai/providers";
+import { knowledgeStoreFor, llmFor } from "@voxai/providers";
 import { createEmbeddingClient } from "./clients/embedding-client";
 import { createEngineClient } from "./clients/engine-client";
 import { createStorageClient, type StorageClient } from "./clients/storage-client";
 import { hasStorageConfig, type WorkerEnv } from "./config/env";
+import { createCallAnalyzeHandler } from "./jobs/call-analyze";
 import { createCampaignRunner } from "./jobs/campaign-runner";
 import { createKnowledgeIngestHandler } from "./jobs/knowledge-ingest";
 import { createKnowledgeRemoveHandler } from "./jobs/knowledge-remove";
@@ -141,6 +142,11 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
 
   queue.register("usage.rollup", createUsageRollupHandler({ logger }));
 
+  queue.register(
+    "call.analyze",
+    createCallAnalyzeHandler({ logger, llmFor, credentialFor: getCredential, now }),
+  );
+
   // Every kind in `jobKinds` must have a handler. The check is cheap and catches the
   // one mistake this file exists to prevent: adding a kind to the union and forgetting
   // to register it, which typechecks perfectly and dead-letters every such job.
@@ -151,6 +157,7 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
     "recording.fetch",
     "webhook.deliver",
     "usage.rollup",
+    "call.analyze",
   ]);
   const missing = jobKinds.filter((kind) => !registered.has(kind));
   if (missing.length > 0) {

@@ -120,6 +120,13 @@
       "when": 1792943623812,
       "tag": "0016_mcp_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793048482486,
+      "tag": "0017_campaign_brief",
+      "breakpoints": true
     }
   ]
 }

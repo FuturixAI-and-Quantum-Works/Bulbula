@@ -159,6 +159,8 @@ export {
   type Job,
   type JobKind,
   type JobPayload,
+  callAnalyzeKey,
+  callAnalyzePayloadSchema,
   campaignRunKey,
   campaignRunPayloadSchema,
   defaultAttempts,
@@ -222,21 +224,42 @@ export {
 } from "./web-call";
 
 export {
+  type CampaignBrief,
   type CampaignContactInput,
+  type CampaignOutcome,
   type CampaignProgress,
   type CampaignStatus,
+  type CollectField,
+  type CollectFieldType,
   type ContactStatus,
   type CreateCampaign,
   type RetryConfig,
+  briefNeedsAnalysis,
+  campaignBriefSchema,
   campaignContactInputSchema,
+  campaignOutcomeSchema,
   campaignProgressSchema,
   campaignStatuses,
   campaignStatusSchema,
+  collectFieldSchema,
+  collectFieldTypes,
   contactStatuses,
   contactStatusSchema,
   createCampaignSchema,
+  emptyCampaignBrief,
   retryConfigSchema,
 } from "./campaign";
+
+/**
+ * Checking a model's reading of a finished campaign call against the campaign's brief.
+ * Shared because the worker stores what it returns and the dashboard formats it.
+ */
+export {
+  type CallAnalysis,
+  coerceCollectedValue,
+  extractJsonObject,
+  parseAnalysisReply,
+} from "./call-analysis";
 
 /**
  * Parsing an uploaded contact list. Shared because the dashboard's upload form and

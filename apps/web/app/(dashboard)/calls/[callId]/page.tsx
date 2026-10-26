@@ -52,6 +52,7 @@ import {
   formatLatency,
   spokenDuration,
 } from "../../../../lib/format";
+import { formatCollectedValue } from "../../../../lib/campaign-brief";
 import { relativeTime } from "../../../../lib/format-time";
 import {
   getAdjacentCalls,
@@ -220,6 +221,37 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       ),
     },
   ];
+
+  /*
+    The campaign's fields with this call's answers, in the campaign's order and wording,
+    and the outcome it was sorted into: undefined when the campaign defines no outcomes,
+    null when none fitted. Extracted values no field names are listed separately below.
+  */
+  const brief = call.campaignBrief;
+  const collected: DescriptionItem[] = brief.fields.map((field) => {
+    const text = formatCollectedValue(field, call.extractedData?.[field.key]);
+    return {
+      term: field.label,
+      value:
+        text === "" ? (
+          <Text as="span" size="sm" tone="subtle">
+            Not given
+          </Text>
+        ) : (
+          <Text as="span" size="sm">
+            {text}
+          </Text>
+        ),
+    };
+  });
+  const campaignOutcome =
+    brief.outcomes.length === 0
+      ? undefined
+      : (brief.outcomes.find((outcome) => outcome.key === call.outcome) ?? null);
+  const fieldKeys = new Set(brief.fields.map((field) => field.key));
+  const otherExtracted = Object.entries(call.extractedData ?? {}).filter(
+    ([key]) => !fieldKeys.has(key),
+  );
 
   if (call.batchId !== null) {
     facts.push({
@@ -537,7 +569,53 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         </CallPlaybackProvider>
 
         <Stack gap="lg">
-          {/* The summary and anything extracted, when they exist. */}
+          {/*
+            What the campaign asked this call to find out, named and formatted as the
+            campaign defined it. A campaign call that has not been read yet says so, since
+            its results arrive a minute or so after it ends.
+          */}
+          {campaignOutcome === undefined && collected.length === 0 ? null : (
+            <Card>
+              <Stack gap="md">
+                <Heading level={2} size="sm">
+                  Campaign results
+                </Heading>
+                {!call.isAnalyzed ? (
+                  <Text size="sm" tone="muted">
+                    {call.endedAt === null
+                      ? "The call's answers are read once it ends."
+                      : "Reading the call's answers. They usually arrive within a minute."}
+                  </Text>
+                ) : (
+                  <DescriptionList
+                    layout="stacked"
+                    items={[
+                      ...(campaignOutcome === undefined
+                        ? []
+                        : [
+                            {
+                              term: "Outcome",
+                              value:
+                                campaignOutcome === null ? (
+                                  <Text as="span" size="sm" tone="muted">
+                                    None of the campaign's outcomes fitted
+                                  </Text>
+                                ) : (
+                                  <Status tone={campaignOutcome.isSuccess ? "success" : "neutral"}>
+                                    {campaignOutcome.label}
+                                  </Status>
+                                ),
+                            },
+                          ]),
+                      ...collected,
+                    ]}
+                  />
+                )}
+              </Stack>
+            </Card>
+          )}
+
+          {/* The summary, and any extracted data no campaign field accounts for. */}
           {call.summary === null ? null : (
             <Card>
               <Stack gap="md">
@@ -554,7 +632,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
             </Card>
           )}
 
-          {call.extractedData === null ? null : (
+          {otherExtracted.length === 0 ? null : (
             <Card>
               <Stack gap="md">
                 <Heading level={2} size="sm">
@@ -562,7 +640,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                 </Heading>
                 <DescriptionList
                   layout="stacked"
-                  items={Object.entries(call.extractedData).map(([key, value]) => ({
+                  items={otherExtracted.map(([key, value]) => ({
                     term: key,
                     value: (
                       <Text as="span" size="sm" mono>

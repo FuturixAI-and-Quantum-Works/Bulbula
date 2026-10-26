@@ -15,6 +15,7 @@ import { runSession, type CallControl } from "../conversation/session.js";
 import type { Env } from "../env.js";
 import { log, logError } from "../log.js";
 import { loadPinnedVersion } from "../store/agent.js";
+import { loadCampaignBrief } from "../store/campaign.js";
 import {
   failCall,
   finaliseCall,
@@ -239,6 +240,13 @@ export class CallManager {
         outbound: { allowsPrivateNetworks: this.env.OUTBOUND_ALLOW_PRIVATE_NETWORKS },
       });
 
+      // A campaign's call is told what the campaign is for and what to find out. Read
+      // here, with the other per-call inputs, so it is fixed for the length of the call.
+      const campaign =
+        call.batchId === null
+          ? null
+          : await loadCampaignBrief({ workspaceId: call.workspaceId, campaignId: call.batchId });
+
       const connected = await recordMediaConnected({
         callId,
         workspaceId: call.workspaceId,
@@ -269,6 +277,7 @@ export class CallManager {
         basePrompt: agent.value.systemPrompt,
         localizedPrompts: agent.value.localizedPrompts,
         variables: call.variables,
+        campaign,
         tools: agent.value.tools,
         media,
         mediaAudio,

@@ -97,6 +97,7 @@ function row(
     toNumber: null,
     variables: {},
     startedAt: null,
+    batchId: null,
   };
 }
 

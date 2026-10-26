@@ -1,6 +1,7 @@
 import { and, count, eq, gt, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 import {
   appError,
+  callAnalyzeKey,
   err,
   isTerminalStatus,
   ok,
@@ -13,7 +14,7 @@ import {
   type TurnLatency,
   type TurnRole,
 } from "@voxai/core";
-import { getDb, schema } from "@voxai/db";
+import { enqueueJob, getDb, schema } from "@voxai/db";
 import { z } from "zod";
 import { log, logError } from "../log.js";
 import { initialStatus, transitionFor, type CallEvent } from "./call-transitions.js";
@@ -191,6 +192,8 @@ export type CallRow = {
   readonly toNumber: string | null;
   readonly variables: Readonly<Record<string, string>>;
   readonly startedAt: Date | null;
+  /** The campaign that placed it, whose brief the agent is given. Null for any other call. */
+  readonly batchId: string | null;
 };
 
 const variablesSchema = z.record(z.string(), z.string());
@@ -213,6 +216,7 @@ export async function loadCall(callId: string): Promise<Result<CallRow>> {
       toNumber: schema.call.toNumber,
       variables: schema.call.variables,
       startedAt: schema.call.startedAt,
+      batchId: schema.call.batchId,
     })
     .from(schema.call)
     .where(eq(schema.call.id, callId))
@@ -756,7 +760,7 @@ export async function finaliseCall(params: {
   const db = getDb();
 
   try {
-    await db
+    const finalised = await db
       .update(schema.call)
       .set({
         ...transitionColumns({ kind: "session_ended", status: params.status }, new Date()),
@@ -774,7 +778,22 @@ export async function finaliseCall(params: {
       })
       .where(
         and(eq(schema.call.id, params.callId), eq(schema.call.workspaceId, params.workspaceId)),
+      )
+      .returning({ batchId: schema.call.batchId });
+
+    // A campaign call is read back against its brief as soon as it ends, so its results
+    // show within a minute rather than at the scheduler's next pass. The scheduler still
+    // enqueues any this misses, under the same key.
+    if (finalised[0]?.batchId !== null && finalised[0]?.batchId !== undefined) {
+      await enqueueJob(
+        db,
+        {
+          kind: "call.analyze",
+          payload: { workspaceId: params.workspaceId, callId: params.callId },
+        },
+        { idempotencyKey: callAnalyzeKey(params.callId) },
       );
+    }
   } catch (cause) {
     // Logged rather than rethrown: this is the last thing that happens on a call, and
     // throwing here would take down a worker that has nothing left to do for it. The

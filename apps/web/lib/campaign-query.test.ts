@@ -31,6 +31,12 @@ describe("parseContactListQuery", () => {
     assert.equal(parseContactListQuery({ state: "in_progress" }).state, undefined);
     assert.equal(parseContactListQuery({ state: "dialing" }).state, "dialing");
   });
+
+  it("reads an outcome key, and ignores one that could not be a key", () => {
+    assert.equal(parseContactListQuery({ outcome: "promised_to_pay" }).outcome, "promised_to_pay");
+    assert.equal(parseContactListQuery({ outcome: "'; drop table" }).outcome, undefined);
+    assert.equal(parseContactListQuery({}).outcome, undefined);
+  });
 });
 
 describe("pageWindow", () => {

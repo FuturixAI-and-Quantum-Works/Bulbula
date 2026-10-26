@@ -74,9 +74,120 @@ export const campaignContactInputSchema = z.object({
 
 export type CampaignContactInput = z.infer<typeof campaignContactInputSchema>;
 
+// ------------------------------------------------------------------- the brief
+
+/**
+ * What a campaign is for and what it must find out, set by whoever creates it.
+ *
+ * The same agent can run a debt reminder one week and a feedback survey the next, so the
+ * task lives on the campaign rather than in the agent's prompt. The engine adds it to the
+ * agent's instructions on every call the campaign places, and after each call the worker
+ * reads the transcript back against it: the fields become the call's collected data, and
+ * one of the outcomes becomes its result.
+ */
+
+/** A name the analysis writes values under, and a CSV column header. */
+const briefKeySchema = z
+  .string()
+  .regex(
+    /^[a-z][a-z0-9_]{0,39}$/,
+    "Use lowercase letters, numbers and underscores, starting with a letter.",
+  );
+
+export const collectFieldTypes = [
+  "text",
+  "number",
+  /** Money. Stored as a plain number, in whatever currency the campaign is about. */
+  "amount",
+  "yes_no",
+  /** `YYYY-MM-DD`, with relative dates resolved against the day of the call. */
+  "date",
+  /** `HH:MM`, 24-hour. */
+  "time",
+  /** Exactly one of `options`. */
+  "choice",
+  "phone",
+  "email",
+] as const;
+
+export type CollectFieldType = (typeof collectFieldTypes)[number];
+
+export const collectFieldSchema = z
+  .object({
+    key: briefKeySchema,
+    label: z.string().trim().min(1, "Give the field a name.").max(80),
+    /**
+     * What to find out, in the creator's words. The agent reads it to know what to ask,
+     * and the analysis reads it to know what counts as an answer.
+     */
+    description: z.string().trim().max(500).default(""),
+    type: z.enum(collectFieldTypes),
+    /** Whether the agent should keep at it until it has an answer. */
+    required: z.boolean().default(false),
+    /** The allowed answers of a `choice` field. Ignored for every other type. */
+    options: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  })
+  .refine((field) => field.type !== "choice" || field.options.length >= 2, {
+    message: "A choice needs at least two options.",
+    path: ["options"],
+  });
+
+export type CollectField = z.infer<typeof collectFieldSchema>;
+
+/**
+ * One way a call can end, such as "Promised to pay" or "Wrong person".
+ *
+ * Named by the campaign's creator rather than fixed by us, because what counts as a
+ * result differs completely between a debt reminder and a feedback survey. The analysis
+ * picks one per call, and `isSuccess` is what the success rate counts.
+ */
+export const campaignOutcomeSchema = z.object({
+  key: briefKeySchema,
+  label: z.string().trim().min(1, "Give the outcome a name.").max(60),
+  /** When to pick it, for the analysis. */
+  description: z.string().trim().max(300).default(""),
+  isSuccess: z.boolean().default(false),
+});
+
+export type CampaignOutcome = z.infer<typeof campaignOutcomeSchema>;
+
+/** Whether every item in a list has a different key, for a refinement message. */
+function hasUniqueKeys(items: readonly { readonly key: string }[]): boolean {
+  return new Set(items.map((item) => item.key)).size === items.length;
+}
+
+export const campaignBriefSchema = z.object({
+  /**
+   * What the calls are for and how to go about them, such as "Remind the customer of
+   * their overdue EMI and agree a date to pay". Added to the agent's own instructions,
+   * with the contact's columns filled in where it names them as `{column}`.
+   */
+  goal: z.string().trim().max(4000).default(""),
+  fields: z
+    .array(collectFieldSchema)
+    .max(30)
+    .default([])
+    .refine(hasUniqueKeys, "Two fields have the same key."),
+  outcomes: z
+    .array(campaignOutcomeSchema)
+    .max(12)
+    .default([])
+    .refine(hasUniqueKeys, "Two outcomes have the same key."),
+});
+
+export type CampaignBrief = z.infer<typeof campaignBriefSchema>;
+
+export const emptyCampaignBrief: CampaignBrief = { goal: "", fields: [], outcomes: [] };
+
+/** Whether a brief asks the analysis for anything, so a call needs analysing at all. */
+export function briefNeedsAnalysis(brief: CampaignBrief): boolean {
+  return brief.fields.length > 0 || brief.outcomes.length > 0 || brief.goal !== "";
+}
+
 export const createCampaignSchema = z.object({
   agentId: z.string().uuid(),
   name: z.string().min(1).max(200),
+  brief: campaignBriefSchema.default(emptyCampaignBrief),
   /** Numbers to dial from, rotated across contacts when several are given. */
   fromNumberIds: z.array(z.string().uuid()).max(50).default([]),
   /**

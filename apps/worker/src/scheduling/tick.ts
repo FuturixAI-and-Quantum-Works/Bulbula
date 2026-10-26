@@ -1,4 +1,5 @@
 import {
+  callAnalyzeKey,
   callGuardrailsSchema,
   campaignRunKey,
   knowledgeIngestKey,
@@ -7,7 +8,7 @@ import {
   usageRollupKey,
 } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
-import { and, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { contactTimezone, hasDueContacts } from "../campaign/contacts";
 import { utcDay } from "../jobs/usage-rollup";
 import { findRecordingsToFetch } from "../jobs/recording-fetch";
@@ -56,6 +57,20 @@ import { sweepExpired } from "./sweep";
 const MAX_CAMPAIGNS = 100;
 const MAX_RETRY_CONTACTS = 500;
 const MAX_RECORDINGS = 200;
+const MAX_CALL_ANALYSES = 200;
+
+/**
+ * How far back the analysis reconciler looks. A campaign call older than this that was
+ * never analysed was most likely placed before analysis existed, and reading a backlog of
+ * those would spend a workspace's model credit on calls nobody is waiting for.
+ */
+const CALL_ANALYSIS_LOOKBACK_MS = 3 * 24 * 60 * 60 * 1_000;
+
+/**
+ * How long after a call ends before the reconciler takes it. The engine enqueues the
+ * analysis at hangup; this gives that job a head start rather than racing it.
+ */
+const CALL_ANALYSIS_GRACE_MS = 2 * 60 * 1_000;
 const MAX_KNOWLEDGE_SOURCES = 200;
 
 export type TickDependencies = {
@@ -73,6 +88,7 @@ export type TickSummary = {
   readonly retriesExhausted: number;
   readonly recordingsEnqueued: number;
   readonly knowledgeSourcesEnqueued: number;
+  readonly callAnalysesEnqueued: number;
   readonly sessionsSwept: number;
   readonly verificationsSwept: number;
   readonly rollupsEnqueued: number;
@@ -111,6 +127,11 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
   );
   failedSteps = knowledge.failedSteps;
 
+  const analyses = await step(logger, "enqueue_call_analyses", failedSteps, () =>
+    enqueueCallAnalyses({ ...dependencies, now }),
+  );
+  failedSteps = analyses.failedSteps;
+
   const swept = await step(logger, "sweep_expired", failedSteps, () =>
     sweepExpired({ logger, now }),
   );
@@ -128,6 +149,7 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
     retriesExhausted: retries.value?.exhausted ?? 0,
     recordingsEnqueued: recordings.value?.enqueued ?? 0,
     knowledgeSourcesEnqueued: knowledge.value?.enqueued ?? 0,
+    callAnalysesEnqueued: analyses.value?.enqueued ?? 0,
     sessionsSwept: swept.value?.sessions ?? 0,
     verificationsSwept: swept.value?.verifications ?? 0,
     rollupsEnqueued: rollups.value?.enqueued ?? 0,
@@ -458,6 +480,43 @@ async function enqueueKnowledgeIngests(params: {
     const result = await params.queue.enqueue(
       { kind: "knowledge.ingest", payload: source },
       { idempotencyKey: knowledgeIngestKey(source.sourceId) },
+    );
+    if (!result.deduplicated) enqueued += 1;
+  }
+  return { enqueued };
+}
+
+/**
+ * Enqueues an analysis for every recent campaign call that has not had one.
+ *
+ * The reconciler behind the engine's enqueue at hangup, like `enqueueRecordings`: an
+ * engine that crashed after finalising, or a call ended by the carrier rather than the
+ * session, still gets its results. Keyed on the call, so one already queued deduplicates.
+ */
+async function enqueueCallAnalyses(params: {
+  readonly queue: JobQueue;
+  readonly now: Date;
+}): Promise<{ readonly enqueued: number }> {
+  const db = getDb();
+  const pending = await db
+    .select({ callId: schema.call.id, workspaceId: schema.call.workspaceId })
+    .from(schema.call)
+    .where(
+      and(
+        isNotNull(schema.call.batchId),
+        isNull(schema.call.analyzedAt),
+        isNotNull(schema.call.endedAt),
+        lte(schema.call.endedAt, new Date(params.now.getTime() - CALL_ANALYSIS_GRACE_MS)),
+        gte(schema.call.endedAt, new Date(params.now.getTime() - CALL_ANALYSIS_LOOKBACK_MS)),
+      ),
+    )
+    .limit(MAX_CALL_ANALYSES);
+
+  let enqueued = 0;
+  for (const call of pending) {
+    const result = await params.queue.enqueue(
+      { kind: "call.analyze", payload: call },
+      { idempotencyKey: callAnalyzeKey(call.callId) },
     );
     if (!result.deduplicated) enqueued += 1;
   }

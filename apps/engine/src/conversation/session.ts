@@ -3,6 +3,7 @@ import {
   err,
   type AgentConfig,
   type AppError,
+  type CampaignBrief,
   type AudioProfile,
   type CallStatus,
   type HangupReason,
@@ -230,6 +231,8 @@ export type SessionParams = {
   readonly basePrompt: string;
   readonly localizedPrompts: Readonly<Record<string, string>>;
   readonly variables: Readonly<Record<string, string>>;
+  /** The brief of the campaign that placed the call, added to the agent's instructions. */
+  readonly campaign?: CampaignBrief | null;
   /** The workspace tools the agent names. The config's builtins are added to these. */
   readonly tools: readonly CallTool[];
   readonly media: MediaSession;
@@ -1419,6 +1422,7 @@ class Session {
         language: this.language,
         config,
         variables: this.params.variables,
+        campaign: this.params.campaign ?? null,
       })}`,
       history: this.history,
     });

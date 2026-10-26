@@ -5,14 +5,22 @@ import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
   Clock01Icon,
+  Download01Icon,
   FilterHorizontalIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
-import { callGuardrailsSchema, retryConfigSchema } from "@voxai/core";
+import { and, asc, count, desc, eq, exists, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  briefNeedsAnalysis,
+  callGuardrailsSchema,
+  campaignBriefSchema,
+  emptyCampaignBrief,
+  retryConfigSchema,
+} from "@voxai/core";
 import { getDb, readCampaignProgress, schema } from "@voxai/db";
 import {
   BarChart,
+  BreakdownList,
   Button,
   ButtonLink,
   Callout,
@@ -36,11 +44,13 @@ import {
   Text,
   TextLink,
   type BarChartDatum,
+  type BreakdownRow,
   type DescriptionItem,
 } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import { callStatusLabel } from "../../../../lib/call-display";
 import { campaignStatusPresentation } from "../../../../lib/campaign-status";
+import { formatCollectedValue, tallyOutcomes } from "../../../../lib/campaign-brief";
 import { formatRetryGap } from "../../../../lib/campaign-plan";
 import {
   CONTACT_PAGE_SIZE,
@@ -100,6 +110,9 @@ export const metadata: Metadata = { title: "Campaign" };
 /** How many waiting contacts are sampled to say what the campaign is waiting on. */
 const WAIT_SAMPLE = 500;
 
+/** Collected fields shown as table columns. More would push the table off the page. */
+const TABLE_FIELD_COLUMNS = 4;
+
 /** Escapes `LIKE` wildcards so a search for "50%" is a search for "50%". */
 function likePattern(search: string): string {
   return `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
@@ -110,6 +123,7 @@ function contactsHref(campaignId: string, query: ContactListQuery, page: number)
   const params = new URLSearchParams();
   if (query.search !== "") params.set("q", query.search);
   if (query.state !== undefined) params.set("state", query.state);
+  if (query.outcome !== undefined) params.set("outcome", query.outcome);
   if (page > 1) params.set("page", String(page));
   const search = params.toString();
   return search === "" ? `/campaigns/${campaignId}` : `/campaigns/${campaignId}?${search}`;
@@ -146,6 +160,9 @@ export default async function CampaignDetailPage({
       id: schema.campaign.id,
       name: schema.campaign.name,
       status: schema.campaign.status,
+      goal: schema.campaign.goal,
+      collectFields: schema.campaign.collectFields,
+      outcomes: schema.campaign.outcomes,
       concurrency: schema.campaign.concurrency,
       retryConfig: schema.campaign.retryConfig,
       fromNumberIds: schema.campaign.fromNumberIds,
@@ -176,7 +193,38 @@ export default async function CampaignDetailPage({
 
   const now = new Date();
 
+  // Parsed like every other `jsonb` read here; a brief that does not parse is shown as no
+  // brief rather than breaking the page.
+  const briefParsed = campaignBriefSchema.safeParse({
+    goal: campaign.goal,
+    fields: campaign.collectFields,
+    outcomes: campaign.outcomes,
+  });
+  const brief = briefParsed.success ? briefParsed.data : emptyCampaignBrief;
+  const hasBrief = briefNeedsAnalysis(brief);
+
   const progress = await readCampaignProgress({ workspaceId: workspace.id, campaignId });
+
+  /*
+    How each contact's latest call ended, counted by outcome. Grouped by whether the
+    analysis has run as well, so calls still being read are counted apart rather than as
+    calls with no outcome.
+  */
+  const analyzedExpression = sql<boolean>`${schema.call.analyzedAt} is not null`;
+  const outcomeCounts = !hasBrief
+    ? []
+    : await db
+        .select({ outcome: schema.call.outcome, analyzed: analyzedExpression, total: count() })
+        .from(schema.campaignContact)
+        .innerJoin(schema.call, eq(schema.call.id, schema.campaignContact.lastCallId))
+        .where(
+          and(
+            eq(schema.campaignContact.campaignId, campaignId),
+            eq(schema.call.workspaceId, workspace.id),
+          ),
+        )
+        .groupBy(schema.call.outcome, analyzedExpression);
+  const tally = tallyOutcomes(brief.outcomes, outcomeCounts);
 
   const unit = chooseActivityUnit({ startedAt: campaign.startedAt, now });
   const activity = fillActivityGaps(
@@ -209,6 +257,19 @@ export default async function CampaignDetailPage({
           // The variables as text, so a search for "Priya" finds her by name.
           sql`${schema.campaignContact.variables}::text ilike ${likePattern(contactQuery.search)}`,
         ),
+    contactQuery.outcome === undefined
+      ? undefined
+      : exists(
+          db
+            .select({ id: schema.call.id })
+            .from(schema.call)
+            .where(
+              and(
+                eq(schema.call.id, schema.campaignContact.lastCallId),
+                eq(schema.call.outcome, contactQuery.outcome),
+              ),
+            ),
+        ),
   );
 
   const matched = await db
@@ -229,6 +290,10 @@ export default async function CampaignDetailPage({
       callId: schema.call.id,
       callStatus: schema.call.status,
       callDurationSec: schema.call.durationSec,
+      callOutcome: schema.call.outcome,
+      callData: schema.call.extractedData,
+      callSummary: schema.call.summary,
+      callAnalyzedAt: schema.call.analyzedAt,
     })
     .from(schema.campaignContact)
     .leftJoin(schema.call, eq(schema.call.id, schema.campaignContact.lastCallId))
@@ -385,7 +450,25 @@ export default async function CampaignDetailPage({
     },
   ];
 
-  const isFiltered = contactQuery.state !== undefined || contactQuery.search !== "";
+  const isFiltered =
+    contactQuery.state !== undefined ||
+    contactQuery.search !== "" ||
+    contactQuery.outcome !== undefined;
+  // The first few fields as table columns; every one of them is in the CSV.
+  const tableFields = brief.fields.slice(0, TABLE_FIELD_COLUMNS);
+  const outcomeLabel = new Map(brief.outcomes.map((outcome) => [outcome.key, outcome.label]));
+  const filteredOutcome =
+    contactQuery.outcome === undefined ? undefined : outcomeLabel.get(contactQuery.outcome);
+
+  const outcomeRows: readonly BreakdownRow[] = tally.rows.map((row) => ({
+    key: row.key,
+    label: row.label,
+    value: row.total,
+    share: tally.analyzed === 0 ? 0 : row.total / tally.analyzed,
+    tone: row.isSuccess ? "success" : "neutral",
+    href: contactsHref(campaignId, { search: "", state: undefined, outcome: row.key, page: 1 }, 1),
+    hrefLabel: `Show contacts whose call ended: ${row.label}`,
+  }));
   const isFinished = campaign.status === "completed" || campaign.status === "aborted";
 
   return (
@@ -501,6 +584,84 @@ export default async function CampaignDetailPage({
         </Stack>
       </Card>
 
+      {hasBrief ? (
+        <Card padding="lg">
+          <Stack gap="lg">
+            <Row gap="sm" align="center" justify="between">
+              <Heading level={2} size="sm">
+                Results
+              </Heading>
+              <ButtonLink
+                href={`/campaigns/${campaignId}/results.csv`}
+                variant="secondary"
+                size="sm"
+                startIcon={<Icon icon={Download01Icon} />}
+                download
+              >
+                Download CSV
+              </ButtonLink>
+            </Row>
+
+            {brief.outcomes.length === 0 ? null : (
+              <Row gap="lg" align="stretch" className="grid grid-cols-1 sm:grid-cols-3">
+                <StatTile
+                  label="Success rate"
+                  value={tally.successRate === null ? "–" : formatPercent(tally.successRate)}
+                  detail="Calls that ended in an outcome marked a success"
+                />
+                <StatTile
+                  label="Calls read"
+                  value={formatCount(tally.analyzed)}
+                  detail="Each contact's latest call, analysed after it ended"
+                />
+                <StatTile
+                  label="Being read"
+                  value={formatCount(tally.pending)}
+                  detail="Ended calls whose results arrive in a minute or so"
+                />
+              </Row>
+            )}
+
+            {brief.outcomes.length === 0 ? (
+              <Text size="sm" tone="muted">
+                {tally.analyzed === 0
+                  ? "Each call's answers appear in the table below a minute or so after it ends."
+                  : `${formatCount(tally.analyzed)} ${tally.analyzed === 1 ? "call has" : "calls have"} been read so far. Their answers are in the table below and in the CSV.`}
+              </Text>
+            ) : (
+              <BreakdownList
+                as={Link}
+                rows={outcomeRows}
+                label="How the calls ended"
+                unit="contacts"
+                formatValue={formatCount}
+              />
+            )}
+            {tally.unsorted === 0 ? null : (
+              <Text size="sm" tone="muted">
+                {formatCount(tally.unsorted)} {tally.unsorted === 1 ? "call" : "calls"} fitted no
+                outcome, usually because the conversation ended before it got anywhere.
+              </Text>
+            )}
+
+            <DescriptionList
+              layout="columns"
+              items={[
+                ...(brief.goal === "" ? [] : [{ term: "Goal", value: brief.goal }]),
+                ...(brief.fields.length === 0
+                  ? []
+                  : [
+                      {
+                        term: "Collecting",
+                        value: brief.fields.map((field) => field.label).join(", "),
+                      },
+                    ]),
+              ]}
+            />
+          </Stack>
+        </Card>
+      ) : null}
+
       {chartData.length === 0 ? null : (
         <Card padding="lg">
           <Stack gap="md">
@@ -547,6 +708,14 @@ export default async function CampaignDetailPage({
                   : `${formatCount(window.from)}–${formatCount(window.to)} of ${formatCount(matchedTotal)}${isFiltered ? " matching" : ""}`}
               </Text>
             </Row>
+            {filteredOutcome === undefined ? null : (
+              <Row gap="sm" align="center">
+                <Text size="sm">Showing contacts whose call ended: {filteredOutcome}.</Text>
+                <TextLink as={Link} href={`/campaigns/${campaignId}`} tone="accent" variant="inline">
+                  Show all
+                </TextLink>
+              </Row>
+            )}
             {progress.total === 0 ? null : (
               <CampaignContactFilters progress={progress} hasFilters={isFiltered} />
             )}
@@ -582,6 +751,10 @@ export default async function CampaignDetailPage({
                   <TableHeaderCell align="end">Attempts</TableHeaderCell>
                   <TableHeaderCell>What is happening</TableHeaderCell>
                   <TableHeaderCell>Last call</TableHeaderCell>
+                  {brief.outcomes.length === 0 ? null : <TableHeaderCell>Outcome</TableHeaderCell>}
+                  {tableFields.map((field) => (
+                    <TableHeaderCell key={field.key}>{field.label}</TableHeaderCell>
+                  ))}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -659,6 +832,33 @@ export default async function CampaignDetailPage({
                           </TextLink>
                         )}
                       </TableCell>
+
+                      {brief.outcomes.length === 0 ? null : (
+                        <TableCell>
+                          {contact.callAnalyzedAt === null ? null : (
+                            <Stack gap="none">
+                              <Text size="sm" weight="medium">
+                                {contact.callOutcome === null
+                                  ? "No outcome"
+                                  : (outcomeLabel.get(contact.callOutcome) ?? contact.callOutcome)}
+                              </Text>
+                              {contact.callSummary === null ? null : (
+                                <Text size="xs" tone="muted" clamp={2}>
+                                  {contact.callSummary}
+                                </Text>
+                              )}
+                            </Stack>
+                          )}
+                        </TableCell>
+                      )}
+
+                      {tableFields.map((field) => (
+                        <TableCell key={field.key}>
+                          <Text size="sm">
+                            {formatCollectedValue(field, contact.callData?.[field.key])}
+                          </Text>
+                        </TableCell>
+                      ))}
                     </TableRow>
                   );
                 })}

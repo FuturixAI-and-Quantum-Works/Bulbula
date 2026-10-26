@@ -53,6 +53,12 @@ export const CONTACT_PAGE_SIZE = 50;
 export type ContactListQuery = {
   readonly search: string;
   readonly state: ContactStatus | undefined;
+  /**
+   * An outcome key, to list the contacts whose latest call ended that way. Not checked
+   * against the campaign's outcomes here, which this module cannot see; an unknown key
+   * simply matches nothing.
+   */
+  readonly outcome: string | undefined;
   /** One-based. */
   readonly page: number;
 };
@@ -60,9 +66,11 @@ export type ContactListQuery = {
 export function parseContactListQuery(params: RawParams): ContactListQuery {
   const state = contactStatuses.find((candidate) => candidate === first(params, "state"));
   const page = Number.parseInt(first(params, "page"), 10);
+  const outcome = first(params, "outcome");
   return {
     search: first(params, "q").slice(0, 100),
     state,
+    outcome: /^[a-z][a-z0-9_]{0,39}$/.test(outcome) ? outcome : undefined,
     page: Number.isInteger(page) && page >= 1 ? page : 1,
   };
 }

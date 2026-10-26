@@ -9,7 +9,13 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { CampaignStatus, ContactStatus, RetryConfig } from "@voxai/core";
+import type {
+  CampaignOutcome,
+  CampaignStatus,
+  CollectField,
+  ContactStatus,
+  RetryConfig,
+} from "@voxai/core";
 import { agent } from "./agent";
 import { workspace } from "./workspace";
 
@@ -35,6 +41,15 @@ export const campaign = pgTable(
       .references(() => agent.id, { onDelete: "restrict" }),
 
     name: text("name").notNull(),
+
+    /**
+     * The brief: what the calls are for, what to find out, and how a call can end. See
+     * `campaignBriefSchema` in `@voxai/core`, which validates all three on write. Empty
+     * for a campaign that only reads the agent's own prompt to a list.
+     */
+    goal: text("goal").notNull().default(""),
+    collectFields: jsonb("collect_fields").$type<CollectField[]>().notNull().default([]),
+    outcomes: jsonb("outcomes").$type<CampaignOutcome[]>().notNull().default([]),
 
     status: text("status").$type<CampaignStatus>().notNull().default("draft"),
 

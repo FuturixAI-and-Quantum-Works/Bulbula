@@ -19,11 +19,21 @@ import {
   Stack,
   Status,
   Text,
+  Textarea,
+  TextLink,
   toast,
   type MultiSelectOption,
 } from "@voxai/ui";
-import type { CallGuardrails, ParsedContactList } from "@voxai/core";
+import Link from "next/link";
+import type {
+  CallGuardrails,
+  CampaignOutcome,
+  CollectField,
+  ParsedContactList,
+} from "@voxai/core";
 import { createCampaign } from "../app/(dashboard)/campaigns/actions";
+import { CampaignOutcomesEditor } from "./CampaignOutcomesEditor";
+import { CollectFieldsEditor } from "./CollectFieldsEditor";
 import { describeCampaignPlan, describeCampaignPlanSentence } from "../lib/campaign-plan";
 import { formatPhoneNumber } from "../lib/format";
 import { ContactUploadField } from "./ContactUploadField";
@@ -32,8 +42,12 @@ import { CallingWindowNotice } from "./CallingWindowNotice";
 /**
  * Creating a campaign.
  *
- * Four decisions, in the order they matter: which agent, who to call, how hard to
- * retry, and whether to start now. The calling window is deliberately *not* a fifth —
+ * Which agent, who to call, what the calls are for and what to bring back, how hard to
+ * retry, and whether to start now. The brief (goal, fields to collect, outcomes) is
+ * optional: a campaign without one reads the agent's own prompt to the list, as campaigns
+ * always did, and its results show only how each call ended on the line.
+ *
+ * The calling window is deliberately *not* among the choices —
  * it belongs to the agent because it is a legal constraint rather than a per-batch
  * preference, so this form discloses it rather than offering it. See
  * `CallingWindowNotice`.
@@ -145,6 +159,15 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
   const [parsed, setParsed] = useState<ParsedContactList | null>(null);
   const [startNow, setStartNow] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [goal, setGoal] = useState("");
+  const [fields, setFields] = useState<readonly CollectField[]>([]);
+  const [outcomes, setOutcomes] = useState<readonly CampaignOutcome[]>([]);
+
+  /** The contact list's columns, which the goal can name as `{column}`. */
+  const columns = useMemo(
+    () => (parsed === null ? [] : Object.keys(parsed.contacts[0]?.variables ?? {})),
+    [parsed],
+  );
 
   const agent = agents.find((candidate) => candidate.id === agentId);
   const preset =
@@ -185,6 +208,8 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
   );
 
   const contactCount = parsed?.contacts.length ?? 0;
+  const namedFields = fields.filter((field) => field.label.trim() !== "").length;
+  const namedOutcomes = outcomes.filter((outcome) => outcome.label.trim() !== "").length;
   const missing = missingSteps({
     name,
     agentId,
@@ -220,6 +245,12 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
             ? { toNumber, variables }
             : { toNumber, variables, referenceId },
         ),
+        brief: {
+          goal: goal.trim(),
+          // A row left with no name is an unfinished thought, not a field to collect.
+          fields: fields.filter((field) => field.label.trim() !== ""),
+          outcomes: outcomes.filter((outcome) => outcome.label.trim() !== ""),
+        },
         startNow,
       });
 
@@ -298,6 +329,13 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
                   </Select>
                 )}
               </Field>
+              <HelpText>
+                The agent brings the voice, the language and its tools.{" "}
+                <TextLink as={Link} href="/agents/new" tone="accent" variant="inline">
+                  Create an agent for this campaign
+                </TextLink>
+                , then come back and choose it.
+              </HelpText>
 
               {/*
                 The window, as soon as an agent is chosen and before the upload. Disclosure
@@ -319,6 +357,51 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
               hint="Every row is checked before anything is created. Rows that cannot be used are listed with the reason and the line to fix."
             >
               <ContactUploadField onContactsChange={setParsed} />
+            </Fieldset>
+          </Card>
+
+          <Card padding="lg">
+            <Fieldset
+              legend="What the calls are for"
+              hint="Added to the agent's own instructions on every call this campaign places. Say what to achieve, what to say, and what to avoid."
+            >
+              <Field label="Goal and script">
+                {(control) => (
+                  <Textarea
+                    {...control}
+                    rows={6}
+                    maxLength={4000}
+                    placeholder={
+                      "Remind {name} that their EMI of {amount_due} was due on {due_date}. Ask when they can pay, and offer to send a payment link. If they dispute it, note why and say a colleague will call back. Never threaten or mention penalties."
+                    }
+                    value={goal}
+                    onChange={(event) => setGoal(event.target.value)}
+                  />
+                )}
+              </Field>
+              <HelpText>
+                {columns.length === 0
+                  ? "Each column of your contact list can be used here as {column}, filled in for every person."
+                  : `Columns from your list you can use: ${columns.map((column) => `{${column}}`).join(", ")}.`}
+              </HelpText>
+            </Fieldset>
+          </Card>
+
+          <Card padding="lg">
+            <Fieldset
+              legend="What to collect"
+              hint="The answers each call should come back with. The agent asks for them in conversation, and each one becomes a column in the campaign's results."
+            >
+              <CollectFieldsEditor value={fields} onChange={setFields} />
+            </Fieldset>
+          </Card>
+
+          <Card padding="lg">
+            <Fieldset
+              legend="Outcomes"
+              hint="How a call can end. Each call is sorted into one after it ends, and the ones that count as a success make the success rate."
+            >
+              <CampaignOutcomesEditor value={outcomes} onChange={setOutcomes} />
             </Fieldset>
           </Card>
 
@@ -451,6 +534,19 @@ export function CampaignForm({ agents, numbers }: CampaignFormProps) {
                 </ChecklistItem>
                 <ChecklistItem done={contactCount > 0}>
                   {contactCount > 0 ? `${plan.contacts} ready` : "Contacts uploaded"}
+                </ChecklistItem>
+                <ChecklistItem done={goal.trim() !== ""}>
+                  {goal.trim() === "" ? "Goal written (optional)" : "Goal written"}
+                </ChecklistItem>
+                <ChecklistItem done={namedFields > 0}>
+                  {namedFields === 0
+                    ? "Fields to collect (optional)"
+                    : `${namedFields} ${namedFields === 1 ? "field" : "fields"} to collect`}
+                </ChecklistItem>
+                <ChecklistItem done={namedOutcomes > 0}>
+                  {namedOutcomes === 0
+                    ? "Outcomes (optional)"
+                    : `${namedOutcomes} ${namedOutcomes === 1 ? "outcome" : "outcomes"}`}
                 </ChecklistItem>
               </Stack>
 

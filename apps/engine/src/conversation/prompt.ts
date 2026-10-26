@@ -1,4 +1,4 @@
-import type { AgentConfig, LanguageTag } from "@voxai/core";
+import type { AgentConfig, CampaignBrief, CollectField, LanguageTag } from "@voxai/core";
 import type { LlmMessage } from "@voxai/providers";
 
 /**
@@ -50,6 +50,8 @@ export function systemPrompt(params: {
   readonly language: LanguageTag;
   readonly config: AgentConfig;
   readonly variables: Readonly<Record<string, string>>;
+  /** The brief of the campaign that placed the call, if one did. */
+  readonly campaign?: CampaignBrief | null;
 }): string {
   // Exact tag first, then the bare language: an agent with an `en` override should serve a
   // caller detected as `en-IN`, since the alternative is falling back to a prompt in the
@@ -60,12 +62,69 @@ export function systemPrompt(params: {
   const parts = [localized ?? params.basePrompt];
   const suffix = params.config.llm.systemPromptSuffix;
   if (suffix !== undefined && suffix !== "") parts.push(suffix);
+  // Last, as the most specific instructions: the agent's prompt says who it is, the
+  // campaign says what this particular call is for.
+  const campaign = params.campaign === undefined || params.campaign === null
+    ? ""
+    : campaignInstructions(params.campaign);
+  if (campaign !== "") parts.push(campaign);
 
   const template = parts.join("\n\n");
   const details = unusedVariables(template, params.variables);
   const filled = fillVariables(template, params.variables).trim();
   return details === "" ? filled : `${filled}\n\n${details}`;
 }
+
+/**
+ * A campaign's brief as instructions: the goal, then what to find out.
+ *
+ * The fields are described rather than listed as a form to read out. A caller asked six
+ * questions in a row hangs up; one asked them as the conversation allows answers them.
+ * Required fields are marked so the agent comes back to them, and the rest are allowed to
+ * go unanswered, because pressing a reluctant caller on an optional question costs more
+ * than the answer is worth. Empty when the brief asks for nothing.
+ */
+export function campaignInstructions(brief: CampaignBrief): string {
+  const sections: string[] = [];
+  if (brief.goal !== "") {
+    sections.push(`What this call is for:\n${brief.goal}`);
+  }
+  if (brief.fields.length > 0) {
+    sections.push(
+      [
+        "During the conversation, find out the following. Ask in your own words, one thing at a time, as the conversation allows. Never read this list out, and do not ask for something the person has already told you:",
+        ...brief.fields.map(describeField),
+        "If the person will not answer something, do not insist: move on. Once you have what you need, or the person wants to stop, close the call politely.",
+      ].join("\n"),
+    );
+  }
+  return sections.join("\n\n");
+}
+
+/** One field as a line of the instructions. */
+function describeField(field: CollectField): string {
+  const kind = FIELD_KINDS[field.type];
+  const choices =
+    field.type === "choice" && field.options.length > 0
+      ? ` (one of: ${field.options.join(", ")})`
+      : "";
+  const detail = field.description === "" ? "" : ` ${field.description}`;
+  const required = field.required ? " This one is needed: come back to it if it is missed." : "";
+  return `- ${field.label}: ${kind}${choices}.${detail}${required}`;
+}
+
+/** How each field type reads in the instructions. */
+const FIELD_KINDS = {
+  text: "an answer in their words",
+  number: "a number",
+  amount: "an amount of money",
+  yes_no: "yes or no",
+  date: "a date; confirm the day if they say something like next week",
+  time: "a time of day",
+  choice: "one of a few answers",
+  phone: "a phone number; read it back to confirm",
+  email: "an email address; spell it back to confirm",
+} satisfies Record<CollectField["type"], string>;
 
 /**
  * The call's variables that no placeholder in the prompt uses, as a block the model reads.

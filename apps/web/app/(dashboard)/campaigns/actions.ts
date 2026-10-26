@@ -109,6 +109,11 @@ export async function createCampaign(input: CreateCampaignInput): Promise<Create
           intervalsMinutes: [...input.intervalsMinutes],
         },
         contacts: input.contacts.map((contact) => ({ ...contact })),
+        brief: {
+          goal: input.brief.goal,
+          fields: input.brief.fields.map((field) => ({ ...field, options: [...field.options] })),
+          outcomes: input.brief.outcomes.map((outcome) => ({ ...outcome })),
+        },
       });
 
       if (!parsed.success) {

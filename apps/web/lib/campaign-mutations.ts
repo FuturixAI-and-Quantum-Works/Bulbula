@@ -2,7 +2,9 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   agentCallability,
   campaignRunKey,
+  type CampaignOutcome,
   type CampaignStatus,
+  type CollectField,
   type CreateCampaign,
 } from "@voxai/core";
 import { enqueueJob, schema, type DatabaseExecutor } from "@voxai/db";
@@ -39,6 +41,12 @@ export type CreateCampaignInput = {
     readonly variables: Readonly<Record<string, string>>;
     readonly referenceId?: string;
   }[];
+  /** What the calls are for and what to collect. Validated by `campaignBriefSchema`. */
+  readonly brief: {
+    readonly goal: string;
+    readonly fields: readonly CollectField[];
+    readonly outcomes: readonly CampaignOutcome[];
+  };
   /** Start dialling immediately rather than leaving the campaign a draft. */
   readonly startNow: boolean;
 };
@@ -299,6 +307,9 @@ export async function createWorkspaceCampaign(
         workspaceId,
         agentId: campaign.agentId,
         name: campaign.name,
+        goal: campaign.brief.goal,
+        collectFields: campaign.brief.fields,
+        outcomes: campaign.brief.outcomes,
         // `draft` unless the user asked to start now. The worker only walks
         // `running` and `scheduled`, so a draft costs nothing until it is started.
         status: startNow ? "running" : "draft",

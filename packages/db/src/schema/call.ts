@@ -101,9 +101,19 @@ export const call = pgTable(
     // --- content ---------------------------------------------------------
     /** Prompt variables for this call, such as the recipient's name. */
     variables: jsonb("variables").$type<Record<string, string>>().notNull().default({}),
-    /** Structured fields pulled from the conversation after it ended. */
+    /**
+     * Structured fields pulled from the conversation after it ended, by the keys of its
+     * campaign's brief. Written by the worker's `call.analyze` job.
+     */
     extractedData: jsonb("extracted_data").$type<Record<string, JsonValue>>(),
     summary: text("summary"),
+    /** The key of the campaign outcome the analysis picked, or null when none fitted. */
+    outcome: text("outcome"),
+    /**
+     * When the analysis ran, successfully or not. Null means it is still owed, which is
+     * what the scheduler's reconciler looks for.
+     */
+    analyzedAt: timestamp("analyzed_at", { withTimezone: true }),
     /** Whether an answering machine was detected. */
     answeredByVoicemail: boolean("answered_by_voicemail").notNull().default(false),
 
@@ -169,6 +179,13 @@ export const call = pgTable(
     index("call_recording_pending_idx")
       .on(table.endedAt)
       .where(sql`${table.recordingUrl} is not null and ${table.recordingStorageKey} is null`),
+    // The analysis reconciler: campaign calls that ended and have not been read back
+    // yet. Partial for the same reason as the recording index above.
+    index("call_analysis_pending_idx")
+      .on(table.endedAt)
+      .where(
+        sql`${table.batchId} is not null and ${table.endedAt} is not null and ${table.analyzedAt} is null`,
+      ),
   ],
 );
 

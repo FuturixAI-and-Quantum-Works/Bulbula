@@ -328,6 +328,14 @@ export class PostgresJobQueue implements JobQueue {
       update = { ...finished, state: "skipped" as const, lastError: outcome.reason };
     } else if (outcome.status === "dead_letter") {
       update = { ...finished, state: "dead_letter" as const, lastError: outcome.reason };
+    } else if (outcome.status === "again") {
+      update = {
+        ...released,
+        state: "pending" as const,
+        attempt: 0,
+        lastError: null,
+        runAt: outcome.runAt,
+      };
     } else if (row.attempt >= row.maxAttempts) {
       update = {
         ...finished,

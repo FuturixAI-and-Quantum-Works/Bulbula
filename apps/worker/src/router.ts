@@ -1,4 +1,4 @@
-import { campaignRunKey, jobKinds } from "@voxai/core";
+import { jobKinds } from "@voxai/core";
 import { getCredential } from "@voxai/db";
 import { knowledgeStoreFor, llmFor } from "@voxai/providers";
 import { createEmbeddingClient } from "./clients/embedding-client";
@@ -14,16 +14,7 @@ import { createRecordingFetchHandler } from "./jobs/recording-fetch";
 import { createUsageRollupHandler } from "./jobs/usage-rollup";
 import { createWebhookDeliverHandler } from "./jobs/webhook-deliver";
 import { errorFields, type Logger } from "./observability/logger";
-import type { EnqueueOptions, JobQueue } from "./queue/types";
-
-/**
- * A mutable `EnqueueOptions` under construction, so `runAt` can be left genuinely absent.
- *
- * Same pattern as `AppErrorDraft` in `@voxai/core`'s `result.ts`.
- */
-type EnqueueOptionsDraft = {
-  -readonly [Key in keyof EnqueueOptions]: EnqueueOptions[Key];
-};
+import type { JobQueue } from "./queue/types";
 
 /**
  * Wiring the handlers to the queue.
@@ -84,30 +75,7 @@ export function registerHandlers(dependencies: RouterDependencies): RegisteredHa
     }
   }
 
-  queue.register(
-    "campaign.run",
-    createCampaignRunner({
-      engine,
-      logger,
-      now,
-      // Self-requeue. Keyed the same way the scheduler keys it, so a runner asking for
-      // another pass and a tick noticing the same campaign collapse into one job
-      // rather than two racing walks over the same contact list.
-      requeue: async ({ workspaceId, campaignId, runAt }) => {
-        // Assigned rather than spread conditionally, so an immediate requeue carries no
-        // `runAt` key at all — which `exactOptionalPropertyTypes` distinguishes from one
-        // holding `undefined`.
-        const options: EnqueueOptionsDraft = { idempotencyKey: campaignRunKey(campaignId) };
-        if (runAt !== undefined) {
-          options.runAt = runAt;
-        }
-        await queue.enqueue(
-          { kind: "campaign.run", payload: { workspaceId, campaignId } },
-          options,
-        );
-      },
-    }),
-  );
+  queue.register("campaign.run", createCampaignRunner({ engine, logger, now }));
 
   queue.register(
     "knowledge.ingest",

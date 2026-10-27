@@ -50,7 +50,9 @@ import type { DeliveredJob, JobOutcome, JobPayload } from "../queue/types";
  * ## Why this handler returns rather than looping to completion
  *
  * It places at most one batch — up to the campaign's remaining concurrency — then
- * re-enqueues itself if work remains. A handler that looped until the campaign
+ * asks the queue to run it again if work remains (the `again` outcome, which keeps the
+ * job and its key rather than enqueueing a successor the key would swallow). A handler
+ * that looped until the campaign
  * finished would hold one worker slot for hours, make a deploy's drain window
  * unbounded, and turn every transient failure into a restart of the whole walk. The
  * batch-and-requeue shape means the unit of work is small, and the scheduler is a
@@ -65,12 +67,6 @@ export type CampaignRunnerDependencies = {
   readonly logger: Logger;
   /** Injected so a test can drive the calling window without waiting for a clock. */
   readonly now: () => Date;
-  /** Re-enqueues this campaign when work remains. */
-  readonly requeue: (params: {
-    readonly workspaceId: string;
-    readonly campaignId: string;
-    readonly runAt?: Date;
-  }) => Promise<void>;
 };
 
 /**
@@ -145,15 +141,11 @@ export function createCampaignRunner(
     const budget = Math.min(Math.max(0, context.concurrency - inFlight), MAX_BATCH);
 
     if (budget === 0) {
-      // At capacity. Re-enqueued rather than dropped, because nothing else will notice
+      // At capacity. Run again rather than dropped, because nothing else will notice
       // that a slot freed up — the engine writes a terminal call status and does not
       // enqueue campaign work.
-      await dependencies.requeue({
-        workspaceId,
-        campaignId,
-        runAt: new Date(now.getTime() + 30_000),
-      });
-      return { status: "skipped", reason: "campaign at concurrency limit" };
+      logger.debug("campaign at concurrency limit", { inFlight });
+      return { status: "again", runAt: new Date(now.getTime() + 30_000) };
     }
 
     const contacts = await claimContacts({ workspaceId, campaignId, limit: budget, now });
@@ -219,15 +211,9 @@ export function createCampaignRunner(
     // headroom for the calls just placed to register as `dialing` before the next
     // batch measures the in-flight count.
     if (await hasUnfinishedContacts({ workspaceId, campaignId })) {
-      await dependencies.requeue({
-        workspaceId,
-        campaignId,
-        runAt: new Date(now.getTime() + 5_000),
-      });
-    } else {
-      await completeCampaignIfFinished({ workspaceId, campaignId });
+      return { status: "again", runAt: new Date(now.getTime() + 5_000) };
     }
-
+    await completeCampaignIfFinished({ workspaceId, campaignId });
     return { status: "completed" };
   };
 }

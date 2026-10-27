@@ -254,6 +254,13 @@ export class MemoryJobQueue implements JobQueue {
       stored.failureReason = outcome.reason;
       return;
     }
+    if (outcome.status === "again") {
+      stored.state = "pending";
+      stored.attempt = 0;
+      stored.failureReason = undefined;
+      stored.runAtMs = outcome.runAt.getTime();
+      return;
+    }
 
     // Retry, if there are attempts left.
     if (stored.attempt >= stored.maxAttempts) {

@@ -105,7 +105,16 @@ export type JobOutcome =
    * Under at-least-once delivery a duplicate is normal traffic, not an anomaly, and
    * counting duplicates as successes hides how much of the queue is redundant.
    */
-  | { readonly status: "skipped"; readonly reason: string };
+  | { readonly status: "skipped"; readonly reason: string }
+  /**
+   * This pass is done and more remains: run the same job again at `runAt`.
+   *
+   * The job goes back to pending rather than finishing, so it keeps its idempotency key
+   * the whole time. Enqueueing a successor from inside the handler cannot do this: the
+   * running job still holds the key, so the new one collapses into it and is lost.
+   * Not a failure, so the attempt count starts over.
+   */
+  | { readonly status: "again"; readonly runAt: Date };
 
 export type JobHandler = (delivered: DeliveredJob) => Promise<JobOutcome>;
 

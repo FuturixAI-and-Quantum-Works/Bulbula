@@ -7,7 +7,7 @@ import { closeDb, getDb, schema, type Database } from "@voxai/db";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { PostgresJobQueue } from "./postgres-queue";
-import type { Job, JobHandler } from "./types";
+import type { Job, JobHandler, JobOutcome } from "./types";
 
 /**
  * The Postgres queue against a real database.
@@ -258,6 +258,30 @@ describe(
       const [dead] = await jobRows();
       assert.equal(dead?.attempt, 2);
       assert.match(dead?.lastError ?? "", /attempts exhausted/);
+    });
+
+    it("runs a job again under the same key when its handler asks to", async () => {
+      // A campaign runner asking for another pass. Enqueueing a successor from inside
+      // the handler collapsed into the running job and was lost.
+      const queue = createQueue();
+      let runs = 0;
+      queue.register("campaign.run", async (): Promise<JobOutcome> => {
+        runs += 1;
+        return runs < 2
+          ? { status: "again", runAt: new Date(Date.now() + 100) }
+          : { status: "completed" };
+      });
+      const { id } = await queue.enqueue(campaignJob(campaignId(1)), {
+        idempotencyKey: "campaign-run:c1",
+      });
+      await queue.start();
+
+      await waitFor(async () => (await jobRows())[0]?.state === "completed");
+      assert.equal(runs, 2);
+      const rows = await jobRows();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0]?.id, id);
+      assert.equal(rows[0]?.attempt, 1, "running again counted as a failed attempt");
     });
 
     it("does not run a delayed job before its time", async () => {

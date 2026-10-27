@@ -11,6 +11,7 @@ import {
 import { getDb, schema } from "@voxai/db";
 import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { contactTimezone, hasDueContacts } from "../campaign/contacts";
+import { completeCampaignIfFinished } from "../campaign/progress";
 import { utcDay } from "../jobs/usage-rollup";
 import { findRecordingsToFetch } from "../jobs/recording-fetch";
 import { thrownFields, type Logger } from "../observability/logger";
@@ -86,6 +87,7 @@ export type TickDependencies = {
 export type TickSummary = {
   readonly campaignsEnqueued: number;
   readonly campaignsDeduplicated: number;
+  readonly campaignsCompleted: number;
   readonly retriesScheduled: number;
   readonly retriesExhausted: number;
   readonly recordingsEnqueued: number;
@@ -120,6 +122,12 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
   const retries = await step(logger, "schedule_retries", failedSteps, () => scheduleRetries());
   failedSteps = retries.failedSteps;
 
+  // After retries, which is where a campaign's last contact is settled.
+  const completed = await step(logger, "complete_campaigns", failedSteps, () =>
+    completeFinishedCampaigns(),
+  );
+  failedSteps = completed.failedSteps;
+
   const recordings = await step(logger, "enqueue_recordings", failedSteps, () =>
     enqueueRecordings(dependencies),
   );
@@ -153,6 +161,7 @@ export async function runSchedulerTick(dependencies: TickDependencies): Promise<
   const summary: TickSummary = {
     campaignsEnqueued: campaigns.value?.enqueued ?? 0,
     campaignsDeduplicated: campaigns.value?.deduplicated ?? 0,
+    campaignsCompleted: completed.value?.completed ?? 0,
     retriesScheduled: retries.value?.scheduled ?? 0,
     retriesExhausted: retries.value?.exhausted ?? 0,
     recordingsEnqueued: recordings.value?.enqueued ?? 0,
@@ -192,6 +201,33 @@ async function step<T>(
     logger.error("scheduler step failed", { step: name, ...thrownFields(cause) });
     return { value: null, failedSteps: failedSoFar + 1 };
   }
+}
+
+/**
+ * Completes every running campaign with nothing left to dial.
+ *
+ * The runner completes a campaign when a pass finds nothing to claim, but a campaign's
+ * last contact is usually settled later, here in the tick, once its call has ended. By
+ * then no contact is due, so `dispatchCampaigns` never runs the campaign again, and
+ * without this step it would stay running for good.
+ */
+async function completeFinishedCampaigns(): Promise<{ readonly completed: number }> {
+  const running = await getDb()
+    .select({ id: schema.campaign.id, workspaceId: schema.campaign.workspaceId })
+    .from(schema.campaign)
+    .where(eq(schema.campaign.status, "running"))
+    .limit(MAX_CAMPAIGNS);
+
+  let completed = 0;
+  for (const campaign of running) {
+    // eslint-disable-next-line no-await-in-loop -- bounded, and each update is one indexed statement
+    const finished = await completeCampaignIfFinished({
+      workspaceId: campaign.workspaceId,
+      campaignId: campaign.id,
+    });
+    if (finished) completed += 1;
+  }
+  return { completed };
 }
 
 /**

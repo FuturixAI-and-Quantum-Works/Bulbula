@@ -346,6 +346,43 @@ describe("retry and dead-lettering", () => {
   });
 });
 
+describe("running a job again", () => {
+  it("runs the same job again at the time it asked for, holding its key throughout", async () => {
+    // A campaign runner places one batch and asks for another pass. Enqueueing a
+    // successor from inside the handler lost it, because the running job still held the
+    // key; `again` keeps the one job instead.
+    const clock = fakeClock();
+    const queue = new MemoryJobQueue({ now: clock.now });
+    const attempts: number[] = [];
+    queue.register("campaign.run", async (delivered): Promise<JobOutcome> => {
+      attempts.push(delivered.attempt);
+      return attempts.length < 3
+        ? { status: "again", runAt: new Date(clock.now() + 5_000) }
+        : { status: "completed" };
+    });
+
+    const { id } = await queue.enqueue(campaignJob("c1"), { idempotencyKey: "campaign-run:c1" });
+    await queue.drain();
+    assert.equal(attempts.length, 1);
+
+    // Between passes the key is still taken, so a tick noticing the campaign adds nothing.
+    const fromTick = await queue.enqueue(campaignJob("c1"), { idempotencyKey: "campaign-run:c1" });
+    assert.equal(fromTick.deduplicated, true);
+    assert.equal(fromTick.id, id);
+
+    await queue.drain();
+    assert.equal(attempts.length, 1, "ran again before its time");
+    for (let pass = 0; pass < 2; pass += 1) {
+      clock.advance(5_000);
+      await queue.drain();
+    }
+
+    // Each pass is a first attempt: running again is not a failure.
+    assert.deepEqual(attempts, [1, 1, 1]);
+    assert.equal(queue.countOf("campaign.run"), 1);
+  });
+});
+
 describe("backoffMs", () => {
   it("grows with the attempt number", () => {
     const first = backoffMs(1, noJitter);

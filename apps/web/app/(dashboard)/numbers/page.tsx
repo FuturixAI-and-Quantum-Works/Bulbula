@@ -34,12 +34,12 @@ export const metadata: Metadata = { title: "Phone numbers" };
 const CONNECTIONS_HREF = "/settings/providers";
 
 /**
- * Phone numbers, as VoxAI routes them.
+ * Phone numbers, as Bulbula routes them.
  *
- * VoxAI never buys or releases a number. They live on the user's own carrier account,
+ * Bulbula never buys or releases a number. They live on the user's own carrier account,
  * and this page imports them, points each at this install's engine, and picks the agent
  * that answers. A number can reach nobody in two independent ways, no agent or a carrier
- * that sends calls elsewhere, and the second is invisible from inside VoxAI, so each row
+ * that sends calls elsewhere, and the second is invisible from inside Bulbula, so each row
  * says which it is.
  */
 export default async function NumbersPage() {
@@ -84,7 +84,7 @@ export default async function NumbersPage() {
             <EmptyState
               icon={<Icon icon={TelephoneIcon} size="display" />}
               title="Connect a carrier first"
-              description="VoxAI answers calls on numbers from your own carrier account. Connect Twilio, Plivo, Telnyx, Exotel or Vonage, then import a number."
+              description="Bulbula answers calls on numbers from your own carrier account. Connect Twilio, Plivo, Telnyx, Exotel or Vonage, then import a number."
               action={mayAdminister ? connectLink : undefined}
             />
           ) : (

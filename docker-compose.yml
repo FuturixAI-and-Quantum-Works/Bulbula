@@ -1,4 +1,4 @@
-# The whole VoxAI stack on one machine: Postgres with pgvector, S3-compatible
+# The whole Bulbula stack on one machine: Postgres with pgvector, S3-compatible
 # storage, the web app, the voice engine, the worker that runs background
 # jobs, and the scheduler that enqueues them.
 #

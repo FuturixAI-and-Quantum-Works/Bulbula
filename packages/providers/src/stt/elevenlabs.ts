@@ -84,7 +84,7 @@ export function buildSocketUrl(params: {
     model_id: config.model,
     audio_format: params.audio.format,
     // Scribe's own VAD decides when to commit. `manual` would leave the turn open
-    // until we committed, and VoxAI has no client-side VAD to decide when.
+    // until we committed, and Bulbula has no client-side VAD to decide when.
     commit_strategy: "vad",
     vad_silence_threshold_secs: String(config.endpointingMs / 1000),
     vad_threshold: String(config.vadThreshold),
@@ -213,7 +213,7 @@ export async function* scribeEvents(
           type: "error",
           error: appError(
             "provider_error",
-            "ElevenLabs Scribe sent a frame VoxAI does not recognise. This usually means the provider changed its API.",
+            "ElevenLabs Scribe sent a frame Bulbula does not recognise. This usually means the provider changed its API.",
             { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
           ),
         };

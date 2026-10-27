@@ -277,7 +277,7 @@ export function recordingRequestHeaders(params: {
   const adapter = telephonyFor(params.provider);
   if (adapter === undefined) {
     return err(
-      appError("invalid_state", `VoxAI has no telephony adapter for ${params.provider}.`, {
+      appError("invalid_state", `Bulbula has no telephony adapter for ${params.provider}.`, {
         details: { provider: params.provider },
         retryable: false,
       }),

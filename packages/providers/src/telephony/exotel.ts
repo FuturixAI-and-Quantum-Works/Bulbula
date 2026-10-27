@@ -194,7 +194,7 @@ export function exotelWebhookSecret(credentials: Credentials): Result<string> {
   return err(
     appError(
       "credential_missing",
-      "Exotel does not sign its webhooks, so VoxAI needs a webhook secret to tell its requests from anyone else's. Add one in Connections → Exotel.",
+      "Exotel does not sign its webhooks, so Bulbula needs a webhook secret to tell its requests from anyone else's. Add one in Connections → Exotel.",
       { details: { provider: providerId, field: "webhookSecret" }, retryable: false },
     ),
   );

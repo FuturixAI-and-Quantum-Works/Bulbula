@@ -248,7 +248,7 @@ async function fetchVoicePool(params: {
     return err(
       appError(
         "provider_error",
-        "Smallest returned a voice list VoxAI does not recognise. This usually means the provider changed its API.",
+        "Smallest returned a voice list Bulbula does not recognise. This usually means the provider changed its API.",
         { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.error },
       ),
     );
@@ -448,7 +448,7 @@ export const smallestSynthesizerAdapter: SynthesizerAdapter = {
               type: "error",
               error: appError(
                 "provider_error",
-                "Smallest sent a message VoxAI does not recognise. This usually means the provider changed its API.",
+                "Smallest sent a message Bulbula does not recognise. This usually means the provider changed its API.",
                 { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
               ),
             };

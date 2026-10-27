@@ -139,12 +139,12 @@ const credentialValuesSchema = z.record(z.string(), z.string().max(MAX_FIELD_LEN
 function resolveTarget(input: ProviderTarget) {
   const target = providerTargetSchema.safeParse(input);
   if (!target.success) {
-    return { ok: false as const, message: "That provider is not one VoxAI recognises." };
+    return { ok: false as const, message: "That provider is not one Bulbula recognises." };
   }
 
   const provider = findProvider(target.data.kind, target.data.provider);
   if (provider === undefined) {
-    return { ok: false as const, message: "That provider is not one VoxAI recognises." };
+    return { ok: false as const, message: "That provider is not one Bulbula recognises." };
   }
 
   return { ok: true as const, kind: target.data.kind, provider };
@@ -182,7 +182,7 @@ export async function saveCredential(
       if (!resolved.provider.runnable) {
         return {
           status: "error",
-          message: `VoxAI cannot run calls on ${resolved.provider.name} yet, so it cannot be connected.`,
+          message: `Bulbula cannot run calls on ${resolved.provider.name} yet, so it cannot be connected.`,
         };
       }
       // Its credential is written by the sign-in alone; a typed one would be a token

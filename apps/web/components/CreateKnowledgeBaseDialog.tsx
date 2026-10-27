@@ -41,7 +41,7 @@ import {
 
 /** What each store means for the user, in a line. The hint for a store that is connected. */
 const BACKEND_HINTS = {
-  builtin: "Kept in your VoxAI database. Nothing else to set up.",
+  builtin: "Kept in your Bulbula database. Nothing else to set up.",
   "cloudflare-ai-search": "Indexed by an AI Search instance in your Cloudflare account.",
   supermemory: "Indexed in your Supermemory account.",
   mem0: "Indexed in your Mem0 account.",

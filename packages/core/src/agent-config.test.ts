@@ -46,15 +46,15 @@ describe("runnableAgentConfigSchema", () => {
       [
         [
           "transcriber.provider",
-          "VoxAI cannot run calls on Gladia yet. Choose a different transcription provider.",
+          "Bulbula cannot run calls on Gladia yet. Choose a different transcription provider.",
         ],
         [
           "synthesizer.provider",
-          "VoxAI cannot run calls on Rime yet. Choose a different voice provider.",
+          "Bulbula cannot run calls on Rime yet. Choose a different voice provider.",
         ],
         [
           "telephonyProvider",
-          "VoxAI cannot run calls on SIP trunk yet. Choose a different telephony provider.",
+          "Bulbula cannot run calls on SIP trunk yet. Choose a different telephony provider.",
         ],
       ],
     );

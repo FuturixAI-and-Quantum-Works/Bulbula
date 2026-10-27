@@ -159,7 +159,7 @@ export const plivoNumberToE164 = familyNumberToE164;
 
   Plivo routes a number through an Application: the number carries an `app_id`, and the
   application's `answer_url` is where its incoming calls go. Clearing is unsupported: the
-  docs say nothing about unassigning an application, so VoxAI does not guess at it.
+  docs say nothing about unassigning an application, so Bulbula does not guess at it.
 */
 
 const numbersPageSchema = z.object({

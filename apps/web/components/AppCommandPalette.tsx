@@ -205,7 +205,7 @@ export function AppCommandPalette({ open, onOpenChange }: AppCommandPaletteProps
     <CommandPalette
       open={open}
       onOpenChange={onOpenChange}
-      title="Search VoxAI"
+      title="Search Bulbula"
       placeholder="Search agents, calls, numbers, campaigns…"
       query={query}
       onQueryChange={setQuery}

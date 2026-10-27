@@ -313,7 +313,7 @@ async function handleWebhook(params: {
   if (adapter === undefined) {
     sendError(
       response,
-      appError("not_found", `VoxAI has no telephony adapter for ${provider}.`, {
+      appError("not_found", `Bulbula has no telephony adapter for ${provider}.`, {
         details: { provider },
         retryable: false,
       }),

@@ -182,7 +182,7 @@ test("registers as a public client with the redirect URL", async () => {
   const client = await registerClient({
     authorization,
     redirectUri: "https://vox.example.com/api/mcp/oauth/callback",
-    clientName: "VoxAI",
+    clientName: "Bulbula",
     clientUri: "https://vox.example.com",
     http,
   });

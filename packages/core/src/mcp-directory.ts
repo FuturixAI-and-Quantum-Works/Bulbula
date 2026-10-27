@@ -5,9 +5,9 @@
  * Each entry's URL and sign-in were checked against the vendor's live metadata in
  * October 2026. `signIn` says what a workspace has to do:
  *
- * - `oauth`: the server lets VoxAI register itself, so the person only signs in.
+ * - `oauth`: the server lets Bulbula register itself, so the person only signs in.
  * - `oauth_app`: the server accepts only apps registered with it in advance, so the
- *   workspace creates one there and gives VoxAI its client ID and secret. `setup` says
+ *   workspace creates one there and gives Bulbula its client ID and secret. `setup` says
  *   where, and the redirect URL it needs is shown beside the fields.
  *
  * Servers that only approved clients may use (Slack, Intercom without a support

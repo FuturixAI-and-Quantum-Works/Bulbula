@@ -36,7 +36,7 @@ import type {
  * tries again later.
  *
  * Title and origin go at the top of the file rather than in upload metadata. Custom
- * metadata has to be declared in the instance's schema first, which VoxAI cannot assume,
+ * metadata has to be declared in the instance's schema first, which Bulbula cannot assume,
  * and text in the file is indexed whatever the schema says.
  */
 

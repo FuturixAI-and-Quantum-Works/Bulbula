@@ -15,7 +15,7 @@ import { workspace } from "./workspace";
 
 /**
  * Phone numbers a workspace has imported from its own carrier account, and where their
- * inbound calls go. VoxAI never buys or releases a number at the carrier.
+ * inbound calls go. Bulbula never buys or releases a number at the carrier.
  */
 
 export const phoneNumber = pgTable(
@@ -62,10 +62,10 @@ export const phoneNumber = pgTable(
      */
     ivrConfig: jsonb("ivr_config").$type<IvrConfig>(),
 
-    /** When the number was added to VoxAI. */
+    /** When the number was added to Bulbula. */
     acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull().defaultNow(),
     /**
-     * When the number was removed from VoxAI. The row is kept so historical calls still
+     * When the number was removed from Bulbula. The row is kept so historical calls still
      * resolve their number, and importing the number again reactivates it.
      */
     releasedAt: timestamp("released_at", { withTimezone: true }),

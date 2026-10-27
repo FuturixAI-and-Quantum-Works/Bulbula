@@ -95,7 +95,7 @@ export const exaCredentialProbe: CredentialProbe = async ({ credentials, signal 
     url: SEARCH_URL,
     method: "POST",
     headers: { "x-api-key": apiKey.value, "content-type": "application/json" },
-    body: JSON.stringify({ query: "VoxAI", type: "lite", numResults: 1 }),
+    body: JSON.stringify({ query: "Bulbula", type: "lite", numResults: 1 }),
     providerId: PROVIDER_ID,
     signal,
   });

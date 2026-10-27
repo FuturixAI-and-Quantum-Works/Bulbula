@@ -600,7 +600,7 @@ function parseWebhook(params: {
   const parsed = webhookBodySchema.safeParse(safeJsonParse(params.rawBody));
   if (!parsed.success) {
     return err(
-      appError("invalid_input", "This Vonage webhook is not the JSON body VoxAI expects.", {
+      appError("invalid_input", "This Vonage webhook is not the JSON body Bulbula expects.", {
         details: { provider: providerId },
         retryable: false,
         cause: parsed.error,

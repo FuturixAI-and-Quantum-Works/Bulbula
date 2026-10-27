@@ -142,7 +142,7 @@ export function WorkspaceInvites({ invitations, canManage }: WorkspaceInvitesPro
           Invite people
         </Heading>
         <Text size="sm" tone="muted" prose>
-          VoxAI does not send email. Create a link for the person and send it to them yourself.
+          Bulbula does not send email. Create a link for the person and send it to them yourself.
         </Text>
       </Stack>
 

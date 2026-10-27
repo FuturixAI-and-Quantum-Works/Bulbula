@@ -329,7 +329,7 @@ export type TelephonyAdapter = {
   /**
    * Every number on the carrier account, on carriers with an API to list them.
    *
-   * VoxAI never buys or releases numbers: the user imports numbers they already own. Absent
+   * Bulbula never buys or releases numbers: the user imports numbers they already own. Absent
    * means the carrier has no usable list API, so the user types the number in instead.
    */
   readonly listNumbers?: (params: {
@@ -338,7 +338,7 @@ export type TelephonyAdapter = {
   }) => Promise<Result<readonly CarrierNumber[]>>;
 
   /**
-   * Points a number's incoming calls at `url`, or clears VoxAI's routing when `url` is null.
+   * Points a number's incoming calls at `url`, or clears Bulbula's routing when `url` is null.
    *
    * A carrier that cannot clear returns `unsupported`, which the caller reports as leaving
    * the carrier unchanged rather than as a failure.
@@ -365,7 +365,7 @@ export type CarrierNumber = {
   /** The URL the carrier sends this number's incoming calls to, or null when none. */
   readonly inboundUrl: string | null;
   /**
-   * Whether a SIP trunk owns the number's routing. VoxAI does not detach a number from a
+   * Whether a SIP trunk owns the number's routing. Bulbula does not detach a number from a
    * trunk, so `setInboundUrl` refuses it with `unsupported`.
    */
   readonly onTrunk: boolean;

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# One Dockerfile for the three VoxAI services. Pick one with a build target and
+# One Dockerfile for the three Bulbula services. Pick one with a build target and
 # the matching APP argument, as docker-compose.yml does:
 #
 #   docker build --target web    --build-arg APP=web    -t voxai-web .

@@ -425,7 +425,7 @@ export const elevenLabsSynthesizerAdapter: SynthesizerAdapter = {
               type: "error",
               error: appError(
                 "provider_error",
-                "ElevenLabs sent a frame VoxAI does not recognise. This usually means the provider changed its API.",
+                "ElevenLabs sent a frame Bulbula does not recognise. This usually means the provider changed its API.",
                 { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
               ),
             };
@@ -506,7 +506,7 @@ export const elevenLabsSynthesizerAdapter: SynthesizerAdapter = {
       return err(
         appError(
           "provider_error",
-          "ElevenLabs returned a voice list VoxAI does not recognise. This usually means the provider changed its API.",
+          "ElevenLabs returned a voice list Bulbula does not recognise. This usually means the provider changed its API.",
           { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.error },
         ),
       );

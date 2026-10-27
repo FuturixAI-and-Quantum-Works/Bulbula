@@ -21,7 +21,7 @@ import { z } from "zod";
  *
  * **It wants to answer.** `responseModalities` is required, so the model will
  * generate something no matter what. It is set to `TEXT` rather than `AUDIO`
- * because text is far cheaper per token, and the reply is discarded — VoxAI's own
+ * because text is far cheaper per token, and the reply is discarded — Bulbula's own
  * LLM stage decides what the agent says. The generated tokens are still billed,
  * which makes Gemini a more expensive transcriber than it first appears.
  *
@@ -301,7 +301,7 @@ export const geminiTranscriberAdapter: TranscriberAdapter = {
             type: "error",
             error: appError(
               "provider_error",
-              "Gemini sent a frame VoxAI does not recognise. This usually means the provider changed its API.",
+              "Gemini sent a frame Bulbula does not recognise. This usually means the provider changed its API.",
               { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
             ),
           };

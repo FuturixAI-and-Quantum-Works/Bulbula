@@ -5,11 +5,11 @@ import type { ActionResult } from "./action-result";
  * Where a workspace's phone numbers send their inbound calls, as the numbers page and its
  * actions see it.
  *
- * VoxAI never buys or releases a number. A number lives on the user's own carrier account,
- * and VoxAI imports it, points its incoming-call webhook at this install's engine, and
+ * Bulbula never buys or releases a number. A number lives on the user's own carrier account,
+ * and Bulbula imports it, points its incoming-call webhook at this install's engine, and
  * decides which agent answers. So a number has two independent ways to reach nobody: no
  * agent is attached, or the carrier sends its calls somewhere other than this engine. The
- * second is invisible from inside VoxAI unless the carrier is asked, which is what
+ * second is invisible from inside Bulbula unless the carrier is asked, which is what
  * `InboundRoute` records.
  */
 
@@ -22,7 +22,7 @@ export type InboundRoute =
   /** The carrier account no longer has this number. */
   | { readonly kind: "missing" }
   /**
-   * A SIP trunk owns the number's routing (Twilio Elastic SIP Trunking). VoxAI does not take
+   * A SIP trunk owns the number's routing (Twilio Elastic SIP Trunking). Bulbula does not take
    * a number off a trunk; the user removes it from the trunk in the carrier's console.
    */
   | { readonly kind: "trunk" }
@@ -52,7 +52,7 @@ export type NumberRow = {
   readonly inboundAgentId: string | null;
   readonly inboundAgentName: string | null;
   readonly route: InboundRoute;
-  /** Whether VoxAI can point this number's webhook at the engine through the carrier API. */
+  /** Whether Bulbula can point this number's webhook at the engine through the carrier API. */
   readonly canPointAtEngine: boolean;
 };
 
@@ -157,7 +157,7 @@ export type ImportNumbersResult = ActionResult<{
 }>;
 
 /**
- * Removing a number from VoxAI never releases it at the carrier. `carrier` says what
+ * Removing a number from Bulbula never releases it at the carrier. `carrier` says what
  * happened to its webhook: `reset` cleared it, `left_unchanged` means the carrier offers
  * no way to clear it (or it pointed elsewhere already), `reset_failed` carries the reason.
  */
@@ -173,7 +173,7 @@ export type RemoveNumberResult =
 export type ImportableCarrier = {
   readonly id: string;
   readonly name: string;
-  /** `list`: VoxAI reads the account's numbers. `manual`: the user types the number in. */
+  /** `list`: Bulbula reads the account's numbers. `manual`: the user types the number in. */
   readonly mode: "list" | "manual";
   /** The URL the carrier must send incoming calls to, shown in manual instructions. */
   readonly incomingUrl: string;

@@ -128,7 +128,7 @@ export type HangupReason = z.infer<typeof hangupReasonSchema>;
 
 /**
  * Money as integer micro-dollars: 1,000,000 = $1. Only a carrier's quoted number
- * price is ever money here; VoxAI itself charges nothing and tracks no spend.
+ * price is ever money here; Bulbula itself charges nothing and tracks no spend.
  */
 export type MicroDollars = number;
 

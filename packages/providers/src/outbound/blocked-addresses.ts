@@ -3,7 +3,7 @@ import { BlockList, isIP } from "node:net";
 /**
  * The address ranges a tenant-supplied URL must not reach.
  *
- * Every range here is either this host (loopback, unspecified), a network VoxAI sits on
+ * Every range here is either this host (loopback, unspecified), a network Bulbula sits on
  * rather than the public internet (private, carrier-grade NAT, link-local, unique-local),
  * or one that is never a real destination (documentation, benchmarking, multicast,
  * reserved). Link-local matters most: `169.254.169.254` is the cloud metadata service,
@@ -55,7 +55,7 @@ for (const [network, prefix] of [
 const embeddedIpv4 = /^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/;
 
 /**
- * Whether an IP address is one VoxAI must not connect to on a tenant's behalf: loopback,
+ * Whether an IP address is one Bulbula must not connect to on a tenant's behalf: loopback,
  * private, link-local (which includes cloud metadata at 169.254.169.254), unique-local,
  * carrier-grade NAT, multicast, documentation and reserved ranges.
  *

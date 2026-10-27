@@ -1,5 +1,5 @@
 /**
- * Provider adapters: the boundary between VoxAI and the nine external services a
+ * Provider adapters: the boundary between Bulbula and the nine external services a
  * call touches.
  *
  * Everything below an adapter is provider-specific wire protocol. Everything above

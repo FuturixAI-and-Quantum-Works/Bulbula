@@ -561,7 +561,7 @@ test("Twilio listNumbers: follows next_page_uri and reads each number's voice_ur
         onTrunk: false,
       },
       {
-        // A trunk overrides voice_url too, and VoxAI does not take a number off a trunk.
+        // A trunk overrides voice_url too, and Bulbula does not take a number off a trunk.
         phoneNumber: "+14155550104",
         providerNumberId: "PN4",
         label: "(415) 555-0100",

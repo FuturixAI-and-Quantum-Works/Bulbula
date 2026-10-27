@@ -1,8 +1,8 @@
-# VoxAI
+# Bulbula
 
-VoxAI is an open-source platform for building voice AI agents that answer and place real
+Bulbula is an open-source platform for building voice AI agents that answer and place real
 phone calls. You run it on your own infrastructure and bring your own provider accounts:
-speech-to-text, a language model, text-to-speech, and a phone carrier. VoxAI never holds a
+speech-to-text, a language model, text-to-speech, and a phone carrier. Bulbula never holds a
 platform key. Each workspace stores its own provider keys, encrypted at rest.
 
 Licensed under [Apache-2.0](./LICENSE).
@@ -18,13 +18,13 @@ Licensed under [Apache-2.0](./LICENSE).
 - **Inbound calls** on any Twilio, Plivo, Telnyx, Exotel, or Vonage number whose voice webhook
   points at the engine.
 - **Phone numbers.** Import the numbers you already have on your own Twilio, Plivo, or Telnyx
-  account, and VoxAI points them at the engine. Exotel and Vonage numbers are added by hand.
+  account, and Bulbula points them at the engine. Exotel and Vonage numbers are added by hand.
 - **Call history and analytics.** Transcripts, hangup reasons, interruptions, talk ratio, and
   per-stage latency (transcriber, model, voice) with p50 and p95.
 - **Workspaces.** Several per installation, each with members, roles, and invite links.
 - **Credential security.** Provider keys are envelope-encrypted with AES-256-GCM under a master
   key you hold, and each key can be checked with a free, read-only request to the provider.
-- **No telemetry.** VoxAI sends nothing to us or to any analytics service. The Docker images
+- **No telemetry.** Bulbula sends nothing to us or to any analytics service. The Docker images
   also turn off Next.js telemetry. For local development, run
   `pnpm --filter @voxai/web exec next telemetry disable` once.
 

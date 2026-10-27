@@ -65,7 +65,7 @@ const serverSchema = z.object({
   PUBLIC_ENGINE_URL: z.string().min(1).default("http://localhost:3001"),
 
   RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default("VoxAI <noreply@voxai.local>"),
+  EMAIL_FROM: z.string().default("Bulbula <noreply@bulbula.local>"),
 
   /**
    * Lets an MCP server's URL reach private, loopback and link-local addresses when the

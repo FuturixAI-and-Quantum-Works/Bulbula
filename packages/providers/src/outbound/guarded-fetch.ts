@@ -12,7 +12,7 @@ import { isBlockedAddress } from "./blocked-addresses";
 
 /**
  * Fetches a URL that a tenant (a workspace admin, or a model filling a tool's URL
- * template) chose, without letting that URL reach VoxAI's own network.
+ * template) chose, without letting that URL reach Bulbula's own network.
  *
  * A plain `fetch` checks nothing about where a URL points. A source URL of
  * `http://169.254.169.254/latest/meta-data/` reads the cloud metadata service, which
@@ -380,7 +380,7 @@ function responseHeaders(response: IncomingMessage): Headers {
 
 /**
  * The refusal. Names the host so the tenant can see which URL was refused, but never the
- * address it resolved to, which would map VoxAI's internal network for them. A URL whose
+ * address it resolved to, which would map Bulbula's internal network for them. A URL whose
  * host is itself an IP literal is not named either, for the same reason when it arrived
  * through someone else's redirect.
  */
@@ -389,8 +389,8 @@ function refused(host: string, hostname: string): AppError {
   return appError(
     "invalid_input",
     named
-      ? `VoxAI does not fetch ${host} because it resolves to a private or internal network address.`
-      : "VoxAI does not fetch this URL because it points to a private or internal network address.",
+      ? `Bulbula does not fetch ${host} because it resolves to a private or internal network address.`
+      : "Bulbula does not fetch this URL because it points to a private or internal network address.",
     {
       details: named ? { host, reason: "private_address" } : { reason: "private_address" },
       retryable: false,

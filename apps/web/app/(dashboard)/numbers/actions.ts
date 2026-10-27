@@ -22,7 +22,7 @@ import {
  * Phone number mutations: importing numbers the workspace already owns at its carrier,
  * adding one by hand, removing one, and pointing a number at the engine or an agent.
  *
- * VoxAI never buys or releases a number. Removing one only stops VoxAI answering it, and
+ * Bulbula never buys or releases a number. Removing one only stops Bulbula answering it, and
  * clears the carrier's webhook when it still points at this engine.
  *
  * Every number id and agent id is checked against the workspace in the query that uses it,
@@ -33,7 +33,7 @@ const adminOnly = {
   role: "admin",
   denied: { status: "error", message: "Only an owner or admin can manage numbers." },
 } as const;
-const inAnotherWorkspace = "Another workspace on this VoxAI install already uses this number.";
+const inAnotherWorkspace = "Another workspace on this Bulbula install already uses this number.";
 const inThisWorkspace = "Already in this workspace.";
 
 type Carrier = {
@@ -47,7 +47,7 @@ type Carrier = {
  * The adapter and stored credentials for a carrier.
  *
  * Each failure has its own message because each has a different fix: the carrier is not
- * one VoxAI supports, VoxAI has no adapter for it yet, or the workspace has not connected it.
+ * one Bulbula supports, Bulbula has no adapter for it yet, or the workspace has not connected it.
  */
 async function resolveCarrier(
   workspaceId: string,
@@ -83,7 +83,7 @@ async function resolveCarrier(
 }
 
 function noListApi(name: string): string {
-  return `${name} has no API VoxAI can list numbers with. Add the number by hand.`;
+  return `${name} has no API Bulbula can list numbers with. Add the number by hand.`;
 }
 
 /** Which workspace, if any, has each number active, across the whole install. */
@@ -231,7 +231,7 @@ async function importOne(params: {
     return {
       e164: number.phoneNumber,
       outcome: "skipped",
-      message: `${carrier.name} lists this number in a form VoxAI cannot use as E.164.`,
+      message: `${carrier.name} lists this number in a form Bulbula cannot use as E.164.`,
     };
   }
 
@@ -247,7 +247,7 @@ async function importOne(params: {
   if (!activated.ok) return { e164: e164.data, outcome: "skipped", message: activated.message };
 
   // The row is written first, so a carrier failure leaves a number the page can retry
-  // pointing, rather than a webhook aimed at a number VoxAI does not know.
+  // pointing, rather than a webhook aimed at a number Bulbula does not know.
   if (carrier.adapter.setInboundUrl === undefined) return { e164: e164.data, outcome: "imported" };
   const pointed = await carrier.adapter.setInboundUrl({
     credentials: carrier.credentials,
@@ -321,7 +321,7 @@ export async function importNumbers(input: {
 }
 
 /**
- * Adds a number on a carrier VoxAI cannot list numbers from (Exotel, Vonage). The user sets
+ * Adds a number on a carrier Bulbula cannot list numbers from (Exotel, Vonage). The user sets
  * the carrier's webhook by hand, from the URLs the import dialog shows.
  */
 export async function addNumberManually(input: {
@@ -349,7 +349,7 @@ export async function addNumberManually(input: {
     if (resolved.carrier.adapter.listNumbers !== undefined) {
       return {
         status: "error",
-        message: `Import ${resolved.carrier.name} numbers from the account instead, so VoxAI can point them at the engine.`,
+        message: `Import ${resolved.carrier.name} numbers from the account instead, so Bulbula can point them at the engine.`,
       };
     }
 
@@ -371,7 +371,7 @@ export async function addNumberManually(input: {
 }
 
 /**
- * Where the carrier sends one number's calls: `unsupported` when VoxAI cannot read or set
+ * Where the carrier sends one number's calls: `unsupported` when Bulbula cannot read or set
  * it, else the listed number (absent when the account no longer has it).
  */
 async function carrierNumberFor(
@@ -412,7 +412,7 @@ async function carrierNumberFor(
 }
 
 /**
- * Removes a number from VoxAI. Never releases it at the carrier.
+ * Removes a number from Bulbula. Never releases it at the carrier.
  *
  * The row is kept, so historical calls still resolve the number. Afterwards the carrier's
  * webhook is cleared, but only when it still points at this engine: a webhook the user
@@ -499,7 +499,7 @@ export async function pointNumberAtEngine(numberId: string): Promise<NumberActio
     if (adapter?.setInboundUrl === undefined) {
       return {
         status: "error",
-        message: `VoxAI cannot set the webhook through ${findProvider("telephony", number.provider)?.name ?? number.provider}. Set it in the carrier's console.`,
+        message: `Bulbula cannot set the webhook through ${findProvider("telephony", number.provider)?.name ?? number.provider}. Set it in the carrier's console.`,
       };
     }
     const resolved = await resolveCarrier(workspace.id, number.provider);

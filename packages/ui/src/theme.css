@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 /**
- * The VoxAI theme: "Signal".
+ * The Bulbula theme: "Signal".
  *
  * This file is the design system. Every color, spacing step, radius, duration,
  * and easing in the product is declared here and nowhere else, and the
@@ -69,7 +69,7 @@
 
   /* Violet. The signature: the agent's voice, the orb, the primary action,
    * selection and focus. One hue for everything that is the product's own, so a
-   * screen has a single color that means "this is VoxAI" and status colors that
+   * screen has a single color that means "this is Bulbula" and status colors that
    * mean something else. */
   --color-violet-50: oklch(97.2% 0.016 293);
   --color-violet-100: oklch(94.3% 0.033 294);

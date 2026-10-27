@@ -239,7 +239,7 @@ export async function* sarvamTranscriptEvents(params: {
         type: "error",
         error: appError(
           "provider_error",
-          "Sarvam sent a message VoxAI does not recognise. This usually means the provider changed its API.",
+          "Sarvam sent a message Bulbula does not recognise. This usually means the provider changed its API.",
           { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
         ),
       };

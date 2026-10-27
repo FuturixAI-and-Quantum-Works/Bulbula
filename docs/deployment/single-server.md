@@ -1,6 +1,6 @@
 # Deploying to a single server
 
-This guide runs the whole VoxAI stack with Docker Compose on one Linux server and serves it from
+This guide runs the whole Bulbula stack with Docker Compose on one Linux server and serves it from
 one hostname through a Cloudflare tunnel. It is how the dev server at `vox.futurixai.com` runs.
 
 The stack has two public services: the dashboard (web, port 3000) and the voice engine (port
@@ -12,7 +12,7 @@ one port, so one hostname and one tunnel route cover everything:
 | `/webhook/*`, `/media/*`, `/telephony/*`, `/health` | engine  |
 | everything else                                     | web     |
 
-The proxy listens on `127.0.0.1:3110` only. No other VoxAI port is published on the host.
+The proxy listens on `127.0.0.1:3110` only. No other Bulbula port is published on the host.
 
 ## Requirements
 
@@ -143,4 +143,4 @@ recording. Do not run it on a server whose data you need.
 | Hostname        | `https://vox.futurixai.com` |
 | Deploy key name | `dev server (read-only)`    |
 
-The server runs other projects, which is why VoxAI publishes only the proxy port.
+The server runs other projects, which is why Bulbula publishes only the proxy port.

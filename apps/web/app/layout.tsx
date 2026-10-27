@@ -31,8 +31,8 @@ const mono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "VoxAI",
-    template: "%s · VoxAI",
+    default: "Bulbula",
+    template: "%s · Bulbula",
   },
   description: "Build, deploy, and monitor voice AI agents that make real phone calls.",
 };

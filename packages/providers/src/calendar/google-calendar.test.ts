@@ -183,7 +183,7 @@ test("a booking checks the time is still free, then adds the event", async () =>
   assert.deepEqual(JSON.parse(insert?.body ?? "{}"), {
     summary: "Appointment: Ravi Kumar",
     description:
-      "Booked on a phone call with the VoxAI agent.\nPhone: +918766315644\n\nToothache, lower left",
+      "Booked on a phone call with the Bulbula agent.\nPhone: +918766315644\n\nToothache, lower left",
     start: { dateTime: "2099-01-05T04:30:00.000Z", timeZone: "Asia/Kolkata" },
     end: { dateTime: "2099-01-05T05:00:00.000Z", timeZone: "Asia/Kolkata" },
   });

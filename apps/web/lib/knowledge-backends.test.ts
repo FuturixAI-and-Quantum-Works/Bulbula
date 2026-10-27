@@ -14,7 +14,7 @@ describe("knowledgeBackendOptions", () => {
   it("offers the built-in store always and a hosted one only once connected", () => {
     const options = knowledgeBackendOptions(new Set(["mem0"]));
 
-    assert.deepEqual(options[0], { id: "builtin", name: "VoxAI (built in)", isAvailable: true });
+    assert.deepEqual(options[0], { id: "builtin", name: "Bulbula (built in)", isAvailable: true });
     assert.deepEqual(
       options.map((option) => [option.id, option.isAvailable]),
       [
@@ -123,7 +123,7 @@ describe("knowledgeBackendName", () => {
       }),
       "Cloudflare AI Search",
     );
-    assert.equal(knowledgeBackendName({ provider: "builtin" }), "VoxAI (built in)");
+    assert.equal(knowledgeBackendName({ provider: "builtin" }), "Bulbula (built in)");
   });
 });
 

@@ -154,7 +154,7 @@ export async function* smallestEvents(
         type: "error",
         error: appError(
           "provider_error",
-          "Smallest sent a frame VoxAI does not recognise. This usually means the provider changed its API.",
+          "Smallest sent a frame Bulbula does not recognise. This usually means the provider changed its API.",
           { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
         ),
       };

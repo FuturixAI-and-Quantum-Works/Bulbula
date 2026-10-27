@@ -73,7 +73,7 @@ function withSignal(draft: RequestDraft, signal: AbortSignal | undefined): Reque
 /**
  * An access token for the stored sign-in, from memory while it has five minutes left.
  *
- * A refresh Google refuses as `invalid_grant` means the person removed VoxAI's access or
+ * A refresh Google refuses as `invalid_grant` means the person removed Bulbula's access or
  * the grant expired, and only connecting again fixes that, so it is reported as a missing
  * credential rather than as an outage.
  */
@@ -317,7 +317,7 @@ type EventBody = {
 
 /** The event's description: who booked, how to reach them, and why they are coming. */
 function eventDescription(attendee: CalendarAttendee, notes: string | undefined): string {
-  const lines = ["Booked on a phone call with the VoxAI agent."];
+  const lines = ["Booked on a phone call with the Bulbula agent."];
   if (attendee.phone !== undefined) lines.push(`Phone: ${attendee.phone}`);
   if (attendee.email !== undefined) lines.push(`Email: ${attendee.email}`);
   if (notes !== undefined) lines.push("", notes);

@@ -315,7 +315,7 @@ export const cartesiaSynthesizerAdapter: SynthesizerAdapter = {
             type: "error",
             error: appError(
               "provider_error",
-              "Cartesia sent a message VoxAI does not recognise. This usually means the provider changed its API.",
+              "Cartesia sent a message Bulbula does not recognise. This usually means the provider changed its API.",
               { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
             ),
           };
@@ -441,7 +441,7 @@ export const cartesiaSynthesizerAdapter: SynthesizerAdapter = {
       return err(
         appError(
           "provider_error",
-          "Cartesia returned a voice list VoxAI does not recognise. This usually means the provider changed its API.",
+          "Cartesia returned a voice list Bulbula does not recognise. This usually means the provider changed its API.",
           { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.error },
         ),
       );

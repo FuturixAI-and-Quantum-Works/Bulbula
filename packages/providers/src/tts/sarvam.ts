@@ -366,7 +366,7 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
             yield {
               type: "error",
               error: sarvamError(
-                "Sarvam sent a message VoxAI does not recognise. This usually means the provider changed its API.",
+                "Sarvam sent a message Bulbula does not recognise. This usually means the provider changed its API.",
                 parsed.cause,
               ),
             };
@@ -382,7 +382,7 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
                   yield {
                     type: "error",
                     error: sarvamError(
-                      `Sarvam sent ${message.data.content_type} audio instead of raw PCM, which VoxAI cannot play on a call yet.`,
+                      `Sarvam sent ${message.data.content_type} audio instead of raw PCM, which Bulbula cannot play on a call yet.`,
                     ),
                   };
                 }

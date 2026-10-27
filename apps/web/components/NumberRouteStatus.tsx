@@ -78,7 +78,7 @@ export function NumberRouteStatus({
       {route.kind === "trunk" ? (
         <Text size="xs" tone="muted">
           A SIP trunk owns this number&apos;s calls. In the {row.providerName} console, remove it
-          from the trunk, then come back and point it at VoxAI.
+          from the trunk, then come back and point it at Bulbula.
         </Text>
       ) : null}
 

@@ -15,7 +15,7 @@ import {
  */
 
 /** The name of the built-in store, wherever the dashboard shows it. */
-export const BUILTIN_BACKEND_NAME = "VoxAI (built in)";
+export const BUILTIN_BACKEND_NAME = "Bulbula (built in)";
 
 /** A backend as the create dialog offers it. */
 export type KnowledgeBackendOption = {

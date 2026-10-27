@@ -329,7 +329,7 @@ export function createAzureSynthesizerAdapter(sdk: AzureSpeechSdk): SynthesizerA
         return err(
           appError(
             "provider_error",
-            "Azure Speech returned a voice list VoxAI does not recognise. This usually means the provider changed its API.",
+            "Azure Speech returned a voice list Bulbula does not recognise. This usually means the provider changed its API.",
             { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.error },
           ),
         );

@@ -208,7 +208,7 @@ export function isCredentialedRecordingHost(
     return err(
       appError(
         "invalid_input",
-        "The carrier's recording URL is not HTTPS, so VoxAI will not send the account's credentials to it.",
+        "The carrier's recording URL is not HTTPS, so Bulbula will not send the account's credentials to it.",
         { details: { provider: providerId }, retryable: false },
       ),
     );

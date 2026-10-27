@@ -83,7 +83,7 @@ test("a call without an answer URL is refused before Vobiz is asked", async (t) 
   assert.equal(sent.length, 0);
 });
 
-test("an unsigned callback carrying VoxAI's token is accepted", () => {
+test("an unsigned callback carrying Bulbula's token is accepted", () => {
   const parsed = vobizAdapter.parseWebhook({
     rawBody: formBody(hangup),
     headers: {},

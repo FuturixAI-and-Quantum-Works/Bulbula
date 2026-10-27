@@ -1,4 +1,4 @@
-# Render Blueprint for VoxAI.
+# Render Blueprint for Bulbula.
 #
 # Four services and one datastore. The split is driven by how each part
 # scales and fails, not by tidiness:
@@ -35,7 +35,7 @@ envVarGroups:
       - key: LOG_LEVEL
         value: info
       - key: APP_NAME
-        value: VoxAI
+        value: Bulbula
 
 databases:
   - name: voxai-postgres

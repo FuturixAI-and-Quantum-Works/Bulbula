@@ -319,7 +319,7 @@ export async function* assemblyEvents(
         type: "error",
         error: appError(
           "provider_error",
-          "AssemblyAI sent a frame VoxAI does not recognise. This usually means the provider changed its API.",
+          "AssemblyAI sent a frame Bulbula does not recognise. This usually means the provider changed its API.",
           { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
         ),
       };

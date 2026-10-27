@@ -1,6 +1,6 @@
 # Exposing the engine to carriers
 
-Your phone carrier connects to the VoxAI engine from the internet. It posts call events to the
+Your phone carrier connects to the Bulbula engine from the internet. It posts call events to the
 engine and streams call audio to it over a WebSocket. A carrier cannot reach `localhost`, so
 until the engine has a public HTTPS URL, no call connects.
 
@@ -45,7 +45,7 @@ ngrok http 3001
 It prints a forwarding address like `https://<id>.ngrok-free.app`. A free ngrok account
 includes one static domain. To use it every time, run `ngrok http --url=<your-domain> 3001`.
 
-## 2. Point VoxAI at the tunnel
+## 2. Point Bulbula at the tunnel
 
 Set the tunnel's address in `.env`, with no trailing slash and no path:
 
@@ -89,9 +89,9 @@ Treat those logs as sensitive, and rotate the secret if they leak.
 **Outbound calls need no carrier configuration.** The engine sends the status and audio URLs
 with every call it places.
 
-**Inbound calls need the number's voice webhook to point at the engine.** VoxAI does not buy
+**Inbound calls need the number's voice webhook to point at the engine.** Bulbula does not buy
 numbers. You import the numbers already on your carrier account on the **Numbers** page. For
-Twilio and Plivo, VoxAI sets the number's webhook to the engine when you import it. For
+Twilio and Plivo, Bulbula sets the number's webhook to the engine when you import it. For
 Telnyx, it assigns the number to the Call Control application in your credentials, so that
 application's webhook must point at the engine (see below). Exotel and Vonage numbers are
 added by hand, and you set their webhook yourself. Every number needs its webhook set again
@@ -121,15 +121,15 @@ signatures.
    Control application.
 2. Set the **Webhook URL** to `https://<your-engine>/webhook/telnyx/incoming`, with webhook API
    version 2.
-3. In **Connections** in VoxAI, enter the application's ID as the **Connection ID**,
+3. In **Connections** in Bulbula, enter the application's ID as the **Connection ID**,
    and the public key from the Telnyx **API Keys** page as the **Webhook public key**. Inbound
    calls are rejected without the public key.
-4. Import the number on the VoxAI **Numbers** page, which assigns it to the application.
+4. Import the number on the Bulbula **Numbers** page, which assigns it to the application.
 
 ## Troubleshooting
 
 - **The carrier reports 403 on every webhook.** For Twilio or Plivo, `PUBLIC_ENGINE_URL` does
-  not match the address the carrier called. Otherwise, the carrier's credentials in VoxAI are for a different account.
+  not match the address the carrier called. Otherwise, the carrier's credentials in Bulbula are for a different account.
 - **The call connects, then goes silent.** The carrier could not open the audio WebSocket.
   Check that the tunnel or proxy passes WebSocket upgrades and that `PUBLIC_ENGINE_URL` uses
   `https`.

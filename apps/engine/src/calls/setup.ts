@@ -189,7 +189,7 @@ export function createCallSetup(deps: {
       const adapter = telephony(provider);
       if (adapter === undefined) {
         return err(
-          appError("not_found", `VoxAI has no telephony adapter for ${provider}.`, {
+          appError("not_found", `Bulbula has no telephony adapter for ${provider}.`, {
             retryable: false,
           }),
         );
@@ -259,7 +259,7 @@ export function createCallSetup(deps: {
       const adapter = telephony(provider);
       if (adapter === undefined) {
         return err(
-          appError("invalid_state", `VoxAI has no telephony adapter for ${provider}.`, {
+          appError("invalid_state", `Bulbula has no telephony adapter for ${provider}.`, {
             details: { provider },
             retryable: false,
           }),

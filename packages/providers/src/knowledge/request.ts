@@ -56,7 +56,7 @@ export async function knowledgeRequest<Schema extends z.ZodType>(
 }
 
 function unexpectedResponse(providerId: string, cause: unknown): AppError {
-  return appError("provider_error", `${providerId} returned a response VoxAI could not read.`, {
+  return appError("provider_error", `${providerId} returned a response Bulbula could not read.`, {
     details: { provider: providerId },
     retryable: false,
     cause,

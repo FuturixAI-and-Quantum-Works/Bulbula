@@ -253,7 +253,7 @@ export function AddMcpServerDialog({
         description={
           step.kind === "pick"
             ? "Pick a service to sign in to, or add any server by its URL. Agents you turn it on for can use its tools during a call."
-            : "VoxAI connects now and lists the server's tools."
+            : "Bulbula connects now and lists the server's tools."
         }
         footer={footer}
       >

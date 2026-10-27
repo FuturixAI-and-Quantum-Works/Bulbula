@@ -559,7 +559,7 @@ export const runnableAgentConfigSchema = agentConfigSchema.superRefine((config, 
       ctx.addIssue({
         code: "custom",
         path: [...slot.path],
-        message: `VoxAI cannot run calls on ${findProvider(slot.kind, id)?.name ?? id} yet. Choose a different ${slot.noun} provider.`,
+        message: `Bulbula cannot run calls on ${findProvider(slot.kind, id)?.name ?? id} yet. Choose a different ${slot.noun} provider.`,
       });
     }
   }

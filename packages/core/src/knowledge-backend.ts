@@ -6,7 +6,7 @@ import { appError, err, ok, type Result } from "./result";
  * Where a knowledge base keeps its indexed text.
  *
  * `builtin` is the pgvector store, embedded by the base's own `EmbeddingConfig`. The
- * others are hosted services: VoxAI still fetches, extracts and chunks each source, then
+ * others are hosted services: Bulbula still fetches, extracts and chunks each source, then
  * hands the text over, and the service indexes it and answers searches.
  *
  * Chosen when the base is created and fixed afterwards, for the reason the embedding

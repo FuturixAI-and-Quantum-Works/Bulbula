@@ -30,7 +30,7 @@ const GUIDES = [
       "Model: you do not enter it here. Each agent names its own model in the builder, using the id your server lists at /models.",
     ],
     footnote:
-      "Test calls /models on the base URL, so it checks that the server is reachable, and that the key is accepted when you gave one. The VoxAI engine makes the requests during a call, so localhost means the machine the engine runs on.",
+      "Test calls /models on the base URL, so it checks that the server is reachable, and that the key is accepted when you gave one. The Bulbula engine makes the requests during a call, so localhost means the machine the engine runs on.",
   },
   {
     providerId: "azure-openai",
@@ -47,7 +47,7 @@ const GUIDES = [
     steps: [
       "Fill in the account SID, API key, API token and subdomain from API Settings in the Exotel dashboard.",
       "Make up a webhook secret of at least 32 random characters and save it here.",
-      "Add the same secret to your Voicebot applet URL as ?secret=… in Exotel. Exotel signs nothing it sends, so this is how VoxAI tells its requests from anyone else's.",
+      "Add the same secret to your Voicebot applet URL as ?secret=… in Exotel. Exotel signs nothing it sends, so this is how Bulbula tells its requests from anyone else's.",
     ],
     footnote:
       "The secret travels in the URL, so it can appear in access logs. Rotate it if those logs are shared.",
@@ -58,7 +58,7 @@ const GUIDES = [
     steps: [
       "Create a Voice application in the Vonage dashboard and copy its Application ID.",
       "Paste the full contents of the private.key file downloaded with the application, including the BEGIN and END lines.",
-      "Copy the signature secret from API Settings. VoxAI uses it to check that webhooks really come from Vonage.",
+      "Copy the signature secret from API Settings. Bulbula uses it to check that webhooks really come from Vonage.",
     ],
   },
 ] as const satisfies readonly (Guide & { readonly providerId: ProviderId })[];

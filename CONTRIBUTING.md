@@ -1,4 +1,4 @@
-# Contributing to VoxAI
+# Contributing to Bulbula
 
 This guide covers setting up a development environment, the checks a
 pull request must pass, and how to add a provider.
@@ -100,7 +100,7 @@ for its kind in `packages/providers/src/types.ts`:
 | Speech-to-text | `TranscriberAdapter`: `open()` returns a session with `write`, `finish`, `events`, and `close`.                                                                                                                                                                                                            |
 | Language model | `LlmAdapter`: `generate()` returns an async iterable of `text_delta`, `tool_call`, `done`, and `error` events.                                                                                                                                                                                             |
 | Text-to-speech | `SynthesizerAdapter`: `open()` returns a session with `speak`, `flush`, `cancel`, `events`, and `close`, plus `listVoices()`.                                                                                                                                                                              |
-| Telephony      | `TelephonyAdapter` in `telephony/types.ts`: `placeCall`, `endCall`, `transferCall`, `parseWebhook`, `answerIncoming`, `attachMediaSocket`, and optionally `listNumbers` and `setInboundUrl`. VoxAI never buys or releases numbers; these two let the dashboard import a number and point it at the engine. |
+| Telephony      | `TelephonyAdapter` in `telephony/types.ts`: `placeCall`, `endCall`, `transferCall`, `parseWebhook`, `answerIncoming`, `attachMediaSocket`, and optionally `listNumbers` and `setInboundUrl`. Bulbula never buys or releases numbers; these two let the dashboard import a number and point it at the engine. |
 
 Read the comments at the top of `types.ts` first. Streams are async iterables, and a failure in
 the middle of a call is an `error` event, not a thrown exception.
@@ -146,7 +146,7 @@ why the key cannot be tested.
 Put tests next to the adapter, as `acme.test.ts`. The test runner is `node --test` with tsx,
 and `pnpm test` runs every `src/**/*.test.ts` file in the packages that define a `test` script.
 
-Test the pure functions that turn the provider's wire format into VoxAI events: message
+Test the pure functions that turn the provider's wire format into Bulbula events: message
 parsing, request building, and error mapping. Use payloads copied from the provider's real
 responses, not invented ones. `llm/openai.test.ts` and `stt/deepgram.test.ts` show the pattern.
 The lint rules forbid module mocking, so keep network calls out of the functions under test.

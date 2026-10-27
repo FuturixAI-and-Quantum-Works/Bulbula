@@ -58,7 +58,7 @@ export type SignInOption =
   | { readonly kind: "available"; readonly href: string; readonly label: string }
   | { readonly kind: "unavailable"; readonly reason: string };
 
-/** A provider the catalogue lists but VoxAI cannot run a call on yet. */
+/** A provider the catalogue lists but Bulbula cannot run a call on yet. */
 export type ComingSoonItem = {
   readonly kind: ProviderKind;
   readonly id: string;

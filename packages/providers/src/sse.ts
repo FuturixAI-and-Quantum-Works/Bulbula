@@ -203,7 +203,7 @@ export function schemaError(providerId: string, path: string, cause?: unknown): 
       : {};
   return appError(
     "provider_error",
-    `${providerId} sent a ${path} message in a shape VoxAI does not recognise. This usually means the provider changed its API.`,
+    `${providerId} sent a ${path} message in a shape Bulbula does not recognise. This usually means the provider changed its API.`,
     { details: { ...details, ...issues }, retryable: false, cause },
   );
 }

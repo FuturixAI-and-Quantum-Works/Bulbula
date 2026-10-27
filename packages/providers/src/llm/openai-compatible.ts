@@ -5,7 +5,7 @@ import type { Credentials } from "../types";
 import type { ChatCompletionsEndpoint, ChatCompletionsSpec } from "./openai";
 
 /**
- * Every provider VoxAI reaches through OpenAI's Chat Completions wire format.
+ * Every provider Bulbula reaches through OpenAI's Chat Completions wire format.
  *
  * One table so the adapter registry and the credential probes below read the same base
  * URL and the same auth header. Each URL was checked against the vendor's

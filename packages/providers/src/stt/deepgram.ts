@@ -666,7 +666,7 @@ export const deepgramTranscriberAdapter: TranscriberAdapter = {
 function malformedFrameError(cause: unknown) {
   return appError(
     "provider_error",
-    "Deepgram sent a frame VoxAI does not recognise. This usually means the provider changed its API.",
+    "Deepgram sent a frame Bulbula does not recognise. This usually means the provider changed its API.",
     { details: { provider: PROVIDER_ID }, retryable: false, cause },
   );
 }

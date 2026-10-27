@@ -24,7 +24,7 @@ export async function listCalendarEventTypes(
     const provider = calendarProviderIdSchema.safeParse(providerId);
     const adapter = provider.success ? calendarFor(provider.data) : undefined;
     if (!provider.success || adapter === undefined) {
-      return { status: "error", message: "That calendar is not one VoxAI supports." };
+      return { status: "error", message: "That calendar is not one Bulbula supports." };
     }
     const credentials = await getCredential({
       workspaceId: context.workspace.id,

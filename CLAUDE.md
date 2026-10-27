@@ -1,4 +1,4 @@
-# VoxAI
+# Bulbula
 
 Voice AI agent platform. Monorepo, deployed on Render.
 

@@ -14,7 +14,7 @@ import { MCP_PROTOCOL_VERSION } from "./client";
  *    needs one answers 401 and names its protected resource metadata (RFC 9728), which
  *    names its authorization server, whose metadata (RFC 8414) names the endpoints.
  * 2. The client is identified one of three ways, in order of preference: an app the
- *    workspace registered itself (HubSpot needs one), a client ID metadata document VoxAI
+ *    workspace registered itself (HubSpot needs one), a client ID metadata document Bulbula
  *    hosts, or dynamic client registration (RFC 7591).
  * 3. `authorizationUrl` sends the person to sign in, with PKCE and the `resource`
  *    parameter (RFC 8707) so the token is minted for this server only.
@@ -22,7 +22,7 @@ import { MCP_PROTOCOL_VERSION } from "./client";
  *
  * Hand-written like the rest of this package rather than taken from the SDK: every URL
  * here comes from a server's own metadata, which a tenant controls, so every request goes
- * through `guardedFetch` and cannot reach VoxAI's own network.
+ * through `guardedFetch` and cannot reach Bulbula's own network.
  */
 
 /** One HTTP exchange, injectable so tests never touch the network. */
@@ -223,7 +223,7 @@ export async function discoverMcpAuthorization(params: {
       params: {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: {},
-        clientInfo: { name: "VoxAI", version: "0.1.0" },
+        clientInfo: { name: "Bulbula", version: "0.1.0" },
       },
     }),
   });
@@ -245,7 +245,7 @@ export async function discoverMcpAuthorization(params: {
   const serverOrigin = new URL(params.serverUrl).origin;
   const issuer = resourceMetadata?.authorization_servers?.[0] ?? serverOrigin;
   if (!isAcceptableEndpoint(issuer)) {
-    return err(oauthError("The MCP server names an authorization server VoxAI cannot use."));
+    return err(oauthError("The MCP server names an authorization server Bulbula cannot use."));
   }
   const server = await firstJson(
     params.http,
@@ -282,7 +282,7 @@ export async function discoverMcpAuthorization(params: {
 
 // --------------------------------------------------------------------- client
 
-/** How VoxAI identifies itself to an authorization server. */
+/** How Bulbula identifies itself to an authorization server. */
 export type OAuthClient = {
   readonly clientId: string;
   /** Null for a public client, which proves itself with PKCE alone. */
@@ -320,7 +320,7 @@ type RegistrationRequest = {
   scope?: string;
 };
 
-/** Registers VoxAI with the server's authorization server (RFC 7591). */
+/** Registers Bulbula with the server's authorization server (RFC 7591). */
 export async function registerClient(params: {
   readonly authorization: McpAuthorization;
   readonly redirectUri: string;
@@ -349,7 +349,7 @@ export async function registerClient(params: {
   });
   if (!response.ok) return response;
   if (response.value.status !== 200 && response.value.status !== 201) {
-    return err(oauthError(`The server refused to register VoxAI (${response.value.status}).`));
+    return err(oauthError(`The server refused to register Bulbula (${response.value.status}).`));
   }
   let body: z.infer<typeof registrationSchema>;
   try {

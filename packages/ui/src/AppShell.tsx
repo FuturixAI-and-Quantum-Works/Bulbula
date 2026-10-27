@@ -7,7 +7,7 @@ import { cn } from "./cn";
  * scrolls, what stays put, where the content column ends — and knows nothing
  * about what goes in any of the three slots. The nav itself, the workspace
  * switcher, and the user menu all live in the app, because all three know about
- * VoxAI.
+ * Bulbula.
  *
  * The layout is a CSS grid rather than a fixed sidebar plus a padded main. That
  * choice is what avoids the bug this kind of shell always ships with: a `fixed`

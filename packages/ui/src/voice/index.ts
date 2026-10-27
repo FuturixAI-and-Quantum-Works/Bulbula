@@ -3,7 +3,7 @@
  *
  * These are still primitives in the sense AGENTS.md means: they know about
  * audio, speech, and call state, which are domain-neutral concepts, but nothing
- * about VoxAI's agents, campaigns, or telephony providers. A transcript turn
+ * about Bulbula's agents, campaigns, or telephony providers. A transcript turn
  * takes a role and a string; it never learns what an agent is.
  *
  * Re-exported by the package barrel rather than imported directly, so callers

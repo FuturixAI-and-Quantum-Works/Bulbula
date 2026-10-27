@@ -6,7 +6,7 @@ import { Box, Heading, Stack, Text, VoiceOrb } from "@voxai/ui";
  * These sit outside the dashboard shell, since there is no workspace to put a sidebar
  * around yet, so they get their own layout and one copy of it. It lives in the app
  * rather than in `@voxai/ui` because the wordmark and the value proposition are in it,
- * and a primitive that says "VoxAI" is not a primitive.
+ * and a primitive that says "Bulbula" is not a primitive.
  *
  * Two panes on a wide screen. The form pane comes first in the document, so the page's
  * `h1` is the first heading a screen reader meets, and `order-first` puts the brand pane
@@ -64,7 +64,7 @@ export function AuthCard({ title, description, children, footer }: AuthCardProps
       >
         <Stack className="h-full" justify="between" align="start" gap="xl">
           <Text size="md" weight="semibold">
-            VoxAI
+            Bulbula
           </Text>
 
           <Stack gap="xl" align="start" className="w-full">

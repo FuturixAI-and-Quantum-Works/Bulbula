@@ -58,7 +58,7 @@ export type McpServerForCall = {
   readonly tools: readonly McpTool[];
 };
 
-/** How VoxAI identifies itself to a server's authorization server. */
+/** How Bulbula identifies itself to a server's authorization server. */
 export type McpOAuthClient = {
   readonly clientId: string;
   readonly clientSecret: string | null;
@@ -71,7 +71,7 @@ export type McpOAuthTokens = {
   readonly expiresAt: Date | null;
 };
 
-/** Everything a stored sign-in holds: who VoxAI signed in as, where, and the tokens. */
+/** Everything a stored sign-in holds: who Bulbula signed in as, where, and the tokens. */
 export type McpOAuthGrant = {
   readonly client: McpOAuthClient;
   readonly tokenEndpoint: string;

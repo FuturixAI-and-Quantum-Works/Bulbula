@@ -44,7 +44,7 @@ export async function fetchStreamingToken(params: {
     return err(
       appError(
         "provider_error",
-        `${params.providerId} returned a streaming token VoxAI does not recognise. This usually means the provider changed its API.`,
+        `${params.providerId} returned a streaming token Bulbula does not recognise. This usually means the provider changed its API.`,
         { details: { provider: params.providerId }, retryable: false, cause: parsed.error },
       ),
     );

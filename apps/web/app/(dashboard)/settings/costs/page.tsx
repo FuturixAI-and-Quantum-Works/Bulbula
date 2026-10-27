@@ -48,7 +48,7 @@ export default async function CostsSettingsPage() {
       <PageHeader
         eyebrow="Settings"
         title="Costs"
-        description="What your providers charge, so every call and campaign shows what it cost. Enter the rates from your own plans; VoxAI does not see your provider bills."
+        description="What your providers charge, so every call and campaign shows what it cost. Enter the rates from your own plans; Bulbula does not see your provider bills."
       />
       {!canAdminister(workspace.role) ? (
         <Callout tone="info" title="Only an owner or admin can change rates" />

@@ -210,7 +210,7 @@ export function ConnectionsList({ items, comingSoon, canEdit }: ConnectionsListP
         >
           <Stack gap="md">
             <Text size="xs" tone="muted">
-              VoxAI cannot run calls on these yet, so they cannot be connected or chosen for an
+              Bulbula cannot run calls on these yet, so they cannot be connected or chosen for an
               agent.
             </Text>
             {LAYERS.map((layer) => {

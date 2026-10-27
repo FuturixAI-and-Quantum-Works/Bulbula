@@ -10,7 +10,7 @@ import { ImportResultList } from "./ImportResultList";
 import { ManualNumberForm } from "./ManualNumberForm";
 
 /**
- * Brings numbers that already live on the user's carrier account into VoxAI.
+ * Brings numbers that already live on the user's carrier account into Bulbula.
  *
  * Which step shows is one value, so a view that needs a carrier cannot exist without
  * one. With a single connected carrier the picker is skipped.
@@ -32,7 +32,7 @@ function firstView(carriers: readonly ImportableCarrier[]): View {
   return { kind: "pick" };
 }
 
-const STAYS_ON_CARRIER = "Numbers stay on your carrier account. VoxAI never buys or releases them.";
+const STAYS_ON_CARRIER = "Numbers stay on your carrier account. Bulbula never buys or releases them.";
 
 const TITLES = {
   pick: "Import numbers",

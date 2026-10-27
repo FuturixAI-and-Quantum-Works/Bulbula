@@ -17,12 +17,12 @@ export type ProductMarkProps = {
 
 export function ProductMark({ showName }: ProductMarkProps) {
   return (
-    <TextLink as={Link} href="/overview" aria-label="VoxAI home">
+    <TextLink as={Link} href="/overview" aria-label="Bulbula home">
       <Row as="span" gap="sm" align="center" wrap={false} className="min-w-0">
         <ProductGlyph />
         {showName ? (
           <Text as="span" size="lg" weight="semibold">
-            VoxAI
+            Bulbula
           </Text>
         ) : null}
       </Row>

@@ -47,7 +47,7 @@ test("the real SDK loads and builds a config, a recognizer and a synthesizer off
     sampleRate: 16_000,
     language: { kind: "detect", candidates: ["en-IN", "hi-IN"] },
     segmentationSilenceMs: 300,
-    phrases: ["VoxAI"],
+    phrases: ["Bulbula"],
     onEvent: () => {},
   });
   recognizer.write(new Uint8Array(640));

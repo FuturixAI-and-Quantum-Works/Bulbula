@@ -118,7 +118,7 @@ function summarise(details: string): string {
   return collapsed.length > 300 ? `${collapsed.slice(0, 300)}…` : collapsed;
 }
 
-/** An Azure cancellation as the error the rest of VoxAI reports. */
+/** An Azure cancellation as the error the rest of Bulbula reports. */
 export function azureError(failure: AzureFailure, details: string): AppError {
   const meta = { provider: PROVIDER_ID };
   switch (failure) {

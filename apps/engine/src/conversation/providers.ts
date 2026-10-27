@@ -55,7 +55,7 @@ export type CallProviders = {
 function unimplemented(kind: string, providerId: string) {
   return appError(
     "invalid_state",
-    `VoxAI does not have a ${kind} adapter for ${providerId} yet. Choose a different ${kind} provider on this agent.`,
+    `Bulbula does not have a ${kind} adapter for ${providerId} yet. Choose a different ${kind} provider on this agent.`,
     { details: { kind, provider: providerId }, retryable: false },
   );
 }

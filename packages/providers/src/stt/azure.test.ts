@@ -17,7 +17,7 @@ const config = {
   model: "azure-standard",
   language: "en-IN",
   languageHints: [],
-  keywords: ["VoxAI"],
+  keywords: ["Bulbula"],
   endpointingMs: 300,
   vadThreshold: 0.5,
   vadPrefixPaddingMs: 300,
@@ -98,7 +98,7 @@ test("the recognizer is configured from the transcriber config", async () => {
   assert.equal(options.sampleRate, 16_000);
   assert.deepEqual(options.language, { kind: "fixed", language: "en-IN" });
   assert.equal(options.segmentationSilenceMs, 300);
-  assert.deepEqual(options.phrases, ["VoxAI"]);
+  assert.deepEqual(options.phrases, ["Bulbula"]);
 });
 
 test("the language is fixed, detected among the hints, or English by default", () => {

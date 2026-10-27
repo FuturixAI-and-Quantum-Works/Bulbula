@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * The catalogue of providers VoxAI can talk to.
+ * The catalogue of providers Bulbula can talk to.
  *
  * This is data, not a set of hand-written unions. Every type below is derived
  * from these objects, so adding a provider or a model is a one-line edit that
@@ -855,7 +855,7 @@ export type TelephonyProviderId = (typeof telephonyProviders)[number]["id"];
 
 /**
  * A hosted service that stores a knowledge base's documents and answers searches over
- * them, in place of the built-in pgvector store. VoxAI still fetches and extracts each
+ * them, in place of the built-in pgvector store. Bulbula still fetches and extracts each
  * source; the service indexes the text. `KnowledgeBackend` in `knowledge-backend.ts`
  * is where a base records which one it uses.
  */

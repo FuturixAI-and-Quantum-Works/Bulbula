@@ -25,7 +25,7 @@ import {
  *
  * **A simpler signature.** V3 is an HMAC of the URL without its query, a `.` and the nonce,
  * and never covers the body. Vobiz only signs a callback when credentials are configured
- * on its URL, which nothing documents how to do, so every callback URL VoxAI hands Vobiz
+ * on its URL, which nothing documents how to do, so every callback URL Bulbula hands Vobiz
  * also carries `vt`, a token derived from the workspace's auth token. A callback is
  * accepted when either proof holds and refused when neither does.
  *
@@ -39,8 +39,8 @@ const providerId = "vobiz";
 const tokenParameter = "vt";
 
 /**
- * The token proving a callback came from the carrier VoxAI gave its URL to: an HMAC of the
- * account id under the account's own auth token, so only Vobiz, VoxAI and the account
+ * The token proving a callback came from the carrier Bulbula gave its URL to: an HMAC of the
+ * account id under the account's own auth token, so only Vobiz, Bulbula and the account
  * holder can make it, and rotating the token invalidates every old URL.
  */
 export function vobizWebhookToken(auth: AccountAuth): string {
@@ -101,7 +101,7 @@ const vobizDialect: PlivoDialect = {
     if (signatureMatches(headers, url, auth.authToken, "V2")) return ok(undefined);
     return forbiddenWebhook(
       vobizDialect,
-      "This Vobiz callback carries neither a valid signature nor VoxAI's callback token.",
+      "This Vobiz callback carries neither a valid signature nor Bulbula's callback token.",
     );
   },
   callbackUrl: (url, auth) => {
@@ -229,7 +229,7 @@ async function setInboundUrl(params: {
     return err(
       unsupportedOperation(
         providerId,
-        "VoxAI cannot unlink a Vobiz number from its application. Change it in the Vobiz console.",
+        "Bulbula cannot unlink a Vobiz number from its application. Change it in the Vobiz console.",
       ),
     );
   }

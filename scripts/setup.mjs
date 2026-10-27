@@ -1,5 +1,5 @@
 /**
- * Creates `.env` from `.env.example` and fills in the secrets VoxAI needs.
+ * Creates `.env` from `.env.example` and fills in the secrets Bulbula needs.
  *
  * Run with `pnpm setup`.
  *

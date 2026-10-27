@@ -1,4 +1,4 @@
-# VoxAI conventions
+# Bulbula conventions
 
 Read this before writing code. These rules are enforced in review; a slice that breaks them
 gets sent back.

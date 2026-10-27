@@ -24,7 +24,7 @@ import { serverEnv } from "./env";
 /**
  * Signing a workspace in to an MCP server with OAuth, from the Tools page.
  *
- * `startMcpSignIn` finds out how the server signs in, identifies VoxAI to it, remembers
+ * `startMcpSignIn` finds out how the server signs in, identifies Bulbula to it, remembers
  * the attempt, and returns the URL to send the person to. The server sends them back to
  * `/api/mcp/oauth/callback`, which calls `finishMcpSignIn` to swap the code for tokens,
  * list the server's tools with them, and store the server.
@@ -39,13 +39,13 @@ function outbound() {
   return { allowsPrivateNetworks: serverEnv().OUTBOUND_ALLOW_PRIVATE_NETWORKS };
 }
 
-/** Where servers send the person back to. Registered with every client VoxAI uses. */
+/** Where servers send the person back to. Registered with every client Bulbula uses. */
 export function mcpRedirectUri(): string {
   return new URL("/api/mcp/oauth/callback", serverEnv().APP_URL).toString();
 }
 
 /**
- * The URL that is VoxAI's client ID with a server that accepts client ID metadata
+ * The URL that is Bulbula's client ID with a server that accepts client ID metadata
  * documents, or null when the app is not on HTTPS, where a server would refuse it.
  */
 export function clientMetadataUrl(): string | null {
@@ -53,7 +53,7 @@ export function clientMetadataUrl(): string | null {
   return url.protocol === "https:" ? url.toString() : null;
 }
 
-/** The document served at `clientMetadataUrl`, describing VoxAI to a server. */
+/** The document served at `clientMetadataUrl`, describing Bulbula to a server. */
 export type ClientMetadataDocument = {
   readonly client_id: string;
   readonly client_name: string;
@@ -69,7 +69,7 @@ export function clientMetadataDocument(): ClientMetadataDocument | null {
   if (clientId === null) return null;
   return {
     client_id: clientId,
-    client_name: "VoxAI",
+    client_name: "Bulbula",
     client_uri: new URL(serverEnv().APP_URL).origin,
     redirect_uris: [mcpRedirectUri()],
     grant_types: ["authorization_code", "refresh_token"],
@@ -131,7 +131,7 @@ async function chooseClient(
     return registerClient({
       authorization,
       redirectUri: mcpRedirectUri(),
-      clientName: "VoxAI",
+      clientName: "Bulbula",
       clientUri: new URL(serverEnv().APP_URL).origin,
       http: guardedOAuthHttp(outbound()),
     });

@@ -22,14 +22,14 @@ export function PointAtEngineButton({ numberId, providerName }: PointAtEngineBut
         toast.error(result.message);
         return;
       }
-      toast.success(`${providerName} now sends this number's calls to VoxAI.`);
+      toast.success(`${providerName} now sends this number's calls to Bulbula.`);
       router.refresh();
     });
   }
 
   return (
     <Button size="sm" variant="secondary" loading={isPending} onClick={handleClick}>
-      Point at VoxAI
+      Point at Bulbula
     </Button>
   );
 }

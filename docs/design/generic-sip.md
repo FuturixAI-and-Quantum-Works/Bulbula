@@ -8,7 +8,7 @@ The catalogue lists a `sip` telephony provider (`packages/core/src/provider-regi
 SIP URI, username, password and realm. It is not runnable, and it cannot be made runnable the
 way Twilio, Plivo, Telnyx, Exotel and Vonage were.
 
-Every carrier VoxAI supports today does two things for us. It speaks SIP and RTP to the phone
+Every carrier Bulbula supports today does two things for us. It speaks SIP and RTP to the phone
 network, and it turns a call into a WebSocket carrying audio frames that the engine reads
 through a `TelephonyAdapter`. A bare SIP trunk does only the first. Somebody has to terminate
 SIP signalling, negotiate codecs, receive RTP over UDP, deal with NAT, jitter and DTMF, and hand
@@ -58,8 +58,8 @@ parameter on ARI's `externalMedia` arrived in 20.18.0, 22.8.0 and 23.2.0.
 - **Call control:** ARI over HTTP and a WebSocket event stream. That covers placing outbound
   calls through the trunk (`POST /ari/channels`), answering, bridging the caller to an
   `externalMedia` channel, transferring, and hanging up.
-- **Licence:** GPLv2. Asterisk runs as a separate process and VoxAI talks to it over HTTP and
-  WebSocket, so nothing GPL is linked into VoxAI. Shipping an Asterisk container image beside
+- **Licence:** GPLv2. Asterisk runs as a separate process and Bulbula talks to it over HTTP and
+  WebSocket, so nothing GPL is linked into Bulbula. Shipping an Asterisk container image beside
   Apache-2.0 code is the same arrangement as shipping Postgres beside it.
 - **Footprint:** one container, plus a published UDP range for RTP. Official and community
   images exist, and the trunk is a few lines of `pjsip.conf`.
@@ -78,9 +78,9 @@ LiveKit server, and dispatch rules map inbound calls to rooms.
   WebSocket. The engine would need a WebRTC client (the LiveKit Node SDK with native bindings),
   room management, and track subscription, which is a new transport rather than a new
   adapter. The `TelephonyAdapter` contract does not survive the change.
-- **Footprint:** LiveKit server, the SIP service and Redis, which is three services before VoxAI's
+- **Footprint:** LiveKit server, the SIP service and Redis, which is three services before Bulbula's
   own.
-- **When it would win:** if VoxAI moved to WebRTC for browser calls as well, one room
+- **When it would win:** if Bulbula moved to WebRTC for browser calls as well, one room
   transport could serve both. That is a larger decision than SIP support and should be taken on
   its own.
 
@@ -156,7 +156,7 @@ The `sip` catalogue entry becomes `asterisk`, with:
 - `ariUsername` and `ariPassword` (secret): an ARI user from `ari.conf`.
 - `endpoint`: the PJSIP endpoint name of the trunk, used to dial out (`PJSIP/{number}@{endpoint}`).
 
-The trunk's own SIP credentials live in Asterisk's `pjsip.conf`, not in VoxAI. Asterisk is the
+The trunk's own SIP credentials live in Asterisk's `pjsip.conf`, not in Bulbula. Asterisk is the
 thing that registers with the carrier.
 
 ### Inbound

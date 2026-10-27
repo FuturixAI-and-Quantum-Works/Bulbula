@@ -19,7 +19,7 @@ import { guardedFetch, type OutboundPolicy } from "../outbound/guarded-fetch";
  * Written against the MCP specification (2025-06-18, Streamable HTTP and the lifecycle
  * and tools sections) rather than taken from the SDK, for the same reason every adapter in
  * this package is: what matters on a phone call is that every request has a hard
- * deadline, and that a URL a tenant typed in cannot reach VoxAI's own network. Both live
+ * deadline, and that a URL a tenant typed in cannot reach Bulbula's own network. Both live
  * in `guardedFetch`, which the SDK's own networking would bypass.
  *
  * Only what a voice agent needs is implemented: the initialise handshake, listing tools,
@@ -32,7 +32,7 @@ import { guardedFetch, type OutboundPolicy } from "../outbound/guarded-fetch";
 /** The revision this client speaks first. The server may answer with an older one. */
 export const MCP_PROTOCOL_VERSION = "2025-06-18";
 
-const CLIENT_INFO = { name: "VoxAI", version: "0.1.0" } as const;
+const CLIENT_INFO = { name: "Bulbula", version: "0.1.0" } as const;
 
 /** A response or an SSE stream is refused past this size. A tool result is read aloud. */
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;

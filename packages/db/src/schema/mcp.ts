@@ -47,7 +47,7 @@ export const mcpServer = pgTable(
 
     // --- an OAuth sign-in, all null for a header server -------------------------
     /**
-     * The client VoxAI signed in as, the token endpoint, the resource and the tokens
+     * The client Bulbula signed in as, the token endpoint, the resource and the tokens
      * themselves, encrypted together as one credential: the refresh token and a client
      * secret are as sensitive as any key.
      */

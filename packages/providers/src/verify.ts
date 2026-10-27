@@ -130,7 +130,7 @@ const probes = {
     vonage: vonageCredentialProbe,
     web: {
       unsupported:
-        "Browser calls use your VoxAI session rather than a provider key, so there is nothing to connect.",
+        "Browser calls use your Bulbula session rather than a provider key, so there is nothing to connect.",
     },
   },
   knowledge: {
@@ -168,7 +168,7 @@ const probes = {
  */
 const unsupportedReasons = {
   polly:
-    "Amazon requires request signing that VoxAI does not perform outside a call. The credentials are stored and will be used on the next call.",
+    "Amazon requires request signing that Bulbula does not perform outside a call. The credentials are stored and will be used on the next call.",
   sip: "A SIP trunk is negotiated when a call is dialled, so there is nothing to test in advance.",
   // A partial record over the catalogue's ids, so a typo'd or removed id is a compile
   // error rather than a reason that silently stops matching. `satisfies` keeps the
@@ -177,7 +177,7 @@ const unsupportedReasons = {
 
 /** The fallback explanation, for a provider with no probe and no specific reason. */
 const GENERIC_UNSUPPORTED_REASON =
-  "VoxAI cannot test this provider yet. The credentials are stored and will be used on the next call.";
+  "Bulbula cannot test this provider yet. The credentials are stored and will be used on the next call.";
 
 /**
  * The two tables above, as maps keyed for lookup by values that arrive as strings.

@@ -965,9 +965,9 @@ function attachMediaSocket(params: {
   ignores `voice_url`, so such a number reports no inbound URL: its calls go elsewhere.
 
   Pointing a number at the engine also clears `VoiceApplicationSid`, because the user asked
-  VoxAI to answer it and the application would otherwise keep winning. A number on an
+  Bulbula to answer it and the application would otherwise keep winning. A number on an
   Elastic SIP trunk is refused instead: the trunk is shared infrastructure the user set up
-  deliberately, and detaching it from VoxAI could break their other routing.
+  deliberately, and detaching it from Bulbula could break their other routing.
 */
 
 const twilioOrigin = "https://api.twilio.com";

@@ -371,7 +371,7 @@ export function findNumberProblems(
         numberId: number.id,
         e164: number.e164,
         kind: "carrier_not_connected",
-        detail: `${carrierName(number.provider)} is not connected, so calls to this number cannot reach VoxAI.`,
+        detail: `${carrierName(number.provider)} is not connected, so calls to this number cannot reach Bulbula.`,
       });
     } else if (number.inboundAgentId === null) {
       problems.push({

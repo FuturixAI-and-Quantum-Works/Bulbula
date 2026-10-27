@@ -27,7 +27,7 @@ const CALENDAR_READ_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 const CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 const SCOPES = ["openid", "email", CALENDAR_READ_SCOPE, CALENDAR_EVENTS_SCOPE] as const;
 
-/** The OAuth client VoxAI signs in as, registered in the operator's Google Cloud project. */
+/** The OAuth client Bulbula signs in as, registered in the operator's Google Cloud project. */
 export type GoogleClient = { readonly clientId: string; readonly clientSecret: string };
 
 export function googleAuthorizationUrl(params: {
@@ -137,7 +137,7 @@ export async function exchangeGoogleCode(params: {
     return err(
       appError(
         "provider_error",
-        "Google did not grant lasting access. Remove VoxAI from your Google account's third-party access, then connect again.",
+        "Google did not grant lasting access. Remove Bulbula from your Google account's third-party access, then connect again.",
         { retryable: false },
       ),
     );

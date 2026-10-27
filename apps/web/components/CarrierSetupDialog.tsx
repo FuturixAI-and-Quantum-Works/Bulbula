@@ -5,7 +5,7 @@ import { Button, Dialog, DialogClose } from "@voxai/ui";
 import type { ImportableCarrier } from "../lib/number-routing";
 import { CarrierSetupInstructions } from "./CarrierSetupInstructions";
 
-/** A row-level button that opens the steps for a carrier VoxAI cannot configure itself. */
+/** A row-level button that opens the steps for a carrier Bulbula cannot configure itself. */
 export function CarrierSetupDialog({ carrier }: { carrier: ImportableCarrier }) {
   const [open, setOpen] = useState(false);
 

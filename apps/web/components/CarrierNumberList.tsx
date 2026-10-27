@@ -32,7 +32,7 @@ type Load =
   | { readonly status: "ok"; readonly numbers: readonly ImportCandidate[] };
 
 const ROUTE = {
-  engine: { tone: "success", text: "Points at VoxAI" },
+  engine: { tone: "success", text: "Points at Bulbula" },
   elsewhere: { tone: "warning", text: "Points elsewhere" },
   none: { tone: "neutral", text: "Not set up" },
   trunk: { tone: "warning", text: "On a SIP trunk" },
@@ -129,7 +129,7 @@ export function CarrierNumberList({
           compact
           icon={<Icon icon={TelephoneIcon} size="lg" />}
           title={`No numbers on this ${carrier.name} account`}
-          description={`Buy one in the ${carrier.name} console, then come back and import it. VoxAI doesn't buy numbers.`}
+          description={`Buy one in the ${carrier.name} console, then come back and import it. Bulbula doesn't buy numbers.`}
           action={
             <Button variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
               Check again
@@ -259,8 +259,8 @@ export function CarrierNumberList({
 
       <Text size="xs" tone="muted">
         {carrier.id === "twilio"
-          ? "VoxAI points each number you import at this install. This replaces the number's current voice application in Twilio."
-          : `VoxAI points each number you import at this install through your ${carrier.name} account.`}
+          ? "Bulbula points each number you import at this install. This replaces the number's current voice application in Twilio."
+          : `Bulbula points each number you import at this install through your ${carrier.name} account.`}
       </Text>
 
       {failure === null ? null : (

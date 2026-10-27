@@ -72,7 +72,7 @@ export function ManualNumberForm({
 
       <Stack gap="md">
         <Text size="sm" weight="medium">
-          2. Tell VoxAI the number
+          2. Tell Bulbula the number
         </Text>
         <Field label="Number" required error={numberError} hint="With its country code.">
           {(field) => (

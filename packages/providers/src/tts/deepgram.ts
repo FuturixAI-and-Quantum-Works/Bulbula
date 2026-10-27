@@ -41,7 +41,7 @@ import { z } from "zod";
  * returns. A bare voice name is joined onto the agent's model as a convenience.
  *
  * **Telephony audio comes back ready to play.** Aura emits μ-law and linear16 at 8kHz
- * and 16kHz, so every leg VoxAI has is served without transcoding. An unusual rate is
+ * and 16kHz, so every leg Bulbula has is served without transcoding. An unusual rate is
  * requested at 24kHz linear16 and converted.
  */
 
@@ -279,7 +279,7 @@ export async function* auraEvents(params: {
         type: "error",
         error: appError(
           "provider_error",
-          "Deepgram Aura sent a message VoxAI does not recognise. This usually means the provider changed its API.",
+          "Deepgram Aura sent a message Bulbula does not recognise. This usually means the provider changed its API.",
           { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
         ),
       };
@@ -410,7 +410,7 @@ export const deepgramSynthesizerAdapter: SynthesizerAdapter = {
       return err(
         appError(
           "provider_error",
-          "Deepgram returned a voice list VoxAI does not recognise. This usually means the provider changed its API.",
+          "Deepgram returned a voice list Bulbula does not recognise. This usually means the provider changed its API.",
           { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.error },
         ),
       );

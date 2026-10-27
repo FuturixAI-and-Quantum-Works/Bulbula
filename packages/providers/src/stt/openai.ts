@@ -32,7 +32,7 @@ import { z } from "zod";
  *
  * **Some models refuse server VAD.** `gpt-realtime-whisper` and `gpt-live-transcribe`
  * require `turn_detection: null` and expect the client to commit each turn, which
- * needs a client-side VAD VoxAI does not have. Rather than open a session that never
+ * needs a client-side VAD Bulbula does not have. Rather than open a session that never
  * produces a transcript, `open` refuses those models with a message naming the ones
  * that work.
  *
@@ -284,7 +284,7 @@ export async function* openAiEvents(
         type: "error",
         error: appError(
           "provider_error",
-          "OpenAI sent a realtime event VoxAI does not recognise. This usually means the provider changed its API.",
+          "OpenAI sent a realtime event Bulbula does not recognise. This usually means the provider changed its API.",
           { details: { provider: PROVIDER_ID }, retryable: false, cause: parsed.cause },
         ),
       };
@@ -389,7 +389,7 @@ export const openAiTranscriberAdapter: TranscriberAdapter = {
       return err(
         appError(
           "invalid_input",
-          `OpenAI's ${params.config.model} needs client-side turn detection, which VoxAI does not do yet. Choose gpt-4o-transcribe or gpt-4o-mini-transcribe.`,
+          `OpenAI's ${params.config.model} needs client-side turn detection, which Bulbula does not do yet. Choose gpt-4o-transcribe or gpt-4o-mini-transcribe.`,
           { details: { provider: PROVIDER_ID }, retryable: false },
         ),
       );

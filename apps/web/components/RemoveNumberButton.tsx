@@ -15,7 +15,7 @@ export type RemoveNumberButtonProps = {
 };
 
 /**
- * Detaches a number from VoxAI. The number itself stays on the carrier account, which
+ * Detaches a number from Bulbula. The number itself stays on the carrier account, which
  * is the point of the wording: nothing here releases it or ends its billing.
  */
 export function RemoveNumberButton({
@@ -41,10 +41,10 @@ export function RemoveNumberButton({
       if (result.carrier === "reset") {
         toast.success(`Removed. ${providerName} no longer sends its calls here.`);
       } else if (result.carrier === "left_unchanged") {
-        toast.success(`Removed from VoxAI. Its webhook at ${providerName} is unchanged.`);
+        toast.success(`Removed from Bulbula. Its webhook at ${providerName} is unchanged.`);
       } else {
         toast.warning(
-          result.message ?? `Removed from VoxAI, but ${providerName} did not reset its webhook.`,
+          result.message ?? `Removed from Bulbula, but ${providerName} did not reset its webhook.`,
         );
       }
       router.refresh();
@@ -62,7 +62,7 @@ export function RemoveNumberButton({
           if (!isPending) setOpen(next);
         }}
         dismissible={false}
-        title={`Remove ${numberLabel} from VoxAI?`}
+        title={`Remove ${numberLabel} from Bulbula?`}
         footer={
           <>
             <DialogClose asChild>
@@ -71,17 +71,17 @@ export function RemoveNumberButton({
               </Button>
             </DialogClose>
             <Button variant="danger" loading={isPending} onClick={handleRemove}>
-              Remove from VoxAI
+              Remove from Bulbula
             </Button>
           </>
         }
       >
         <Stack gap="sm">
           <Text size="sm">
-            The number stays on your {providerName} account. VoxAI does not release it.
+            The number stays on your {providerName} account. Bulbula does not release it.
           </Text>
           <Text size="sm" tone="muted">
-            VoxAI will reset its webhook at {providerName} when it can.
+            Bulbula will reset its webhook at {providerName} when it can.
             {inboundAgentName === null
               ? ""
               : ` ${inboundAgentName} won't get calls on this number any more.`}

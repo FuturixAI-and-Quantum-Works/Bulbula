@@ -11,6 +11,7 @@ import {
   type LanguageTag,
   type LiveCallEvent,
   type Result,
+  type TranscriberConfig,
   type TransferConfig,
 } from "@voxai/core";
 import {
@@ -398,6 +399,15 @@ class Session {
 
   private transcriber: TranscriberSession | null = null;
   /**
+   * What the transcriber is opened with: the agent's, until the caller switches language
+   * and it is opened again listening for theirs. A reopen after a drop uses this too, so
+   * it does not go back to the first language.
+   */
+  private transcriberConfig: TranscriberConfig;
+  /** The language the voice was last opened in, which a switch back to it need not redo. */
+  private voiceLanguage: LanguageTag;
+  /**
+   * Caller audio that arrived before the transcriber opened, held so a "hello?" said over
    * Caller audio that arrived before the transcriber opened, held so a "hello?" said over
    * a greeting that started early is still heard. Null once the transcriber has it.
    */
@@ -443,6 +453,8 @@ class Session {
   constructor(params: SessionParams) {
     this.params = params;
     this.language = params.config.primaryLanguage;
+    this.transcriberConfig = params.config.transcriber;
+    this.voiceLanguage = params.config.primaryLanguage;
 
     const sources = params.toolSources ?? noToolSources;
     const ownTools = [
@@ -646,7 +658,7 @@ class Session {
     // them one after the other put both in front of the greeting.
     const [transcriber, synthesizer] = await Promise.all([
       params.providers.transcriber.adapter.open({
-        config: params.config.transcriber,
+        config: this.transcriberConfig,
         credentials: params.providers.transcriber.credentials,
         // The telephony leg's format, not the transcriber's preference: the provider
         // transcodes rather than us. Getting this wrong yields audio that flows and is
@@ -978,7 +990,8 @@ class Session {
    * kept talking. Reopening is bounded, so a provider that keeps refusing does not spin.
    */
   private async pumpTranscripts(): Promise<void> {
-    for (let reopenings = 0; ; reopenings += 1) {
+    let reopenings = 0;
+    for (;;) {
       const transcriber = this.transcriber;
       if (transcriber === null) return;
 
@@ -1001,6 +1014,9 @@ class Session {
       }
 
       if (this.hangup !== null) return;
+      // Replaced on purpose, by a language switch: read the new one. Not a drop, so it is
+      // neither logged as one nor counted against the reopening limit.
+      if (this.transcriber !== null && this.transcriber !== transcriber) continue;
       if (reopenings >= MAX_TRANSCRIBER_REOPENINGS) {
         log.error("The transcriber kept closing, so the agent can no longer hear the caller.", {
           callId: this.params.callId,
@@ -1008,6 +1024,7 @@ class Session {
         });
         return;
       }
+      reopenings += 1;
       log.warn("The transcriber closed mid-call. Reopening it.", { callId: this.params.callId });
       // eslint-disable-next-line no-await-in-loop -- the next pass reads the reopened one
       if (!(await this.reopenTranscriber(transcriber))) return;
@@ -1028,7 +1045,7 @@ class Session {
     await this.safely("close the closed transcriber", () => closed.close());
 
     const reopened = await params.providers.transcriber.adapter.open({
-      config: params.config.transcriber,
+      config: this.transcriberConfig,
       credentials: params.providers.transcriber.credentials,
       encoding: params.mediaAudio.encoding,
       sampleRate: params.mediaAudio.sampleRate,
@@ -1057,6 +1074,87 @@ class Session {
     this.earlyCallerAudio = null;
     this.transcriber = reopened.value;
     return true;
+  }
+
+  /**
+   * Opens the voice and the transcriber again in `language`, after the model switched to it.
+   *
+   * Both are opened with a fixed language at the start of the call. Without this, a
+   * switch changed only what the model wrote: the voice went on reading English with a
+   * Hindi voice, or Tamil with an English one, and the transcriber went on listening for
+   * Hindi. Each new session replaces the old one only once it is open, so a handshake
+   * that fails leaves the call speaking and hearing as before rather than silent or deaf.
+   * A transcriber left to detect the language itself is not touched: it already follows.
+   */
+  private async followLanguage(language: LanguageTag): Promise<void> {
+    const { params } = this;
+    const revoice = this.voiceLanguage !== language;
+    const listening = this.transcriberConfig;
+    const relisten = listening.language !== undefined && listening.language !== language;
+    if (!revoice && !relisten) return;
+    const nextListening: TranscriberConfig = {
+      ...listening,
+      language,
+      languageHints: [language, ...listening.languageHints.filter((hint) => hint !== language)],
+    };
+
+    const [synthesizer, transcriber] = await Promise.all([
+      revoice
+        ? params.providers.synthesizer.adapter.open({
+            config: params.config.synthesizer,
+            credentials: params.providers.synthesizer.credentials,
+            encoding: params.mediaAudio.encoding,
+            sampleRate: params.mediaAudio.sampleRate,
+            language,
+            signal: params.signal,
+          })
+        : null,
+      relisten
+        ? params.providers.transcriber.adapter.open({
+            config: nextListening,
+            credentials: params.providers.transcriber.credentials,
+            encoding: params.mediaAudio.encoding,
+            sampleRate: params.mediaAudio.sampleRate,
+            signal: params.signal,
+          })
+        : null,
+    ]);
+
+    if (synthesizer === null) {
+      // The voice already speaks it.
+    } else if (synthesizer.ok) {
+      if (this.hangup === null) {
+        this.voice.replace(synthesizer.value);
+        this.voiceLanguage = language;
+      } else {
+        await this.safely("close the unused synthesizer", () => synthesizer.value.close());
+      }
+    } else {
+      logError("The voice could not be opened in the new language.", synthesizer.error, {
+        callId: params.callId,
+        language,
+      });
+    }
+
+    if (transcriber === null) return;
+    if (!transcriber.ok) {
+      logError("The transcriber could not be opened in the new language.", transcriber.error, {
+        callId: params.callId,
+        language,
+      });
+      return;
+    }
+    const previous = this.transcriber;
+    if (this.hangup !== null || previous === null) {
+      // Ended, or mid-reopen after a drop, which opens its own in `transcriberConfig`.
+      this.transcriberConfig = nextListening;
+      await this.safely("close the unused transcriber", () => transcriber.value.close());
+      return;
+    }
+    this.transcriberConfig = nextListening;
+    this.transcriber = transcriber.value;
+    // Ends the old one's stream, and `pumpTranscripts` moves on to the new one.
+    await this.safely("close the replaced transcriber", () => previous.close());
   }
 
   private async onTranscriptEvent(event: TranscriptEvent): Promise<void> {
@@ -1781,6 +1879,9 @@ class Session {
 
         case "switch_language":
           this.language = outcome.language;
+          // Before the reply that follows is spoken, so it is said in the new voice.
+          // eslint-disable-next-line no-await-in-loop -- tools act on the call in order
+          await this.followLanguage(outcome.language);
           this.history.push({
             role: "tool",
             toolCallId: call.id,

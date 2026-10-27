@@ -138,6 +138,13 @@ export class AgentVoice {
 
   private bargeIn: BargeInState = initialBargeInState();
   private synthesizer: SynthesizerSession | null = null;
+  /** Whether text sent to `synthesizer` has not yet come back as a finished utterance. */
+  private isSynthesizing = false;
+  /**
+   * A session `replace` took over from while it was still speaking. It finishes what it
+   * was given, and is closed when it does, or at once on an interruption.
+   */
+  private retiring: SynthesizerSession | null = null;
 
   private turn: Turn = { generation: 0, controller: new AbortController() };
   /**
@@ -205,6 +212,37 @@ export class AgentVoice {
     void this.pump();
   }
 
+  /**
+   * Speaks with `next` from now on, as when the caller switched language and the voice
+   * was opened again in theirs.
+   *
+   * The session it replaces finishes the line it was given first, such as "sure, let's
+   * speak English", rather than being cut off mid-word, and is closed once it has.
+   */
+  replace(next: SynthesizerSession): void {
+    const previous = this.synthesizer;
+    const wasSynthesizing = this.isSynthesizing;
+    this.synthesizer = next;
+    this.isSynthesizing = false;
+    void this.pump();
+    if (previous === null) return;
+    if (!wasSynthesizing) {
+      void this.params.safely("close the replaced synthesizer", () => previous.close());
+      return;
+    }
+    // One left over from a switch moments ago is closed now, to make room.
+    void this.retire();
+    this.retiring = previous;
+  }
+
+  /** Closes a session `replace` left finishing its line, if there is one. */
+  private async retire(): Promise<void> {
+    const retiring = this.retiring;
+    this.retiring = null;
+    if (retiring === null) return;
+    await this.params.safely("close the replaced synthesizer", () => retiring.close());
+  }
+
   /** Starts a new turn, invalidating anything still in flight from the last one. */
   beginTurn(): VoiceTurn {
     this.turn.controller.abort();
@@ -221,6 +259,7 @@ export class AgentVoice {
       },
       speak: (text) => {
         this.synthesizedCharacters += text.length;
+        this.isSynthesizing = true;
         return this.params.safely("send text to the synthesizer", async () => {
           await this.synthesizer?.speak(text);
         });
@@ -279,6 +318,7 @@ export class AgentVoice {
     if (text.trim() === "" || this.synthesizer === null) return;
 
     this.synthesizedCharacters += text.length;
+    this.isSynthesizing = true;
     this.beginSpeaking(kind);
     await this.params.safely("speak", async () => {
       await this.synthesizer?.speak(text);
@@ -412,6 +452,7 @@ export class AgentVoice {
   async close(): Promise<void> {
     this.turn.controller.abort();
     for (const waiter of this.firstAudioWaiters) waiter.settle();
+    await this.retire();
     await this.params.safely("close the synthesizer", async () => {
       await this.synthesizer?.close();
     });
@@ -435,6 +476,9 @@ export class AgentVoice {
     this.isAwaitingAudio = false;
     this.playbackEndsAtMs = this.params.now();
     this.params.onInterrupted?.();
+    // A replaced voice still finishing its line would otherwise go on producing audio
+    // that the next utterance, once it turns forwarding back on, would play.
+    void this.retire();
 
     for (const effect of effects) {
       switch (effect) {
@@ -549,6 +593,11 @@ export class AgentVoice {
           await this.params.safely("mark the end of an utterance", () =>
             this.params.media.mark(name),
           );
+          if (synthesizer === this.synthesizer) this.isSynthesizing = false;
+          if (synthesizer === this.retiring) {
+            await this.retire();
+            break;
+          }
           continue;
         }
 

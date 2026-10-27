@@ -77,6 +77,7 @@ function makeVoice(config: Partial<BargeInConfig> = {}) {
     },
     events: synthesis,
     close: async () => {
+      log.push("close");
       synthesis.close();
     },
   };
@@ -171,6 +172,55 @@ test("a turn's audio reaches the carrier and is marked when the utterance ends",
   await settled();
 
   assert.deepEqual(log, ["speak:Hello.", "flush", "write", "mark:utterance-1"]);
+  await voice.close();
+});
+
+/** A second voice session, as one opened again in a new language. */
+function nextSession(log: string[]) {
+  const synthesis = channel<SynthesisEvent>();
+  const session: SynthesizerSession = {
+    speak: async (text) => {
+      log.push(`next speak:${text}`);
+    },
+    flush: async () => {},
+    cancel: async () => {},
+    events: synthesis,
+    close: async () => {
+      log.push("next close");
+      synthesis.close();
+    },
+  };
+  return { session, synthesis };
+}
+
+test("a replaced voice finishes its line before it is closed, and the new one speaks", async () => {
+  const { voice, log, synthesis, settled } = makeVoice();
+  const turn = voice.beginTurn();
+  turn.startSpeaking();
+  await turn.speak("Sure, English.");
+  await turn.finish();
+
+  const next = nextSession(log);
+  voice.replace(next.session);
+  // The old session's line is still on its way, and still reaches the caller.
+  synthesis.push(audio);
+  synthesis.push(done);
+  await settled();
+  assert.deepEqual(log, ["speak:Sure, English.", "flush", "write", "mark:utterance-1", "close"]);
+
+  await voice.say("Tuesday at ten.", "speaking");
+  next.synthesis.push(audio);
+  await settled();
+  assert.deepEqual(log.slice(5), ["next speak:Tuesday at ten.", "write"]);
+  await voice.close();
+  assert.equal(log.at(-1), "next close");
+});
+
+test("an idle voice that is replaced is closed at once", async () => {
+  const { voice, log } = makeVoice();
+  voice.replace(nextSession(log).session);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(log, ["close"]);
   await voice.close();
 });
 

@@ -148,13 +148,15 @@ function fakeCall(params: {
   /** The open transcriber's events. Replaced on each open, as a real reconnect is. */
   let transcripts = channel<TranscriptEvent>();
   let transcriberOpens = 0;
-  const synthesis = channel<SynthesisEvent>();
+  /** The open voice's events. Replaced on each open, as a voice reopened in a new language is. */
+  let synthesis = channel<SynthesisEvent>();
 
   /** What happened on the call, in order, so a test can assert sequence. */
   const timeline: string[] = [];
   const requests: ModelRequest[] = [];
   const transfers: TransferRequest[] = [];
   const synthesizerLanguages: (string | undefined)[] = [];
+  const transcriberLanguages: (string | undefined)[] = [];
   let hangups = 0;
   let audioWrites = 0;
   let transcriberOpened = false;
@@ -227,8 +229,9 @@ function fakeCall(params: {
         credentials: {},
         adapter: {
           providerId: "deepgram",
-          open: async () => {
+          open: async ({ config: listening }) => {
             await params.openGate;
+            transcriberLanguages.push(listening.language);
             transcriberOpened = true;
             if (transcriberOpens > 0) transcripts = channel<TranscriptEvent>();
             transcriberOpens += 1;
@@ -251,6 +254,8 @@ function fakeCall(params: {
           open: async ({ language }) => {
             await params.openGate;
             synthesizerLanguages.push(language);
+            const events = channel<SynthesisEvent>();
+            synthesis = events;
             return ok({
               speak: async (text: string) => {
                 timeline.push(`say: ${text}`);
@@ -259,7 +264,7 @@ function fakeCall(params: {
               flush: async () => {
                 if (!hasPendingText) return;
                 hasPendingText = false;
-                synthesis.push({
+                events.push({
                   type: "audio",
                   chunk: {
                     data: new Uint8Array(params.replyAudioBytes ?? 160),
@@ -268,14 +273,14 @@ function fakeCall(params: {
                     timestampMs: 0,
                   },
                 });
-                synthesis.push({ type: "done", characterCount: 0 });
+                events.push({ type: "done", characterCount: 0 });
               },
               cancel: async () => {
                 cancels += 1;
                 hasPendingText = false;
               },
-              events: synthesis,
-              close: async () => synthesis.close(),
+              events,
+              close: async () => events.close(),
             });
           },
         },
@@ -311,6 +316,7 @@ function fakeCall(params: {
     requests,
     transfers,
     synthesizerLanguages,
+    transcriberLanguages,
     hangups: () => hangups,
     audioWrites: () => audioWrites,
     transcriberOpened: () => transcriberOpened,
@@ -1325,6 +1331,53 @@ test("the answer after a tool call is in history, so the model knows it answered
       { role: "user", content: "Theek hai" },
     ],
   );
+  call.endStream();
+  await call.outcome;
+});
+
+test("a language switch opens the voice and the transcriber again in the new language", async () => {
+  // Before, only the model's instructions changed: the voice read English in the Hindi
+  // voice it opened with, and the transcriber went on listening for Hindi.
+  const base = withConversation({ allowModelHangup: false });
+  const call = fakeCall({
+    config: {
+      ...base,
+      primaryLanguage: "hi-IN",
+      additionalLanguages: ["en-IN"],
+      transcriber: { ...base.transcriber, language: "hi-IN", languageHints: ["hi-IN"] },
+    },
+    replies: [
+      [toolCall("switch_language", { language: "en-IN" }), done],
+      [
+        { type: "text_delta", text: "Sure, let's speak English." },
+        { type: "done", reason: "stop" },
+      ],
+      [
+        { type: "text_delta", text: "Tuesday at ten is free." },
+        { type: "done", reason: "stop" },
+      ],
+      // A second switch to the language already in use opens nothing again.
+      [toolCall("switch_language", { language: "en-IN" }), done],
+      okReply,
+    ],
+  });
+
+  call.say("Can we speak English?");
+  await until(() => call.timeline.includes("say: Sure, let's speak English."), "the reply");
+  await call.settled();
+  assert.deepEqual(call.synthesizerLanguages, ["hi-IN", "en-IN"]);
+  assert.deepEqual(call.transcriberLanguages, ["hi-IN", "en-IN"]);
+
+  // The caller is heard through the new transcriber, and answered in the new voice.
+  call.say("Is Tuesday free?");
+  await until(() => call.timeline.includes("say: Tuesday at ten is free."), "the next answer");
+  assert.equal(call.transcriberOpens(), 2, "a switch is not counted as a dropped transcriber");
+
+  call.say("English please");
+  await until(() => call.requests.length === 5, "the repeated switch");
+  await call.settled();
+  assert.deepEqual(call.synthesizerLanguages, ["hi-IN", "en-IN"]);
+  assert.deepEqual(call.transcriberLanguages, ["hi-IN", "en-IN"]);
   call.endStream();
   await call.outcome;
 });

@@ -3,7 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft01Icon, PlugSocketIcon, PlusSignIcon } from "@hugeicons/core-free-icons";
-import { mcpDirectory, type McpDirectoryEntry } from "@voxai/core";
+import {
+  directoryKeyValue,
+  directoryServerUrl,
+  mcpDirectory,
+  mcpDirectoryCategories,
+  type McpDirectoryEntry,
+} from "@voxai/core";
 import {
   ActionTile,
   Badge,
@@ -40,6 +46,10 @@ import type { FieldErrors } from "../lib/action-result";
  * for that app's client ID and secret, with the redirect URL the app must allow. A server
  * not in the directory that turns out to need one gets the same fields after the first
  * attempt says so.
+ *
+ * A directory server that takes a key asks for the key alone: the entry knows its header
+ * and whether it follows `Bearer `. One on the workspace's own subdomain asks for that
+ * subdomain, and one whose URL each workspace generates asks for the URL.
  */
 
 export type AddMcpServerDialogProps = {
@@ -58,6 +68,9 @@ export type AddMcpServerDialogProps = {
    */
   triggerVariant?: "primary" | "secondary" | "tile";
 };
+
+/** Widened from the literal tuple, so optional fields read as optional. */
+const directoryEntries: readonly McpDirectoryEntry[] = mcpDirectory;
 
 type Step =
   | { readonly kind: "pick" }
@@ -107,6 +120,10 @@ export function AddMcpServerDialog({
   const [clientSecret, setClientSecret] = useState("");
   const [authHeaderName, setAuthHeaderName] = useState("Authorization");
   const [authValue, setAuthValue] = useState("");
+  /** A directory server's subdomain, or its pasted URL, as typed. */
+  const [account, setAccount] = useState("");
+  /** A directory server's key, without the header name or `Bearer ` it is sent with. */
+  const [key, setKey] = useState("");
   const [needsClient, setNeedsClient] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -120,6 +137,8 @@ export function AddMcpServerDialog({
     setClientSecret("");
     setAuthHeaderName("Authorization");
     setAuthValue("");
+    setAccount("");
+    setKey("");
     setNeedsClient(false);
     setError(null);
     setFieldErrors({});
@@ -128,7 +147,9 @@ export function AddMcpServerDialog({
   function choose(entry: McpDirectoryEntry | null): void {
     setStep({ kind: "details", entry });
     setName(entry?.name ?? "");
-    setUrl(entry?.url ?? "");
+    setUrl("");
+    setAccount("");
+    setKey("");
     setNeedsClient(false);
     setError(null);
     setFieldErrors({});
@@ -137,12 +158,24 @@ export function AddMcpServerDialog({
   function handleConnect(): void {
     setError(null);
     setFieldErrors({});
+    const chosen = step.kind === "details" ? step.entry : null;
+    const serverUrl = chosen === null ? url : directoryServerUrl(chosen, account);
+    if (serverUrl === null) {
+      const message =
+        chosen?.account === undefined
+          ? "Paste the server's full URL."
+          : `Enter just the ${chosen.account.label.toLowerCase()}, such as ${chosen.account.placeholder}.`;
+      setFieldErrors({ url: message });
+      setError(message);
+      return;
+    }
+    const directoryKey = chosen?.key;
     startTransition(async () => {
       const result = await addMcpServer({
         name,
-        url,
-        authHeaderName,
-        authValue,
+        url: serverUrl,
+        authHeaderName: directoryKey === undefined ? authHeaderName : directoryKey.header,
+        authValue: directoryKey === undefined ? authValue : directoryKeyValue(directoryKey, key),
         clientId,
         clientSecret,
         popup,
@@ -189,6 +222,8 @@ export function AddMcpServerDialog({
   const entry = step.kind === "details" ? step.entry : null;
   const asksForClient = entry?.signIn === "oauth_app" || needsClient;
   const isCustom = step.kind === "details" && entry === null;
+  const asksForAccount = entry?.account !== undefined || entry?.pastedUrl !== undefined;
+  const signsIn = entry?.signIn === "oauth" || entry?.signIn === "oauth_app";
 
   const footer =
     step.kind === "pick" ? (
@@ -214,12 +249,18 @@ export function AddMcpServerDialog({
           loading={isPending || isWaitingForPopup}
           disabled={
             name.trim() === "" ||
-            url.trim() === "" ||
+            (isCustom && url.trim() === "") ||
+            (asksForAccount && account.trim() === "") ||
+            (entry?.key !== undefined && key.trim() === "") ||
             (asksForClient && (clientId.trim() === "" || clientSecret.trim() === ""))
           }
           onClick={handleConnect}
         >
-          {entry === null ? "Connect" : `Sign in to ${entry.name}`}
+          {entry === null
+            ? "Connect"
+            : signsIn
+              ? `Sign in to ${entry.name}`
+              : `Connect ${entry.name}`}
         </Button>
       </>
     );
@@ -258,32 +299,45 @@ export function AddMcpServerDialog({
         footer={footer}
       >
         {step.kind === "pick" ? (
-          <Stack gap="md">
-            <Row gap="xs" align="stretch" className="grid grid-cols-1 sm:grid-cols-2">
-              {mcpDirectory.map((candidate) => (
-                <TriggerButton
-                  key={candidate.id}
-                  label={`Connect ${candidate.name}`}
-                  onClick={() => choose(candidate)}
-                >
-                  <Stack gap="xs" className="min-w-0">
-                    <Row gap="sm" align="center">
-                      <Text as="span" size="sm" weight="medium">
-                        {candidate.name}
-                      </Text>
-                      {candidate.signIn === "oauth_app" ? (
-                        <Badge size="sm" tone="neutral">
-                          Needs an app
-                        </Badge>
-                      ) : null}
-                    </Row>
-                    <Text as="span" size="xs" tone="muted">
-                      {candidate.description}
-                    </Text>
-                  </Stack>
-                </TriggerButton>
-              ))}
-            </Row>
+          <Stack gap="lg">
+            {mcpDirectoryCategories.map((category) => (
+              <Stack key={category.id} gap="xs">
+                <Text as="p" size="xs" weight="medium" tone="muted">
+                  {category.label}
+                </Text>
+                <Row gap="xs" align="stretch" className="grid grid-cols-1 sm:grid-cols-2">
+                  {directoryEntries
+                    .filter((candidate) => candidate.category === category.id)
+                    .map((candidate) => (
+                      <TriggerButton
+                        key={candidate.id}
+                        label={`Connect ${candidate.name}`}
+                        onClick={() => choose(candidate)}
+                      >
+                        <Stack gap="xs" className="min-w-0">
+                          <Row gap="sm" align="center">
+                            <Text as="span" size="sm" weight="medium">
+                              {candidate.name}
+                            </Text>
+                            {candidate.signIn === "oauth_app" ? (
+                              <Badge size="sm" tone="neutral">
+                                Needs an app
+                              </Badge>
+                            ) : candidate.signIn === "api_key" ? (
+                              <Badge size="sm" tone="neutral">
+                                API key
+                              </Badge>
+                            ) : null}
+                          </Row>
+                          <Text as="span" size="xs" tone="muted">
+                            {candidate.description}
+                          </Text>
+                        </Stack>
+                      </TriggerButton>
+                    ))}
+                </Row>
+              </Stack>
+            ))}
             <Row>
               <Button variant="secondary" size="sm" onClick={() => choose(null)}>
                 Another server, by URL
@@ -339,6 +393,68 @@ export function AddMcpServerDialog({
                 )}
               </Field>
             ) : null}
+
+            {entry?.setup === undefined || asksForClient ? null : (
+              <Text size="sm" tone="muted">
+                {entry.setup.instructions}{" "}
+                <ExternalLink href={entry.setup.docsUrl}>How to set it up</ExternalLink>
+              </Text>
+            )}
+
+            {entry?.account === undefined ? null : (
+              <Field
+                label={entry.account.label}
+                hint={entry.account.hint}
+                required
+                error={fieldErrors["url"]}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    autoComplete="off"
+                    placeholder={entry.account?.placeholder}
+                    value={account}
+                    onChange={(event) => setAccount(event.target.value)}
+                  />
+                )}
+              </Field>
+            )}
+
+            {entry?.pastedUrl === undefined ? null : (
+              <Field
+                label={entry.pastedUrl.label}
+                hint={entry.pastedUrl.hint}
+                required
+                error={fieldErrors["url"]}
+              >
+                {(control) => (
+                  <PasswordInput
+                    {...control}
+                    autoComplete="off"
+                    value={account}
+                    onChange={(event) => setAccount(event.target.value)}
+                  />
+                )}
+              </Field>
+            )}
+
+            {entry?.key === undefined ? null : (
+              <Field
+                label={entry.key.label}
+                hint="Stored encrypted."
+                required
+                error={fieldErrors["authValue"]}
+              >
+                {(control) => (
+                  <PasswordInput
+                    {...control}
+                    autoComplete="off"
+                    value={key}
+                    onChange={(event) => setKey(event.target.value)}
+                  />
+                )}
+              </Field>
+            )}
 
             {asksForClient ? (
               <Stack gap="md">

@@ -31,6 +31,16 @@ import { canAdminister, requireWorkspace } from "../../../lib/session";
 export const metadata: Metadata = { title: "Tools and apps" };
 
 /**
+ * A server's URL without its query string, as the page shows it. Some servers (Zoho)
+ * carry their key in the query, and the page is seen by every member, not only admins.
+ */
+function withoutQuery(url: string): string {
+  if (!URL.canParse(url)) return url;
+  const parsed = new URL(url);
+  return `${parsed.origin}${parsed.pathname}`;
+}
+
+/**
  * What agents can reach beyond their own prompt: custom tools, web search, and the
  * workspace's MCP servers.
  *
@@ -235,7 +245,7 @@ export default async function ToolsPage() {
                   key={server.id}
                   id={server.id}
                   name={server.name}
-                  url={server.url}
+                  url={withoutQuery(server.url)}
                   authKind={server.authKind}
                   authDisplayHint={server.authDisplayHint}
                   tools={server.tools}

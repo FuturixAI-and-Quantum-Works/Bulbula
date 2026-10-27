@@ -1,4 +1,4 @@
-import { searchProviders, type AgentConfig } from "@voxai/core";
+import { searchProviders, type AgentConfig, type CalendarSchedule } from "@voxai/core";
 import { getCredential, getMcpServersForCall, type McpServerForCall } from "@voxai/db";
 import {
   calendarFor,
@@ -23,10 +23,12 @@ import type { ResolvedProvider } from "./providers.js";
  * found.
  */
 
-/** The agent's calendar with its key, and the event type and time zone it books in. */
+/** The agent's calendar with its key, and the event type, time zone and hours it books in. */
 export type CallCalendar = ResolvedProvider<CalendarAdapter> & {
   readonly eventTypeId: string;
   readonly timeZone: string;
+  /** Visit length and opening hours, for a calendar with no booking pages (Google). */
+  readonly schedule: CalendarSchedule | undefined;
 };
 
 export type ToolSources = {
@@ -63,6 +65,7 @@ async function loadCalendar(params: {
     credentials: credentials.value,
     eventTypeId: calendar.eventTypeId,
     timeZone: calendar.timeZone,
+    schedule: calendar.schedule,
   };
 }
 

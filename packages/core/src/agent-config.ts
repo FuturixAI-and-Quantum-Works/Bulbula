@@ -395,11 +395,52 @@ export function isMcpToolAllowed(
 
 // ------------------------------------------------------------------ calendar
 
+const clockTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time such as 09:30.");
+
+/**
+ * When appointments can be booked, for a calendar that has no booking pages of its own.
+ *
+ * Cal.com and Calendly hold their own hours and lengths in each event type. A Google
+ * calendar is only a list of events, so the agent needs to be told how long a visit is and
+ * when the clinic is open; free times are those hours minus whatever is already in the
+ * calendar. One set of sessions applies to every chosen day, which covers a clinic open
+ * 10 to 1 and 5 to 8 from Monday to Saturday.
+ */
+export const calendarScheduleSchema = z.object({
+  /** How long one appointment is, and so how far apart free times are. */
+  slotMinutes: z.number().int().min(5).max(480),
+  /** The days it is open, 0 for Sunday to 6 for Saturday. */
+  days: z
+    .array(z.number().int().min(0).max(6))
+    .min(1, "Choose at least one day.")
+    .max(7),
+  /** The sessions it is open each of those days, in the calendar's time zone. */
+  windows: z
+    .array(
+      z
+        .object({ start: clockTimeSchema, end: clockTimeSchema })
+        .refine((window) => window.start < window.end, "A session must end after it starts."),
+    )
+    .min(1, "Add the hours you are open.")
+    .max(4),
+});
+
+export type CalendarSchedule = z.infer<typeof calendarScheduleSchema>;
+
+/** What a new Google calendar starts with: half-hour visits, Monday to Saturday, 10 to 7. */
+export const defaultCalendarSchedule: CalendarSchedule = {
+  slotMinutes: 30,
+  days: [1, 2, 3, 4, 5, 6],
+  windows: [{ start: "10:00", end: "19:00" }],
+};
+
 export const calendarConfigSchema = z.object({
   provider: calendarProviderIdSchema,
   /**
-   * The event type to book: Cal.com's numeric id as text, or Calendly's event type URI.
-   * Text for both, so one field serves either provider.
+   * The event type to book: Cal.com's numeric id as text, Calendly's event type URI, or
+   * the Google calendar's id. Text for all, so one field serves every provider.
    */
   eventTypeId: z.string().trim().min(1, "Choose the appointment type to book.").max(500),
   /** Its name, stored so the dashboard can show it without asking the provider. */
@@ -421,6 +462,11 @@ export const calendarConfigSchema = z.object({
         return false;
       }
     }, "Choose a time zone such as Asia/Kolkata."),
+  /**
+   * Visit length and opening hours, for a calendar with no booking pages of its own
+   * (Google). Ignored by Cal.com and Calendly, whose event types carry both.
+   */
+  schedule: calendarScheduleSchema.optional(),
 });
 
 export type CalendarConfig = z.infer<typeof calendarConfigSchema>;

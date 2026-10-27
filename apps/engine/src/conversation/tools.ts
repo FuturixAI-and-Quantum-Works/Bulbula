@@ -199,7 +199,8 @@ export type ToolRuntime = {
 /** Who a booking is for. The calendar's time zone is added where the calendar is bound. */
 export type BookingAttendee = {
   readonly name: string;
-  readonly email: string;
+  /** Absent when the caller gave none; a calendar that needs one says so. */
+  readonly email?: string;
   readonly phone?: string;
 };
 
@@ -657,10 +658,8 @@ async function executeCalendarTool(params: {
   if (!booking.ok) {
     return failedLookup({ tool, toolArguments, durationMs: 0, reason: booking.reason });
   }
-  const attendee: BookingAttendeeDraft = {
-    name: booking.value.name,
-    email: booking.value.email,
-  };
+  const attendee: BookingAttendeeDraft = { name: booking.value.name };
+  if (booking.value.email !== undefined) attendee.email = booking.value.email;
   if (booking.value.phone !== undefined) attendee.phone = booking.value.phone;
   const request: Parameters<NonNullable<ToolRuntime["calendar"]>["book"]>[0] =
     booking.value.notes === undefined
@@ -683,8 +682,10 @@ async function executeCalendarTool(params: {
     return failedLookup({ tool, toolArguments, durationMs, reason: booked.error.message });
 
   const content =
-    `Booked for ${spokenTime(booked.value.start, calendar.timeZone)} (${calendar.timeZone}). ` +
-    `A confirmation goes to ${booking.value.email}.` +
+    `Booked for ${spokenTime(booked.value.start, calendar.timeZone)} (${calendar.timeZone}).` +
+    (booking.value.email === undefined
+      ? ""
+      : ` A confirmation goes to ${booking.value.email}.`) +
     (booked.value.link === undefined ? "" : ` Meeting link: ${booked.value.link}`);
   return {
     invocation: invocationFor({ toolName: tool.name, toolArguments, durationMs, result: content }),

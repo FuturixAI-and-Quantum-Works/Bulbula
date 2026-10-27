@@ -46,7 +46,17 @@ export type ConnectionItem = {
   readonly knowledgeBaseCount: number;
   /** What the same key also covers, when it is more than this layer. */
   readonly alsoCovers: readonly ProviderKind[];
+  /**
+   * For a provider connected by signing in (Google Calendar): the route that starts it, or
+   * why it cannot be offered yet. Null for a provider connected with a key form.
+   */
+  readonly signIn: SignInOption | null;
 };
+
+/** How a sign-in provider is connected: a button, or the setup it is waiting on. */
+export type SignInOption =
+  | { readonly kind: "available"; readonly href: string; readonly label: string }
+  | { readonly kind: "unavailable"; readonly reason: string };
 
 /** A provider the catalogue lists but VoxAI cannot run a call on yet. */
 export type ComingSoonItem = {

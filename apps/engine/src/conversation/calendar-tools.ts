@@ -86,7 +86,11 @@ export function availabilityText(
 const bookingArgumentsSchema = z.object({
   start: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "not a valid time"),
   name: z.string().trim().min(1),
-  email: z.string().trim().email(),
+  // Optional, but one given and garbled is asked again rather than dropped: the caller
+  // expects their confirmation to arrive.
+  email: z
+    .union([z.literal("").transform(() => undefined), z.string().trim().email()])
+    .optional(),
   phone: z
     .string()
     .trim()
@@ -101,7 +105,7 @@ export type BookingArguments = z.infer<typeof bookingArgumentsSchema>;
 /**
  * The model's booking arguments, or what is wrong with them, said so the model can ask
  * the caller again. A phone or notes that do not parse are dropped rather than failing the
- * booking: neither is needed to book.
+ * booking: neither is needed to book. An empty email counts as none.
  */
 export function parseBookingArguments(
   args: Readonly<Record<string, JsonValue>>,

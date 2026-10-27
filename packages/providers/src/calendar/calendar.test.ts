@@ -32,7 +32,13 @@ function fakeFetch(respond: (url: string) => Response): Captured[] {
   return captured;
 }
 
-const call = { credentials: { apiKey: "key" }, timeoutMs: 4_000, signal: undefined };
+// Cal.com and Calendly carry their own hours, so neither is given a schedule.
+const call = {
+  credentials: { apiKey: "key" },
+  timeoutMs: 4_000,
+  signal: undefined,
+  schedule: undefined,
+};
 
 test("Cal.com: free times come from /v2/slots with its version header, earliest first", async () => {
   const captured = fakeFetch(() =>
@@ -102,6 +108,25 @@ test("Cal.com: a booking sends a UTC start, the attendee and notes", async () =>
     ok: true,
     value: { start: "2026-10-30T04:30:00.000Z", link: "https://cal.com/video/abc" },
   });
+});
+
+test("Cal.com and Calendly: a booking with no email asks for one, without a request", async () => {
+  const captured = fakeFetch(() => Response.json({}));
+  for (const [adapter, eventTypeId] of [
+    [calComAdapter, "42"],
+    [calendlyAdapter, "https://api.calendly.com/event_types/E1"],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- two adapters, one after the other
+    const booked = await adapter.book({
+      ...call,
+      eventTypeId,
+      start: "2026-10-30T04:30:00Z",
+      attendee: { name: "Priya", timeZone: "Asia/Kolkata" },
+    });
+    assert.equal(booked.ok, false);
+    assert.match(booked.ok ? "" : booked.error.message, /needs the caller's email/);
+  }
+  assert.equal(captured.length, 0);
 });
 
 test("Calendly: event types come from the token's own user", async () => {

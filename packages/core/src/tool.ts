@@ -320,12 +320,16 @@ export const checkAvailabilityToolDefinition: BuiltinToolDefinition = {
  * `start` is one of the times `check_availability` returned, in the ISO form it gave, so
  * the booking is for exactly the slot the caller agreed to. The description asks for a
  * read-back first: a booking is the one tool whose mistake the caller has to undo.
+ *
+ * Email is optional because a clinic booking into its own Google calendar needs a name and
+ * a number, not an address the caller has to spell out. Cal.com and Calendly do need one,
+ * and say so in the result when it is missing, so the model asks then.
  */
 export const bookAppointmentToolDefinition: BuiltinToolDefinition = {
   name: "book_appointment",
   description:
     "Book an appointment at a time check_availability returned. Before using it, read the " +
-    "time, name and email back to the caller and get a yes.",
+    "time and the caller's name back to them and get a yes.",
   parameters: {
     type: "object",
     properties: {
@@ -336,15 +340,19 @@ export const bookAppointmentToolDefinition: BuiltinToolDefinition = {
       name: { type: "string", description: "The caller's full name." },
       email: {
         type: "string",
-        description: "The caller's email, for the confirmation. Spell it back to them first.",
+        description:
+          "The caller's email, if they gave one or the booking asks for it. Spell it back first.",
       },
       phone: {
         type: "string",
         description: "The caller's phone number with country code, if they gave one.",
       },
-      notes: { type: "string", description: "Anything the caller wants the host to know." },
+      notes: {
+        type: "string",
+        description: "What the appointment is for, and anything the caller wants the host to know.",
+      },
     },
-    required: ["start", "name", "email"],
+    required: ["start", "name"],
     additionalProperties: false,
   },
 };

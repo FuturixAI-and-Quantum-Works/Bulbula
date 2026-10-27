@@ -151,6 +151,15 @@ export type {
   CalendarEventType,
 } from "./calendar/types";
 
+/** Signing a workspace in to Google, so its agents can book into Google Calendar. */
+export {
+  GOOGLE_CALENDAR_PROVIDER_ID,
+  exchangeGoogleCode,
+  googleAuthorizationUrl,
+  type GoogleClient,
+  type GoogleGrant,
+} from "./calendar/google-oauth";
+
 /** Web search, for an agent looking something up mid-call. */
 export { webSearchAdapters, webSearchFor } from "./search/registry";
 export type { WebSearchAdapter, WebSearchResult } from "./search/types";

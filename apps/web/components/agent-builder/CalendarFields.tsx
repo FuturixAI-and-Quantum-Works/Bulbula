@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { CalendarConfig } from "@voxai/core";
+import { defaultCalendarSchedule, type CalendarConfig } from "@voxai/core";
 import { Field, HelpText, Select, Stack, TextLink } from "@voxai/ui";
 import {
   listCalendarEventTypes,
   type CalendarEventTypesResult,
 } from "../../app/(dashboard)/agents/calendar-actions";
 import { timezoneOptions } from "../../lib/timezones";
+import { CalendarScheduleFields } from "./CalendarScheduleFields";
 
 /**
  * Which calendar the agent books into, which appointment type, and in what time zone.
@@ -17,7 +18,15 @@ import { timezoneOptions } from "../../lib/timezones";
  * The appointment types are read live from the calendar, so the list matches what Cal.com
  * or Calendly offers today; the chosen type's name is stored too, so the builder can show
  * it before the list arrives.
+ *
+ * Google Calendar has no appointment types: the choice there is which of the account's
+ * calendars to book into, and the visit length and opening hours are set here instead.
  */
+
+/** Whether a calendar needs its hours set here, having no booking pages of its own. */
+function needsSchedule(provider: CalendarConfig["provider"]): boolean {
+  return provider === "google-calendar";
+}
 
 export type CalendarOption = { readonly id: CalendarConfig["provider"]; readonly name: string };
 
@@ -28,7 +37,8 @@ export type CalendarFieldsProps = {
   connected: readonly CalendarOption[];
   /** The zone a new calendar starts in, usually the workspace's own. */
   defaultTimeZone: string;
-  errorFor: (field: "eventTypeId" | "timeZone") => string | undefined;
+  /** A field's error, by its path under the calendar, such as `timeZone` or `schedule.days`. */
+  errorFor: (field: string) => string | undefined;
 };
 
 export function CalendarFields({
@@ -56,7 +66,7 @@ export function CalendarFields({
   if (connected.length === 0 && value === undefined) {
     return (
       <HelpText>
-        Connect Cal.com or Calendly to let the agent book appointments.{" "}
+        Connect Google Calendar, Cal.com or Calendly to let the agent book appointments.{" "}
         <TextLink as={Link} href="/connections">
           Connect a calendar
         </TextLink>
@@ -66,6 +76,7 @@ export function CalendarFields({
 
   const eventTypes = listing?.status === "listed" ? listing.eventTypes : [];
   const isStoredTypeListed = eventTypes.some((type) => type.id === value?.eventTypeId);
+  const isGoogle = value !== undefined && needsSchedule(value.provider);
 
   return (
     <Stack gap="md">
@@ -76,15 +87,18 @@ export function CalendarFields({
             value={value?.provider ?? ""}
             onChange={(event) => {
               const chosen = connected.find((option) => option.id === event.target.value);
-              onChange(
-                chosen === undefined
-                  ? undefined
-                  : {
-                      provider: chosen.id,
-                      eventTypeId: "",
-                      timeZone: value?.timeZone ?? defaultTimeZone,
-                    },
-              );
+              if (chosen === undefined) {
+                onChange(undefined);
+                return;
+              }
+              const next: CalendarConfig = {
+                provider: chosen.id,
+                eventTypeId: "",
+                timeZone: value?.timeZone ?? defaultTimeZone,
+              };
+              // A calendar with no hours of its own starts open on a typical week.
+              if (needsSchedule(chosen.id)) next.schedule = value?.schedule ?? defaultCalendarSchedule;
+              onChange(next);
             }}
           >
             <option value="">None</option>
@@ -100,8 +114,12 @@ export function CalendarFields({
       {value === undefined ? null : (
         <>
           <Field
-            label="Appointment type"
-            hint="What the agent books, such as a 30-minute demo."
+            label={isGoogle ? "Book into" : "Appointment type"}
+            hint={
+              isGoogle
+                ? "The Google calendar visits are added to. Its existing events count as busy."
+                : "What the agent books, such as a 30-minute demo."
+            }
             required
             error={errorFor("eventTypeId")}
           >
@@ -135,7 +153,11 @@ export function CalendarFields({
           </Field>
           {listing?.status === "error" ? <HelpText tone="error">{listing.message}</HelpText> : null}
           {listing?.status === "listed" && eventTypes.length === 0 ? (
-            <HelpText tone="error">This calendar has no active appointment types to book.</HelpText>
+            <HelpText tone="error">
+              {isGoogle
+                ? "This Google account has no calendar it can add events to."
+                : "This calendar has no active appointment types to book."}
+            </HelpText>
           ) : null}
 
           <Field
@@ -158,6 +180,15 @@ export function CalendarFields({
               </Select>
             )}
           </Field>
+
+          {isGoogle ? (
+            <CalendarScheduleFields
+              value={value.schedule ?? defaultCalendarSchedule}
+              onChange={(schedule) => onChange({ ...value, schedule })}
+              timeZone={value.timeZone}
+              errorFor={errorFor}
+            />
+          ) : null}
         </>
       )}
     </Stack>

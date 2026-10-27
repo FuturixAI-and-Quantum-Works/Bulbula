@@ -1,4 +1,5 @@
-import { PageBody, PageHeader, Text } from "@voxai/ui";
+import { cookies } from "next/headers";
+import { Callout, PageBody, PageHeader, Text } from "@voxai/ui";
 import { providerKinds } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
 import { canVerify, verificationUnavailableReason } from "@voxai/providers";
@@ -9,7 +10,14 @@ import {
   otherKindsServedBy,
   runnableIn,
   type ConnectionItem,
+  type SignInOption,
 } from "../lib/connections";
+import {
+  GOOGLE_CALENDAR_OUTCOME_COOKIE,
+  GOOGLE_CALENDAR_SETUP_HINT,
+  googleCalendarClient,
+  parseGoogleCalendarOutcome,
+} from "../lib/google-calendar-sign-in";
 import { getProviderUsage, usageKey } from "../lib/provider-usage";
 
 /**
@@ -47,6 +55,16 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
   ]);
   const byProvider = new Map(credentials.map((credential) => [credential.provider, credential]));
 
+  // Google Calendar is connected by signing in, which needs the operator's OAuth client.
+  const googleSignIn: SignInOption =
+    googleCalendarClient() === null
+      ? { kind: "unavailable", reason: GOOGLE_CALENDAR_SETUP_HINT }
+      : { kind: "available", href: "/api/calendar/google/start", label: "Sign in with Google" };
+  // How the last Google sign-in ended, left by its callback route for a minute.
+  const calendarSignIn = parseGoogleCalendarOutcome(
+    (await cookies()).get(GOOGLE_CALENDAR_OUTCOME_COOKIE)?.value,
+  );
+
   const items: ConnectionItem[] = providerKinds.flatMap((kind) =>
     runnableIn(kind).map((provider): ConnectionItem => {
       const stored = byProvider.get(provider.id);
@@ -66,6 +84,7 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
         agentCount: usage.agentCounts.get(usageKey(kind, provider.id)) ?? 0,
         knowledgeBaseCount: usage.knowledgeBaseCounts.get(usageKey(kind, provider.id)) ?? 0,
         alsoCovers: otherKindsServedBy(kind, provider.id),
+        signIn: provider.signIn === "google" ? googleSignIn : null,
       };
     }),
   );
@@ -76,6 +95,20 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
         title="Connections"
         description="The services your agents run on. Every call needs a language model, speech recognition, a voice and a phone carrier; the rest are optional. Connect each once and every agent can use it."
       />
+
+      {calendarSignIn === null ? null : calendarSignIn.ok ? (
+        <Callout tone="success" title="Google Calendar connected">
+          {calendarSignIn.account === null
+            ? "Agents can now book into it."
+            : `Agents can now book into ${calendarSignIn.account}.`}{" "}
+          Choose the calendar and your opening hours in an agent&apos;s Tools tab, under
+          Appointments.
+        </Callout>
+      ) : (
+        <Callout tone="danger" title="Google Calendar not connected">
+          {calendarSignIn.message}
+        </Callout>
+      )}
 
       <ConnectionsSummary items={items} />
 

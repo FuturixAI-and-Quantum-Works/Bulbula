@@ -29,6 +29,7 @@ import type { CredentialProbe as Probe } from "./probe";
 import { exaCredentialProbe } from "./search/exa";
 import { calComCredentialProbe } from "./calendar/cal-com";
 import { calendlyCredentialProbe } from "./calendar/calendly";
+import { googleCalendarCredentialProbe } from "./calendar/google-calendar";
 import { assemblyCredentialProbe } from "./stt/assembly";
 import { googleSpeechCredentialProbe } from "./stt/google";
 import { exotelCredentialProbe } from "./telephony/exotel";
@@ -143,6 +144,7 @@ const probes = {
   calendar: {
     "cal-com": calComCredentialProbe,
     calendly: calendlyCredentialProbe,
+    "google-calendar": googleCalendarCredentialProbe,
   },
   // Each kind is checked against a record over that kind's runnable ids, so the table is
   // total: a runnable provider with neither a probe nor a stated reason fails typecheck,

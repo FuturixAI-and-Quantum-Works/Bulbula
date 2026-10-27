@@ -2,6 +2,7 @@ import type { RunnableCalendarProviderId } from "@voxai/core";
 import { ownEntry } from "../lookup";
 import { calComAdapter } from "./cal-com";
 import { calendlyAdapter } from "./calendly";
+import { googleCalendarAdapter } from "./google-calendar";
 import type { CalendarAdapter } from "./types";
 
 /**
@@ -13,6 +14,7 @@ import type { CalendarAdapter } from "./types";
 export const calendarAdapters = {
   "cal-com": calComAdapter,
   calendly: calendlyAdapter,
+  "google-calendar": googleCalendarAdapter,
 } satisfies Readonly<Record<RunnableCalendarProviderId, CalendarAdapter>>;
 
 export function calendarFor(providerId: string): CalendarAdapter | undefined {

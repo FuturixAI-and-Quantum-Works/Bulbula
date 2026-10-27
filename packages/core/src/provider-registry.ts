@@ -96,6 +96,12 @@ type ProviderBase = {
    * the typecheck.
    */
   readonly runnable: boolean;
+  /**
+   * Connected by signing in with the provider rather than by pasting a key, as Google
+   * Calendar is. Its `credentials` are then empty: the stored fields are written by the
+   * sign-in, never typed, so the Connections page shows a sign-in button instead of a form.
+   */
+  readonly signIn?: "google";
 };
 
 // ------------------------------------------------------------------- speech
@@ -957,6 +963,15 @@ export const calendarProviders = [
       },
     ],
     docsUrl: "https://calendly.com/integrations/api_webhooks",
+  },
+  {
+    kind: "calendar",
+    id: "google-calendar",
+    name: "Google Calendar",
+    runnable: true,
+    signIn: "google",
+    credentials: [],
+    docsUrl: "https://calendar.google.com",
   },
 ] as const satisfies readonly CalendarProvider[];
 

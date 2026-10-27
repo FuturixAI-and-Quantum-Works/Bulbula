@@ -49,7 +49,19 @@ test("free times read as the caller hears them, with the exact value to book", (
   assert.equal(spokenTime("2026-10-30T04:30:00Z", "Asia/Kolkata"), "Fri, 30 Oct, 10:00 am");
 });
 
-test("a booking needs a future time, a name and a valid email; a bad phone is dropped", () => {
+test("a booking needs no email, and an empty one counts as none", () => {
+  for (const args of [
+    { start: "2026-10-30T04:30:00Z", name: "Ravi", phone: "+918766315644" },
+    { start: "2026-10-30T04:30:00Z", name: "Ravi", phone: "+918766315644", email: "" },
+  ]) {
+    const parsed = parseBookingArguments(args, now);
+    assert.ok(parsed.ok);
+    assert.equal(parsed.value.email, undefined);
+    assert.equal(parsed.value.phone, "+918766315644");
+  }
+});
+
+test("a booking needs a future time, a name and a valid email if any; a bad phone is dropped", () => {
   const ok = parseBookingArguments(
     { start: "2026-10-30T04:30:00Z", name: "Priya", email: "priya@example.com", phone: "98765" },
     now,

@@ -528,6 +528,7 @@ class Session {
             fromDate,
             toDate,
             timeZone: calendar.timeZone,
+            schedule: calendar.schedule,
             timeoutMs,
             signal,
           }),
@@ -535,6 +536,7 @@ class Session {
           const request = {
             credentials: calendar.credentials,
             eventTypeId: calendar.eventTypeId,
+            schedule: calendar.schedule,
             start,
             attendee: { ...attendee, timeZone: calendar.timeZone },
             timeoutMs,

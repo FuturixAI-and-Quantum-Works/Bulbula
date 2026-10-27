@@ -3,7 +3,7 @@
 import { runAction } from "../../../lib/action";
 import type { ActionResult } from "../../../lib/action-result";
 import { cancelScheduledCall, scheduleWorkspaceCall } from "../../../lib/scheduled-calls";
-import { zonedLocalToUtc } from "../../../lib/zoned-time";
+import { zonedLocalToUtc } from "@voxai/core";
 
 /**
  * Placing and cancelling single calls from the dashboard. Thin adapters over

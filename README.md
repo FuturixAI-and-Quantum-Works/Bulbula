@@ -49,7 +49,7 @@ fails at setup.
 | Telephony              | Twilio, Plivo, Vobiz, Exotel, Vonage, Telnyx, Browser call                                                                                                        | SIP trunk          |
 | Knowledge base storage | Cloudflare AI Search, Supermemory, Mem0                                                                                                                           | None               |
 | Web search             | Exa                                                                                                                                                               | None               |
-| Calendar               | Cal.com, Calendly                                                                                                                                                 | None               |
+| Calendar               | Cal.com, Calendly, Google Calendar                                                                                                                                | None               |
 
 <!-- providers:end -->
 

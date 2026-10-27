@@ -4,7 +4,7 @@ import { getDb, schema } from "@voxai/db";
 import { Callout, Card, PageBody, PageHeader } from "@voxai/ui";
 import { PlaceCallForm } from "../../../../components/PlaceCallForm";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
-import { utcToZonedLocal } from "../../../../lib/zoned-time";
+import { utcToZonedLocal } from "@voxai/core";
 
 export const metadata: Metadata = { title: "Place a call" };
 

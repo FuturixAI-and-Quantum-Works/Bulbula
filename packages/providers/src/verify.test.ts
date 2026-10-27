@@ -465,13 +465,21 @@ const markedCredentials: Credentials = {
   baseUrl: "https://llm.example.com/v1",
   connectionId: "1234567890",
   accountId: "0123456789abcdef0123456789abcdef",
+  // Google Calendar's sign-in: the client id is public, the other two are not.
+  clientId: "google-client-id",
+  clientSecret: marker,
+  refreshToken: marker,
 };
 
 /** gRPC probes that never reach `fetch`, and Vonage, whose key must be a PEM. */
 const skippedForUrlCheck = new Set(["stt:google", "tts:google", "telephony:vonage"]);
 
 test("policy: no probe puts a secret in the URL", async (t) => {
-  const sent: RecordedRequest[] = scriptFetch(t, () => ({ json: {} }));
+  // An access token in every reply, for Google Calendar's probe, which mints one before it
+  // reads; every other probe discards the body.
+  const sent: RecordedRequest[] = scriptFetch(t, () => ({
+    json: { access_token: "access-token", expires_in: 3600 },
+  }));
   let probed = 0;
 
   for (const kind of providerKinds) {

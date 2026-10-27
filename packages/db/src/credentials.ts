@@ -265,12 +265,18 @@ export async function putCredential(params: {
   readonly fields: CredentialFields;
   /** Which field's tail to show in the UI. Usually the provider's primary secret. */
   readonly hintField?: string;
+  /**
+   * What to show instead, unmasked, for a connection whose label is not a secret, such as
+   * the Google account a sign-in connected. Null or absent falls back to `hintField`.
+   */
+  readonly displayHint?: string | null;
 }): Promise<Result<{ readonly id: string }>> {
   const encrypted = encryptCredential(params.fields);
   if (!encrypted.ok) return encrypted;
 
   const hintSource = params.hintField === undefined ? undefined : params.fields[params.hintField];
-  const displayHint = hintSource === undefined ? null : credentialHint(hintSource);
+  const displayHint =
+    params.displayHint ?? (hintSource === undefined ? null : credentialHint(hintSource));
 
   const db = getDb();
 

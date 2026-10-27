@@ -3,6 +3,7 @@ import { z } from "zod";
 import { providerFetchJson, requireCredential, type ProviderRequest } from "../http";
 import { probeRequest, type CredentialProbe } from "../probe";
 import { schemaError } from "../sse";
+import { emailNeeded } from "./email-needed";
 import type { CalendarAdapter, CalendarBooking, CalendarEventType } from "./types";
 
 /**
@@ -232,6 +233,9 @@ export const calendlyAdapter: CalendarAdapter = {
       );
     }
 
+    const email = params.attendee.email;
+    if (email === undefined) return err(emailNeeded("Calendly"));
+
     const eventType = await providerFetchJson<unknown>(
       request({
         token: token.value,
@@ -246,7 +250,7 @@ export const calendlyAdapter: CalendarAdapter = {
 
     const invitee: InviteeBody = {
       name: params.attendee.name,
-      email: params.attendee.email,
+      email,
       timezone: params.attendee.timeZone,
     };
     if (params.attendee.phone !== undefined) invitee.text_reminder_number = params.attendee.phone;

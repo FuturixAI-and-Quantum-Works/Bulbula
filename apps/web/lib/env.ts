@@ -40,6 +40,16 @@ const serverSchema = z.object({
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
 
+  /**
+   * The Google OAuth client a workspace signs in with to connect Google Calendar: a web
+   * client in Google Cloud with the Calendar API enabled and
+   * `${APP_URL}/api/calendar/google/callback` as an authorised redirect URI. Separate from
+   * the sign-in pair above so turning on calendars does not turn on Google sign-in. Without
+   * both, Connections says what to set instead of offering the button.
+   */
+  GOOGLE_CALENDAR_CLIENT_ID: z.string().optional(),
+  GOOGLE_CALENDAR_CLIENT_SECRET: z.string().optional(),
+
   /** Where the engine lives, for placing calls and opening a browser call. */
   ENGINE_INTERNAL_URL: z.string().url().default("http://localhost:3001"),
   /**

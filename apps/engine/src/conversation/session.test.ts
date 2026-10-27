@@ -1048,6 +1048,7 @@ test("with a calendar the agent can check free times and book one, in the calend
         credentials: { apiKey: "cal_key" },
         eventTypeId: "42",
         timeZone: "Asia/Kolkata",
+        schedule: undefined,
         adapter: {
           providerId: "cal-com",
           listEventTypes: async () => ok([]),

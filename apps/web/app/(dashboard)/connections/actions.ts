@@ -185,6 +185,14 @@ export async function saveCredential(
           message: `VoxAI cannot run calls on ${resolved.provider.name} yet, so it cannot be connected.`,
         };
       }
+      // Its credential is written by the sign-in alone; a typed one would be a token
+      // nobody issued.
+      if (resolved.provider.signIn !== undefined) {
+        return {
+          status: "error",
+          message: `${resolved.provider.name} is connected by signing in, not with a key.`,
+        };
+      }
 
       const parsedValues = credentialValuesSchema.safeParse(values);
       if (!parsedValues.success) {

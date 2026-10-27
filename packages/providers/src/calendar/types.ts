@@ -1,4 +1,4 @@
-import type { Result } from "@voxai/core";
+import type { CalendarSchedule, Result } from "@voxai/core";
 import type { Credentials } from "../types";
 
 /**
@@ -11,7 +11,7 @@ import type { Credentials } from "../types";
 
 /** Something a caller can book, such as a 30-minute demo. */
 export type CalendarEventType = {
-  /** Cal.com's numeric id as text, or Calendly's event type URI. */
+  /** Cal.com's numeric id as text, Calendly's event type URI, or a Google calendar's id. */
   readonly id: string;
   readonly name: string;
   readonly durationMinutes?: number;
@@ -27,7 +27,8 @@ export type CalendarBooking = {
 
 export type CalendarAttendee = {
   readonly name: string;
-  readonly email: string;
+  /** Absent when the caller gave none. A provider that needs one refuses, saying so. */
+  readonly email?: string;
   /** E.164, where the caller gave one. */
   readonly phone?: string;
   /** IANA zone the booking is made in. */
@@ -52,11 +53,17 @@ export type CalendarAdapter = {
       readonly fromDate: string;
       readonly toDate: string;
       readonly timeZone: string;
+      /**
+       * Visit length and opening hours, for a calendar with no booking pages of its own.
+       * Undefined when the agent set none; Cal.com and Calendly ignore it either way.
+       */
+      readonly schedule: CalendarSchedule | undefined;
     },
   ) => Promise<Result<readonly string[]>>;
   readonly book: (
     params: CallParams & {
       readonly eventTypeId: string;
+      readonly schedule: CalendarSchedule | undefined;
       /** One of the instants `availableTimes` returned. */
       readonly start: string;
       readonly attendee: CalendarAttendee;

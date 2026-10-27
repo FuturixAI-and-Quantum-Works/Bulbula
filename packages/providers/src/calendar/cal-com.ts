@@ -3,6 +3,7 @@ import { z } from "zod";
 import { providerFetchJson, requireCredential, type ProviderRequest } from "../http";
 import { probeRequest, type CredentialProbe } from "../probe";
 import { schemaError } from "../sse";
+import { emailNeeded } from "./email-needed";
 import type { CalendarAdapter, CalendarEventType } from "./types";
 
 /**
@@ -154,9 +155,12 @@ export const calComAdapter: CalendarAdapter = {
       );
     }
 
+    const email = params.attendee.email;
+    if (email === undefined) return err(emailNeeded("Cal.com"));
+
     const attendee: AttendeeBody = {
       name: params.attendee.name,
-      email: params.attendee.email,
+      email,
       timeZone: params.attendee.timeZone,
     };
     if (params.attendee.phone !== undefined) attendee.phoneNumber = params.attendee.phone;

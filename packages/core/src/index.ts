@@ -125,9 +125,12 @@ export {
   type TranscriberConfig,
   agentConfigSchema,
   calendarConfigSchema,
+  calendarScheduleSchema,
+  defaultCalendarSchedule,
   isMcpToolAllowed,
   mcpToolChoiceSchema,
   type CalendarConfig,
+  type CalendarSchedule,
   type McpToolChoice,
   callGuardrailsSchema,
   conversationConfigSchema,
@@ -257,10 +260,6 @@ export {
 } from "./campaign";
 
 /**
- * Checking a model's reading of a finished campaign call against the campaign's brief.
- * Shared because the worker stores what it returns and the dashboard formats it.
- */
-/**
  * What a call used and what it cost at the workspace's rates. Shared because the engine
  * measures the usage and the dashboard prices it.
  */
@@ -277,6 +276,16 @@ export {
   rateKindUnits,
 } from "./call-cost";
 
+/**
+ * A wall-clock time in a named zone as an instant, and back. Shared because the dashboard
+ * schedules calls in the workspace's zone and a calendar lays out a clinic's hours in its own.
+ */
+export { utcToZonedLocal, zonedLocalToUtc } from "./zoned-time";
+
+/**
+ * Checking a model's reading of a finished campaign call against the campaign's brief.
+ * Shared because the worker stores what it returns and the dashboard formats it.
+ */
 export {
   type CallAnalysis,
   coerceCollectedValue,

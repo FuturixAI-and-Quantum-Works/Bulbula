@@ -2,7 +2,18 @@
 
 import { useState } from "react";
 import { Alert01Icon, Link04Icon } from "@hugeicons/core-free-icons";
-import { Button, Callout, Divider, ExternalLink, Icon, Row, Stack, Status, Text } from "@voxai/ui";
+import {
+  Button,
+  ButtonLink,
+  Callout,
+  Divider,
+  ExternalLink,
+  Icon,
+  Row,
+  Stack,
+  Status,
+  Text,
+} from "@voxai/ui";
 import { ConnectionSetupGuide } from "./ConnectionSetupGuide";
 import { ProviderCredentialForm } from "./ProviderCredentialForm";
 import {
@@ -62,7 +73,8 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   const target = { kind: item.kind, provider: item.id } as const;
-  const hasNoFields = item.fields.length === 0;
+  const { signIn } = item;
+  const hasNoFields = item.fields.length === 0 && signIn === null;
   const usage = usageSummary(item);
   const consequence = disconnectConsequence(item);
 
@@ -109,6 +121,33 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
   const detail = capability ?? usage?.text;
   const alsoCovers = item.alsoCovers.map((kind) => layerFor(kind).short.toLowerCase());
 
+  const disconnectControls = item.isConnected ? (
+    <Stack gap="xs">
+      <Row gap="sm" justify="between" align="center">
+        <Text size="xs" tone="subtle">
+          {signIn === null
+            ? "Disconnecting deletes the stored key"
+            : "Disconnecting deletes the stored sign-in"}
+          {consequence === null ? "." : `, and ${consequence}.`}
+        </Text>
+        <Button
+          size="sm"
+          variant="danger"
+          loading={isRemoving}
+          onClick={() => void handleRemove()}
+          className="shrink-0"
+        >
+          Disconnect
+        </Button>
+      </Row>
+      {removeError === null ? null : (
+        <Text size="xs" tone="danger" role="alert">
+          {removeError}
+        </Text>
+      )}
+    </Stack>
+  ) : null;
+
   return (
     <Stack gap="sm" className="px-4 py-3" data-connection={`${item.kind}:${item.id}`}>
       <Row gap="md" justify="between" align="center">
@@ -154,7 +193,14 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
               </Button>
             ) : null}
 
-            {hasNoFields ? null : (
+            {/* A sign-in provider not yet connected goes straight to the provider. */}
+            {signIn?.kind === "available" && !item.isConnected ? (
+              <ButtonLink href={signIn.href} size="sm" variant="secondary">
+                {signIn.label}
+              </ButtonLink>
+            ) : null}
+
+            {hasNoFields || (signIn !== null && !item.isConnected) ? null : (
               <Button
                 size="sm"
                 variant={item.isConnected ? "ghost" : "secondary"}
@@ -220,7 +266,33 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
         </Text>
       ) : null}
 
-      {isEditing && canEdit ? (
+      {signIn?.kind === "unavailable" && !item.isConnected ? (
+        <Text size="xs" tone="subtle">
+          {signIn.reason}
+        </Text>
+      ) : null}
+
+      {isEditing && canEdit && signIn !== null ? (
+        <Stack gap="md" className="pt-1">
+          <Divider subtle />
+          <Row gap="sm" justify="between" align="center">
+            <Text size="xs" tone="muted">
+              {item.displayHint === null
+                ? `Signed in to ${item.name}.`
+                : `Signed in as ${item.displayHint}.`}{" "}
+              Sign in again to switch accounts or to restore access that was removed.
+            </Text>
+            {signIn.kind === "available" ? (
+              <ButtonLink href={signIn.href} size="sm" variant="secondary" className="shrink-0">
+                Sign in again
+              </ButtonLink>
+            ) : null}
+          </Row>
+          {disconnectControls}
+        </Stack>
+      ) : null}
+
+      {isEditing && canEdit && signIn === null ? (
         <Stack gap="md" className="pt-1">
           <Divider subtle />
           <ConnectionSetupGuide providerId={item.id} />
@@ -244,30 +316,7 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
               {item.isConnected ? `Open the ${item.name} console` : "Where to find these values"}
             </ExternalLink>
           )}
-          {item.isConnected ? (
-            <Stack gap="xs">
-              <Row gap="sm" justify="between" align="center">
-                <Text size="xs" tone="subtle">
-                  Disconnecting deletes the stored key
-                  {consequence === null ? "." : `, and ${consequence}.`}
-                </Text>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  loading={isRemoving}
-                  onClick={() => void handleRemove()}
-                  className="shrink-0"
-                >
-                  Disconnect
-                </Button>
-              </Row>
-              {removeError === null ? null : (
-                <Text size="xs" tone="danger" role="alert">
-                  {removeError}
-                </Text>
-              )}
-            </Stack>
-          ) : null}
+          {disconnectControls}
         </Stack>
       ) : null}
     </Stack>

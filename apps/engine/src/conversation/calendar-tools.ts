@@ -83,6 +83,25 @@ export function availabilityText(
   return `Free times, in ${timeZone}:\n${lines.join("\n")}${more}\nOffer the caller two or three of these.`;
 }
 
+const E164 = /^\+[1-9]\d{7,14}$/;
+
+/**
+ * A phone number as E.164, or undefined when it cannot be one.
+ *
+ * Models and carriers both drop the "+": the first booking call passed "8766315644", and
+ * Vobiz reports callers as "918766315644". A number without a country code is taken as
+ * Indian (+91) when it is ten digits starting 6 to 9, alone or after a trunk 0 or 91,
+ * which is how every Indian mobile number is written. Anything else without a "+" is
+ * dropped rather than guessed at.
+ */
+export function normalizePhone(raw: string | null | undefined): string | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const compact = raw.replace(/[\s().-]/g, "").replace(/^00/, "+");
+  if (E164.test(compact)) return compact;
+  const indian = /^(?:0|91)?([6-9]\d{9})$/.exec(compact);
+  return indian?.[1] === undefined ? undefined : `+91${indian[1]}`;
+}
+
 const bookingArgumentsSchema = z.object({
   start: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "not a valid time"),
   name: z.string().trim().min(1),
@@ -91,12 +110,7 @@ const bookingArgumentsSchema = z.object({
   email: z
     .union([z.literal("").transform(() => undefined), z.string().trim().email()])
     .optional(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+[1-9]\d{7,14}$/)
-    .optional()
-    .catch(undefined),
+  phone: z.string().transform(normalizePhone).optional().catch(undefined),
   notes: z.string().trim().max(500).optional().catch(undefined),
 });
 

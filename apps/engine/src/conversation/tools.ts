@@ -180,6 +180,11 @@ export type ToolRuntime = {
   /** The agent's calendar, with its event type and time zone already bound. */
   readonly calendar?: {
     readonly timeZone: string;
+    /**
+     * The number of the person on the other end, kept on a booking whose caller gave no
+     * other. Absent on a browser call.
+     */
+    readonly callerPhone?: string;
     readonly availableTimes: (params: {
       readonly fromDate: string;
       readonly toDate: string;
@@ -660,7 +665,10 @@ async function executeCalendarTool(params: {
   }
   const attendee: BookingAttendeeDraft = { name: booking.value.name };
   if (booking.value.email !== undefined) attendee.email = booking.value.email;
-  if (booking.value.phone !== undefined) attendee.phone = booking.value.phone;
+  // The number they are calling from unless they gave another, so the clinic can always
+  // ring back. The first booking call lost it: the model had passed it without a "+".
+  const phone = booking.value.phone ?? calendar.callerPhone;
+  if (phone !== undefined) attendee.phone = phone;
   const request: Parameters<NonNullable<ToolRuntime["calendar"]>["book"]>[0] =
     booking.value.notes === undefined
       ? {

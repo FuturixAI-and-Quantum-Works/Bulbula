@@ -76,6 +76,33 @@ export function systemPrompt(params: {
 }
 
 /**
+ * Today's date in the agent's time zone.
+ *
+ * A model knows only the year it was trained in. Without this, the first booking call
+ * asked the calendar for dates in 2025, and an agent asked "are you open tomorrow?" has
+ * no way to know which day that is. The date only, not the time: the prompt is rebuilt
+ * every turn, and a line that changed every minute would stop the provider caching it.
+ */
+export function currentDateLine(timeZone: string, now: Date): string {
+  const date = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(now);
+  return `Today is ${date} (${timeZone}). Work out "today", "tomorrow" and weekdays from this date.`;
+}
+
+/**
+ * The time zone the agent's date is told in: its calendar's, then the zone its calls fall
+ * back to, then UTC.
+ */
+export function agentTimeZone(config: AgentConfig): string {
+  return config.calendar?.timeZone ?? config.guardrails?.fallbackTimezone ?? "UTC";
+}
+
+/**
  * A campaign's brief as instructions: the goal, then what to find out.
  *
  * The fields are described rather than listed as a form to read out. A caller asked six

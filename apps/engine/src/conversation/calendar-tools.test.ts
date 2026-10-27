@@ -3,12 +3,30 @@ import { test } from "node:test";
 import {
   availabilityRange,
   availabilityText,
+  normalizePhone,
   parseBookingArguments,
   spokenTime,
   todayIn,
 } from "./calendar-tools.js";
 
 const now = new Date("2026-10-25T20:00:00Z"); // 26 Oct, 01:30 in Kolkata
+
+test("a phone number becomes E.164, with +91 for an Indian number written without it", () => {
+  const cases: readonly (readonly [string | null, string | undefined])[] = [
+    ["+918766315644", "+918766315644"],
+    ["8766315644", "+918766315644"],
+    ["918766315644", "+918766315644"],
+    ["08766315644", "+918766315644"],
+    ["+91 87663-15644", "+918766315644"],
+    ["0044 20 7946 0958", "+442079460958"],
+    ["+14155550199", "+14155550199"],
+    // Ten digits that are no Indian mobile, and a short code: dropped, not guessed at.
+    ["4155550199", undefined],
+    ["98765", undefined],
+    [null, undefined],
+  ];
+  for (const [raw, expected] of cases) assert.equal(normalizePhone(raw), expected, String(raw));
+});
 
 test("today is the calendar's own date, not UTC's", () => {
   assert.equal(todayIn("Asia/Kolkata", now), "2026-10-26");

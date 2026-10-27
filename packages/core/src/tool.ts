@@ -345,7 +345,8 @@ export const bookAppointmentToolDefinition: BuiltinToolDefinition = {
       },
       phone: {
         type: "string",
-        description: "The caller's phone number with country code, if they gave one.",
+        description:
+          "A different phone number the caller asked to be reached on, with country code. Leave it out to keep the number they are calling from.",
       },
       notes: {
         type: "string",

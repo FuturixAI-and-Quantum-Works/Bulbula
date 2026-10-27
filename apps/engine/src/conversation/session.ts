@@ -46,7 +46,9 @@ import {
   type LatencyMarks,
 } from "./latency.js";
 import {
+  agentTimeZone,
   buildMessages,
+  currentDateLine,
   fillVariables,
   spokenPrefix,
   spokenStyleRules,
@@ -54,6 +56,7 @@ import {
   type Exchange,
 } from "./prompt.js";
 import { calendarTools, toolsForCall, webSearchTool, type CallTool } from "./builtin-tools.js";
+import { normalizePhone } from "./calendar-tools.js";
 import type { PreparedAudio } from "./greeting-audio.js";
 import { takeSpeakable, toSpokenText } from "./speech-text.js";
 import { isLookupTool, lookupFiller } from "./lookup-filler.js";
@@ -230,6 +233,11 @@ export type SessionParams = {
   readonly callId: string;
   readonly workspaceId: string;
   readonly direction: "inbound" | "outbound" | "web";
+  /**
+   * The number of the person on the other end: who called in, or who was called. Null on
+   * a browser call. Kept on a booking when the caller gives no other number.
+   */
+  readonly callerNumber?: string | null;
   readonly config: AgentConfig;
   readonly basePrompt: string;
   readonly localizedPrompts: Readonly<Record<string, string>>;
@@ -280,6 +288,8 @@ type EndpointingConfigDraft = {
 };
 type SessionOutcomeDraft = { -readonly [Key in keyof SessionOutcome]: SessionOutcome[Key] };
 type TurnRecordDraft = { -readonly [Key in keyof TurnRecord]: TurnRecord[Key] };
+type CalendarRuntime = NonNullable<ToolRuntime["calendar"]>;
+type CalendarRuntimeDraft = { -readonly [Key in keyof CalendarRuntime]: CalendarRuntime[Key] };
 
 /** One recorded tool invocation, as a turn carries them. */
 type RecordedInvocation = NonNullable<TurnRecord["toolCalls"]>[number];
@@ -519,7 +529,7 @@ class Session {
     if (mcp !== null) runtime.mcp = (call) => mcp.callTool(call);
     const calendar = sources.calendar;
     if (calendar !== null) {
-      runtime.calendar = {
+      const bound: CalendarRuntimeDraft = {
         timeZone: calendar.timeZone,
         availableTimes: ({ fromDate, toDate, timeoutMs, signal }) =>
           calendar.adapter.availableTimes({
@@ -545,6 +555,9 @@ class Session {
           return calendar.adapter.book(notes === undefined ? request : { ...request, notes });
         },
       };
+      const callerPhone = normalizePhone(this.params.callerNumber);
+      if (callerPhone !== undefined) bound.callerPhone = callerPhone;
+      runtime.calendar = bound;
     }
     return runtime;
   }
@@ -1436,7 +1449,7 @@ class Session {
         config,
         variables: this.params.variables,
         campaign: this.params.campaign ?? null,
-      })}`,
+      })}\n\n${currentDateLine(agentTimeZone(config), new Date())}`,
       history: this.history,
     });
 

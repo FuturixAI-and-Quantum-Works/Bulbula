@@ -196,6 +196,8 @@ function fakeCall(params: {
     callId: "call-1",
     workspaceId: "workspace-1",
     direction: "outbound",
+    // As Vobiz reports it, without the "+".
+    callerNumber: "918766315644",
     config: params.config,
     basePrompt: "You are a helpful agent.",
     localizedPrompts: {},
@@ -839,7 +841,11 @@ test("every request opens with the phone-call rules, in the agent's language", a
   const content = system?.role === "system" ? system.content : "";
   assert.match(content, /^You are on a live phone call\./);
   assert.match(content, /Speak Hindi unless the caller speaks another language/);
-  assert.match(content, /You are a helpful agent\.$/, "the agent's own prompt follows");
+  assert.match(
+    content,
+    /You are a helpful agent\.\n\nToday is \w+day, \d{1,2} \w+ \d{4} \(UTC\)\./,
+    "the agent's own prompt follows, then today's date",
+  );
 });
 
 test("the welcome message is in the model's history, so it does not greet twice", async () => {
@@ -1014,7 +1020,10 @@ test("a model that goes straight to a search gets a filler said for it, once", a
 test("with a calendar the agent can check free times and book one, in the calendar's zone", async () => {
   const bookings: unknown[] = [];
   const call = fakeCall({
-    config: withConversation({ allowModelHangup: false }),
+    config: {
+      ...withConversation({ allowModelHangup: false }),
+      calendar: { provider: "cal-com", eventTypeId: "42", timeZone: "Asia/Kolkata" },
+    },
     replies: [
       [toolCall("check_availability", { from_date: "2099-01-05", to_date: "2099-01-05" }), done],
       [
@@ -1084,9 +1093,20 @@ test("with a calendar the agent can check free times and book one, in the calend
     {
       start: "2099-01-05T04:30:00Z",
       eventTypeId: "42",
-      attendee: { name: "Priya", email: "priya@example.com", timeZone: "Asia/Kolkata" },
+      // The number the call reached, kept although the caller gave none.
+      attendee: {
+        name: "Priya",
+        email: "priya@example.com",
+        phone: "+918766315644",
+        timeZone: "Asia/Kolkata",
+      },
     },
   ]);
+  const system = call.requests[0]?.messages[0];
+  assert.match(
+    system?.role === "system" ? system.content : "",
+    /Today is \w+day, \d{1,2} \w+ \d{4} \(Asia\/Kolkata\)\./,
+  );
   const confirmation = call.requests[3]?.messages.findLast((message) => message.role === "tool");
   assert.match(
     confirmation?.role === "tool" ? confirmation.content : "",

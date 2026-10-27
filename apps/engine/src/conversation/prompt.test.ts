@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultAgentConfig, type AgentConfig, type CampaignBrief } from "@voxai/core";
 import {
+  agentTimeZone,
   buildMessages,
   campaignInstructions,
+  currentDateLine,
   fillVariables,
   INTERRUPTED_MARKER,
   spokenPrefix,
@@ -13,6 +15,32 @@ import {
 } from "./prompt.js";
 
 const config: AgentConfig = defaultAgentConfig;
+
+// ------------------------------------------------------------------ today's date
+
+test("the agent is told today's date in its own time zone", () => {
+  // 01:30 on the 26th in Kolkata, still the 25th in UTC.
+  const now = new Date("2026-10-25T20:00:00Z");
+  assert.equal(
+    currentDateLine("Asia/Kolkata", now),
+    'Today is Monday, 26 October 2026 (Asia/Kolkata). Work out "today", "tomorrow" and weekdays from this date.',
+  );
+  assert.match(currentDateLine("UTC", now), /^Today is Sunday, 25 October 2026 \(UTC\)/);
+});
+
+test("the date's time zone is the calendar's, then the calls' fallback, then UTC", () => {
+  assert.equal(agentTimeZone(config), "UTC");
+  const guarded: AgentConfig = {
+    ...config,
+    guardrails: { callStartHour: 9, callEndHour: 21, fallbackTimezone: "Asia/Kolkata", enabled: true },
+  };
+  assert.equal(agentTimeZone(guarded), "Asia/Kolkata");
+  const withCalendar: AgentConfig = {
+    ...guarded,
+    calendar: { provider: "google-calendar", eventTypeId: "primary", timeZone: "Asia/Dubai" },
+  };
+  assert.equal(agentTimeZone(withCalendar), "Asia/Dubai");
+});
 
 // ------------------------------------------------------------------ variables
 

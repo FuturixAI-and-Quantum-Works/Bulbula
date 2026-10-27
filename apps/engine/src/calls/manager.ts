@@ -273,6 +273,12 @@ export class CallManager {
         callId,
         workspaceId: call.workspaceId,
         direction: call.direction,
+        callerNumber:
+          call.direction === "inbound"
+            ? call.fromNumber
+            : call.direction === "outbound"
+              ? call.toNumber
+              : null,
         config: agent.value.config,
         basePrompt: agent.value.systemPrompt,
         localizedPrompts: agent.value.localizedPrompts,

@@ -7,28 +7,28 @@
  * touched, because replacing CREDENTIAL_ENCRYPTION_KEY makes every stored provider
  * key unreadable and replacing BETTER_AUTH_SECRET signs everyone out.
  */
-import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { secretGenerators as generators } from "../docker/secrets.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const examplePath = `${root}.env.example`;
 const envPath = `${root}.env`;
-
-const generators = {
-  BETTER_AUTH_SECRET: () => randomBytes(32).toString("base64url"),
-  // credentials.ts decodes this as standard base64 and requires exactly 32 bytes.
-  CREDENTIAL_ENCRYPTION_KEY: () => randomBytes(32).toString("base64"),
-  ENGINE_INTERNAL_TOKEN: () => randomBytes(32).toString("base64url"),
-  WEBHOOK_SIGNING_SECRET: () => randomBytes(32).toString("base64url"),
-  S3_SECRET_ACCESS_KEY: () => randomBytes(20).toString("hex"),
-};
 
 const created = !existsSync(envPath);
 let text = readFileSync(created ? examplePath : envPath, "utf8");
 
 const filled = [];
 const kept = [];
+
+// Commented out in the example because a Docker install takes them from PUBLIC_URL,
+// but `pnpm dev` runs the engine on its own port and needs each one set.
+const devAddresses = ["APP_URL", "PUBLIC_ENGINE_URL", "WEB_APP_ORIGIN"];
+if (created) {
+  for (const key of devAddresses) {
+    text = text.replace(new RegExp(`^# (${key}=.*)$`, "m"), "$1");
+  }
+}
 
 for (const [key, generate] of Object.entries(generators)) {
   const line = new RegExp(`^${key}=(.*)$`, "m");

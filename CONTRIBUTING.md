@@ -8,12 +8,12 @@ By contributing, you agree that your contribution is licensed under the
 
 ## Set up
 
-You need Node 22 or later, pnpm 11, and Docker with Compose v2.
+You need Node 22 or later, pnpm 11, and Docker with Compose 2.24 or later.
 
 ```sh
 pnpm install
 pnpm setup
-docker compose up -d postgres storage storage-bootstrap
+docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d postgres storage storage-bootstrap
 set -a; . ./.env; set +a
 pnpm db:migrate
 pnpm dev
@@ -22,6 +22,10 @@ pnpm dev
 The web app runs on <http://localhost:3000> and the engine on <http://localhost:3001>. To test
 real calls, give the engine a public URL as described in
 [docs/self-hosting/tunnels.md](./docs/self-hosting/tunnels.md).
+
+`docker/compose.dev.yml` publishes Postgres and MinIO on loopback with the credentials from your
+`.env`. To try your change the way users run it, build the images from your checkout with
+`docker compose up -d --build`; see [docs/self-hosting/docker.md](./docs/self-hosting/docker.md).
 
 ## Conventions
 
@@ -95,11 +99,11 @@ changes.
 Create `packages/providers/src/stt/acme.ts` and export an object that implements the contract
 for its kind in `packages/providers/src/types.ts`:
 
-| Kind           | Contract                                                                                                                                                                                                                                                                                                   |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Speech-to-text | `TranscriberAdapter`: `open()` returns a session with `write`, `finish`, `events`, and `close`.                                                                                                                                                                                                            |
-| Language model | `LlmAdapter`: `generate()` returns an async iterable of `text_delta`, `tool_call`, `done`, and `error` events.                                                                                                                                                                                             |
-| Text-to-speech | `SynthesizerAdapter`: `open()` returns a session with `speak`, `flush`, `cancel`, `events`, and `close`, plus `listVoices()`.                                                                                                                                                                              |
+| Kind           | Contract                                                                                                                                                                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Speech-to-text | `TranscriberAdapter`: `open()` returns a session with `write`, `finish`, `events`, and `close`.                                                                                                                                                                                                              |
+| Language model | `LlmAdapter`: `generate()` returns an async iterable of `text_delta`, `tool_call`, `done`, and `error` events.                                                                                                                                                                                               |
+| Text-to-speech | `SynthesizerAdapter`: `open()` returns a session with `speak`, `flush`, `cancel`, `events`, and `close`, plus `listVoices()`.                                                                                                                                                                                |
 | Telephony      | `TelephonyAdapter` in `telephony/types.ts`: `placeCall`, `endCall`, `transferCall`, `parseWebhook`, `answerIncoming`, `attachMediaSocket`, and optionally `listNumbers` and `setInboundUrl`. Bulbula never buys or releases numbers; these two let the dashboard import a number and point it at the engine. |
 
 Read the comments at the top of `types.ts` first. Streams are async iterables, and a failure in

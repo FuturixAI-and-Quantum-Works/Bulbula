@@ -1,45 +1,104 @@
-# The whole Bulbula stack on one machine: Postgres with pgvector, S3-compatible
-# storage, the web app, the voice engine, the worker that runs background
-# jobs, and the scheduler that enqueues them.
+# The whole Bulbula stack, one service per container: Postgres with pgvector,
+# S3-compatible storage, the dashboard, the voice engine, the worker that runs
+# background jobs, the scheduler that enqueues them, and a proxy that serves the
+# dashboard and the engine on one address.
 #
-#   pnpm setup               # creates .env with generated secrets
-#   docker compose up --build
+#   docker compose up -d
 #
-# Then open http://localhost:3000. Carriers cannot reach the engine until
-# PUBLIC_ENGINE_URL in .env is a public URL; see docs/self-hosting/tunnels.md.
+# Then open http://localhost:3000. No .env and no setup step are needed: the first
+# start generates the secrets into the `secrets` volume and every later start
+# reuses them. To change anything, put it in a .env file next to this one; see
+# .env.example and docs/self-hosting/docker.md.
 #
-# Every app container reads .env. The `environment` blocks below override only
-# the addresses that differ inside the compose network.
+# Images are pulled from GitHub's registry. To build them from this checkout
+# instead, run `docker compose up -d --build`.
+#
+# Carriers cannot reach the engine until PUBLIC_URL is a public https address;
+# see docs/self-hosting/tunnels.md. For a single container instead of this file,
+# see the all-in-one image in the same doc.
+#
+# Needs Docker Compose 2.24 or later, for the optional .env file.
 
+# The project name decides the volume names. Kept from before the rename, so an
+# existing installation keeps its database.
 name: voxai
 
+x-env-file: &env-file
+  env_file:
+    - path: .env
+      required: false
+
+x-images:
+  web: &web-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/aqua-123/bulbula}-web:${BULBULA_VERSION:-latest}
+  engine: &engine-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/aqua-123/bulbula}-engine:${BULBULA_VERSION:-latest}
+  worker: &worker-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/aqua-123/bulbula}-worker:${BULBULA_VERSION:-latest}
+
 x-app: &app
-  env_file: .env
+  <<: *env-file
   restart: unless-stopped
+  volumes:
+    - secrets:/run/bulbula:ro
   depends_on:
     migrate:
       condition: service_completed_successfully
     storage-bootstrap:
       condition: service_completed_successfully
 
+# Addresses inside the compose network. Everything else comes from .env, the
+# generated secrets, or the apps' own defaults.
 x-app-environment: &app-environment
   NODE_ENV: production
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+  # Not DATABASE_URL and S3_ENDPOINT from .env, which point at localhost for
+  # `pnpm dev`. Set BULBULA_DATABASE_URL or BULBULA_S3_ENDPOINT to use your own
+  # database or bucket; see docs/self-hosting/docker.md.
+  #
   # The bundled Postgres has no TLS. Without sslmode=disable the client
   # requests TLS for any host other than localhost and the connection fails.
-  DATABASE_URL: postgresql://voxai:voxai@postgres:5432/voxai?sslmode=disable
+  DATABASE_URL: ${BULBULA_DATABASE_URL:-postgresql://voxai:${POSTGRES_PASSWORD:-voxai}@postgres:5432/voxai?sslmode=disable}
   ENGINE_INTERNAL_URL: http://engine:3001
-  S3_ENDPOINT: http://storage:9000
+  S3_ENDPOINT: ${BULBULA_S3_ENDPOINT:-http://storage:9000}
+  S3_BUCKET: ${S3_BUCKET:-voxai}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-voxai}
+
+x-web-build: &web-build
+  context: .
+  target: web
+  args:
+    APP: web
+
+x-worker-build: &worker-build
+  context: .
+  target: worker
+  args:
+    APP: worker
 
 services:
+  # Generates any missing secrets into the `secrets` volume, and puts the shared
+  # entrypoint and the proxy's Caddyfile beside them for the images that are not
+  # Bulbula's own. Then exits. Safe to rerun: an existing secret is never replaced.
+  init:
+    <<: *env-file
+    image: *web-image
+    build: *web-build
+    user: root
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - node /repo/docker/init-secrets.mjs /run/bulbula/secrets.env --owner 1000:1000
+        && cp /repo/docker/entrypoint.sh /repo/docker/env.sh /repo/docker/Caddyfile /run/bulbula/
+    volumes:
+      - secrets:/run/bulbula
+
   postgres:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
     environment:
       POSTGRES_USER: voxai
-      POSTGRES_PASSWORD: voxai
+      # Fixed by default because it is set once, when the database is created:
+      # changing it later locks the apps out. Only this network can reach it.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voxai}
       POSTGRES_DB: voxai
-    ports:
-      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -50,62 +109,63 @@ services:
 
   # MinIO's own images are no longer published on Docker Hub. pgsty/minio is a
   # community-maintained build of MinIO with the same configuration and API.
+  # Its root credentials are the S3 ones the apps use, set by the shared entrypoint.
   storage:
+    <<: *env-file
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     restart: unless-stopped
+    entrypoint: ["/bin/sh", "/run/bulbula/entrypoint.sh", "minio"]
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?run pnpm setup first}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?run pnpm setup first}
-    ports:
-      - "127.0.0.1:${MINIO_HOST_PORT:-9000}:9000"
-      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-voxai}
     volumes:
+      - secrets:/run/bulbula:ro
       - storage-data:/data
+    depends_on:
+      init:
+        condition: service_completed_successfully
 
-  # Waits for storage, creates the bucket named by S3_BUCKET, then exits. Safe
-  # to rerun.
+  # Waits for storage, creates the bucket, then exits. Safe to rerun.
   storage-bootstrap:
+    <<: *env-file
     image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    entrypoint: ["/bin/sh", "/run/bulbula/entrypoint.sh", "/bin/sh", "-c"]
+    command:
+      - until mc alias set bulbula http://storage:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY";
+        do sleep 1; done && mc mb --ignore-existing "bulbula/$$S3_BUCKET"
+    environment:
+      S3_BUCKET: ${S3_BUCKET:-voxai}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-voxai}
+    volumes:
+      - secrets:/run/bulbula:ro
     depends_on:
       - storage
-    environment:
-      S3_BUCKET: ${S3_BUCKET:?run pnpm setup first}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - until mc alias set voxai http://storage:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY";
-        do sleep 1; done && mc mb --ignore-existing "voxai/$$S3_BUCKET"
 
   # Applies pending migrations, then exits. Every app waits for it.
   #
-  # Its own image name, though it builds the same target as `web`. Two services
-  # that build into one name race when `up --build` builds them in parallel, and
-  # the loser fails with "image already exists". The build cache makes the
-  # second build nearly free. The scheduler and worker below do the same.
+  # Its own image name when built here, though it builds the same target as `web`:
+  # two services that build into one name race when `up --build` builds them in
+  # parallel. Pulled, it is simply the web image.
   migrate:
-    build: &web-build
-      context: .
-      target: web
-      args:
-        APP: web
-    image: voxai-migrate
-    env_file: .env
+    <<: *env-file
+    image: *web-image
+    build: *web-build
     environment: *app-environment
     working_dir: /repo/packages/db
     command: ["node_modules/.bin/drizzle-kit", "migrate"]
+    volumes:
+      - secrets:/run/bulbula:ro
     depends_on:
       postgres:
         condition: service_healthy
+      init:
+        condition: service_completed_successfully
 
   web:
     <<: *app
+    image: *web-image
     build: *web-build
-    image: voxai-web
     environment: *app-environment
-    ports:
-      - "${WEB_HOST_PORT:-3000}:3000"
     healthcheck:
       test:
         [
@@ -120,17 +180,15 @@ services:
 
   engine:
     <<: *app
+    image: *engine-image
     build:
       context: .
       target: engine
       args:
         APP: engine
-    image: voxai-engine
     environment:
       <<: *app-environment
       PORT: 3001
-    ports:
-      - "${ENGINE_HOST_PORT:-3001}:3001"
     # Live calls get time to finish after `docker compose stop`.
     stop_grace_period: 4m
     healthcheck:
@@ -149,12 +207,8 @@ services:
   # whatever else the web app and the scheduler enqueue.
   worker:
     <<: *app
-    build: &worker-build
-      context: .
-      target: worker
-      args:
-        APP: worker
-    image: voxai-worker
+    image: *worker-image
+    build: *worker-build
     environment: *app-environment
     # An in-flight job gets time to finish after `docker compose stop`.
     stop_grace_period: 1m
@@ -163,8 +217,8 @@ services:
   # The tick only enqueues jobs; the worker above runs them.
   scheduler:
     <<: *app
+    image: *worker-image
     build: *worker-build
-    image: voxai-scheduler
     environment: *app-environment
     command:
       [
@@ -173,6 +227,29 @@ services:
         "while true; do node --import tsx dist/scheduler.js; sleep 300; done",
       ]
 
+  # The one published port: the engine's paths to the engine, the rest to the
+  # dashboard. See docker/Caddyfile.
+  proxy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    command:
+      [
+        "caddy",
+        "run",
+        "--config",
+        "/run/bulbula/Caddyfile",
+        "--adapter",
+        "caddyfile",
+      ]
+    ports:
+      - "${BULBULA_PORT:-3000}:80"
+    volumes:
+      - secrets:/run/bulbula:ro
+    depends_on:
+      - web
+      - engine
+
 volumes:
   postgres-data:
   storage-data:
+  secrets:

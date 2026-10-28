@@ -73,6 +73,13 @@ jobs:
       - name: Format check
         run: pnpm prettier --check "**/*.{ts,tsx,md,json,yaml,yml}"
 
+      # The quickstart is this file, so a mistake in it is a broken first run for
+      # everyone who tries Bulbula. The dev overlay is checked merged, as it is used.
+      - name: Verify compose files
+        run: |
+          docker compose config --quiet
+          S3_SECRET_ACCESS_KEY=ci docker compose -f docker-compose.yml -f docker/compose.dev.yml config --quiet
+
       - name: Build
         run: pnpm turbo run build
 

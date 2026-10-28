@@ -89,42 +89,46 @@ interface primitives.
 
 ## Quickstart
 
-You need Docker with Compose v2, Node 22 or later, and pnpm 11.
+All you need is Docker:
 
 ```sh
-git clone https://github.com/Aqua-123/VoxAI.git
-cd VoxAI
-pnpm setup
-docker compose up --build
+docker run -d --name bulbula -p 3000:3000 -v bulbula:/data --stop-timeout 240 ghcr.io/aqua-123/bulbula
 ```
 
-`pnpm setup` creates `.env` from `.env.example` and generates the secrets. It never replaces a
-value that is already set, so it is safe to rerun. Back up `CREDENTIAL_ENCRYPTION_KEY`: without
-it, no stored provider key can be decrypted.
-
-The first build takes a few minutes. Compose starts Postgres and object storage, applies the
-database migrations, creates the storage bucket, and then starts the web app, the engine, the
-worker, and the scheduler. When it is up:
+That one container runs everything: Postgres, storage, the dashboard, the engine, the worker and
+the scheduler. The first start generates the secrets into the `bulbula` volume and creates the
+database; later starts reuse both. When it is up:
 
 1. Open <http://localhost:3000>, create an account, and create a workspace.
 2. In **Connections**, connect one provider of each kind from the "Works today"
    column, for example Deepgram, OpenAI, ElevenLabs, and Twilio.
-3. Create an agent.
-4. Give the engine a public URL so your carrier can reach it. See
+3. Create an agent, and try it from the dashboard with **Talk to agent**.
+4. To take real phone calls, give Bulbula a public https address and set `PUBLIC_URL` to it. See
    [Exposing the engine to carriers](./docs/self-hosting/tunnels.md).
 
-To check the services, run `curl http://localhost:3000/api/health`, which returns
-`{"status":"ok"}`, and `curl http://localhost:3001/health`, which returns
+For production, run one container per service with Docker Compose instead. No setup step either:
+
+```sh
+curl -O https://raw.githubusercontent.com/Aqua-123/VoxAI/main/docker-compose.yml
+docker compose up -d
+```
+
+To check either, run `curl http://localhost:3000/health`, which returns
 `{"status":"ok","activeCalls":0}`.
+
+[Running Bulbula with Docker](./docs/self-hosting/docker.md) covers configuration, using your own
+Postgres or S3 bucket, backups, and updating. Back up `CREDENTIAL_ENCRYPTION_KEY` from the
+generated secrets: without it, no stored provider key can be decrypted.
 
 ### Local development
 
-Run the datastores in Docker and the apps on your machine:
+Run the datastores in Docker and the apps on your machine. You need Node 22 or later and
+pnpm 11:
 
 ```sh
 pnpm install
 pnpm setup
-docker compose up -d postgres storage storage-bootstrap
+docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d postgres storage storage-bootstrap
 set -a; . ./.env; set +a
 pnpm db:migrate
 pnpm dev
@@ -136,12 +140,15 @@ before opening a pull request.
 
 ## Configuration
 
-Every setting is an environment variable, documented in [`.env.example`](./.env.example).
-Compose passes `.env` to every app container and overrides `NODE_ENV`, the engine's `PORT`, and
-the in-network addresses (`DATABASE_URL`, `ENGINE_INTERNAL_URL`, `S3_ENDPOINT`).
+Every setting is an environment variable, documented in [`.env.example`](./.env.example). With
+Docker, none is required: `PUBLIC_URL` sets `APP_URL`, `WEB_APP_ORIGIN` and `PUBLIC_ENGINE_URL`
+together, and the secrets are generated on first start. Compose passes `.env` to every app
+container and overrides `NODE_ENV`, the engine's `PORT`, and the in-network addresses
+(`DATABASE_URL`, `ENGINE_INTERNAL_URL`, `S3_ENDPOINT`).
 
 | Variable                                                                               | Read by             | Required           | Purpose                                                                                                     |
 | -------------------------------------------------------------------------------------- | ------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_URL`                                                                           | Docker images       | no                 | The one public address of a Docker install. Sets the three public origins below unless they are set.        |
 | `DATABASE_URL`                                                                         | web, engine, worker | yes                | Postgres connection string. Add `?sslmode=disable` for a server without TLS on a host other than localhost. |
 | `DATABASE_POOL_MAX`                                                                    | web, engine, worker | no, default 5      | Connections per process.                                                                                    |
 | `APP_URL`                                                                              | web                 | yes                | The dashboard's public origin. Must match the browser's address bar.                                        |

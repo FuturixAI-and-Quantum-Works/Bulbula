@@ -5,13 +5,18 @@ engine and streams call audio to it over a WebSocket. A carrier cannot reach `lo
 until the engine has a public HTTPS URL, no call connects.
 
 This guide covers a tunnel for local work, the settings to change, and the carrier console
-settings for inbound calls. On a server, skip the tunnel: put the engine (port 3001) behind a
-reverse proxy that terminates TLS and passes WebSocket upgrades, then follow the same steps with
-your hostname.
+settings for inbound calls. On a server, skip the tunnel: put Bulbula behind a reverse proxy that
+terminates TLS and passes WebSocket upgrades, then follow the same steps with your hostname.
+
+**Which port.** A Docker install (the all-in-one image or `docker-compose.yml`) serves the
+dashboard and the engine together on port 3000, so the tunnel goes to 3000 and one setting,
+`PUBLIC_URL`, covers both. With `pnpm dev` the engine runs on its own port, 3001, and the setting
+is `PUBLIC_ENGINE_URL`. The examples below use the Docker port; for `pnpm dev`, use 3001 and
+`PUBLIC_ENGINE_URL` instead.
 
 ## What the carrier calls
 
-Every URL is built from `PUBLIC_ENGINE_URL`:
+Every URL is built from `PUBLIC_ENGINE_URL`, which a Docker install takes from `PUBLIC_URL`:
 
 | Route                                       | Used for                                                                    |
 | ------------------------------------------- | --------------------------------------------------------------------------- |
@@ -21,45 +26,49 @@ Every URL is built from `PUBLIC_ENGINE_URL`:
 
 `<carrier>` is `twilio`, `plivo`, or `telnyx`.
 
-## 1. Start a tunnel to port 3001
+## 1. Start a tunnel to port 3000
 
 Use either tool. Both pass WebSocket traffic, which the call audio needs.
 
 ### cloudflared
 
 ```sh
-cloudflared tunnel --url http://localhost:3001
+cloudflared tunnel --url http://localhost:3000
 ```
 
 It prints an address like `https://<words>.trycloudflare.com`. This quick tunnel needs no
 Cloudflare account, and its address changes each time you start it. For an address that stays
 the same, create a named tunnel in your Cloudflare account and route a hostname to
-`http://localhost:3001`.
+`http://localhost:3000`.
 
 ### ngrok
 
 ```sh
-ngrok http 3001
+ngrok http 3000
 ```
 
 It prints a forwarding address like `https://<id>.ngrok-free.app`. A free ngrok account
-includes one static domain. To use it every time, run `ngrok http --url=<your-domain> 3001`.
+includes one static domain. To use it every time, run `ngrok http --url=<your-domain> 3000`.
 
 ## 2. Point Bulbula at the tunnel
 
-Set the tunnel's address in `.env`, with no trailing slash and no path:
+Set the tunnel's address, with no trailing slash and no path. With Docker Compose, in `.env`,
+then apply it:
 
 ```sh
-PUBLIC_ENGINE_URL=https://<id>.ngrok-free.app
+PUBLIC_URL=https://<id>.ngrok-free.app
 ```
-
-Then restart the services that read it. With Docker Compose:
 
 ```sh
-docker compose up -d engine web
+docker compose up -d
 ```
 
-With `pnpm dev`, stop it, export `.env` again (`set -a; . ./.env; set +a`), and restart it.
+With the all-in-one image, start the container again with
+`-e PUBLIC_URL=https://<id>.ngrok-free.app`. Open the dashboard at that address too: sign-in is
+bound to it.
+
+With `pnpm dev`, set `PUBLIC_ENGINE_URL` in `.env`, stop `pnpm dev`, export `.env` again
+(`set -a; . ./.env; set +a`), and restart it.
 
 Check the tunnel from outside your machine:
 

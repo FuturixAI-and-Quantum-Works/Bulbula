@@ -1,0 +1,28 @@
+# The datastores for `pnpm dev`, published on loopback so the apps on your machine
+# can reach them, with their credentials taken from the .env `pnpm setup` wrote:
+#
+#   docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d postgres storage storage-bootstrap
+#
+# The apps themselves run on the host, so the generated-secrets step is left out.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+
+  storage:
+    entrypoint: ["minio"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-voxai}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?run pnpm setup first}
+    volumes: !override
+      - storage-data:/data
+    depends_on: !reset {}
+    ports:
+      - "127.0.0.1:${MINIO_HOST_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
+
+  storage-bootstrap:
+    entrypoint: ["/bin/sh", "-c"]
+    environment:
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?run pnpm setup first}
+    volumes: !reset []

@@ -209,7 +209,9 @@ export function TagInput({
         placeholder={isFull ? undefined : placeholder}
         maxLength={maxTagLength}
         disabled={disabled || isFull}
-        required={required}
+        // The entry field is empty after every commit, so a native `required` on it
+        // would block the form even with chips present. The list is what is required.
+        required={required === true && value.length === 0}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         onChange={(event) => {

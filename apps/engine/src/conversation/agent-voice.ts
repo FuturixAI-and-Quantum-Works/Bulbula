@@ -416,6 +416,11 @@ export class AgentVoice {
     this.params.onFinishedSpeaking?.();
   }
 
+  /** Whether the greeting is still playing to the caller. */
+  isGreeting(): boolean {
+    return this.bargeIn.phase === "welcome";
+  }
+
   /** Whether the caller may still hear the agent: its newest audio has not been echoed. */
   isAudible(): boolean {
     return this.bargeIn.phase !== "idle";

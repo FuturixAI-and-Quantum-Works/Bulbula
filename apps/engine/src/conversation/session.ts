@@ -29,7 +29,7 @@ import {
 import { log, logError } from "../log.js";
 import { appendTurn, type TurnRecord } from "../store/call.js";
 import { AgentVoice, type UtteranceKind, type VoiceTurn } from "./agent-voice.js";
-import { isAcknowledgement } from "./barge-in.js";
+import { isAcknowledgement, isPickupHello } from "./barge-in.js";
 import { toAudioProfile } from "./audio-format.js";
 import {
   initialEndpointingState,
@@ -593,6 +593,20 @@ class Session {
     this.timers.clear();
   }
 
+  /**
+   * Waits `delayMs`, on a timer caller audio does not clear.
+   *
+   * Not one of `this.timers`: every frame of caller audio clears those to restart the
+   * silence watchdog, and carriers send frames all through a call, silence included. A wait
+   * kept there never ended, so the reply behind it was never spoken: on a live call the
+   * caller said «सर» over the agent and heard nothing until they spoke again.
+   */
+  private pause(delayMs: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      setTimeout(resolve, delayMs);
+    });
+  }
+
   async run(): Promise<SessionOutcome> {
     const { params } = this;
 
@@ -788,9 +802,7 @@ class Session {
     if (message.trim() === "") return;
 
     if (conversation.welcomeMessageDelayMs > 0) {
-      await new Promise<void>((resolve) => {
-        this.setTimer(conversation.welcomeMessageDelayMs, resolve);
-      });
+      await this.pause(conversation.welcomeMessageDelayMs);
     }
     if (this.hangup !== null) return;
 
@@ -1242,6 +1254,15 @@ class Session {
   ): Promise<void> {
     if (text.trim() === "") return;
 
+    // The callee's «हेलो» as they pick up, said over the greeting, which already answers it.
+    // Answered as a turn, it got the introduction a second time straight after the first.
+    if (this.voice.isGreeting() && isPickupHello(text)) {
+      log.debug("The caller said hello over the greeting, so it is not answered.", {
+        callId: this.params.callId,
+      });
+      return;
+    }
+
     if (isAcknowledgement(text) && this.voice.remainingPlaybackMs() > ACKNOWLEDGEMENT_TAIL_MS) {
       this.holdAcknowledgement(text);
       return;
@@ -1362,11 +1383,15 @@ class Session {
     // Honour the interruption backoff before speaking again. Zero lets it answer
     // immediately, "which can produce a rapid back-and-forth where both parties keep
     // cutting each other off".
-    const backoff = this.voice.speakDelayMs();
+    // Capped at the configured backoff: the interruption is stamped in caller-audio time,
+    // which runs ahead of the session clock, so the raw delay held every reply after an
+    // interruption by that gap even with no backoff configured.
+    const backoff = Math.min(
+      this.voice.speakDelayMs(),
+      this.params.config.conversation.interruptionBackoffMs,
+    );
     if (backoff > 0) {
-      await new Promise<void>((resolve) => {
-        this.setTimer(backoff, resolve);
-      });
+      await this.pause(backoff);
       if (this.hangup !== null) return;
     }
 
@@ -1973,7 +1998,8 @@ class Session {
 
     let reply: { readonly index: number; audioStartedAtMs: number } | null = null;
     // A reply cut off before the tool entries' words were all heard has nothing to add.
-    const unrecorded = params.inHistoryUpTo === 0 ? heard : heard.slice(params.inHistoryUpTo).trim();
+    const unrecorded =
+      params.inHistoryUpTo === 0 ? heard : heard.slice(params.inHistoryUpTo).trim();
     if (params.inHistoryUpTo === 0 || unrecorded !== "") {
       this.history.push({ role: "agent", text: unrecorded, interrupted: params.interrupted });
       // Only a reply with no tool entries is shortened on a later interruption, because

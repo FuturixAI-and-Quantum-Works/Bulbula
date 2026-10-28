@@ -325,10 +325,10 @@ function fakeCall(params: {
     dropTranscriber() {
       transcripts.close();
     },
-    /** The caller says something and stops talking. */
-    say(text: string) {
-      transcripts.push({ type: "final", text, timestampMs: 0, audioDurationMs: 500 });
-      transcripts.push({ type: "turn_end", timestampMs: 1 });
+    /** The caller says something and stops talking, `atMs` into the caller's audio. */
+    say(text: string, atMs = 0) {
+      transcripts.push({ type: "final", text, timestampMs: atMs, audioDurationMs: 500 });
+      transcripts.push({ type: "turn_end", timestampMs: atMs + 1 });
     },
     /** The carrier closes the media stream. */
     endStream,
@@ -340,6 +340,18 @@ function fakeCall(params: {
       const name = marks.at(-1);
       if (name === undefined) throw new Error("no mark has been written");
       media.push({ type: "mark_reached", name });
+    },
+    /** One 20ms frame of caller audio, as carriers send all through a call, silence included. */
+    callerAudio() {
+      media.push({
+        type: "audio",
+        chunk: {
+          data: new Uint8Array(160),
+          encoding: profile.encoding,
+          sampleRate: profile.sampleRate,
+          timestampMs: 0,
+        },
+      });
     },
     /** The caller starts talking, before the transcriber has any words. */
     callerStartsSpeaking() {
@@ -1324,13 +1336,10 @@ test("the answer after a tool call is in history, so the model knows it answered
   await until(() => call.requests.length === 3, "the next turn");
 
   const history = call.requests[2]?.messages.slice(1) ?? [];
-  assert.deepEqual(
-    history.slice(-2),
-    [
-      { role: "assistant", content: "Ab main Hindi mein baat karungi." },
-      { role: "user", content: "Theek hai" },
-    ],
-  );
+  assert.deepEqual(history.slice(-2), [
+    { role: "assistant", content: "Ab main Hindi mein baat karungi." },
+    { role: "user", content: "Theek hai" },
+  ]);
   call.endStream();
   await call.outcome;
 });
@@ -1444,6 +1453,118 @@ test("an acknowledgement followed by a question is answered as one turn", async 
     role: "user",
     content: "हाँ जी Sabse sasta kaunsa hai?",
   });
+  call.endStream();
+  await call.outcome;
+});
+
+test("a reply held by the interruption backoff is spoken while caller audio keeps arriving", async () => {
+  // On a live call the caller said «सर» over the agent and heard nothing until they spoke
+  // again: the backoff's timer was cleared by the next frame of caller audio, as every
+  // silence timer is, and the reply waiting on it never started.
+  const call = fakeCall({
+    config: {
+      ...withConversation({ allowModelHangup: false, interruptionBackoffMs: 300 }),
+      primaryLanguage: "hi-IN",
+    },
+    replies: [
+      [
+        { type: "text_delta", text: "Main FuturixAI se baat kar rahi hoon." },
+        { type: "done", reason: "stop" },
+      ],
+      [
+        { type: "text_delta", text: "Ji, aapka role kya hai?" },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    echoMarks: false,
+    replyAudioBytes: fourSecondsOfAudio,
+  });
+
+  call.say("Haan boliye");
+  await until(() => call.marks.length === 1, "the first reply's mark");
+  await call.settled();
+  call.say("सर");
+  await until(() => call.clears() === 1, "the caller to cut the agent off");
+
+  // A frame every 20ms for longer than the backoff, as the carrier keeps sending.
+  for (let frame = 0; frame < 25; frame += 1) {
+    call.callerAudio();
+    // eslint-disable-next-line no-await-in-loop -- frames arrive one after another
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+
+  await until(() => call.requests.length === 2, "the reply to «सर»");
+  assert.deepEqual(call.requests[1]?.messages.at(-1), { role: "user", content: "सर" });
+  call.endStream();
+  await call.outcome;
+});
+
+test("a reply after an interruption is not held when no backoff is configured", async () => {
+  // The interruption is stamped in caller-audio time, which ran almost a second ahead of the
+  // session clock on a live call, so every reply after one waited that long for nothing.
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false, interruptionBackoffMs: 0 }),
+    replies: [
+      [
+        { type: "text_delta", text: "Let me tell you about our plans." },
+        { type: "done", reason: "stop" },
+      ],
+      okReply,
+    ],
+    echoMarks: false,
+    replyAudioBytes: fourSecondsOfAudio,
+  });
+
+  call.say("Tell me more");
+  await until(() => call.marks.length === 1, "the first reply's mark");
+  await call.settled();
+  // Stamped 5 seconds into caller audio, far ahead of the session clock.
+  call.say("Wait, how much is it?", 5_000);
+  await until(() => call.requests.length === 2, "the reply to the interruption");
+  call.endStream();
+  await call.outcome;
+});
+
+test("«हेलो» over the greeting is not answered with a second introduction", async () => {
+  const call = fakeCall({
+    config: {
+      ...withConversation({
+        welcomeMessage: "नमस्ते! मैं FuturixAI की तरफ़ से बात कर रही हूँ।",
+        allowModelHangup: false,
+      }),
+      primaryLanguage: "hi-IN",
+    },
+    replies: [okReply],
+    echoMarks: false,
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  call.say("हेलो");
+  await call.settled();
+  assert.equal(call.requests.length, 0, "the greeting already answers a hello");
+  assert.equal(call.clears(), 0, "and it is not cut off for one");
+
+  call.reachLastMark();
+  await call.settled();
+  call.say("हाँ जी, बताइए");
+  await until(() => call.requests.length === 1, "the caller's answer");
+  const users = call.requests[0]?.messages.filter((message) => message.role === "user");
+  assert.deepEqual(users, [{ role: "user", content: "हाँ जी, बताइए" }]);
+  call.endStream();
+  await call.outcome;
+});
+
+test("«हेलो» after the greeting has finished is answered", async () => {
+  // Said into silence, a hello is the caller asking whether anyone is there.
+  const call = fakeCall({
+    config: withConversation({ welcomeMessage: "Hi, this is Vox.", allowModelHangup: false }),
+    replies: [okReply],
+  });
+
+  await until(() => call.marks.length === 1, "the greeting's mark");
+  await call.settled();
+  call.say("Hello?");
+  await until(() => call.requests.length === 1, "the hello to be answered");
   call.endStream();
   await call.outcome;
 });

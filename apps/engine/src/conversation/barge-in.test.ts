@@ -4,6 +4,7 @@ import {
   countWords,
   initialBargeInState,
   isAcknowledgement,
+  isPickupHello,
   reduceBargeIn,
   speakDelayMs,
   type BargeInConfig,
@@ -111,6 +112,16 @@ test("listening noises are told apart from something to say", () => {
   assert.equal(isAcknowledgement("wait stop"), false);
   assert.equal(isAcknowledgement("ok ok ok ok"), false, "more than three words is talking");
   assert.equal(isAcknowledgement(""), false);
+});
+
+test("a hello is told apart from an answer", () => {
+  assert.equal(isPickupHello("हेलो।"), true);
+  assert.equal(isPickupHello("Hello? Hello?"), true);
+  assert.equal(isPickupHello("हाँ हेलो"), true);
+  assert.equal(isPickupHello("हाँ जी"), false, "listening noises alone are not a hello");
+  assert.equal(isPickupHello("हेलो, कौन बोल रहा है?"), false);
+  assert.equal(isPickupHello("hello hello hello hello"), false);
+  assert.equal(isPickupHello(""), false);
 });
 
 test("«हाँ जी» while the agent talks does not cut it off, though it is two words", () => {

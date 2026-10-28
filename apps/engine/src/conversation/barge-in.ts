@@ -211,6 +211,41 @@ export function isAcknowledgement(text: string): boolean {
   return words.length > 0 && words.length <= 3 && words.every((word) => ACKNOWLEDGEMENTS.has(word));
 }
 
+/** What a callee says as they pick up, before they know who is calling. */
+const PICKUP_HELLOS: ReadonlySet<string> = new Set([
+  "हेलो",
+  "हैलो",
+  "हलो",
+  "हल्लो",
+  "hello",
+  "helo",
+  "hallo",
+  "hullo",
+  "hi",
+  "hey",
+]);
+
+/**
+ * Whether an utterance is only a hello, such as «हेलो» or "hello, hello?".
+ *
+ * Said over the greeting, it is the callee picking up, and the greeting already answers
+ * it. Answered as a turn of its own, it got a second introduction straight after the
+ * first. Listening noises count too, so «हाँ हेलो» is still only a hello.
+ */
+export function isPickupHello(text: string): boolean {
+  const words = text
+    .toLowerCase()
+    .replace(/[.,!?;:।॥"'…]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word !== "");
+  return (
+    words.length > 0 &&
+    words.length <= 3 &&
+    words.some((word) => PICKUP_HELLOS.has(word)) &&
+    words.every((word) => PICKUP_HELLOS.has(word) || ACKNOWLEDGEMENTS.has(word))
+  );
+}
+
 /** The interruption's effects, in the order the session must apply them. */
 const interruptEffects: readonly BargeInEffect[] = [
   "stop_forwarding",

@@ -64,9 +64,10 @@ export function systemPrompt(params: {
   if (suffix !== undefined && suffix !== "") parts.push(suffix);
   // Last, as the most specific instructions: the agent's prompt says who it is, the
   // campaign says what this particular call is for.
-  const campaign = params.campaign === undefined || params.campaign === null
-    ? ""
-    : campaignInstructions(params.campaign);
+  const campaign =
+    params.campaign === undefined || params.campaign === null
+      ? ""
+      : campaignInstructions(params.campaign);
   if (campaign !== "") parts.push(campaign);
 
   const template = parts.join("\n\n");
@@ -206,6 +207,9 @@ export function spokenStyleRules(
     // Without this the model takes a cut-off reply in its history as a sample of its own
     // speech and repeats it. See `INTERRUPTED_MARKER`.
     `- A reply of yours ending in ${INTERRUPTED_MARKER} was cut off by the caller there; they did not hear the rest. Answer what they said next, and repeat anything important they missed in full sentences. Never write ${INTERRUPTED_MARKER} yourself, and never repeat a cut-off reply as it stands.`,
+    // A live call heard the introduction three times: the caller's «हेलो», «सर» and
+    // «बोलिए» each got the opening line again, reworded.
+    "- Greet the caller and introduce yourself once. If they then only say hello, call you sir, or tell you to go on, do not start over: say a few words at most and carry on from where the conversation is, usually by asking your last question again in short.",
   ];
 
   // The model cannot hear its own voice, and without this it defaults to masculine forms,

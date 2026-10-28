@@ -23,7 +23,7 @@ test("the agent is told today's date in its own time zone", () => {
   const now = new Date("2026-10-25T20:00:00Z");
   assert.equal(
     currentDateLine("Asia/Kolkata", now),
-    'Today is Monday, 26 October 2026 (Asia/Kolkata). Work out "today", "tomorrow" and weekdays from this date.',
+    'Today is Monday, 26 October 2026 (Asia/Kolkata). Work out "today", "tomorrow" and weekdays from this date. This is for your reference: never say the date unless the caller asks for it or it is part of what you are arranging.',
   );
   assert.match(currentDateLine("UTC", now), /^Today is Sunday, 25 October 2026 \(UTC\)/);
 });
@@ -32,7 +32,12 @@ test("the date's time zone is the calendar's, then the calls' fallback, then UTC
   assert.equal(agentTimeZone(config), "UTC");
   const guarded: AgentConfig = {
     ...config,
-    guardrails: { callStartHour: 9, callEndHour: 21, fallbackTimezone: "Asia/Kolkata", enabled: true },
+    guardrails: {
+      callStartHour: 9,
+      callEndHour: 21,
+      fallbackTimezone: "Asia/Kolkata",
+      enabled: true,
+    },
   };
   assert.equal(agentTimeZone(guarded), "Asia/Kolkata");
   const withCalendar: AgentConfig = {
@@ -379,7 +384,10 @@ test("a campaign's goal and fields come last in the prompt, with the contact fil
 
   assert.ok(prompt.startsWith("You are Aarti from Acme Finance."));
   assert.match(prompt, /Remind Ravi that their EMI of ₹4,500 is overdue/);
-  assert.match(prompt, /- Promised to pay: yes or no\. Whether they agree to pay\. This one is needed/);
+  assert.match(
+    prompt,
+    /- Promised to pay: yes or no\. Whether they agree to pay\. This one is needed/,
+  );
   assert.match(prompt, /- Payment mode: one of a few answers \(one of: UPI, Card, Branch\)\./);
   // The variables used by the goal are not listed again as unused details.
   assert.doesNotMatch(prompt, /- name: Ravi/);

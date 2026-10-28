@@ -92,7 +92,8 @@ export function currentDateLine(timeZone: string, now: Date): string {
     month: "long",
     year: "numeric",
   }).format(now);
-  return `Today is ${date} (${timeZone}). Work out "today", "tomorrow" and weekdays from this date.`;
+  // "Never say it" because a live call opened its answer to «हाँ» with today's date, twice.
+  return `Today is ${date} (${timeZone}). Work out "today", "tomorrow" and weekdays from this date. This is for your reference: never say the date unless the caller asks for it or it is part of what you are arranging.`;
 }
 
 /**

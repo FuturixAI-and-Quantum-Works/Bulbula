@@ -184,6 +184,9 @@ export class AgentVoice {
    */
   private playbackEndsAtMs = 0;
 
+  /** When audio was last written to the caller, on the session clock, or -1 before any. */
+  private lastAudioSentAtMs = -1;
+
   /** Characters sent to the synthesizer this call, which is what voices bill by. */
   private synthesizedCharacters = 0;
 
@@ -416,6 +419,11 @@ export class AgentVoice {
     this.params.onFinishedSpeaking?.();
   }
 
+  /** Whether any audio has been written to the caller at or after `atMs`. */
+  hasSpokenSince(atMs: number): boolean {
+    return this.lastAudioSentAtMs >= atMs;
+  }
+
   /** Whether the greeting is still playing to the caller. */
   isGreeting(): boolean {
     return this.bargeIn.phase === "welcome";
@@ -561,6 +569,7 @@ export class AgentVoice {
     const audio = toAudioProfile(chunk, this.params.mediaAudio);
     const lengthMs = durationMsForBytes(audio.data.byteLength, audio.encoding, audio.sampleRate);
     this.playbackEndsAtMs = Math.max(this.params.now(), this.playbackEndsAtMs) + lengthMs;
+    this.lastAudioSentAtMs = this.params.now();
     await this.params.safely("write audio to the caller", () =>
       this.params.media.writeAudio(audio),
     );

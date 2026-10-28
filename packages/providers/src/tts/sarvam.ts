@@ -437,8 +437,11 @@ export const sarvamSynthesizerAdapter: SynthesizerAdapter = {
     return ok({
       async speak(text: string): Promise<void> {
         if (text === "") return;
-        const current = await currentConnection();
-        // A failed connection is reported once, by the event loop.
+        let current = await currentConnection();
+        // One refused handshake used to drop the line it was carrying: on a live call the
+        // farewell was never heard and the call simply went dead. A fresh socket is tried
+        // once more. Each failure is reported once, by the event loop.
+        if (!current.ok) current = await currentConnection();
         if (!current.ok) return;
         characterCount += text.length;
         for (const piece of splitForText(text)) {

@@ -118,6 +118,16 @@ const ACKNOWLEDGEMENT_TAIL_MS = 1_500;
 const ACKNOWLEDGEMENT_GRACE_MS = 1_000;
 
 /**
+ * How long a caller who finished speaking may hear nothing before the reply is started again.
+ *
+ * Every stage of a reply has its own bound, yet a live Sarvam call answered nothing for the
+ * last 80 seconds after the caller's turn at 52 seconds, logged nothing, and ended on the
+ * silence timeout. This is the bound on the whole: it says which stage the reply was stuck
+ * in, and gives the caller an answer either way.
+ */
+const REPLY_WATCHDOG_MS = 15_000;
+
+/**
  * The conversation loop: one live call, from first audio to final record.
  *
  * ## The shape of the thing
@@ -269,6 +279,8 @@ export type SessionParams = {
   readonly drainMs?: number;
   /** How long a model reply may go silent before it is retried. Injected for tests. */
   readonly modelStallTiming?: StallTiming;
+  /** How long a caller's turn may go unanswered before it is retried. Injected for tests. */
+  readonly replyWatchdogMs?: number;
   /**
    * The greeting, synthesised ahead (while an outbound call rang, or for an earlier call),
    * so it plays the moment the call connects instead of after the voice provider opens.
@@ -449,6 +461,11 @@ class Session {
   private readonly done: Promise<void>;
 
   private timers = new Set<NodeJS.Timeout>();
+
+  /** Watches the newest caller turn until the caller hears an answer. See `REPLY_WATCHDOG_MS`. */
+  private replyWatchdog: NodeJS.Timeout | null = null;
+  /** Where the newest reply has got to, for the watchdog's log line. */
+  private replyStage = "not started";
 
   constructor(params: SessionParams) {
     this.params = params;
@@ -1302,7 +1319,48 @@ class Session {
     if (this.params.config.conversation.voicemailDetection) this.checkVoicemail(text);
     if (this.hangup !== null) return;
 
+    this.armReplyWatchdog(this.nowMs(), false);
     await this.runAgentTurn(endedAtMs);
+  }
+
+  /**
+   * Starts the reply again, or says `recoveryLine`, if the caller hears nothing in time.
+   *
+   * A newer caller turn replaces the watch, since that turn's reply answers both. Once
+   * retried, the next lapse says the recovery line rather than retrying forever.
+   */
+  private armReplyWatchdog(sinceMs: number, retried: boolean): void {
+    this.clearReplyWatchdog();
+    // Never shorter than a reasoning model's own allowance for its first token, so a slow
+    // but working model is not abandoned while it thinks.
+    const waitMs =
+      this.params.replyWatchdogMs ??
+      Math.max(REPLY_WATCHDOG_MS, this.stallTiming().firstEventMs + 5_000);
+    this.replyWatchdog = setTimeout(() => {
+      this.replyWatchdog = null;
+      if (this.hangup !== null || this.voice.hasSpokenSince(sinceMs)) return;
+      log.warn("The caller's turn got no reply in time.", {
+        callId: this.params.callId,
+        stage: this.replyStage,
+        waitedMs: waitMs,
+        retried,
+      });
+      if (!retried) {
+        // `runAgentTurn` begins a new turn, which abandons the stuck one.
+        this.armReplyWatchdog(this.nowMs(), true);
+        void this.runAgentTurn(this.nowMs());
+        return;
+      }
+      this.voice.beginTurn();
+      this.lastReply = null;
+      void this.voice.say(recoveryLine(this.language), "speaking");
+    }, waitMs);
+  }
+
+  private clearReplyWatchdog(): void {
+    if (this.replyWatchdog === null) return;
+    clearTimeout(this.replyWatchdog);
+    this.replyWatchdog = null;
   }
 
   /**
@@ -1391,10 +1449,12 @@ class Session {
       this.params.config.conversation.interruptionBackoffMs,
     );
     if (backoff > 0) {
+      this.replyStage = "waiting out the interruption backoff";
       await this.pause(backoff);
       if (this.hangup !== null) return;
     }
 
+    this.replyStage = "starting";
     const turn = this.voice.beginTurn();
     // The previous reply can no longer be cut off: this turn's own reply replaces it.
     this.lastReply = null;
@@ -1421,6 +1481,7 @@ class Session {
       if (turn.isStale() || this.hangup !== null) return;
 
       marks = mark(marks, "llmRequestedAtMs", this.nowMs());
+      this.replyStage = `waiting for the model (pass ${pass + 1})`;
 
       // eslint-disable-next-line no-await-in-loop -- each pass answers with the last one's results
       const generated = await this.generate({
@@ -1508,6 +1569,7 @@ class Session {
       });
       inHistoryUpTo = spokenText.length;
 
+      this.replyStage = `running ${generated.toolCalls.map((call) => call.name).join(", ")}`;
       // eslint-disable-next-line no-await-in-loop -- the next pass depends on these results
       const executed = await this.runTools(generated.toolCalls, turn, spokenText !== "");
       invocations.push(...executed.invocations);
@@ -1527,6 +1589,7 @@ class Session {
     }
 
     const interrupted = turn.isStale();
+    this.replyStage = "waiting for the voice's first audio";
     await this.recordAgentTurn({
       text: spokenText,
       startedAtMs,
@@ -1773,12 +1836,11 @@ class Session {
   private async speakPiece(turn: VoiceTurn, spokenSoFar: string, piece: string): Promise<string> {
     const spoken = toSpokenText(piece).trim();
     if (spoken === "") return spokenSoFar;
-    if (spokenSoFar === "") {
-      await turn.speak(spoken);
-      return spoken;
-    }
-    await turn.speak(` ${spoken}`);
-    return `${spokenSoFar} ${spoken}`;
+    const stage = this.replyStage;
+    this.replyStage = "sending text to the voice";
+    await turn.speak(spokenSoFar === "" ? spoken : ` ${spoken}`);
+    this.replyStage = stage;
+    return spokenSoFar === "" ? spoken : `${spokenSoFar} ${spoken}`;
   }
 
   /** Runs the tools a model asked for, in order. */
@@ -2142,6 +2204,7 @@ class Session {
       this.endpointingTimer = null;
     }
     this.takeHeldAcknowledgement();
+    this.clearReplyWatchdog();
     this.finished();
   }
 

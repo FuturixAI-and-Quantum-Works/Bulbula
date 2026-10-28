@@ -232,6 +232,28 @@ test("events: a failed reconnect is reported, and the next speak tries again", a
   assert.deepEqual(audio?.type === "audio" ? Array.from(audio.chunk.data) : audio, [5, 5]);
 });
 
+test("speak: a line whose socket is refused is sent on a fresh one", async () => {
+  // A live call's farewell was lost this way, and the call went dead without it.
+  const { session, socket } = await openSession();
+  socket.serverClose(1006);
+  await settle();
+
+  const speaking = session.speak("Goodbye");
+  // Refused before its handshake completes.
+  for (let tick = 0; tick < 20 && FakeWebSocket.instances[1] === undefined; tick += 1) {
+    // eslint-disable-next-line no-await-in-loop -- waiting for the reconnect to start
+    await Promise.resolve();
+  }
+  const refused = FakeWebSocket.instances[1];
+  assert.ok(refused);
+  refused.serverClose(1006);
+  await speaking;
+
+  const retry = FakeWebSocket.instances[2];
+  assert.ok(retry, "a second socket is opened for the same line");
+  assert.deepEqual(retry.sentJson().at(-1), { type: "text", data: { text: "Goodbye" } });
+});
+
 test("close: the stream ends with no error", async () => {
   const { session } = await openSession();
   await session.close();

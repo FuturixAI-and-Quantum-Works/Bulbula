@@ -142,6 +142,10 @@ function fakeCall(params: {
   readonly preparedGreeting?: PreparedAudio;
   /** Awaited by both provider handshakes, so a test can act while they are opening. */
   readonly openGate?: Promise<void>;
+  /** Calls to the voice's `speak`, by index, that never return, as a stuck provider's. */
+  readonly hangingSpeaks?: readonly number[];
+  /** How long a caller's turn may go unanswered. Ten seconds when absent. */
+  readonly replyWatchdogMs?: number;
 }) {
   const media = channel<MediaEvent>();
   const endStream = () => media.push({ type: "stop" });
@@ -165,6 +169,7 @@ function fakeCall(params: {
   const marks: string[] = [];
   let hasPendingText = false;
   let reply = 0;
+  let speaks = 0;
   const profile = audioProfileFor(params.config.telephonyProvider);
 
   const llm: LlmAdapter = {
@@ -258,6 +263,12 @@ function fakeCall(params: {
             synthesis = events;
             return ok({
               speak: async (text: string) => {
+                const index = speaks;
+                speaks += 1;
+                if (params.hangingSpeaks?.includes(index) === true) {
+                  timeline.push(`stuck: ${text}`);
+                  await new Promise<never>(() => {});
+                }
                 timeline.push(`say: ${text}`);
                 hasPendingText = true;
               },
@@ -301,6 +312,8 @@ function fakeCall(params: {
     modelStallTiming: { firstEventMs: 50, idleMs: 50 },
     toolSources: params.toolSources ?? { webSearch: null, mcpServers: [], calendar: null },
     preparedGreeting: params.preparedGreeting ?? null,
+    // Longer than any test runs unless a test sets it, so it never retries a reply by surprise.
+    replyWatchdogMs: params.replyWatchdogMs ?? 10_000,
   });
 
   media.push({
@@ -352,6 +365,14 @@ function fakeCall(params: {
           timestampMs: 0,
         },
       });
+    },
+    /** The transcriber hears the caller start, `atMs` into the caller's audio. */
+    speechStarted(atMs: number) {
+      transcripts.push({ type: "speech_started", timestampMs: atMs });
+    },
+    /** Words so far of an utterance the caller has not finished. */
+    partial(text: string, atMs: number) {
+      transcripts.push({ type: "partial", text, timestampMs: atMs });
     },
     /** The caller starts talking, before the transcriber has any words. */
     callerStartsSpeaking() {
@@ -1495,6 +1516,104 @@ test("a reply held by the interruption backoff is spoken while caller audio keep
 
   await until(() => call.requests.length === 2, "the reply to «सर»");
   assert.deepEqual(call.requests[1]?.messages.at(-1), { role: "user", content: "सर" });
+  call.endStream();
+  await call.outcome;
+});
+
+test("a caller who talks over a reply mid-sentence is answered once they finish", async () => {
+  const call = fakeCall({
+    config: { ...withConversation({ allowModelHangup: false }), primaryLanguage: "hi-IN" },
+    replies: [
+      [
+        {
+          type: "text_delta",
+          text: "Ji, main samajh gayi. Hamare applications aapke tools se jud sakte hain.",
+        },
+        { type: "done", reason: "stop" },
+      ],
+      [
+        { type: "text_delta", text: "Ji, main aapko saaf sun pa rahi hoon." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    echoMarks: false,
+    replyAudioBytes: fourSecondsOfAudio,
+  });
+
+  call.say("Haan boliye", 40_000);
+  await until(() => call.marks.length === 1, "the first reply's mark");
+  await call.settled();
+  call.speechStarted(52_000);
+  call.partial("हाँ, मैं आपकी", 52_300);
+  await until(() => call.clears() === 1, "the barge-in on the partial");
+  call.partial("हाँ, मैं आपकी आवाज़ साफ़ सुन पा रहा हूँ", 53_000);
+  call.say("हाँ, मैं आपकी आवाज़ साफ़ सुन पा रहा हूँ, आप मेरी आवाज़ सुन पा रही हैं।", 54_000);
+  await until(
+    () => call.timeline.includes("say: Ji, main aapko saaf sun pa rahi hoon."),
+    "the answer to be spoken",
+  );
+  call.endStream();
+  await call.outcome;
+});
+
+test("a reply stuck on its way to the caller is started again", async () => {
+  // A live call answered nothing for 80 seconds after the caller's turn and logged nothing.
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [
+      [
+        { type: "text_delta", text: "This never gets through." },
+        { type: "done", reason: "stop" },
+      ],
+      [
+        { type: "text_delta", text: "Yes, I can hear you." },
+        { type: "done", reason: "stop" },
+      ],
+    ],
+    hangingSpeaks: [0],
+    replyWatchdogMs: 100,
+  });
+
+  call.say("Can you hear me?");
+  await until(() => call.timeline.includes("say: Yes, I can hear you."), "the retried reply");
+  assert.equal(call.requests.length, 2);
+  assert.deepEqual(call.requests[1]?.messages.at(-1), {
+    role: "user",
+    content: "Can you hear me?",
+  });
+  call.endStream();
+  await call.outcome;
+});
+
+test("a reply stuck twice gives way to asking the caller to say it again", async () => {
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [okReply, okReply],
+    hangingSpeaks: [0, 1],
+    replyWatchdogMs: 100,
+  });
+
+  call.say("Can you hear me?");
+  await until(
+    () => call.timeline.includes("say: Sorry, could you say that again?"),
+    "the recovery line",
+  );
+  assert.equal(call.requests.length, 2, "retried once, not forever");
+  call.endStream();
+  await call.outcome;
+});
+
+test("a reply the caller heard is not started again", async () => {
+  const call = fakeCall({
+    config: withConversation({ allowModelHangup: false }),
+    replies: [okReply],
+    replyWatchdogMs: 100,
+  });
+
+  call.say("Hello?");
+  await until(() => call.timeline.includes("say: Okay."), "the reply");
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(call.requests.length, 1);
   call.endStream();
   await call.outcome;
 });

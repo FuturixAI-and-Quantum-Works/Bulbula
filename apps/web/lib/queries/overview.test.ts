@@ -6,7 +6,6 @@ import {
   getLiveCalls,
   getRecentCalls,
   getSetupSteps,
-  isLiveCall,
 } from "./overview";
 
 /**
@@ -149,16 +148,16 @@ describe("getRecentCalls", () => {
 
     assertScopedToWorkspace(seen);
     assert.deepEqual(
-      calls.map((call) => [call.id, call.status]),
+      calls.map((call) => [call.id, call.status, call.isUnfinished]),
       [
-        ["call-live", "in_progress"],
-        ["call-done", "completed"],
+        ["call-live", "in_progress", false],
+        ["call-done", "completed", false],
       ],
     );
     assert.equal(calls[1]?.durationSec, 95);
   });
 
-  it("does not report a call stuck in progress for two months as live", async () => {
+  it("marks a call stuck in progress or ringing for two months as unfinished", async () => {
     installPool(() => [
       row("call-stuck", "in_progress", "2026-08-14 12:00:00+00"),
       row("call-ringing", "ringing", "2026-08-14 12:00:00+00"),
@@ -167,8 +166,8 @@ describe("getRecentCalls", () => {
     const calls = await getRecentCalls(WORKSPACE, NOW);
 
     assert.deepEqual(
-      calls.map((call) => call.status),
-      ["disconnected", "no_answer"],
+      calls.map((call) => call.isUnfinished),
+      [true, true],
     );
   });
 });
@@ -329,22 +328,5 @@ describe("getSetupSteps", () => {
       [false, true, true, true],
     );
     assert.equal(steps[3]?.href, "/agents/agent-1");
-  });
-});
-
-describe("isLiveCall", () => {
-  const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000);
-
-  it("is live while ringing or connected and young enough", () => {
-    assert.equal(isLiveCall({ status: "in_progress", createdAt: hoursAgo(1) }, NOW), true);
-    assert.equal(isLiveCall({ status: "ringing", createdAt: hoursAgo(0) }, NOW), true);
-  });
-
-  it("is not live once it is older than the ceiling, whatever its row says", () => {
-    assert.equal(isLiveCall({ status: "in_progress", createdAt: hoursAgo(7) }, NOW), false);
-  });
-
-  it("is not live once it has ended", () => {
-    assert.equal(isLiveCall({ status: "completed", createdAt: hoursAgo(0) }, NOW), false);
   });
 });

@@ -22,7 +22,7 @@ import {
 } from "@voxai/core";
 import { z } from "zod";
 import { callRanges, rangeStart } from "../date-range";
-import { liveCallPredicate } from "./overview";
+import { liveCallCondition } from "./overview";
 
 /**
  * Reading calls.
@@ -260,7 +260,7 @@ function buildConditions(
   // Live calls and the rest are separate lists, so each query takes its own side of
   // the one rule the sidebar's count uses. A stranded `in_progress` row older than the
   // rule's ceiling lands in the history, where it is no longer pretending to be live.
-  conditions.push(scope === "live" ? liveCallPredicate(now) : not(liveCallPredicate(now)));
+  conditions.push(scope === "live" ? liveCallCondition(now) : not(liveCallCondition(now)));
 
   if (filters.status !== undefined) {
     conditions.push(eq(schema.call.status, filters.status));

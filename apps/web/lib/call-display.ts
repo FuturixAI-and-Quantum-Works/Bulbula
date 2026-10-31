@@ -80,6 +80,22 @@ export function callStatusLabel(status: CallStatus): string {
 }
 
 /**
+ * The status a list shows for a call, given whether `isUnfinishedCall` holds for it.
+ *
+ * A row stranded in `ringing` or `in_progress` reads "Unfinished" in neutral, on Home and
+ * in the call log alike. Its real end was never recorded, so "Live" would put a clock on
+ * a call from months ago, and "Dropped" or "No answer" would claim an ending nobody saw.
+ */
+export function shownCallStatus(
+  status: CallStatus,
+  isUnfinished: boolean,
+): { readonly label: string; readonly tone: StatusTone } {
+  return isUnfinished
+    ? { label: "Unfinished", tone: "neutral" }
+    : { label: statusLabel[status], tone: statusTone[status] };
+}
+
+/**
  * What each status means, for a detail page where there is room to say.
  *
  * Only the ones that are genuinely ambiguous. "Completed" needs no gloss;

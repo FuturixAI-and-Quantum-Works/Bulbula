@@ -41,11 +41,10 @@ import { RecordingPlayer } from "../../../../components/RecordingPlayer";
 import {
   callDirectionPhrase,
   callStatusExplanation,
-  callStatusLabel,
-  callStatusTone,
   hangupDetail,
   hangupLabel,
   hangupTextTone,
+  shownCallStatus,
   WEB_CALL_ENDPOINT,
 } from "../../../../lib/call-display";
 import {
@@ -65,7 +64,8 @@ import {
   getCallTranscript,
   getRecordingPeaks,
 } from "../../../../lib/queries/calls";
-import { countLiveCallsNow, isLiveCall } from "../../../../lib/queries/overview";
+import { isLiveCall, isUnfinishedCall } from "../../../../lib/live-call";
+import { countLiveCallsNow } from "../../../../lib/queries/overview";
 import { requireWorkspace } from "../../../../lib/session";
 import { speechActivity } from "../../../../lib/speech-activity";
 
@@ -237,8 +237,9 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
   // Live by the one rule the sidebar and the call log use (ringing or connected, and not
   // older than the ceiling), so a call that is a stranded row is not shown as running.
   const now = new Date();
-  const isUnfinished = call.status === "in_progress" || call.status === "ringing";
   const isLive = isLiveCall(call, now);
+  // A row still marked as running that the live rule left out never reported its end.
+  const shownStatus = shownCallStatus(call.status, isUnfinishedCall(call, now));
 
   // The live screen is re-queried every few seconds and shows neither the neighbouring calls
   // nor a stepper, so it does not ask for them; a finished call has no use for the live count.
@@ -505,12 +506,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         </Heading>
 
         <Row gap="md" align="center" wrap>
-          {/* A row still marked as running that the live rule left out never reported its end. */}
-          {isUnfinished ? (
-            <Status tone="neutral">Unfinished</Status>
-          ) : (
-            <Status tone={callStatusTone(call.status)}>{callStatusLabel(call.status)}</Status>
-          )}
+          <Status tone={shownStatus.tone}>{shownStatus.label}</Status>
           <Row gap="xs" align="center" wrap={false}>
             <Text as="span" tone="muted">
               <Icon icon={directionIcon[call.direction]} size="sm" />

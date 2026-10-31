@@ -1,15 +1,4 @@
-import {
-  and,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lte,
-  notInArray,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, notInArray, sql, type SQL } from "drizzle-orm";
 import { findProvider, type CallDirection, type CallStatus, type ProviderKind } from "@voxai/core";
 import { getDb, listCredentials, schema } from "@voxai/db";
 import {
@@ -20,10 +9,8 @@ import {
   WINDOW_HOURS,
   buildAttentionItems,
   buildSetupSteps,
-  effectiveCallStatus,
   findNumberProblems,
   groupFailures,
-  liveCallCutoff,
   summariseHourlyCalls,
   type AttentionItem,
   type FailedCallRow,
@@ -34,6 +21,7 @@ import {
   type SetupStep,
   type WindowLatency,
 } from "../overview-metrics";
+import { isUnfinishedCall, LIVE_CALL_STATUSES, liveCallCutoff } from "../live-call";
 
 /**
  * What the Overview page reads.
@@ -79,37 +67,22 @@ export type LiveCalls = {
 };
 
 /**
- * Which call rows are live, in one place so the Overview panel, the sidebar's count and
- * the agent list's "On a call" marker can never disagree: ringing or connected, and
- * young enough not to be a stranded row. It says nothing about whose the call is, so a
- * caller adds its own workspace scope.
+ * Which call rows are live, as SQL: the rule in `lib/live-call.ts`, so the Overview
+ * panel, the sidebar's count, the call log, the agent list's "On a call" marker and the
+ * campaign pages can never disagree with each other or with `isLiveCall`. It says
+ * nothing about whose the call is, so a caller adds its own workspace scope.
  */
-export function liveCallPredicate(now: Date): SQL {
+export function liveCallCondition(now: Date): SQL {
   // A `sql` template rather than `and(...)`, which is typed as possibly undefined (it
   // drops absent conditions) and so cannot be negated with `not` in the call log.
-  return sql`(${inArray(schema.call.status, ["ringing", "in_progress"])} and ${gte(
+  return sql`(${inArray(schema.call.status, [...LIVE_CALL_STATUSES])} and ${gte(
     schema.call.createdAt,
     liveCallCutoff(now),
   )})`;
 }
 
-/**
- * The same rule for a call already in hand, for the page of one call that has to choose
- * between the live screen and the finished one. It must agree with `liveCallPredicate`, or
- * a row the log files under History would open as a live call.
- */
-export function isLiveCall(
-  call: { readonly status: CallStatus; readonly createdAt: Date },
-  now: Date,
-): boolean {
-  return (
-    (call.status === "ringing" || call.status === "in_progress") &&
-    call.createdAt.getTime() >= liveCallCutoff(now).getTime()
-  );
-}
-
 function liveCallsWhere(workspaceId: string, now: Date) {
-  return and(eq(schema.call.workspaceId, workspaceId), liveCallPredicate(now));
+  return and(eq(schema.call.workspaceId, workspaceId), liveCallCondition(now));
 }
 
 /**
@@ -176,8 +149,9 @@ export const RECENT_CALLS_SHOWN = 6;
 
 export type RecentCall = {
   readonly id: string;
-  /** As shown: a call stranded past the live ceiling is reported as ended, not live. */
   readonly status: CallStatus;
+  /** Stranded in `ringing` or `in_progress` past the live ceiling, so shown as Unfinished. */
+  readonly isUnfinished: boolean;
   readonly direction: CallDirection;
   readonly agentId: string;
   readonly agentName: string;
@@ -196,8 +170,8 @@ export type RecentCall = {
  * reason `NOT_ATTEMPTED_STATUSES` gives: they are not something that happened yet. Live
  * calls stay in, since a call that has just started belongs at the top of "recent", and
  * the live panel above is where it is watched. A row stranded in `ringing` or
- * `in_progress` is listed with an ended status instead, by the rule that decides what
- * the live panel shows. A bare `LIMIT` on the workspace's `created_at` index, so it
+ * `in_progress` is marked unfinished, by the rule that decides what the live panel
+ * shows, so it is not drawn as live. A bare `LIMIT` on the workspace's `created_at` index, so it
  * costs the same however long the history is.
  */
 export async function getRecentCalls(
@@ -229,10 +203,7 @@ export async function getRecentCalls(
     )
     .orderBy(desc(schema.call.createdAt), desc(schema.call.id))
     .limit(limit);
-  return rows.map((row) => ({
-    ...row,
-    status: effectiveCallStatus(row.status, row.createdAt, now),
-  }));
+  return rows.map((row) => ({ ...row, isUnfinished: isUnfinishedCall(row, now) }));
 }
 
 // ------------------------------------------------------------------------ stats

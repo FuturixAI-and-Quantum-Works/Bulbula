@@ -48,39 +48,6 @@ export const ANSWERED_STATUS = "completed" as const satisfies CallStatus;
 /** Statuses that count as a call going wrong, for the failures list. */
 export const FAILED_STATUSES = ["failed", "disconnected"] as const satisfies readonly CallStatus[];
 
-/**
- * How old an unfinished call may be and still count as live.
- *
- * A call row can be stranded in `ringing` or `in_progress` if the engine dies mid-call.
- * Without a ceiling it would sit on the Overview as a live call for ever, with a timer
- * counting up past a day. Six hours is far beyond any call the engine allows.
- */
-export const LIVE_CALL_MAX_AGE_HOURS = 6;
-
-/**
- * The oldest `created_at` a call can have and still be live at `now`. The live panel,
- * the sidebar's count and `effectiveCallStatus` all read this, so they cannot disagree
- * about whether a call is happening.
- */
-export function liveCallCutoff(now: Date): Date {
-  return new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * 60 * 60 * 1000);
-}
-
-/**
- * The status to show for a call: its own, except that a call stranded in `ringing` or
- * `in_progress` past the live ceiling is shown as ended.
- *
- * Its row never got an ending, so none of the finished statuses is known. A call that
- * had connected is shown as `disconnected` ("Dropped"), since its conversation stopped
- * without a recorded end; one that never connected rang out, so `no_answer`. Showing
- * either as "Live" would put a teal dot on a call from months ago.
- */
-export function effectiveCallStatus(status: CallStatus, createdAt: Date, now: Date): CallStatus {
-  if (status !== "ringing" && status !== "in_progress") return status;
-  if (createdAt.getTime() >= liveCallCutoff(now).getTime()) return status;
-  return status === "in_progress" ? "disconnected" : "no_answer";
-}
-
 // ------------------------------------------------------------------------ stats
 
 /** The window the headline figures cover. */

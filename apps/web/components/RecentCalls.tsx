@@ -21,12 +21,7 @@ import {
   Timestamp,
   VisuallyHidden,
 } from "@voxai/ui";
-import {
-  callDirectionLabel,
-  callStatusLabel,
-  callStatusTone,
-  WEB_CALL_ENDPOINT,
-} from "../lib/call-display";
+import { callDirectionLabel, shownCallStatus, WEB_CALL_ENDPOINT } from "../lib/call-display";
 import { formatDateTime, formatDuration, spokenDuration } from "../lib/format";
 import { relativeTime } from "../lib/format-time";
 import type { RecentCall } from "../lib/queries/overview";
@@ -91,74 +86,82 @@ export function RecentCalls({ calls, timeZone }: RecentCallsProps) {
               </TableRow>
             </TableHead>
             <TableBody>
-              {calls.map((call) => (
-                <TableRow key={call.id} interactive>
-                  <TableCell nowrap>
-                    <Status tone={callStatusTone(call.status)} size="sm">
-                      {callStatusLabel(call.status)}
-                    </Status>
-                  </TableCell>
-                  <TableCell nowrap>
-                    <Stack gap="none">
-                      <Text as="span" size="sm" weight="medium">
-                        <TextLink as={Link} href={`/calls/${call.id}`} tone="inherit" variant="quiet">
-                          <PhoneNumber
-                            value={counterparty(call)}
-                            fallback={call.direction === "web" ? WEB_CALL_ENDPOINT : "—"}
-                          />
-                        </TextLink>
-                      </Text>
-                      <Text as="span" size="xs" tone="muted">
-                        {callDirectionLabel(call.direction)}
-                      </Text>
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Stack gap="none">
-                      <Text as="span" size="sm" weight="medium">
-                        {call.agentName}
-                      </Text>
-                      {call.summary === null ? null : (
-                        <Text as="span" size="xs" tone="muted" clamp={2}>
-                          {call.summary}
+              {calls.map((call) => {
+                const shown = shownCallStatus(call.status, call.isUnfinished);
+                return (
+                  <TableRow key={call.id} interactive>
+                    <TableCell nowrap>
+                      <Status tone={shown.tone} size="sm">
+                        {shown.label}
+                      </Status>
+                    </TableCell>
+                    <TableCell nowrap>
+                      <Stack gap="none">
+                        <Text as="span" size="sm" weight="medium">
+                          <TextLink
+                            as={Link}
+                            href={`/calls/${call.id}`}
+                            tone="inherit"
+                            variant="quiet"
+                          >
+                            <PhoneNumber
+                              value={counterparty(call)}
+                              fallback={call.direction === "web" ? WEB_CALL_ENDPOINT : "—"}
+                            />
+                          </TextLink>
                         </Text>
+                        <Text as="span" size="xs" tone="muted">
+                          {callDirectionLabel(call.direction)}
+                        </Text>
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Stack gap="none">
+                        <Text as="span" size="sm" weight="medium">
+                          {call.agentName}
+                        </Text>
+                        {call.summary === null ? null : (
+                          <Text as="span" size="xs" tone="muted" clamp={2}>
+                            {call.summary}
+                          </Text>
+                        )}
+                      </Stack>
+                    </TableCell>
+                    <TableCell align="end" nowrap>
+                      {call.durationSec === 0 ? (
+                        <Text as="span" size="sm" tone="subtle">
+                          —
+                        </Text>
+                      ) : (
+                        <>
+                          <VisuallyHidden>{spokenDuration(call.durationSec)}</VisuallyHidden>
+                          <Text as="span" size="sm" mono aria-hidden="true">
+                            {formatDuration(call.durationSec)}
+                          </Text>
+                        </>
                       )}
-                    </Stack>
-                  </TableCell>
-                  <TableCell align="end" nowrap>
-                    {call.durationSec === 0 ? (
-                      <Text as="span" size="sm" tone="subtle">
-                        —
+                    </TableCell>
+                    <TableCell align="end" nowrap>
+                      <Text as="span" size="sm" tone="muted">
+                        <Timestamp
+                          dateTime={call.createdAt.toISOString()}
+                          relative={relativeTime(call.createdAt)}
+                          absolute={formatDateTime(call.createdAt, timeZone)}
+                        />
                       </Text>
-                    ) : (
-                      <>
-                        <VisuallyHidden>{spokenDuration(call.durationSec)}</VisuallyHidden>
-                        <Text as="span" size="sm" mono aria-hidden="true">
-                          {formatDuration(call.durationSec)}
-                        </Text>
-                      </>
-                    )}
-                  </TableCell>
-                  <TableCell align="end" nowrap>
-                    <Text as="span" size="sm" tone="muted">
-                      <Timestamp
-                        dateTime={call.createdAt.toISOString()}
-                        relative={relativeTime(call.createdAt)}
-                        absolute={formatDateTime(call.createdAt, timeZone)}
+                    </TableCell>
+                    <TableCell align="end" nowrap>
+                      <IconLink
+                        as={Link}
+                        href={`/calls/${call.id}`}
+                        label={`Open call with ${call.agentName}`}
+                        size="sm"
+                        icon={<Icon icon={ArrowRight01Icon} size="sm" />}
                       />
-                    </Text>
-                  </TableCell>
-                  <TableCell align="end" nowrap>
-                    <IconLink
-                      as={Link}
-                      href={`/calls/${call.id}`}
-                      label={`Open call with ${call.agentName}`}
-                      size="sm"
-                      icon={<Icon icon={ArrowRight01Icon} size="sm" />}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}

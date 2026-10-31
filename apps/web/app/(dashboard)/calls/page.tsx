@@ -41,10 +41,9 @@ import { CancelScheduledCallButton } from "../../../components/CancelScheduledCa
 import { ElapsedTime } from "../../../components/ElapsedTime";
 import { PhoneNumber } from "../../../components/PhoneNumber";
 import {
-  callStatusLabel,
-  callStatusTone,
   hangupLabel,
   hangupTextTone,
+  shownCallStatus,
   WEB_CALL_ENDPOINT,
 } from "../../../lib/call-display";
 import {
@@ -66,6 +65,7 @@ import {
   type CallListPage,
   type CallListRow,
 } from "../../../lib/queries/calls";
+import { isUnfinishedCall } from "../../../lib/live-call";
 import { countLiveCallsNow } from "../../../lib/queries/overview";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 
@@ -378,18 +378,14 @@ function LogRow({ row, live, timeZone, now }: LogRowProps) {
   const other = counterparty(row);
 
   // A row still marked in progress or ringing that the live rule left out is stranded:
-  // the engine never reported its end. Calling it "Live" would put a clock on a call that
-  // finished hours ago, so it says what is known.
-  const unfinished = !live && (row.status === "in_progress" || row.status === "ringing");
+  // the engine never reported its end, so it says what is known.
+  const unfinished = !live && isUnfinishedCall(row, now);
+  const shown = shownCallStatus(row.status, unfinished);
 
   return (
     <TableRow interactive tone={live ? "live" : "default"}>
       <TableCell nowrap>
-        {unfinished ? (
-          <Status tone="neutral">Unfinished</Status>
-        ) : (
-          <Status tone={callStatusTone(row.status)}>{callStatusLabel(row.status)}</Status>
-        )}
+        <Status tone={shown.tone}>{shown.label}</Status>
       </TableCell>
 
       <TableCell nowrap>

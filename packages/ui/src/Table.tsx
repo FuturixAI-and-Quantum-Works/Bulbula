@@ -214,35 +214,6 @@ export function TableRow({
   );
 }
 
-export type TableGroupRowProps = {
-  /** How many columns the table has, so the label spans all of them. */
-  columns: number;
-  /** The group's name: "History". */
-  children: React.ReactNode;
-  className?: string;
-};
-
-/**
- * A label row that splits a table into groups, such as live calls above history.
- *
- * A row of its own rather than a second table, so the columns of both groups line up
- * and a screen reader still counts one table. A data cell and not a header: a `th` with
- * `scope="colgroup"` would be read as the column header of every cell in the table, the
- * rows above the label included, when it only introduces the rows that follow it.
- */
-export function TableGroupRow({ columns, children, className }: TableGroupRowProps) {
-  return (
-    <tr className={cn("border-b border-b-border-subtle", className)}>
-      <td
-        colSpan={columns}
-        className="bg-background-sunken px-4 py-2 text-start text-xs font-medium uppercase tracking-wider text-subtle-foreground"
-      >
-        {children}
-      </td>
-    </tr>
-  );
-}
-
 /** Horizontal alignment. `end` is for numbers, which read right-aligned. */
 type CellAlign = "start" | "end";
 

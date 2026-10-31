@@ -48,18 +48,19 @@ export {
   Table,
   TableBody,
   TableCell,
-  TableGroupRow,
   TableHead,
   TableHeaderCell,
   TableRow,
   type TableBodyProps,
   type TableCellProps,
-  type TableGroupRowProps,
   type TableHeadProps,
   type TableHeaderCellProps,
   type TableProps,
   type TableRowProps,
 } from "./Table";
+// A row spanning the whole table that names a group of rows ("History", "Apps · 3") or
+// stands in for an empty one.
+export { TableSectionRow, type TableSectionRowProps } from "./TableSectionRow";
 export {
   DescriptionList,
   type DescriptionItem,
@@ -333,12 +334,11 @@ export { SkipLink, type SkipLinkProps } from "./SkipLink";
 
 // Tools and settings
 //
-// Route-level section links, a glyph tile, a pressable catalog entry, a table-wide group
-// row, a narrow term/value list, a preformatted block and the destructive-action panel.
+// Route-level section links, a glyph tile, a pressable catalog entry, a preformatted block
+// and the destructive-action panel.
 export { LinkTabs, type LinkTabItem, type LinkTabsProps } from "./LinkTabs";
 export { IconTile, type IconTileProps } from "./IconTile";
 export { CatalogTile, type CatalogTileProps } from "./CatalogTile";
-export { TableSectionRow, type TableSectionRowProps } from "./TableSectionRow";
 export { CodeBlock, type CodeBlockProps } from "./CodeBlock";
 export { DangerZone, type DangerZoneProps } from "./DangerZone";
 export { SeriesSwatch, type SeriesSwatchProps } from "./SeriesSwatch";

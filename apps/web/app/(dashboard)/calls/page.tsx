@@ -22,10 +22,10 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableGroupRow,
   TableHead,
   TableHeaderCell,
   TableRow,
+  TableSectionRow,
   Text,
   TextLink,
   Timestamp,
@@ -334,7 +334,7 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
                   before it, would split nothing from nothing.
                 */}
                 {liveRows.length > 0 && history.rows.length > 0 ? (
-                  <TableGroupRow columns={LOG_COLUMNS}>History</TableGroupRow>
+                  <TableSectionRow columns={LOG_COLUMNS}>History</TableSectionRow>
                 ) : null}
 
                 {history.rows.map((row) => (

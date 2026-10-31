@@ -23,6 +23,7 @@ export { PageHeader, type PageHeaderProps } from "./PageHeader";
 // decorative glow for a voice moment, clipped to its own box.
 export { Logo, type LogoProps, type LogoSize } from "./Logo";
 export { Aura, type AuraProps } from "./Aura";
+export { Avatar, type AvatarProps } from "./Avatar";
 
 // Surfaces
 export { Card, type CardProps, type CardPadding, type CardVariant, type CardTone } from "./Card";

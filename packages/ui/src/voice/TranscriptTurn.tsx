@@ -74,6 +74,12 @@ const roleAppearance = {
  * Frozen under reduced motion it stays fully opaque. A static caret still reads as
  * "more is coming", and `aria-busy` on the turn carries the same fact non-visually.
  */
+/**
+ * Devanagari anywhere in the turn. A Hindi turn needs the taller `body-hi` line, or
+ * the headline stroke and matras clip, and `lang` so a screen reader switches voice.
+ */
+const DEVANAGARI = /[ऀ-ॿ]/;
+
 const CARET =
   "ml-1 inline-block h-4 w-0.5 rounded-full bg-current align-text-bottom animate-pulse duration-pulse ease-in-out motion-reduce:animate-none motion-reduce:opacity-100";
 
@@ -134,6 +140,8 @@ export function TranscriptTurn({
 }: TranscriptTurnProps) {
   const speakerName = speaker ?? defaultSpeakers[role];
   const appearance = roleAppearance[role];
+  const isSpeech = role === "agent" || role === "user";
+  const isHindi = isSpeech && DEVANAGARI.test(text);
 
   return (
     <article
@@ -217,7 +225,10 @@ export function TranscriptTurn({
           )}
         </div>
 
-        <p className={cn("m-0 [overflow-wrap:anywhere]", appearance.text)}>
+        <p
+          lang={isHindi ? "hi" : undefined}
+          className={cn("m-0 [overflow-wrap:anywhere]", appearance.text, isHindi && "text-body-hi")}
+        >
           {text}
           {streaming ? <span aria-hidden="true" className={CARET} /> : null}
         </p>

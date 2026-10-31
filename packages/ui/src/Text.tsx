@@ -31,6 +31,13 @@ const text = cva(
         lg: "text-lg",
         /** A headline figure: the display serif at 40px with lining figures. For a number, not prose. */
         figure: "font-display text-stat",
+        /** A phone number, duration or id in a row: 13px on 20px. The default size for `mono`. */
+        data: "text-mono-data",
+        /**
+         * Devanagari body text: 14px on a 24px line, because the headline stroke and
+         * matras clip on the Latin 22px line. The default size when `lang` is Hindi.
+         */
+        hindi: "text-body-hi",
       },
       weight: {
         regular: "font-normal",
@@ -67,7 +74,7 @@ const text = cva(
         false: "",
       },
       /**
-       * IDs, phone numbers, costs, durations, and code. Tabular figures matter
+       * IDs, phone numbers, durations, and code. Tabular figures matter
        * here: proportional digits make a column of numbers ragged and make a
        * live timer visibly jitter as it counts.
        */
@@ -96,7 +103,6 @@ const text = cva(
       },
     },
     defaultVariants: {
-      size: "md",
       weight: "regular",
       tone: "default",
       prose: false,
@@ -148,13 +154,16 @@ export function Text({
   clamp,
   className,
   children,
+  lang,
   ...rest
 }: TextProps) {
+  const defaultSize: TextSize = lang?.startsWith("hi") ? "hindi" : mono ? "data" : "md";
   return (
     <Element
       {...rest}
+      lang={lang}
       className={cn(
-        text({ size, weight, tone, prose, mono, tabular, eyebrow, truncate }),
+        text({ size: size ?? defaultSize, weight, tone, prose, mono, tabular, eyebrow, truncate }),
         clamp === undefined ? undefined : clampClass[clamp],
         className,
       )}

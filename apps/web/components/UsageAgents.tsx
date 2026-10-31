@@ -35,7 +35,12 @@ import { UsageShare } from "./UsageShare";
 /** The busiest agents that get a line of their own. */
 const CHARTED = 4;
 
-const AGENT_TONES = ["accent", "series2", "series3", "series4"] as const satisfies readonly ChartTone[];
+const AGENT_TONES = [
+  "accent",
+  "series2",
+  "series3",
+  "series4",
+] as const satisfies readonly ChartTone[];
 
 function minutesLabel(minutes: number): string {
   return `${formatCount(Math.round(minutes))} min`;
@@ -55,18 +60,19 @@ export function UsageAgents({ data }: UsageAgentsProps) {
   const others = agents.slice(CHARTED);
 
   const series: LineSeries[] = [
-    ...charted.map(
-      (agent, index): LineSeries => ({
-        label: agent.agentName,
-        tone: AGENT_TONES[index] ?? "neutral",
-      }),
-    ),
+    ...charted.map((agent, index): LineSeries => ({
+      label: agent.agentName,
+      tone: AGENT_TONES[index] ?? "neutral",
+    })),
     ...(others.length === 0 ? [] : [{ label: "Other agents", tone: "neutral" as const }]),
   ];
 
   const points: LineDatum[] = days.map((day, index) => {
     const date = new Date(`${day}T00:00:00Z`);
-    const otherSeconds = others.reduce((sum, agent) => sum + (agent.dailyTalkSeconds[index] ?? 0), 0);
+    const otherSeconds = others.reduce(
+      (sum, agent) => sum + (agent.dailyTalkSeconds[index] ?? 0),
+      0,
+    );
     return {
       key: day,
       label: formatChartDay(date, "long"),

@@ -234,9 +234,7 @@ export async function getUsage(workspaceId: string, range: AnalyticsRange): Prom
       calls: agent.callCount,
       talkSeconds: agent.totalDurationSec,
       averageSeconds:
-        agent.answeredCount === 0
-          ? null
-          : Math.round(agent.totalDurationSec / agent.answeredCount),
+        agent.answeredCount === 0 ? null : Math.round(agent.totalDurationSec / agent.answeredCount),
       dailyTalkSeconds: agent.daily,
     }))
     .toSorted((left, right) => right.talkSeconds - left.talkSeconds);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Link01Icon } from "@hugeicons/core-free-icons";
+import { Clock01Icon, Link01Icon } from "@hugeicons/core-free-icons";
 import {
   Badge,
   Button,
@@ -29,7 +29,7 @@ import {
 import { cancelInvitation, inviteMember } from "../app/(dashboard)/settings/workspace/actions";
 import { emailProblem } from "../lib/auth-validation";
 import { INVITATION_PATH_PREFIX } from "../lib/next-path";
-import { roleTone } from "./WorkspaceMembers";
+import { roleLabel, roleTone } from "./WorkspaceMembers";
 
 /**
  * Inviting people, with the link as the way they get the invitation.
@@ -66,9 +66,23 @@ function invitationUrl(invitationId: string): string {
   return `${window.location.origin}${INVITATION_PATH_PREFIX}${invitationId}`;
 }
 
-function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
-}
+/**
+ * A day as "7 Nov", read in UTC and in a fixed locale. The server and the browser render
+ * this component, and a day formatted in each one's own zone and language could differ and
+ * fail hydration.
+ */
+const SHORT_DAY = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+});
+
+const LONG_DAY = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
 
 type CreatedInvite = { id: string; email: string; expiresAt: Date };
 
@@ -136,102 +150,98 @@ export function WorkspaceInvites({ invitations, canManage }: WorkspaceInvitesPro
   }
 
   return (
-    <Stack gap="md" as="section" aria-labelledby="workspace-invite-heading">
-      <Stack gap="xs">
-        <Heading level={2} size="sm" id="workspace-invite-heading">
-          Invite people
-        </Heading>
-        <Text size="sm" tone="muted" prose>
-          Bulbula does not send email. Create a link for the person and send it to them yourself.
-        </Text>
-      </Stack>
-
-      <Card>
-        <Stack gap="lg">
-          <Form noValidate onSubmit={() => void handleInvite()}>
-            {/*
-              `stackOnMobile` so the controls and the button sit in a row on a laptop and
-              stack at 390px, where three side by side would leave the email field about
-              forty pixels wide.
-            */}
-            <Row gap="md" align="start" stackOnMobile wrap={false}>
-              <Field label="Email address" required error={emailError} className="grow">
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="email"
-                    value={email}
-                    placeholder="teammate@example.com"
-                    autoComplete="off"
-                    onChange={(event) => {
-                      setEmail(event.target.value);
-                      if (emailError !== undefined) setEmailError(undefined);
-                    }}
-                  />
-                )}
-              </Field>
-
-              <Field label="Role">
-                {(control) => (
-                  <Select
-                    {...control}
-                    value={role}
-                    wrapperClassName="md:w-32"
-                    onChange={(event) => setRole(event.target.value)}
-                  >
-                    {ASSIGNABLE_ROLES.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-
-              {/* Level with the controls, not the labels above them. */}
-              <Button
-                type="submit"
-                variant="primary"
-                loading={isInviting}
-                startIcon={<Icon icon={Link01Icon} />}
-                className="shrink-0 md:mt-6"
-              >
-                Create link
-              </Button>
-            </Row>
-          </Form>
-
-          {created === null ? null : (
-            <Callout
-              tone="success"
-              live
-              title={`Link ready for ${created.email}`}
-              icon={<Icon icon={Link01Icon} size="sm" />}
-            >
-              <Stack gap="sm">
-                <CopyField label="Invite link" value={invitationUrl(created.id)} />
-                <Text size="xs" tone="muted">
-                  Works only for {created.email}, and expires {formatDate(created.expiresAt)}.
-                </Text>
-              </Stack>
-            </Callout>
-          )}
-        </Stack>
-      </Card>
-
-      <Divider subtle />
-
-      <Stack gap="sm">
-        <Heading level={3} size="sm" tone="muted" weight="medium">
-          Pending invitations
-        </Heading>
-
-        {invitations.length === 0 ? (
-          <Text size="sm" tone="muted">
-            No one is waiting to join. Links you create show up here until they are used.
+    <Card as="section" aria-labelledby="workspace-invite-heading">
+      <Stack gap="lg">
+        <Stack gap="xs">
+          <Heading level={2} size="sm" id="workspace-invite-heading">
+            Invite people
+          </Heading>
+          <Text size="sm" tone="muted" prose>
+            Bulbula does not send email. Create a link for the person and send it to them yourself.
           </Text>
-        ) : (
-          <Card padding="none">
+        </Stack>
+
+        <Form noValidate onSubmit={() => void handleInvite()}>
+          {/*
+            `stackOnMobile` so the controls and the button sit in a row on a laptop and
+            stack at 390px, where three side by side would leave the email field about
+            forty pixels wide.
+          */}
+          <Row gap="md" align="start" stackOnMobile wrap={false}>
+            <Field label="Email address" required error={emailError} className="grow">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="email"
+                  value={email}
+                  placeholder="teammate@example.com"
+                  autoComplete="off"
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    if (emailError !== undefined) setEmailError(undefined);
+                  }}
+                />
+              )}
+            </Field>
+
+            <Field label="Role">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={role}
+                  wrapperClassName="md:w-32"
+                  onChange={(event) => setRole(event.target.value)}
+                >
+                  {ASSIGNABLE_ROLES.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+
+            {/* Level with the controls, not the labels above them. */}
+            <Button
+              type="submit"
+              variant="primary"
+              loading={isInviting}
+              startIcon={<Icon icon={Link01Icon} />}
+              className="shrink-0 md:mt-7"
+            >
+              Create link
+            </Button>
+          </Row>
+        </Form>
+
+        {created === null ? null : (
+          <Callout
+            tone="success"
+            live
+            title={`Link ready for ${created.email}`}
+            icon={<Icon icon={Link01Icon} size="sm" />}
+          >
+            <Stack gap="sm">
+              <CopyField label="Invite link" value={invitationUrl(created.id)} />
+              <Text size="xs" tone="muted">
+                Works only for {created.email}, and expires {LONG_DAY.format(created.expiresAt)}.
+              </Text>
+            </Stack>
+          </Callout>
+        )}
+
+        <Divider subtle />
+
+        <Stack gap="sm">
+          <Heading level={3} size="sm" tone="muted" weight="medium">
+            Pending invitations
+          </Heading>
+
+          {invitations.length === 0 ? (
+            <Text size="sm" tone="muted">
+              No one is waiting to join. Links you create show up here until they are used.
+            </Text>
+          ) : (
             <Table caption="Pending invitations">
               <TableHead>
                 <TableRow>
@@ -249,10 +259,24 @@ export function WorkspaceInvites({ invitations, canManage }: WorkspaceInvitesPro
                     <TableCell>{invitation.email}</TableCell>
                     <TableCell>
                       <Badge tone={roleTone(invitation.role ?? "member")} size="sm">
-                        {invitation.role ?? "member"}
+                        {roleLabel(invitation.role ?? "member")}
                       </Badge>
                     </TableCell>
-                    <TableCell nowrap>{formatDate(invitation.expiresAt)}</TableCell>
+                    <TableCell nowrap>
+                      {invitation.expiresAt.getTime() < Date.now() ? (
+                        <Badge
+                          tone="warning"
+                          size="sm"
+                          startIcon={<Icon icon={Clock01Icon} size="sm" />}
+                        >
+                          Expired
+                        </Badge>
+                      ) : (
+                        <Text as="span" size="data" mono tone="muted">
+                          {SHORT_DAY.format(invitation.expiresAt)}
+                        </Text>
+                      )}
+                    </TableCell>
                     <TableCell align="end">
                       <Row gap="xs" justify="end" wrap={false}>
                         <Button
@@ -276,9 +300,9 @@ export function WorkspaceInvites({ invitations, canManage }: WorkspaceInvitesPro
                 ))}
               </TableBody>
             </Table>
-          </Card>
-        )}
+          )}
+        </Stack>
       </Stack>
-    </Stack>
+    </Card>
   );
 }

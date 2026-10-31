@@ -34,6 +34,10 @@ import {
 export type LineSeries = {
   readonly label: string;
   readonly tone: ChartTone;
+  /** The series' figure for the range, shown beside its name in the legend. */
+  readonly summary?: string | undefined;
+  /** Draws the line in dashes, so two lines differ by more than their colour. */
+  readonly dashed?: boolean;
 };
 
 export type LineDatum = {
@@ -145,6 +149,8 @@ export function LineChart({
                 key={`${entry.label}-${run.start}`}
                 points={run.points.join(" ")}
                 fill="none"
+                // Dashes are in screen units because the stroke is non-scaling.
+                strokeDasharray={entry.dashed === true ? "6 4" : undefined}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 className={cn(

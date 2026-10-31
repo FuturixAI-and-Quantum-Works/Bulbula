@@ -23,6 +23,9 @@ export { PageHeader, type PageHeaderProps } from "./PageHeader";
 // decorative glow for a voice moment, clipped to its own box.
 export { Logo, type LogoProps, type LogoSize } from "./Logo";
 export { Aura, type AuraProps } from "./Aura";
+export { Ornament, type OrnamentProps } from "./Ornament";
+// A glyph in a round tinted disc, at the head of a message about something that went wrong.
+export { IconDisc, type IconDiscProps } from "./IconDisc";
 export { Avatar, type AvatarProps } from "./Avatar";
 
 // Surfaces
@@ -191,6 +194,9 @@ export { Breadcrumbs, type BreadcrumbItem, type BreadcrumbsProps } from "./Bread
 export { Kbd, type KbdProps } from "./Kbd";
 export { SearchTrigger, type SearchTriggerProps } from "./SearchTrigger";
 export { ActionTile, type ActionTileProps } from "./ActionTile";
+// A link to elsewhere in the product, for a page that has lost the person. `ActionTile`
+// adds something; this goes somewhere.
+export { LinkTile, type LinkTileProps } from "./LinkTile";
 export { Tabs, TabPanel, type TabsProps, type TabPanelProps, type TabDefinition } from "./Tabs";
 
 // Typography

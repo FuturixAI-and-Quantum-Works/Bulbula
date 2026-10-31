@@ -24,6 +24,8 @@ const card = cva("bg-surface min-w-0 border border-border-default", {
       md: "p-4 rounded-lg",
       /** The roomy card, and the default. */
       lg: "p-6 rounded-xl",
+      /** The standalone message card: a page that is one thing to read and act on. */
+      xl: "p-10 rounded-2xl",
     },
     // Two surfaces, and only two: a hairline card and a sunken well. A third
     // "raised" step is how a page ends up with five competing depths.
@@ -39,6 +41,8 @@ const card = cva("bg-surface min-w-0 border border-border-default", {
       success: "bg-success-subtle border-success-border",
       warning: "bg-warning-subtle border-warning-border",
       danger: "bg-danger-subtle border-danger-border",
+      /** A panel of calls in progress: the surface stays, only the hairline turns teal. */
+      live: "border-live-border",
     },
     /**
      * Hover feedback for a card that is itself a link or button. Only the border

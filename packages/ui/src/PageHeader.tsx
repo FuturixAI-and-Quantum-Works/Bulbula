@@ -23,9 +23,11 @@ export type PageHeaderProps = {
   title: string;
   /**
    * One line saying what the surface is for, when the title alone is ambiguous.
-   * Not a place for instructions — those belong in the content.
+   * Not a place for instructions — those belong in the content. A node rather than
+   * a string so the home page's line can carry a live dot and a link to what needs
+   * attention; keep it to inline content, since it sits inside a paragraph.
    */
-  description?: string;
+  description?: React.ReactNode;
   /**
    * A short label above the title, for a page that belongs to something bigger:
    * the agent's name above a "Prompt" tab, or the section a detail page sits in.

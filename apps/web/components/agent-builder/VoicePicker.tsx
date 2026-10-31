@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PauseIcon, PlayIcon, Search01Icon } from "@hugeicons/core-free-icons";
 import type { Voice } from "@voxai/providers";
@@ -20,13 +20,12 @@ import {
   Stack,
   Text,
   TextLink,
-  toast,
   type FieldControlProps,
 } from "@voxai/ui";
-import { listProviderVoices } from "../../app/(dashboard)/agents/voice-actions";
-import type { VoiceListResult } from "../../lib/voice-catalog";
+import { describeVoice, matchesVoice } from "../../lib/voice-catalog";
 import { guided, VOICE_GUIDANCE } from "../../lib/agent-guidance";
 import { CONNECT_PROVIDER_HREF } from "./ProviderConnectionNote";
+import { useVoiceCatalog } from "./use-voice-catalog";
 
 /**
  * Choosing a voice: the provider's own list, with a sample to hear before committing.
@@ -62,89 +61,15 @@ export type VoicePickerProps = {
   error: string | undefined;
 };
 
-/** What the picker knows about the list: still loading, or one of the four outcomes. */
-type VoiceListState = { readonly status: "loading" } | VoiceListResult;
-
-function describeVoice(voice: Voice): string {
-  const parts: string[] = [];
-  if (voice.gender !== undefined) parts.push(voice.gender);
-  if (voice.languages !== undefined && voice.languages.length > 0) {
-    parts.push(voice.languages.slice(0, 2).join(", "));
-  }
-  return parts.join(" · ");
-}
-
-function matches(voice: Voice, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (needle === "") return true;
-  return [voice.name, voice.id, voice.gender ?? "", ...(voice.languages ?? [])].some((part) =>
-    part.toLowerCase().includes(needle),
-  );
-}
-
 export function VoicePicker({ provider, voiceId, voiceName, onSelect, error }: VoicePickerProps) {
-  const [list, setList] = useState<VoiceListState>({ status: "loading" });
+  const { list, playingId, togglePreview } = useVoiceCatalog(provider);
   const [query, setQuery] = useState("");
   const [isTypingId, setIsTypingId] = useState(false);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  function stopPreview(): void {
-    audioRef.current?.pause();
-    audioRef.current = null;
-    setPlayingId(null);
-  }
-
-  // Fetched when the provider changes. `cancelled` drops a response that arrives after
-  // the user has already switched provider, so a slow ElevenLabs list cannot overwrite
-  // Deepgram's.
+  // A search typed against one provider's voices means nothing against another's.
   useEffect(() => {
-    let cancelled = false;
-    setList({ status: "loading" });
     setQuery("");
-    audioRef.current?.pause();
-    audioRef.current = null;
-    setPlayingId(null);
-
-    listProviderVoices(provider)
-      .then((result) => {
-        if (!cancelled) setList(result);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setList({ status: "error", message: "The voice list could not be loaded." });
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [provider]);
-
-  // A preview must not keep playing after the picker is gone.
-  useEffect(
-    () => () => {
-      audioRef.current?.pause();
-    },
-    [],
-  );
-
-  function togglePreview(voice: Voice): void {
-    if (voice.previewUrl === undefined) return;
-    if (playingId === voice.id) {
-      stopPreview();
-      return;
-    }
-    stopPreview();
-    const audio = new Audio(voice.previewUrl);
-    audio.addEventListener("ended", () => setPlayingId(null));
-    audioRef.current = audio;
-    setPlayingId(voice.id);
-    audio.play().catch(() => {
-      setPlayingId(null);
-      toast.error("That preview could not be played.");
-    });
-  }
 
   const showsIdField = isTypingId || (list.status !== "loading" && list.status !== "ok");
 
@@ -168,7 +93,8 @@ export function VoicePicker({ provider, voiceId, voiceName, onSelect, error }: V
     </Stack>
   );
 
-  const voices = list.status === "ok" ? list.voices.filter((voice) => matches(voice, query)) : [];
+  const voices =
+    list.status === "ok" ? list.voices.filter((voice) => matchesVoice(voice, query)) : [];
 
   return (
     <Field {...guided(VOICE_GUIDANCE.voiceId)} required error={error}>

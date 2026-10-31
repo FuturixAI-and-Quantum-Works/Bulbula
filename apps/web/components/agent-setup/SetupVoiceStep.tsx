@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Key01Icon, PauseIcon, PlayIcon, Search01Icon } from "@hugeicons/core-free-icons";
 import { findProvider } from "@voxai/core";
-import type { Voice } from "@voxai/providers";
 import {
   Button,
   Callout,
@@ -19,11 +18,10 @@ import {
   Stack,
   Text,
   TextLink,
-  toast,
 } from "@voxai/ui";
-import { listProviderVoices } from "../../app/(dashboard)/agents/voice-actions";
-import type { VoiceListResult } from "../../lib/voice-catalog";
+import { describeVoice, matchesVoice } from "../../lib/voice-catalog";
 import { CONNECT_PROVIDER_HREF } from "../agent-builder/ProviderConnectionNote";
+import { useVoiceCatalog } from "../agent-builder/use-voice-catalog";
 import type { SetupState } from "./setup-state";
 
 /**
@@ -36,10 +34,8 @@ import type { SetupState } from "./setup-state";
  *
  * Its own list rather than the builder's `VoicePicker`: the builder edits one voice
  * among many settings and keeps its own card-per-voice layout, while setup has one
- * question to ask and lays the answers out as a single choice list.
- *
- * Only one sample plays at a time. Two overlapping previews are noise, and the one the
- * person pressed second is the one they want to hear.
+ * question to ask and lays the answers out as a single choice list. Both read the list
+ * and play samples through `useVoiceCatalog`.
  */
 
 export type SetupVoiceStepProps = {
@@ -50,27 +46,16 @@ export type SetupVoiceStepProps = {
   error: string | undefined;
 };
 
-type VoiceListState = { readonly status: "loading" } | VoiceListResult;
-
-function describeVoice(voice: Voice): string {
-  const parts: string[] = [];
-  if (voice.gender !== undefined)
-    parts.push(voice.gender === "female" ? "Female" : voice.gender === "male" ? "Male" : "Neutral");
-  if (voice.languages !== undefined && voice.languages.length > 0) {
-    parts.push(voice.languages.slice(0, 2).join(", "));
-  }
-  return parts.join(" · ");
-}
-
-function matches(voice: Voice, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (needle === "") return true;
-  return [voice.name, voice.id, voice.gender ?? "", ...(voice.languages ?? [])].some((part) =>
-    part.toLowerCase().includes(needle),
-  );
-}
-
 export function SetupVoiceStep({ state, onChange, voiceProvider, error }: SetupVoiceStepProps) {
+  const { list, playingId, togglePreview } = useVoiceCatalog(voiceProvider);
+  const [query, setQuery] = useState("");
+  const [isTypingId, setIsTypingId] = useState(false);
+
+  // A search typed against one provider's voices means nothing against another's.
+  useEffect(() => {
+    setQuery("");
+  }, [voiceProvider]);
+
   if (voiceProvider === null) {
     return (
       <Callout tone="warning" title="No voice provider connected">
@@ -78,89 +63,11 @@ export function SetupVoiceStep({ state, onChange, voiceProvider, error }: SetupV
       </Callout>
     );
   }
-  return <VoiceList provider={voiceProvider} state={state} onChange={onChange} error={error} />;
-}
 
-function VoiceList({
-  provider,
-  state,
-  onChange,
-  error,
-}: {
-  provider: string;
-  state: SetupState;
-  onChange: (patch: Partial<SetupState>) => void;
-  error: string | undefined;
-}) {
-  const [list, setList] = useState<VoiceListState>({ status: "loading" });
-  const [query, setQuery] = useState("");
-  const [isTypingId, setIsTypingId] = useState(false);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const providerName = findProvider("tts", provider)?.name ?? provider;
-
-  function stopPreview(): void {
-    audioRef.current?.pause();
-    audioRef.current = null;
-    setPlayingId(null);
-  }
-
-  // Fetched when the provider changes. `cancelled` drops a response that arrives after
-  // the provider has already changed, so a slow list cannot overwrite the newer one.
-  useEffect(() => {
-    let cancelled = false;
-    setList({ status: "loading" });
-    setQuery("");
-    audioRef.current?.pause();
-    audioRef.current = null;
-    setPlayingId(null);
-
-    listProviderVoices(provider)
-      .then((result) => {
-        if (!cancelled) setList(result);
-      })
-      .catch(() => {
-        if (!cancelled)
-          setList({ status: "error", message: "The voice list could not be loaded." });
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [provider]);
-
-  // A sample must not keep playing after the step is gone.
-  useEffect(
-    () => () => {
-      audioRef.current?.pause();
-    },
-    [],
-  );
-
-  function togglePreview(voice: Voice): void {
-    if (voice.previewUrl === undefined) return;
-    if (playingId === voice.id) {
-      stopPreview();
-      return;
-    }
-    stopPreview();
-    const audio = new Audio(voice.previewUrl);
-    audio.addEventListener("ended", () => setPlayingId(null));
-    audioRef.current = audio;
-    setPlayingId(voice.id);
-    audio.play().catch(() => {
-      setPlayingId(null);
-      toast.error("That sample could not be played.");
-    });
-  }
-
-  const choose = (voice: Voice): void =>
-    onChange({
-      voice: { voiceId: voice.id, voiceName: voice.name, voiceGender: voice.gender },
-    });
-
+  const providerName = findProvider("tts", voiceProvider)?.name ?? voiceProvider;
   const showsIdField = isTypingId || (list.status !== "loading" && list.status !== "ok");
-  const voices = list.status === "ok" ? list.voices.filter((voice) => matches(voice, query)) : [];
+  const voices =
+    list.status === "ok" ? list.voices.filter((voice) => matchesVoice(voice, query)) : [];
 
   return (
     <Stack gap="md">
@@ -236,7 +143,11 @@ function VoiceList({
             value={state.voice.voiceId}
             onChange={(id) => {
               const voice = voices.find((candidate) => candidate.id === id);
-              if (voice !== undefined) choose(voice);
+              if (voice !== undefined) {
+                onChange({
+                  voice: { voiceId: voice.id, voiceName: voice.name, voiceGender: voice.gender },
+                });
+              }
             }}
             options={voices.map((voice) => ({
               value: voice.id,

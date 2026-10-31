@@ -18,6 +18,7 @@ import { languageLabel } from "../../lib/agent-languages";
 import { formatPhoneNumber } from "../../lib/format";
 import type { PhoneNumberOption } from "../../lib/agent-queries";
 import { templateById } from "../../lib/agent-templates";
+import { ChangeButton } from "./ChangeButton";
 import {
   STEP_ABILITIES,
   STEP_PHONE,
@@ -49,14 +50,6 @@ export type SetupTestStepProps = {
   /** Creating is not possible, because a provider the agent needs is not connected. */
   isBlocked: boolean;
 };
-
-function ChangeButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <Button variant="ghost" size="sm" aria-label={label} onClick={onClick}>
-      Change
-    </Button>
-  );
-}
 
 function sentenceCase(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { filterAgents, sortAgents, type AgentListItem } from "./agent-list";
+import {
+  ALL_LANGUAGES,
+  agentLanguages,
+  filterAgents,
+  filterByLanguage,
+  filterByStatus,
+  sortAgents,
+  summarizeAgents,
+  summaryLine,
+  type AgentListItem,
+} from "./agent-list";
 
 function item(overrides: Partial<AgentListItem> & { name: string }): AgentListItem {
   return {
@@ -14,6 +24,11 @@ function item(overrides: Partial<AgentListItem> & { name: string }): AgentListIt
     callCount: 0,
     callsLast7Days: 0,
     dailyCalls: [0, 0, 0, 0, 0, 0, 0],
+    minutesLast7Days: 0,
+    isOnCall: false,
+    languageTag: "hi-IN",
+    language: "Hindi",
+    voice: "Ananya · Sarvam",
     lastCall: null,
     updated: { label: "", title: "", atMs: 0 },
     ...overrides,
@@ -67,6 +82,58 @@ describe("filterAgents", () => {
   it("finds a number typed without spaces", () => {
     assert.deepEqual(names(filterAgents(all, "+14155550142")), ["Renewal outreach"]);
     assert.deepEqual(names(filterAgents(all, "5550142")), ["Renewal outreach"]);
+  });
+});
+
+describe("filterByStatus", () => {
+  it("keeps everything for all, and one state otherwise", () => {
+    assert.equal(filterByStatus(all, "all").length, 3);
+    assert.deepEqual(names(filterByStatus(all, "live")), ["Renewal outreach", "Support line"]);
+    assert.deepEqual(names(filterByStatus(all, "draft")), ["Appointment reminder"]);
+    assert.deepEqual(filterByStatus(all, "attention"), []);
+  });
+});
+
+describe("agentLanguages and filterByLanguage", () => {
+  const tamil = item({ name: "Lab follow-up", languageTag: "ta-IN", language: "Tamil" });
+  const unsaved = item({ name: "Unsaved", languageTag: null, language: null, status: "draft" });
+  const mixed = [renewal, support, tamil, unsaved];
+
+  it("lists each saved language once, by name, and skips drafts", () => {
+    assert.deepEqual(agentLanguages(mixed), [
+      { tag: "hi-IN", label: "Hindi" },
+      { tag: "ta-IN", label: "Tamil" },
+    ]);
+  });
+
+  it("filters on the primary language and hides a draft once one is chosen", () => {
+    assert.deepEqual(names(filterByLanguage(mixed, "ta-IN")), ["Lab follow-up"]);
+    assert.equal(filterByLanguage(mixed, ALL_LANGUAGES).length, 4);
+    assert.ok(!names(filterByLanguage(mixed, "hi-IN")).includes("Unsaved"));
+  });
+});
+
+describe("summarizeAgents and summaryLine", () => {
+  it("counts each state and totals the week", () => {
+    const busy = item({ name: "Busy", callsLast7Days: 1078, minutesLast7Days: 3040 });
+    const summary = summarizeAgents([busy, draft, item({ name: "Held", status: "attention" })]);
+
+    assert.deepEqual(summary, {
+      total: 3,
+      live: 1,
+      attention: 1,
+      draft: 1,
+      calls: 1078,
+      minutes: 3040,
+    });
+    assert.equal(
+      summaryLine(summary),
+      "3 agents · 1 live · 1 needs attention · 1 draft · 1,078 calls and 3,040 minutes this week",
+    );
+  });
+
+  it("leaves out a state nobody is in and a week with no calls", () => {
+    assert.equal(summaryLine(summarizeAgents([item({ name: "Solo" })])), "1 agent · 1 live");
   });
 });
 

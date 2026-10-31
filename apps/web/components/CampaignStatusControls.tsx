@@ -39,7 +39,9 @@ import { allowedCampaignTransitions, canDeleteCampaign } from "../lib/campaign-s
  * ## Two tiers, kept apart
  *
  * Start, Pause and Resume sit on the surface: they are reversible and they are the
- * everyday verbs. Stop and Delete are irreversible, so they live in the overflow menu
+ * everyday verbs. Start asks first, because the first calls it places are real, and "Start
+ * now" on a scheduled row overrides the time someone chose; Resume and Pause do not. Stop
+ * and Delete are irreversible, so they live in the overflow menu
  * behind a danger-coloured row and a confirmation that says what cannot be undone. A
  * Stop button one pixel from Pause is the layout that gets a campaign stopped by a
  * mis-click, and a confirmation worded the same for both teaches users to click
@@ -83,7 +85,7 @@ export function CampaignStatusControls({
 }: CampaignStatusControlsProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [confirming, setConfirming] = useState<"stop" | "delete" | null>(null);
+  const [confirming, setConfirming] = useState<"start" | "stop" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const allowed: readonly CampaignStatus[] = allowedCampaignTransitions[status];
@@ -144,11 +146,9 @@ export function CampaignStatusControls({
           loading={isPending && confirming === null}
           startIcon={<Icon icon={PlayIcon} />}
           onClick={() =>
-            move(
-              "running",
-              // The two starts are different events and the confirmation says which.
-              status === "paused" ? "Campaign resumed." : "Campaign started.",
-            )
+            // Resuming carries on a campaign someone already approved. Starting one places
+            // the first real calls, so it asks first.
+            status === "paused" ? move("running", "Campaign resumed.") : setConfirming("start")
           }
         >
           {status === "paused" ? "Resume" : status === "scheduled" ? "Start now" : "Start"}
@@ -201,6 +201,38 @@ export function CampaignStatusControls({
           ) : null}
         </Menu>
       ) : null}
+
+      <Dialog
+        open={confirming === "start"}
+        onOpenChange={close}
+        title={status === "scheduled" ? `Start ${campaignName} now?` : `Start ${campaignName}?`}
+        description={
+          remainingContacts === 0
+            ? "No contacts are left to dial."
+            : `${people(remainingContacts)} will be called as soon as you confirm. These are real calls on your carrier account.`
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => close(false)}>
+              Not yet
+            </Button>
+            <Button
+              variant="primary"
+              loading={isPending}
+              onClick={() => move("running", "Campaign started.")}
+            >
+              {status === "scheduled" ? "Start now" : "Start calling"}
+            </Button>
+          </>
+        }
+      >
+        <Text size="sm" tone="muted">
+          {status === "scheduled" ? "This skips its scheduled start. " : ""}
+          Calls go out only inside the agent&apos;s calling window. Pause at any time; calls already
+          on the line will finish.
+        </Text>
+        {error === null ? null : <HelpText tone="error">{error}</HelpText>}
+      </Dialog>
 
       <Dialog
         open={confirming === "stop"}

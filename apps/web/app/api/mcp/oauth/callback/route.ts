@@ -6,6 +6,7 @@ import { finishMcpSignIn } from "../../../../../lib/mcp-oauth";
 import {
   MCP_POPUP_COOKIE,
   MCP_SIGN_IN_COOKIE,
+  MCP_SIGN_IN_PATH,
   serializeMcpSignInOutcome,
   type McpSignInOutcome,
 } from "../../../../../lib/mcp-sign-in-outcome";
@@ -31,7 +32,7 @@ async function backToTools(outcome: McpSignInOutcome): Promise<Response> {
     httpOnly: true,
     sameSite: "lax",
     secure: serverEnv().APP_URL.startsWith("https:"),
-    path: "/tools",
+    path: MCP_SIGN_IN_PATH,
     maxAge: 60,
   });
   const destination = isPopup ? "/tools/connected" : "/tools";
@@ -63,7 +64,7 @@ export async function GET(request: Request): Promise<Response> {
 
   const finished = await finishMcpSignIn({ workspaceId: workspace.id, state, code });
   if (!finished.ok) {
-    return backToTools({ ok: false, message: `Not connected: ${finished.error.message}` });
+    return backToTools({ ok: false, message: finished.error.message });
   }
   return backToTools({
     ok: true,

@@ -10,6 +10,22 @@ import { z } from "zod";
 export const MCP_SIGN_IN_COOKIE = "voxai_mcp_sign_in";
 
 /**
+ * Where that cookie is sent. The callback sets it with this path and the Tools page clears
+ * it with this path, and a delete only finds a cookie whose path matches.
+ */
+export const MCP_SIGN_IN_PATH = "/tools";
+
+/**
+ * What to tell someone who has just connected an app: what it offers, when that is known,
+ * and where to go next. Shared by the Tools page and the Add tool page.
+ */
+export function appConnectedNote(toolCount: number | null): string {
+  const next = "Turn it on for an agent under Tools and apps.";
+  if (toolCount === null) return next;
+  return `${toolCount === 1 ? "It offers 1 tool." : `It offers ${toolCount} tools.`} ${next}`;
+}
+
+/**
  * Set when a sign-in was opened in a pop-up from an agent page, so the callback sends
  * the pop-up to a page that reports back to its opener and closes, instead of to the
  * Tools page inside the pop-up.

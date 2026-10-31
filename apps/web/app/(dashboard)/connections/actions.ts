@@ -9,9 +9,14 @@ import {
   recordCredentialVerification,
 } from "@voxai/db";
 import { verifyCredentials } from "@voxai/providers";
+import { cookies } from "next/headers";
 import { runAction } from "../../../lib/action";
 import type { ActionResult } from "../../../lib/action-result";
 import { collectFields, hintFieldFor } from "../../../lib/credential-fields";
+import {
+  GOOGLE_CALENDAR_OUTCOME_COOKIE,
+  GOOGLE_CALENDAR_OUTCOME_PATH,
+} from "../../../lib/google-calendar-sign-in";
 
 /**
  * Connecting, testing, and disconnecting a provider.
@@ -71,6 +76,18 @@ export type TestConnectionResult =
   | { readonly status: "untestable"; readonly reason: string };
 
 const adminOnlyMessage = "Only an owner or admin can change provider credentials.";
+
+/**
+ * Forgets how the last Google sign-in ended, once Connections has told the person, so a
+ * reload does not tell them again. No session check: it deletes a cookie in the caller's
+ * own browser and reads nothing, so it touches no credential.
+ */
+export async function clearGoogleCalendarOutcome(): Promise<void> {
+  (await cookies()).delete({
+    name: GOOGLE_CALENDAR_OUTCOME_COOKIE,
+    path: GOOGLE_CALENDAR_OUTCOME_PATH,
+  });
+}
 
 /**
  * The provider being addressed.

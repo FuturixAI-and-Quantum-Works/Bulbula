@@ -58,8 +58,6 @@ export type ConnectionsListProps = {
   items: readonly ConnectionItem[];
   comingSoon: readonly ComingSoonItem[];
   canEdit: boolean;
-  /** What happened to the last sign-in, shown between the title and the page. */
-  banner?: React.ReactNode;
 };
 
 /** "Model, transcription, voice": what one key from this provider covers. */
@@ -69,7 +67,7 @@ function coverageOf(item: ConnectionItem): string {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
-export function ConnectionsList({ items, comingSoon, canEdit, banner }: ConnectionsListProps) {
+export function ConnectionsList({ items, comingSoon, canEdit }: ConnectionsListProps) {
   const [query, setQuery] = useState("");
   const [isComingSoonOpen, setIsComingSoonOpen] = useState(false);
 
@@ -126,8 +124,6 @@ export function ConnectionsList({ items, comingSoon, canEdit, banner }: Connecti
           />
         }
       />
-
-      {banner}
 
       {isSearching ? null : <ConnectionNeeds items={items} />}
 

@@ -1,9 +1,10 @@
 import { cookies } from "next/headers";
-import { Callout } from "@voxai/ui";
 import { providerKinds } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
 import { canVerify, verificationUnavailableReason } from "@voxai/providers";
+import { clearGoogleCalendarOutcome } from "../app/(dashboard)/connections/actions";
 import { ConnectionsList } from "./ConnectionsList";
+import { OutcomeToast } from "./OutcomeToast";
 import {
   comingSoonItems,
   otherKindsServedBy,
@@ -41,6 +42,13 @@ import { getProviderUsage, usageKey } from "../lib/provider-usage";
  * once and joining in memory keeps that at three round trips whatever the catalogue
  * grows to.
  */
+
+/** What the toast says once Google Calendar is connected: who it is, and where to go next. */
+function calendarConnectedNote(account: string | null): string {
+  const booking =
+    account === null ? "Agents can now book into it." : `Agents can now book into ${account}.`;
+  return `${booking} Choose the calendar and your opening hours in an agent's Tools and apps section, under Appointment booking.`;
+}
 
 export type ConnectionsViewProps = {
   workspaceId: string;
@@ -91,27 +99,24 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
     }),
   );
 
-  const banner =
-    calendarSignIn === null ? undefined : calendarSignIn.ok ? (
-      <Callout tone="success" title="Google Calendar connected">
-        {calendarSignIn.account === null
-          ? "Agents can now book into it."
-          : `Agents can now book into ${calendarSignIn.account}.`}{" "}
-        Choose the calendar and your opening hours in an agent&apos;s Tools and apps section, under
-        Appointment booking.
-      </Callout>
-    ) : (
-      <Callout tone="danger" title="Google Calendar not connected">
-        {calendarSignIn.message}
-      </Callout>
-    );
-
   return (
-    <ConnectionsList
-      items={items}
-      comingSoon={comingSoonItems()}
-      canEdit={canEdit}
-      banner={banner}
-    />
+    <>
+      {calendarSignIn === null ? null : calendarSignIn.ok ? (
+        <OutcomeToast
+          tone="success"
+          title="Google Calendar connected"
+          description={calendarConnectedNote(calendarSignIn.account)}
+          onShown={clearGoogleCalendarOutcome}
+        />
+      ) : (
+        <OutcomeToast
+          tone="error"
+          title="Google Calendar not connected"
+          description={calendarSignIn.message}
+          onShown={clearGoogleCalendarOutcome}
+        />
+      )}
+      <ConnectionsList items={items} comingSoon={comingSoonItems()} canEdit={canEdit} />
+    </>
   );
 }

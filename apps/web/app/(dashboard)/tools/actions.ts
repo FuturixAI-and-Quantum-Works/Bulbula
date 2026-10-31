@@ -20,7 +20,11 @@ import {
 } from "../../../lib/action-result";
 import { serverEnv } from "../../../lib/env";
 import { listServerTools, startMcpSignIn, type ManualClient } from "../../../lib/mcp-oauth";
-import { MCP_POPUP_COOKIE } from "../../../lib/mcp-sign-in-outcome";
+import {
+  MCP_POPUP_COOKIE,
+  MCP_SIGN_IN_COOKIE,
+  MCP_SIGN_IN_PATH,
+} from "../../../lib/mcp-sign-in-outcome";
 
 /**
  * MCP server mutations: adding one, signing in to one again, refreshing its tool list,
@@ -157,6 +161,15 @@ export async function addMcpServer(input: AddMcpServerInput): Promise<AddMcpServ
     context.revalidate("/tools");
     return { status: "added", toolCount: tools.value.length };
   });
+}
+
+/**
+ * Forgets how the last sign-in ended, once the Tools page has told the person, so a reload
+ * does not tell them again. No session check: it deletes a cookie in the caller's own
+ * browser and reads nothing.
+ */
+export async function clearMcpSignInOutcome(): Promise<void> {
+  (await cookies()).delete({ name: MCP_SIGN_IN_COOKIE, path: MCP_SIGN_IN_PATH });
 }
 
 /** Starts a fresh sign-in for a server whose sign-in expired or was revoked. */

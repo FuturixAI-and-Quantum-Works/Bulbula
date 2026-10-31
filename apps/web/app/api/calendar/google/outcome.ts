@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { serverEnv } from "../../../../lib/env";
 import {
   GOOGLE_CALENDAR_OUTCOME_COOKIE,
+  GOOGLE_CALENDAR_OUTCOME_PATH,
   serializeGoogleCalendarOutcome,
   type GoogleCalendarOutcome,
 } from "../../../../lib/google-calendar-sign-in";
@@ -18,7 +19,7 @@ export async function backToConnections(outcome: GoogleCalendarOutcome): Promise
     httpOnly: true,
     sameSite: "lax",
     secure: serverEnv().APP_URL.startsWith("https:"),
-    path: "/connections",
+    path: GOOGLE_CALENDAR_OUTCOME_PATH,
     maxAge: 60,
   });
   return NextResponse.redirect(new URL("/connections", serverEnv().APP_URL), 303);

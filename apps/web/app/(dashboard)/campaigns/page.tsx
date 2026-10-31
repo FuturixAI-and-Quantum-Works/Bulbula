@@ -37,6 +37,7 @@ import {
 } from "../../../lib/campaign-query";
 import { describeCampaignSchedule } from "../../../lib/campaign-schedule";
 import { formatCount, formatPercent } from "../../../lib/format";
+import { likePattern } from "../../../lib/like-pattern";
 import {
   readCampaignsToday,
   readCampaignStatusCounts,
@@ -50,11 +51,6 @@ export const metadata: Metadata = { title: "Outbound campaigns" };
 
 /** How many campaigns one page of the list holds. */
 const LIST_LIMIT = 50;
-
-/** `LIKE` treats these as wildcards, so a search for "50%" must escape them. */
-function likePattern(search: string): string {
-  return `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-}
 
 const orderBy = {
   newest: desc(schema.campaign.createdAt),

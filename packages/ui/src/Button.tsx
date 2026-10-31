@@ -70,6 +70,14 @@ const button = cva(
           "hover:bg-danger-solid-hover",
           "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
+        // A destructive action that should not shout: the secondary fill with danger ink.
+        // For a trigger that opens a confirmation, where the dialog's own button is the
+        // solid `danger`.
+        "danger-quiet": [
+          "bg-accent-subtle text-danger-foreground shadow-button-secondary",
+          "hover:bg-danger-subtle",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
+        ],
         // One segment of a `SegmentedControl`. Selection is read from `aria-pressed`
         // so the fill follows the same attribute a screen reader announces.
         segment: [

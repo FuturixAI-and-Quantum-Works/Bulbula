@@ -73,8 +73,8 @@ export type DeclineInvitationResult =
  *
  * Better Auth's `rejectInvitation` applies the same checks as accepting: the invitation
  * must be pending and addressed to the signed-in user's email. It marks the row
- * `rejected` rather than deleting it, and `closedReason` on the page treats that as
- * withdrawn, so a declined link stops being a way in.
+ * `rejected` rather than deleting it, and `closedReason` on the page reads that as
+ * declined, so a declined link stops being a way in.
  */
 export async function declineInvitation(input: {
   invitationId: string;

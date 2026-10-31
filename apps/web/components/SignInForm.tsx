@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CancelCircleIcon as XCircleIcon } from "@hugeicons/core-free-icons";
+import { CancelCircleIcon } from "@hugeicons/core-free-icons";
 import { Button, Callout, Field, Form, Icon, Input, PasswordInput, Stack } from "@voxai/ui";
 import { signIn } from "../lib/auth-client";
 import { emailProblem, signInPasswordProblem } from "../lib/auth-validation";
@@ -142,7 +142,7 @@ export function SignInForm({ nextPath, social, defaultEmail }: SignInFormProps) 
           <Callout
             tone="danger"
             live
-            icon={<Icon icon={XCircleIcon} size="sm" />}
+            icon={<Icon icon={CancelCircleIcon} size="sm" />}
             title={serverError.title}
           >
             {serverError.detail}

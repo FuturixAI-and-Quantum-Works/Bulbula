@@ -29,7 +29,7 @@ export function OnboardingScreen({ nextPath, timezones }: OnboardingScreenProps)
     <AuthCard
       lead={
         <Badge tone="success" startIcon={<Icon icon={CheckmarkCircle02Icon} />}>
-          Account created
+          Signed in
         </Badge>
       }
       title="Create your workspace"

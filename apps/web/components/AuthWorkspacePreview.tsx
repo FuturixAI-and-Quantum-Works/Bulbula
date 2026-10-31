@@ -49,24 +49,21 @@ export function AuthWorkspacePreview({ name }: AuthWorkspacePreviewProps) {
         <Text size="xs" eyebrow tone="subtle">
           In your sidebar
         </Text>
-        <Card
-          padding="sm"
-          role="img"
-          aria-label={`Workspace switcher showing ${shown}`}
-          className="flex items-center gap-2"
-        >
-          <Avatar subject="workspace" size="sm" name={trimmed} decorative />
-          <Text
-            as="span"
-            weight="medium"
-            tone={trimmed === "" ? "subtle" : "default"}
-            truncate
-            className="min-w-0 grow"
-          >
-            {shown}
-          </Text>
-          <Row as="span" gap="none" className="text-subtle-foreground">
-            <Icon icon={ArrowDown01Icon} size="sm" />
+        <Card padding="sm" role="img" aria-label={`Workspace switcher showing ${shown}`}>
+          <Row gap="sm" wrap={false}>
+            <Avatar subject="workspace" size="sm" name={trimmed} decorative />
+            <Text
+              as="span"
+              weight="medium"
+              tone={trimmed === "" ? "subtle" : "default"}
+              truncate
+              className="min-w-0 grow"
+            >
+              {shown}
+            </Text>
+            <Text as="span" tone="subtle">
+              <Icon icon={ArrowDown01Icon} size="sm" />
+            </Text>
           </Row>
         </Card>
       </Stack>

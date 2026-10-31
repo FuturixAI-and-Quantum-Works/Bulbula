@@ -1,5 +1,6 @@
 import { Alert01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
 import { Avatar, Badge, Card, DescriptionList, Icon, Row, Stack, Text, Timestamp } from "@voxai/ui";
+import { ROLE_CONSEQUENCE } from "../lib/role-consequence";
 
 /**
  * What an invitation grants, laid out so the recipient can check it before agreeing:
@@ -19,15 +20,12 @@ export type InvitationDetailsProps = {
   signedIn?: { email: string; matchesInvitation: boolean };
 };
 
-/** What each role can do, in the words the members page uses for the same roles. */
+/** An invitation's role is free text on the row; anything but owner or admin is a member. */
 function roleSummary(role: string): string {
-  if (role === "owner") {
-    return "Owners can do everything in the workspace, including deleting it.";
+  if (role === "owner" || role === "admin") {
+    return ROLE_CONSEQUENCE[role];
   }
-  if (role === "admin") {
-    return "Admins can change workspace settings, invite people, and remove members.";
-  }
-  return "Members can build agents and place calls. Only owners and admins change workspace settings or invite people.";
+  return ROLE_CONSEQUENCE.member;
 }
 
 function roleName(role: string): string {
@@ -113,7 +111,6 @@ export function InvitationDetails({
                     as="span"
                     size="xs"
                     tone={signedIn.matchesInvitation ? "success" : "warning"}
-                    className="mt-px"
                   >
                     <Icon icon={signedIn.matchesInvitation ? CheckmarkCircle02Icon : Alert01Icon} />
                   </Text>

@@ -74,6 +74,33 @@ export type LiveCalls = {
   readonly total: number;
 };
 
+/**
+ * Which rows are live, in one place so the Overview panel and the sidebar's count can
+ * never disagree: ringing or connected, and young enough not to be a stranded row.
+ */
+function liveCallsWhere(workspaceId: string, now: Date) {
+  return and(
+    eq(schema.call.workspaceId, workspaceId),
+    inArray(schema.call.status, ["ringing", "in_progress"]),
+    gte(schema.call.createdAt, new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS)),
+  );
+}
+
+/**
+ * How many calls are live right now, for the count beside Calls in the sidebar.
+ *
+ * A bare count, with none of the joins and rows `getLiveCalls` draws, because the
+ * sidebar polls it every few seconds on every page.
+ */
+export async function countLiveCallsNow(workspaceId: string, now = new Date()): Promise<number> {
+  const db = getDb();
+  const rows = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(schema.call)
+    .where(liveCallsWhere(workspaceId, now));
+  return rows[0]?.total ?? 0;
+}
+
 export async function getLiveCalls(workspaceId: string, now = new Date()): Promise<LiveCalls> {
   const db = getDb();
 
@@ -92,13 +119,7 @@ export async function getLiveCalls(workspaceId: string, now = new Date()): Promi
     })
     .from(schema.call)
     .innerJoin(schema.agent, eq(schema.agent.id, schema.call.agentId))
-    .where(
-      and(
-        eq(schema.call.workspaceId, workspaceId),
-        inArray(schema.call.status, ["ringing", "in_progress"]),
-        gte(schema.call.createdAt, new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS)),
-      ),
-    )
+    .where(liveCallsWhere(workspaceId, now))
     .orderBy(desc(schema.call.createdAt), desc(schema.call.id))
     .limit(LIVE_CALLS_SHOWN);
 

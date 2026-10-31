@@ -5,9 +5,11 @@ import {
   buildAttentionItems,
   buildSetupSteps,
   computeDelta,
+  effectiveCallStatus,
   findNumberProblems,
   groupFailures,
   isSetupComplete,
+  liveCallCutoff,
   summariseHourlyCalls,
   type FailedCallRow,
   type HourBucket,
@@ -119,6 +121,40 @@ describe("summariseHourlyCalls", () => {
     });
     assert.equal(stats.calls.value, 0);
     assert.equal(stats.calls.previous, 0);
+  });
+});
+
+describe("effectiveCallStatus", () => {
+  const now = new Date("2026-10-14T12:00:00.000Z");
+  const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 60 * 60 * 1000);
+
+  it("keeps a recent unfinished call live", () => {
+    assert.equal(effectiveCallStatus("in_progress", hoursAgo(0.5), now), "in_progress");
+    assert.equal(effectiveCallStatus("ringing", hoursAgo(0.1), now), "ringing");
+  });
+
+  it("agrees with the live filter at its boundary", () => {
+    const cutoff = liveCallCutoff(now);
+    assert.equal(effectiveCallStatus("in_progress", cutoff, now), "in_progress");
+    assert.notEqual(
+      effectiveCallStatus("in_progress", new Date(cutoff.getTime() - 1), now),
+      "in_progress",
+    );
+  });
+
+  it("shows a call stranded in progress for months as dropped, never live", () => {
+    const status = effectiveCallStatus("in_progress", new Date("2026-08-14T12:00:00Z"), now);
+    assert.equal(status, "disconnected");
+  });
+
+  it("shows a call stranded ringing as unanswered", () => {
+    assert.equal(effectiveCallStatus("ringing", hoursAgo(7), now), "no_answer");
+  });
+
+  it("leaves every finished or not-yet-started status alone, however old", () => {
+    for (const status of ["completed", "failed", "busy", "queued", "initiated"] as const) {
+      assert.equal(effectiveCallStatus(status, hoursAgo(24 * 60), now), status);
+    }
   });
 });
 

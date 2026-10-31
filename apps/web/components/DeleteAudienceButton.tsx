@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Dialog, Text, toast } from "@voxai/ui";
+import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { Button, Dialog, Icon, Text, toast } from "@voxai/ui";
 import { deleteAudience } from "../app/(dashboard)/audiences/actions";
 
 /**
@@ -22,7 +23,11 @@ export function DeleteAudienceButton({
 
   return (
     <>
-      <Button variant="danger" onClick={() => setIsOpen(true)}>
+      <Button
+        variant="danger-quiet"
+        startIcon={<Icon icon={Delete02Icon} />}
+        onClick={() => setIsOpen(true)}
+      >
         Delete list
       </Button>
       <Dialog

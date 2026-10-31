@@ -54,7 +54,7 @@ export function CollectFieldsEditor({ value, onChange }: CollectFieldsEditorProp
       ) : null}
 
       {value.map((field, index) => (
-        <Card key={index} padding="md" variant="sunken">
+        <Card key={index} padding="md">
           <Stack gap="md">
             <Row gap="md" align="start" wrap={false}>
               <Field

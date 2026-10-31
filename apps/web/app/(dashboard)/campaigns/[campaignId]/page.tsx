@@ -9,7 +9,7 @@ import {
   FilterHorizontalIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
-import { and, asc, count, desc, eq, exists, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, isNull, sql } from "drizzle-orm";
 import {
   briefNeedsAnalysis,
   callGuardrailsSchema,
@@ -71,7 +71,7 @@ import {
   formatPercent,
   formatPhoneNumber,
 } from "../../../../lib/format";
-import { likePattern } from "../../../../lib/like-pattern";
+import { contactSearchCondition } from "../../../../lib/contact-search";
 import {
   ACTIVITY_SPAN,
   chooseActivityUnit,
@@ -268,15 +268,7 @@ export default async function CampaignDetailPage({
     contactQuery.state === undefined
       ? undefined
       : eq(schema.campaignContact.status, contactQuery.state),
-    contactQuery.search === ""
-      ? undefined
-      : or(
-          ilike(schema.campaignContact.toNumber, likePattern(contactQuery.search)),
-          // The values of the contact's columns, so a search for "Priya" finds her by name.
-          // Values only: the object as text would match its keys, and "name" would then
-          // match every row.
-          sql`exists (select 1 from jsonb_each_text(${schema.campaignContact.variables}) as cell where cell.value ilike ${likePattern(contactQuery.search)})`,
-        ),
+    contactSearchCondition(schema.campaignContact, contactQuery.search),
     contactQuery.outcome === undefined
       ? undefined
       : exists(

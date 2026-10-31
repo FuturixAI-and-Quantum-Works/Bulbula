@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FilterHorizontalIcon, Megaphone01Icon } from "@hugeicons/core-free-icons";
-import { and, asc, count, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
 import {
   Box,
@@ -28,7 +28,8 @@ import {
 import { DeleteAudienceButton } from "../../../../components/DeleteAudienceButton";
 import { ListSearch } from "../../../../components/ListSearch";
 import { formatCount, formatDateTime, formatPhoneNumber } from "../../../../lib/format";
-import { likePattern, parseSearchText } from "../../../../lib/like-pattern";
+import { contactSearchCondition } from "../../../../lib/contact-search";
+import { parseSearchText } from "../../../../lib/like-pattern";
 import { isUuid } from "../../../../lib/shell-search";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
 
@@ -63,17 +64,9 @@ export default async function AudiencePage({
   const list = lists[0];
   if (list === undefined) notFound();
 
-  // The number or the value in any column, so "Pune" finds a contact whose city is Pune.
-  // Only values are matched: casting the object to text would also match its keys, and a
-  // search for "name" would then match every row.
   const contactFilter = and(
     eq(schema.audienceContact.audienceId, list.id),
-    search === ""
-      ? undefined
-      : or(
-          ilike(schema.audienceContact.toNumber, likePattern(search)),
-          sql`exists (select 1 from jsonb_each_text(${schema.audienceContact.variables}) as cell where cell.value ilike ${likePattern(search)})`,
-        ),
+    contactSearchCondition(schema.audienceContact, search),
   );
 
   const contacts = await db

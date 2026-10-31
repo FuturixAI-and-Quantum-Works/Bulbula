@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { TelephoneIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, Alert02Icon, TelephoneIcon } from "@hugeicons/core-free-icons";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
 import {
+  Badge,
   ButtonLink,
+  Callout,
   Card,
   EmptyState,
   Icon,
   PageBody,
   PageHeader,
+  Row,
   Stack,
   Table,
   TableBody,
@@ -21,17 +24,20 @@ import {
 } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 import { formatPhoneNumber } from "../../../lib/format";
-import { numberProblems } from "../../../lib/number-routing";
+import { countryName, numberProblems, numberProblemSummary } from "../../../lib/number-routing";
 import { loadNumberRows } from "../../../lib/number-routes";
-import { ImportNumbersDialog } from "../../../components/ImportNumbersDialog";
+import { AddNumbersPanel } from "../../../components/AddNumbersPanel";
 import { NumberRoutingControl } from "../../../components/NumberRoutingControl";
 import { NumberRouteStatus } from "../../../components/NumberRouteStatus";
 import { RemoveNumberButton } from "../../../components/RemoveNumberButton";
 
 export const metadata: Metadata = { title: "Phone numbers" };
 
-/** Where a carrier account is connected. One constant, since the page is moving. */
-const CONNECTIONS_HREF = "/settings/providers";
+/** Where a carrier account is connected. */
+const CONNECTIONS_HREF = "/connections";
+
+/** Where the "Connect a carrier number" section sits on this page. */
+const ADD_HREF = "#add";
 
 /**
  * Phone numbers, as Bulbula routes them.
@@ -39,8 +45,8 @@ const CONNECTIONS_HREF = "/settings/providers";
  * Bulbula never buys or releases a number. They live on the user's own carrier account,
  * and this page imports them, points each at this install's engine, and picks the agent
  * that answers. A number can reach nobody in two independent ways, no agent or a carrier
- * that sends calls elsewhere, and the second is invisible from inside Bulbula, so each row
- * says which it is.
+ * that sends calls elsewhere, and the second is invisible from inside Bulbula, so the page
+ * says how many numbers are affected and each row says which problem it has.
  */
 export default async function NumbersPage() {
   const { workspace } = await requireWorkspace("/numbers");
@@ -56,7 +62,7 @@ export default async function NumbersPage() {
     .orderBy(asc(schema.agent.name));
 
   const carriersById = new Map(carriers.map((carrier) => [carrier.id, carrier]));
-  const problemCount = rows.filter((row) => numberProblems(row).length > 0).length;
+  const problems = numberProblemSummary(rows);
 
   const connectLink = (
     <ButtonLink as={Link} href={CONNECTIONS_HREF} variant="secondary">
@@ -64,18 +70,22 @@ export default async function NumbersPage() {
     </ButtonLink>
   );
 
-  const headerAction = !mayAdminister ? undefined : carriers.length > 0 ? (
-    <ImportNumbersDialog carriers={carriers} agents={agents} />
-  ) : (
-    connectLink
+  const addLink = (
+    <ButtonLink href={ADD_HREF} variant="primary" startIcon={<Icon icon={Add01Icon} />}>
+      Connect a carrier number
+    </ButtonLink>
   );
+
+  const canAdd = mayAdminister && carriers.length > 0;
 
   return (
     <PageBody>
       <PageHeader
         title="Phone numbers"
         description="Numbers come from your carrier account. Choose which agent answers each one."
-        actions={rows.length === 0 ? undefined : headerAction}
+        actions={
+          rows.length === 0 || !mayAdminister ? undefined : canAdd ? addLink : connectLink
+        }
       />
 
       {rows.length === 0 ? (
@@ -96,22 +106,20 @@ export default async function NumbersPage() {
                   ? "Import a number from your carrier account, then choose the agent that answers it."
                   : "An owner or admin can import numbers from your carrier account."
               }
-              action={
-                mayAdminister ? (
-                  <ImportNumbersDialog carriers={carriers} agents={agents} />
-                ) : undefined
-              }
+              action={mayAdminister ? addLink : undefined}
             />
           )}
         </Card>
       ) : (
-        <Stack gap="md">
-          {problemCount === 0 ? null : (
-            <Text size="sm" tone="warning">
-              {problemCount === 1
-                ? "1 number won't reach an agent."
-                : `${problemCount} numbers won't reach an agent.`}
-            </Text>
+        <Stack gap="lg">
+          {problems === null ? null : (
+            <Callout
+              tone="warning"
+              icon={<Icon icon={Alert02Icon} />}
+              title={problems.title}
+            >
+              {problems.detail}
+            </Callout>
           )}
 
           <Card padding="none" className="overflow-hidden">
@@ -121,6 +129,7 @@ export default async function NumbersPage() {
                   <TableHeaderCell>Number</TableHeaderCell>
                   <TableHeaderCell>Carrier</TableHeaderCell>
                   <TableHeaderCell>Answered by</TableHeaderCell>
+                  <TableHeaderCell>Capabilities</TableHeaderCell>
                   <TableHeaderCell>Status</TableHeaderCell>
                   <TableHeaderCell labelHidden align="end">
                     Actions
@@ -130,6 +139,9 @@ export default async function NumbersPage() {
               <TableBody>
                 {rows.map((row) => {
                   const formatted = formatPhoneNumber(row.e164) ?? row.e164;
+                  const subline = [row.label, row.country === null ? null : countryName(row.country)]
+                    .filter((part): part is string => part !== null)
+                    .join(" · ");
                   return (
                     <TableRow
                       key={row.id}
@@ -140,9 +152,9 @@ export default async function NumbersPage() {
                           <Text size="sm" mono>
                             {formatted}
                           </Text>
-                          {row.label === null ? null : (
+                          {subline === "" ? null : (
                             <Text size="xs" tone="muted">
-                              {row.label}
+                              {subline}
                             </Text>
                           )}
                         </Stack>
@@ -160,6 +172,18 @@ export default async function NumbersPage() {
                           agents={agents}
                           canAdminister={mayAdminister}
                         />
+                      </TableCell>
+
+                      <TableCell>
+                        <Row gap="xs" wrap={false}>
+                          {row.voiceEnabled ? <Badge>Voice</Badge> : null}
+                          {row.smsEnabled ? <Badge>SMS</Badge> : null}
+                          {row.voiceEnabled || row.smsEnabled ? null : (
+                            <Text size="xs" tone="subtle">
+                              None
+                            </Text>
+                          )}
+                        </Row>
                       </TableCell>
 
                       <TableCell>
@@ -187,8 +211,14 @@ export default async function NumbersPage() {
               </TableBody>
             </Table>
           </Card>
+
+          <Text size="xs" tone="subtle">
+            Removing a number only detaches it from Bulbula. It stays on your carrier account.
+          </Text>
         </Stack>
       )}
+
+      {canAdd ? <AddNumbersPanel carriers={carriers} agents={agents} /> : null}
     </PageBody>
   );
 }

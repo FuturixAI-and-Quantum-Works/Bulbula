@@ -70,6 +70,71 @@ export function numberProblems(row: Pick<NumberRow, "voiceEnabled" | "inboundAge
   return problems;
 }
 
+/**
+ * The banner above the numbers table: how many numbers will not reach an agent, and why.
+ *
+ * A number counts once however many things are wrong with it, so the title's count is of
+ * numbers and the sentences below it are of causes. Null when every number is fine.
+ */
+export function numberProblemSummary(
+  rows: readonly Pick<NumberRow, "voiceEnabled" | "inboundAgentId" | "route">[],
+): { readonly title: string; readonly detail: string } | null {
+  let unreachable = 0;
+  let notRouted = 0;
+  let noAgent = 0;
+  let missing = 0;
+  for (const row of rows) {
+    const problems = numberProblems(row);
+    if (problems.length === 0) continue;
+    unreachable += 1;
+    if (problems.includes("not_routed")) notRouted += 1;
+    if (problems.includes("no_agent")) noAgent += 1;
+    if (problems.includes("missing")) missing += 1;
+  }
+  if (unreachable === 0) return null;
+
+  const causes: string[] = [];
+  if (notRouted > 0) {
+    causes.push(
+      notRouted === 1
+        ? "One sends its calls to another URL."
+        : `${notRouted} send their calls to another URL.`,
+    );
+  }
+  if (noAgent > 0) {
+    causes.push(noAgent === 1 ? "One has no agent chosen." : `${noAgent} have no agent chosen.`);
+  }
+  if (missing > 0) {
+    causes.push(
+      missing === 1
+        ? "One is no longer on its carrier account."
+        : `${missing} are no longer on their carrier account.`,
+    );
+  }
+  const fixes = unreachable === 1 ? "it" : unreachable === 2 ? "both" : "them";
+  causes.push(`Callers hear nothing until you fix ${fixes}.`);
+
+  return {
+    title:
+      unreachable === 1
+        ? "1 number won't reach an agent"
+        : `${unreachable} numbers won't reach an agent`,
+    detail: causes.join(" "),
+  };
+}
+
+/**
+ * A country's name from its ISO 3166 code, for the line under a number. Falls back to the
+ * code itself when the runtime does not know it, so a row never loses the information.
+ */
+export function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code.toUpperCase()) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 function parseWebhookUrl(value: string): URL | null {
   try {
     return new URL(value.trim());

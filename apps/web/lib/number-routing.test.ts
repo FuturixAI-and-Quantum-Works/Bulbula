@@ -1,8 +1,57 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { candidateRoute, isSameWebhook, numberProblems, routeFromWebhook } from "./number-routing";
+import {
+  candidateRoute,
+  countryName,
+  isSameWebhook,
+  numberProblems,
+  numberProblemSummary,
+  routeFromWebhook,
+} from "./number-routing";
 
 const expected = "https://engine.example.com/webhook/twilio/incoming";
+
+describe("numberProblemSummary", () => {
+  const fine = { voiceEnabled: true, inboundAgentId: "a", route: { kind: "engine" } } as const;
+  const elsewhere = {
+    voiceEnabled: true,
+    inboundAgentId: "a",
+    route: { kind: "elsewhere", url: "https://old.example.com" },
+  } as const;
+  const noAgent = { voiceEnabled: true, inboundAgentId: null, route: { kind: "engine" } } as const;
+
+  it("says nothing when every number is fine", () => {
+    assert.equal(numberProblemSummary([fine, fine]), null);
+  });
+
+  it("counts numbers and names each cause", () => {
+    assert.deepEqual(numberProblemSummary([fine, elsewhere, noAgent]), {
+      title: "2 numbers won't reach an agent",
+      detail:
+        "One sends its calls to another URL. One has no agent chosen. Callers hear nothing until you fix both.",
+    });
+  });
+
+  it("counts a number with two problems once", () => {
+    const both = { ...elsewhere, inboundAgentId: null };
+    assert.deepEqual(numberProblemSummary([both]), {
+      title: "1 number won't reach an agent",
+      detail:
+        "One sends its calls to another URL. One has no agent chosen. Callers hear nothing until you fix it.",
+    });
+  });
+});
+
+describe("countryName", () => {
+  it("spells out a region code", () => {
+    assert.equal(countryName("IN"), "India");
+    assert.equal(countryName("us"), "United States");
+  });
+
+  it("returns a code the runtime cannot read as it was given", () => {
+    assert.equal(countryName("not a code"), "not a code");
+  });
+});
 
 describe("candidateRoute", () => {
   it("reports a number a SIP trunk owns as on the trunk, whatever its webhook", () => {

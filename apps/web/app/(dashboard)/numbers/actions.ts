@@ -1,12 +1,19 @@
 "use server";
 
 import { and, desc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
-import { e164Schema, findProvider, isBindableAgent, telephonyProviderIdSchema } from "@voxai/core";
+import {
+  e164Schema,
+  findProvider,
+  isBindableAgent,
+  telephonyProviderIdSchema,
+  type AppError,
+} from "@voxai/core";
 import { getCredential, isUniqueViolation, schema, type Database } from "@voxai/db";
 import { telephonyFor, type CarrierNumber, type TelephonyAdapter } from "@voxai/providers";
 import { runAction } from "../../../lib/action";
 import { loadAgentLifecycleState, pointNumberAtAgent } from "../../../lib/agent-lifecycle";
 import { engineWebhookUrl } from "../../../lib/number-routes";
+import { withProviderName } from "../../../lib/provider-message";
 import {
   candidateRoute,
   isSameWebhook,
@@ -80,6 +87,11 @@ async function resolveCarrier(
     ok: true,
     carrier: { id: parsedId.data, name: provider.name, adapter, credentials: credentials.value },
   };
+}
+
+/** A carrier call's failure, worded with the carrier's name instead of its id. */
+function carrierFailure(carrier: Pick<Carrier, "id" | "name">, error: AppError): string {
+  return withProviderName(error.message, carrier.id, carrier.name);
 }
 
 function noListApi(name: string): string {
@@ -195,7 +207,7 @@ export async function listCarrierNumbers(input: {
     }
 
     const listed = await carrier.adapter.listNumbers({ credentials: carrier.credentials });
-    if (!listed.ok) return { status: "error", message: listed.error.message };
+    if (!listed.ok) return { status: "error", message: carrierFailure(carrier, listed.error) };
 
     const holders = await activeWorkspaces(
       db,
@@ -256,7 +268,11 @@ async function importOne(params: {
   });
   return pointed.ok
     ? { e164: e164.data, outcome: "imported" }
-    : { e164: e164.data, outcome: "imported_not_routed", message: pointed.error.message };
+    : {
+        e164: e164.data,
+        outcome: "imported_not_routed",
+        message: carrierFailure(carrier, pointed.error),
+      };
 }
 
 /**
@@ -288,7 +304,7 @@ export async function importNumbers(input: {
     }
 
     const listed = await carrier.adapter.listNumbers({ credentials: carrier.credentials });
-    if (!listed.ok) return { status: "error", message: listed.error.message };
+    if (!listed.ok) return { status: "error", message: carrierFailure(carrier, listed.error) };
     const byId = new Map(listed.value.map((number) => [number.providerNumberId, number]));
 
     const results: ImportOutcome[] = [];
@@ -398,7 +414,9 @@ async function carrierNumberFor(
   if (!resolved.ok) return { kind: "error", message: resolved.message };
 
   const listed = await adapter.listNumbers({ credentials: resolved.carrier.credentials });
-  if (!listed.ok) return { kind: "error", message: listed.error.message };
+  if (!listed.ok) {
+    return { kind: "error", message: carrierFailure(resolved.carrier, listed.error) };
+  }
   return {
     kind: "found",
     carrier: resolved.carrier,
@@ -466,7 +484,11 @@ export async function removeNumber(numberId: string): Promise<RemoveNumberResult
       return { status: "ok", carrier: "left_unchanged" };
     }
     if (cleared.ok) return { status: "ok", carrier: "reset" };
-    return { status: "ok", carrier: "reset_failed", message: cleared.error.message };
+    return {
+      status: "ok",
+      carrier: "reset_failed",
+      message: carrierFailure(found.carrier, cleared.error),
+    };
   });
 }
 
@@ -524,7 +546,9 @@ export async function pointNumberAtEngine(numberId: string): Promise<NumberActio
       providerNumberId,
       url: engineWebhookUrl(number.provider, "incoming"),
     });
-    if (!pointed.ok) return { status: "error", message: pointed.error.message };
+    if (!pointed.ok) {
+      return { status: "error", message: carrierFailure(resolved.carrier, pointed.error) };
+    }
 
     context.revalidate("/numbers");
     return { status: "ok" };

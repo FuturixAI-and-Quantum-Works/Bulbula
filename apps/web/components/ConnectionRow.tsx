@@ -29,6 +29,7 @@ import {
   usageSummary,
   type ConnectionItem,
 } from "../lib/connections";
+import { withProviderName } from "../lib/provider-message";
 
 /**
  * One provider as a compact row: its name, its state, who depends on it, and the two
@@ -257,7 +258,7 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
       {failureMessage !== null ? (
         <Callout
           tone="danger"
-          title={`${item.name} rejected the credentials`}
+          title={`The ${item.name} test failed`}
           icon={<Icon icon={Alert01Icon} size="sm" />}
           live={testResult !== null}
           action={
@@ -268,7 +269,7 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
             ) : undefined
           }
         >
-          {failureMessage}
+          {withProviderName(failureMessage, item.id, item.name)}
         </Callout>
       ) : null}
 

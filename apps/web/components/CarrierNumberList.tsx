@@ -82,18 +82,19 @@ export function CarrierNumberList({ carrier, agents, onDone }: CarrierNumberList
 
   if (load.status === "error") {
     return (
-      <EmptyState
-        compact
-        variant="error"
-        icon={<Icon icon={AlertCircleIcon} size="lg" />}
+      <Callout
+        tone="danger"
+        live
+        icon={<Icon icon={AlertCircleIcon} />}
         title={`Couldn't read your ${carrier.name} numbers`}
-        description={load.message}
         action={
-          <Button variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
+          <Button size="sm" variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
             Retry
           </Button>
         }
-      />
+      >
+        {load.message}
+      </Callout>
     );
   }
 

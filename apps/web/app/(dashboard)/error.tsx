@@ -101,15 +101,15 @@ export default function DashboardError({
                 term: "What to try",
                 value: (
                   <Stack as="ol" gap="xs" className="m-0 list-decimal ps-5">
-                    <Text as="li">
+                    <Text as="li" size="sm">
                       Try again. A one-off failure, such as a database restart, clears itself.
                     </Text>
-                    <Text as="li">
+                    <Text as="li" size="sm">
                       {isServerError
                         ? "If it fails again, search the server log for the reference below."
                         : "If it fails again, reload the page and check the browser console."}
                     </Text>
-                    <Text as="li">
+                    <Text as="li" size="sm">
                       Check that the database and the worker are running.
                     </Text>
                   </Stack>

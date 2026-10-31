@@ -36,14 +36,12 @@ export type DescriptionListProps = {
    * `inline` puts each term above its value in a wrapping row, which suits a compact
    * strip of facts under a heading. `stacked` is a single column, for a narrow panel.
    * `columns` is a two-column grid of term/value pairs, for a detail page.
-   * `rows` is one pair per line with the terms in a column down the left, for a record
-   * the reader checks field by field, like an invitation, or a short explanation where
-   * the terms are the headings of what follows ("What happened", "What to try"). On a
-   * phone each term sits above its value.
-   * `split` is one column of rows with the term to the left of its value, in a fixed
-   * term column so the values line up: the facts rail of a card.
+   * `rows` is one pair per line with the terms in a fixed column down the left, so the
+   * values line up: a record the reader checks field by field, like an invitation or the
+   * facts rail of a card, or a short explanation where the terms are the headings of what
+   * follows ("What happened", "What to try"). On a phone each term sits above its value.
    */
-  layout?: "inline" | "stacked" | "columns" | "rows" | "split";
+  layout?: "inline" | "stacked" | "columns" | "rows";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -54,21 +52,20 @@ const layoutClass = {
   inline: "flex flex-row flex-wrap gap-x-8 gap-y-3",
   stacked: "flex flex-col gap-3",
   columns: "grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3",
-  rows: "flex flex-col gap-4",
-  split: "flex flex-col gap-3",
+  rows: "flex flex-col gap-3",
 } satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
 
-/** One term and its value. Side by side in `rows` and `split`, stacked in every other layout. */
+/** One term and its value. Side by side in `rows`, stacked in every other layout. */
 const pairClass = {
   inline: "flex flex-col gap-1",
   stacked: "flex flex-col gap-1",
   columns: "flex flex-col gap-1",
-  rows: "grid grid-cols-1 gap-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-4",
-  split: "flex flex-row items-baseline gap-3",
+  rows: "grid grid-cols-1 gap-1 sm:grid-cols-[var(--spacing-term)_minmax(0,1fr)] sm:items-baseline sm:gap-x-3",
 } satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
 
 export function DescriptionList({ items, layout = "inline", className }: DescriptionListProps) {
-  const isSplit = layout === "split";
+  // A `rows` list is a column of short records, read at the dense size beside its terms.
+  const isRows = layout === "rows";
   return (
     <dl className={cn("m-0 min-w-0", layoutClass[layout], className)}>
       {items.map((item) => (
@@ -77,14 +74,10 @@ export function DescriptionList({ items, layout = "inline", className }: Descrip
         // precisely for this, and it is what stops a two-column layout pairing one
         // item's term with the next item's value.
         <div key={item.term} className={cn("min-w-0", pairClass[layout])}>
-          <Text as="dt" size="sm" tone="muted" className={cn(isSplit && "w-term shrink-0")}>
+          <Text as="dt" size="sm" tone="muted">
             {item.term}
           </Text>
-          <Text
-            as="dd"
-            size={isSplit ? "sm" : "md"}
-            className={cn("m-0", isSplit && "min-w-0 flex-1")}
-          >
+          <Text as="dd" size={isRows ? "sm" : "md"} className="m-0 min-w-0">
             {item.value}
           </Text>
         </div>

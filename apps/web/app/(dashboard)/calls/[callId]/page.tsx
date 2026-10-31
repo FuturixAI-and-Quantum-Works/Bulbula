@@ -754,7 +754,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                   </Text>
                 ) : (
                   <DescriptionList
-                    layout="split"
+                    layout="rows"
                     items={[
                       ...(campaignOutcome === undefined
                         ? []
@@ -788,7 +788,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                       Also extracted
                     </Text>
                     <DescriptionList
-                      layout="split"
+                      layout="rows"
                       items={otherExtracted.map(([key, value]) => ({
                         term: key,
                         value: (
@@ -810,7 +810,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
               <Heading level={2} size="lg">
                 Call details
               </Heading>
-              <DescriptionList layout="split" items={facts} />
+              <DescriptionList layout="rows" items={facts} />
 
               {Object.keys(call.variables).length === 0 ? null : (
                 <Stack gap="sm">
@@ -819,7 +819,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                     Prompt variables
                   </Text>
                   <DescriptionList
-                    layout="split"
+                    layout="rows"
                     items={Object.entries(call.variables).map(([key, value]) => ({
                       term: key,
                       value: (
@@ -854,7 +854,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                   Providers and usage
                 </Heading>
                 <DescriptionList
-                  layout="split"
+                  layout="rows"
                   items={usage.map((row) => ({
                     term: row.part,
                     value: (

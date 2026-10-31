@@ -211,7 +211,7 @@ export function LiveCallView({
                     </Stack>
                   </Row>
 
-                  <DescriptionList layout="split" items={facts} />
+                  <DescriptionList layout="rows" items={facts} />
 
                   {otherLive === 0 ? null : (
                     <Text size="sm">

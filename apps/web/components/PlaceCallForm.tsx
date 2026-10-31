@@ -478,7 +478,7 @@ export function PlaceCallForm({
               <Heading level={2} size="lg">
                 This call
               </Heading>
-              <DescriptionList layout="split" items={summary} />
+              <DescriptionList layout="rows" items={summary} />
             </Stack>
           </Card>
 

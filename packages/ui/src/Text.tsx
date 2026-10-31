@@ -54,6 +54,8 @@ const text = cva(
         success: "text-success-foreground",
         warning: "text-warning-foreground",
         danger: "text-danger-foreground",
+        /** A figure that belongs to a call in progress, such as its running time: teal. */
+        live: "text-live-foreground",
         /**
          * Text on an accent-filled surface. Named for the fill it belongs on
          * rather than the generic "solid", because the correct ink differs per
@@ -63,6 +65,8 @@ const text = cva(
         onAccent: "text-on-accent",
         /** Inherit from the parent, for text inside an already-colored surface. */
         inherit: "text-inherit",
+        /** Secondary text on the inverted surface, such as the save bar's list of what changed. */
+        onInverseMuted: "text-foreground-inverse/75",
       },
       /**
        * Long-form reading. Caps the measure so lines stay scannable.

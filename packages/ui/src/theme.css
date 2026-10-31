@@ -1184,8 +1184,14 @@
 
   /* The agent builder's split view: a section rail on the left and the test-call
    * panel on the right, with the configuration taking whatever is left between. */
-  --spacing-rail: 12.5rem;
+  --spacing-rail: 11.5rem;
   --spacing-side-panel: 25rem;
+  /* The builder's test panel at rest, and widened for a call in progress, when the
+   * transcript is the thing being looked at and the form beside it gives way. */
+  --spacing-test-panel: 20rem;
+  --spacing-test-panel-live: 27.5rem;
+  /* The height of a live transcript in the widened panel: about eight turns. */
+  --spacing-test-log: 24.5rem;
   /* A popover's width: wide enough for a paragraph of explanation, narrow enough to
    * stay beside the control it explains. */
   --spacing-popover: 20rem;

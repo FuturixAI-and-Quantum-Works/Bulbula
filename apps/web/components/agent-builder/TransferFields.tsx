@@ -71,7 +71,7 @@ export function TransferFields({
       {isOn && !carrierSupportsTransfer ? (
         <HelpText tone="error">
           {carrierName} cannot transfer a live call, so the agent will say it could not connect the
-          caller. Choose another carrier on the Telephony tab.
+          caller. Choose another carrier above.
         </HelpText>
       ) : null}
 

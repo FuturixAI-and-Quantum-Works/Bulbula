@@ -36,7 +36,7 @@ import { ToolTestPanel } from "./ToolTestPanel";
  *
  * Laid out in the order someone thinks about it, from "when should the agent use this"
  * down to headers, rather than in the order the definition stores it. Agents turn a tool
- * on in their own Tools tab, so the same tool serves every agent that needs it.
+ * on under their own Tools and apps, so the same tool serves every agent that needs it.
  */
 
 export type CustomToolFormProps = {
@@ -78,7 +78,7 @@ export function CustomToolForm({ toolId, initialDraft, secretDisplayHint }: Cust
         return;
       }
       toast.success(toolId === null ? "Tool created" : "Tool saved", {
-        description: "Turn it on for an agent in the agent's Tools tab.",
+        description: "Turn it on for an agent under Tools and apps.",
       });
       // The secret is never shown again once stored.
       const saved = { ...draft, secretValue: "" };

@@ -189,10 +189,26 @@ export { NavItem, type NavItemProps } from "./NavItem";
 // are peers and `NavItem` is a route.
 export {
   SectionRail,
+  type SectionRailGroup,
   type SectionRailItem,
   type SectionRailMarkTone,
   type SectionRailProps,
 } from "./SectionRail";
+// One block of a long settings page: a titled card a rail can link to.
+export { SectionCard, type SectionCardProps } from "./SectionCard";
+// A switchable thing as a row with an icon tile, for tools, apps and knowledge bases.
+export { OptionRow, type OptionRowProps } from "./OptionRow";
+// A pill that is on or off, for picking several from a short set such as weekdays.
+export { ToggleChip, type ToggleChipProps } from "./ToggleChip";
+// Two read-only pictures that follow the controls beside them: a window of hours in a
+// day, and an ordered run of steps.
+export { HoursStrip, type HoursStripProps } from "./HoursStrip";
+export {
+  SegmentStrip,
+  type Segment,
+  type SegmentStripProps,
+  type SegmentTone,
+} from "./SegmentStrip";
 // A link that leaves the product. Separate from `ButtonLink` and `NavItem`, which
 // both navigate inside the app through the router's own link component: this one
 // owns the `target`/`rel` pairing that makes an outbound link safe, so no feature
@@ -247,7 +263,7 @@ export { IconLink, type IconLinkProps } from "./IconLink";
 export { TriggerButton, type TriggerButtonProps } from "./TriggerButton";
 
 // Form controls
-export { Input, type InputProps, type InputSize } from "./Input";
+export { Input, type InputProps, type InputSize, type InputTone } from "./Input";
 // A password `Input` with a show/hide toggle. Separate from `Input` because the
 // visibility state and the toggle's name belong to this one field type.
 export { PasswordInput, type PasswordInputProps } from "./PasswordInput";

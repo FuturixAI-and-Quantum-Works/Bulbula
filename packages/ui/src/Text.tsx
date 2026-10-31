@@ -63,6 +63,8 @@ const text = cva(
         onAccent: "text-on-accent",
         /** Inherit from the parent, for text inside an already-colored surface. */
         inherit: "text-inherit",
+        /** Secondary text on the inverted surface, such as the save bar's list of what changed. */
+        onInverseMuted: "text-foreground-inverse/75",
       },
       /**
        * Long-form reading. Caps the measure so lines stay scannable.

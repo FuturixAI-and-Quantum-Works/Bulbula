@@ -33,7 +33,7 @@ export function ToggleChip({
       aria-pressed={pressed}
       onClick={() => onPressedChange(!pressed)}
       className={cn(
-        "inline-flex h-control-sm min-w-11 cursor-pointer items-center justify-center",
+        "inline-flex h-control-sm pointer-coarse:h-touch min-w-11 cursor-pointer items-center justify-center",
         "rounded-pill border px-3 font-sans text-sm font-medium leading-none",
         "transition-[background-color,color,border-color] duration-instant ease-out",
         "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",

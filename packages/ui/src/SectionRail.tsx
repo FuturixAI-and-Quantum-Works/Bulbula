@@ -111,7 +111,7 @@ export function SectionRail({
               : "border-b-transparent text-muted-foreground hover:text-foreground",
           ]
         : [
-            "min-h-control-md px-3 py-2 rounded-sm",
+            "min-h-control-md pointer-coarse:min-h-touch px-3 py-2 rounded-sm",
             isAdaptive ? "w-full max-xl:w-auto" : "w-full",
             // Weight changes with the fill, so the current section survives
             // without color vision.

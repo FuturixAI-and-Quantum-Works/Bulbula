@@ -91,7 +91,7 @@ export function SaveBar({
             </Text>
           </Row>
           {detail === null ? null : (
-            <Text size="xs" tone="inherit" className="opacity-75">
+            <Text size="xs" tone="onInverseMuted">
               {detail}
             </Text>
           )}

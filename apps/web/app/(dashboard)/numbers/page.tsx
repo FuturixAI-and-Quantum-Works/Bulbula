@@ -83,9 +83,7 @@ export default async function NumbersPage() {
       <PageHeader
         title="Phone numbers"
         description="Numbers come from your carrier account. Choose which agent answers each one."
-        actions={
-          rows.length === 0 || !mayAdminister ? undefined : canAdd ? addLink : connectLink
-        }
+        actions={rows.length === 0 || !mayAdminister ? undefined : canAdd ? addLink : connectLink}
       />
 
       {rows.length === 0 ? (
@@ -113,104 +111,98 @@ export default async function NumbersPage() {
       ) : (
         <Stack gap="lg">
           {problems === null ? null : (
-            <Callout
-              tone="warning"
-              icon={<Icon icon={Alert02Icon} />}
-              title={problems.title}
-            >
+            <Callout tone="warning" icon={<Icon icon={Alert02Icon} />} title={problems.title}>
               {problems.detail}
             </Callout>
           )}
 
-          <Card padding="none" className="overflow-hidden">
-            <Table caption="Phone numbers in this workspace">
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>Number</TableHeaderCell>
-                  <TableHeaderCell>Carrier</TableHeaderCell>
-                  <TableHeaderCell>Answered by</TableHeaderCell>
-                  <TableHeaderCell>Capabilities</TableHeaderCell>
-                  <TableHeaderCell>Status</TableHeaderCell>
-                  <TableHeaderCell labelHidden align="end">
-                    Actions
-                  </TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.map((row) => {
-                  const formatted = formatPhoneNumber(row.e164) ?? row.e164;
-                  const subline = [row.label, row.country === null ? null : countryName(row.country)]
-                    .filter((part): part is string => part !== null)
-                    .join(" · ");
-                  return (
-                    <TableRow
-                      key={row.id}
-                      tone={numberProblems(row).length > 0 ? "warning" : "default"}
-                    >
-                      <TableCell nowrap>
-                        <Stack gap="none">
-                          <Text size="sm" mono>
-                            {formatted}
+          <Table caption="Phone numbers in this workspace">
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Number</TableHeaderCell>
+                <TableHeaderCell>Carrier</TableHeaderCell>
+                <TableHeaderCell>Answered by</TableHeaderCell>
+                <TableHeaderCell>Capabilities</TableHeaderCell>
+                <TableHeaderCell>Status</TableHeaderCell>
+                <TableHeaderCell labelHidden align="end">
+                  Actions
+                </TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map((row) => {
+                const formatted = formatPhoneNumber(row.e164) ?? row.e164;
+                const subline = [row.label, row.country === null ? null : countryName(row.country)]
+                  .filter((part): part is string => part !== null)
+                  .join(" · ");
+                return (
+                  <TableRow
+                    key={row.id}
+                    tone={numberProblems(row).length > 0 ? "warning" : "default"}
+                  >
+                    <TableCell nowrap>
+                      <Stack gap="none">
+                        <Text size="sm" mono>
+                          {formatted}
+                        </Text>
+                        {subline === "" ? null : (
+                          <Text size="xs" tone="muted">
+                            {subline}
                           </Text>
-                          {subline === "" ? null : (
-                            <Text size="xs" tone="muted">
-                              {subline}
-                            </Text>
-                          )}
-                        </Stack>
-                      </TableCell>
+                        )}
+                      </Stack>
+                    </TableCell>
 
-                      <TableCell nowrap>
-                        <Text size="sm">{row.providerName}</Text>
-                      </TableCell>
+                    <TableCell nowrap>
+                      <Text size="sm">{row.providerName}</Text>
+                    </TableCell>
 
-                      <TableCell>
-                        <NumberRoutingControl
+                    <TableCell>
+                      <NumberRoutingControl
+                        numberId={row.id}
+                        numberLabel={formatted}
+                        inboundAgentId={row.inboundAgentId}
+                        agents={agents}
+                        canAdminister={mayAdminister}
+                      />
+                    </TableCell>
+
+                    <TableCell>
+                      <Row gap="xs" wrap={false}>
+                        {row.voiceEnabled ? <Badge>Voice</Badge> : null}
+                        {row.smsEnabled ? <Badge>SMS</Badge> : null}
+                        {row.voiceEnabled || row.smsEnabled ? null : (
+                          <Text size="xs" tone="subtle">
+                            None
+                          </Text>
+                        )}
+                      </Row>
+                    </TableCell>
+
+                    <TableCell>
+                      <NumberRouteStatus
+                        row={row}
+                        carrier={carriersById.get(row.provider)}
+                        connectionsHref={CONNECTIONS_HREF}
+                        mayAdminister={mayAdminister}
+                      />
+                    </TableCell>
+
+                    <TableCell align="end" nowrap>
+                      {mayAdminister ? (
+                        <RemoveNumberButton
                           numberId={row.id}
                           numberLabel={formatted}
-                          inboundAgentId={row.inboundAgentId}
-                          agents={agents}
-                          canAdminister={mayAdminister}
+                          providerName={row.providerName}
+                          inboundAgentName={row.inboundAgentName}
                         />
-                      </TableCell>
-
-                      <TableCell>
-                        <Row gap="xs" wrap={false}>
-                          {row.voiceEnabled ? <Badge>Voice</Badge> : null}
-                          {row.smsEnabled ? <Badge>SMS</Badge> : null}
-                          {row.voiceEnabled || row.smsEnabled ? null : (
-                            <Text size="xs" tone="subtle">
-                              None
-                            </Text>
-                          )}
-                        </Row>
-                      </TableCell>
-
-                      <TableCell>
-                        <NumberRouteStatus
-                          row={row}
-                          carrier={carriersById.get(row.provider)}
-                          connectionsHref={CONNECTIONS_HREF}
-                          mayAdminister={mayAdminister}
-                        />
-                      </TableCell>
-
-                      <TableCell align="end" nowrap>
-                        {mayAdminister ? (
-                          <RemoveNumberButton
-                            numberId={row.id}
-                            numberLabel={formatted}
-                            providerName={row.providerName}
-                            inboundAgentName={row.inboundAgentName}
-                          />
-                        ) : null}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </Card>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
 
           <Text size="xs" tone="subtle">
             Removing a number only detaches it from Bulbula. It stays on your carrier account.

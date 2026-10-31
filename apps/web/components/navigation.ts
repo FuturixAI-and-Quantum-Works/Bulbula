@@ -45,6 +45,8 @@ export type NavEntry = {
    * Settings lives under `/settings/workspace` but owns all of `/settings`.
    */
   match?: string;
+  /** The sidebar shows how many calls are connected right now beside this entry. */
+  showsLiveCount?: true;
 };
 
 export type NavSection = {
@@ -74,7 +76,7 @@ export const NAV_SECTIONS = [
   {
     title: "Monitor",
     entries: [
-      { href: "/calls", label: "Calls", icon: Call02Icon },
+      { href: "/calls", label: "Calls", icon: Call02Icon, showsLiveCount: true },
       { href: "/analytics", label: "Analytics", icon: Analytics01Icon },
     ],
   },

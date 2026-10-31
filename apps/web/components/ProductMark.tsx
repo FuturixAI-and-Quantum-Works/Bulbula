@@ -12,11 +12,19 @@ import { Logo, TextLink } from "@voxai/ui";
 export type ProductMarkProps = {
   /** The full lockup. Off on the collapsed rail, where there is no room. */
   showName: boolean;
+  /** Called when the link is followed, so the mobile drawer can close even on Home itself. */
+  onNavigate?: () => void;
 };
 
-export function ProductMark({ showName }: ProductMarkProps) {
+export function ProductMark({ showName, onNavigate }: ProductMarkProps) {
   return (
-    <TextLink as={Link} href="/overview" aria-label="Bulbula home" className="inline-flex items-center">
+    <TextLink
+      as={Link}
+      href="/overview"
+      aria-label="Bulbula home"
+      onClick={onNavigate}
+      className="inline-flex items-center"
+    >
       <Logo variant={showName ? "lockup" : "mark"} size="md" decorative />
     </TextLink>
   );

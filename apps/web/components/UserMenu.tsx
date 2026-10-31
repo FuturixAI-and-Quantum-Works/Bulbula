@@ -11,6 +11,7 @@ import {
   Sun01Icon,
 } from "@hugeicons/core-free-icons";
 import {
+  Avatar,
   Icon,
   type IconSvgElement,
   Menu,
@@ -19,7 +20,6 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
-  Row,
   Stack,
   Text,
   toast,
@@ -35,12 +35,6 @@ const THEME_OPTIONS = [
   { value: "dark", label: "Dark", icon: Moon02Icon },
 ] satisfies readonly { value: ThemePreference; label: string; icon: IconSvgElement }[];
 
-/** The first letter of a name, for the avatar. A question mark for an empty one. */
-function initialOf(name: string): string {
-  const first = name.trim().charAt(0);
-  return first === "" ? "?" : first.toLocaleUpperCase();
-}
-
 function handleThemeChange(next: ThemePreference): void {
   if (!saveThemePreference(next)) {
     // Without storage the choice cannot survive a reload, and the init script
@@ -53,7 +47,7 @@ function handleThemeChange(next: ThemePreference): void {
 }
 
 /**
- * The signed-in user's account menu.
+ * The signed-in user's account menu, opened from the row at the foot of the sidebar.
  *
  * Small on purpose. A user menu accumulates every link nobody could place
  * elsewhere, and then nobody can find anything in it. The account itself and the
@@ -66,9 +60,11 @@ export type UserMenuProps = {
   email: string;
   /** Whether this user may reach the workspace's owner-only settings. */
   canAdminister: boolean;
+  /** Avatar only, for the collapsed rail. The menu then opens to the side, clear of the rail. */
+  collapsed?: boolean;
 };
 
-export function UserMenu({ name, email, canAdminister }: UserMenuProps) {
+export function UserMenu({ name, email, canAdminister, collapsed = false }: UserMenuProps) {
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const themePreference = useThemePreference();
@@ -98,38 +94,32 @@ export function UserMenu({ name, email, canAdminister }: UserMenuProps) {
   return (
     <Menu
       label="Account"
-      // Anchored to the trailing edge, where this control sits in the header. A
-      // `start`-aligned menu would open off the right of the viewport.
-      align="end"
+      // Above the row, which sits at the bottom of the screen: a menu opened downward
+      // would be flipped by the collision handling anyway. Beside it on the rail, where
+      // a menu above a 48px column would be cut to the column's width.
+      side={collapsed ? "right" : "top"}
+      align={collapsed ? "end" : "start"}
       trigger={
         <TriggerButton
           // Both name and email, because a user with two accounts on the same
-          // product cannot tell them apart by name alone, and the avatar shows
-          // neither.
+          // product cannot tell them apart by name alone, and the collapsed row
+          // shows neither.
           label={`Account: ${name}, ${email}`}
           aria-busy={isSigningOut || undefined}
-          // `w-auto` overrides the primitive's full-width default: in a header the
-          // trigger should hug its content rather than push the row apart. A
-          // layout adjustment, which §2 permits.
-          className="w-auto"
-          compact
+          compact={collapsed}
         >
-          {/*
-            A round initial and nothing else, as the ElevenLabs header shows: the
-            accessible name carries the full name and email, and the menu opens
-            with both.
-          */}
-          <Row
-            gap="none"
-            align="center"
-            justify="center"
-            wrap={false}
-            className="shrink-0 size-7 rounded-full bg-voice-solid text-on-voice"
-          >
-            <Text as="span" size="xs" weight="semibold" tone="inherit">
-              {initialOf(name)}
-            </Text>
-          </Row>
+          {/* The name and email are beside it, or in the trigger's label when collapsed. */}
+          <Avatar name={name} decorative />
+          {collapsed ? null : (
+            <Stack gap="none" className="min-w-0 grow">
+              <Text as="span" size="sm" truncate>
+                {name}
+              </Text>
+              <Text as="span" size="xs" tone="subtle" truncate>
+                {email}
+              </Text>
+            </Stack>
+          )}
         </TriggerButton>
       }
     >

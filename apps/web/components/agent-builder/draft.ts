@@ -4,7 +4,7 @@ import type { FieldErrors, FormActionResult } from "../../lib/action-result";
 import type { AgentDetail } from "../../lib/agent-queries";
 
 /**
- * The shape the builder edits, and the props every tab takes.
+ * The shape the builder edits, and the props every section takes.
  *
  * The draft is one object rather than a field per `useState`, for two reasons. It
  * makes "has anything changed" a single comparison against the snapshot the page
@@ -30,7 +30,7 @@ export type AgentDraft = {
  * The draft the builder opens with: the live version, or the defaults for an agent
  * that has never been saved.
  *
- * The defaults leave the voice id empty, so a first save fails on the Voice tab
+ * The defaults leave the voice id empty, so a first save fails on the Voice card
  * until one is chosen. That is deliberate: inventing a voice would make a draft
  * callable with a voice nobody picked.
  */
@@ -45,7 +45,7 @@ export function draftFromAgent(agent: AgentDetail): AgentDraft {
 }
 
 /**
- * The props each tab receives for its own slice of the config.
+ * The props each section receives for its own slice of the config.
  *
  * `onChange` takes a patch rather than a whole section, so a control writes the one
  * field it owns and cannot accidentally drop a sibling it never rendered. The
@@ -53,7 +53,7 @@ export function draftFromAgent(agent: AgentDetail): AgentDraft {
  *
  * `errorFor` is bound to the section's path by the builder, so a tab asks for
  * `endpointingMs` and gets the error the server reported at
- * `config.transcriber.endpointingMs`. Without that binding every tab would have to
+ * `config.transcriber.endpointingMs`. Without that binding every section would have to
  * know its own prefix, and a typo in one would silently show no errors at all.
  */
 export type SectionProps<TSection> = {
@@ -213,11 +213,6 @@ export const CARD_IDS = [
   "history",
 ] as const satisfies readonly CardId[];
 
-/** Narrows a URL hash back to a card id, so a stale or mistyped hash is ignored. */
-export function toCardId(value: string): CardId | undefined {
-  return CARD_IDS.find((id) => id === value);
-}
-
 /**
  * Which section a dotted path belongs to. The first match wins, so the more specific
  * prefix is listed before the one it sits inside: the prompt suffix is stored under
@@ -277,21 +272,26 @@ export function isAdvancedPath(path: string): boolean {
   // shown. Only the tuning under them is hidden.
   const isProviderChoice = /^config\.(llm|transcriber|synthesizer)\.(provider|model)$/.test(path);
   return (
-    (path.startsWith("config.llm") &&
-      !path.startsWith("config.llm.systemPromptSuffix") &&
+    (isUnder(path, "config.llm") &&
+      !isUnder(path, "config.llm.systemPromptSuffix") &&
       !isProviderChoice) ||
-    (path.startsWith("config.transcriber") && !isProviderChoice) ||
-    (path.startsWith("config.conversation.") &&
-      !path.startsWith("config.conversation.welcomeMessage") &&
-      !path.startsWith("config.conversation.transfer") &&
-      !path.startsWith("config.conversation.recordCalls"))
+    (isUnder(path, "config.transcriber") && !isProviderChoice) ||
+    // Whole segments, so `welcomeMessageDelayMs` is not mistaken for the greeting.
+    (isUnder(path, "config.conversation") &&
+      path !== "config.conversation" &&
+      !isUnder(path, "config.conversation.welcomeMessage") &&
+      !isUnder(path, "config.conversation.transfer") &&
+      !isUnder(path, "config.conversation.recordCalls"))
   );
 }
 
+/** Whether a path is the prefix itself or inside it, by whole segments. */
+function isUnder(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}.`);
+}
+
 export function sectionForPath(path: string): SectionId | undefined {
-  return SECTION_FOR_PREFIX.find(
-    (entry) => path === entry.prefix || path.startsWith(`${entry.prefix}.`),
-  )?.section;
+  return SECTION_FOR_PREFIX.find((entry) => isUnder(path, entry.prefix))?.section;
 }
 
 /** Counts paths per section. */
@@ -423,12 +423,8 @@ export function standingErrors(failure: SaveFailure | null, draft: AgentDraft): 
 
 /** What the builder does with a save's result. */
 export type SaveOutcome =
-  /** Refused with field errors; `section` holds the first of them, when it maps to one. */
-  | {
-      readonly kind: "invalid";
-      readonly failure: SaveFailure;
-      readonly section: SectionId | undefined;
-    }
+  /** Refused with field errors. */
+  | { readonly kind: "invalid"; readonly failure: SaveFailure }
   /** Refused with only a message, such as an archived agent. */
   | { readonly kind: "error"; readonly failure: SaveFailure }
   /** Saved; `nextDraft` is both the new baseline and the draft to keep editing. */
@@ -439,18 +435,9 @@ export function interpretSaveResult(
   draft: AgentDraft,
 ): SaveOutcome {
   if (result.status === "invalid") {
-    /*
-      Move to the section holding the first error.
-
-      A user who presses Save and sees a message about a field in a section they are
-      not looking at has to hunt for it. The marks on the rail say where the rest
-      are.
-    */
-    const firstPath = Object.keys(result.fieldErrors)[0];
     return {
       kind: "invalid",
       failure: { draft, message: result.message, fieldErrors: result.fieldErrors },
-      section: firstPath === undefined ? undefined : sectionForPath(firstPath),
     };
   }
 

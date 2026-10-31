@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { defaultAgentConfig } from "@voxai/core";
+import {
+  agentConfigSchema,
+  calendarConfigSchema,
+  callGuardrailsSchema,
+  conversationConfigSchema,
+  defaultAgentConfig,
+  llmConfigSchema,
+  synthesizerConfigSchema,
+  transcriberConfigSchema,
+} from "@voxai/core";
 import {
   cardForPath,
   cardsForPaths,
   fieldLabel,
   interpretSaveResult,
+  isAdvancedPath,
+  sectionForPath,
   standingErrors,
   versionAdoption,
   type AgentDraft,
@@ -13,6 +24,26 @@ import {
 } from "../components/agent-builder/draft";
 
 /** The agent builder's save and error decisions, without rendering the builder. */
+
+/** Every setting the config schema defines, as a dotted path from the draft's root. */
+function configPaths(): string[] {
+  const nested = {
+    transcriber: transcriberConfigSchema,
+    llm: llmConfigSchema,
+    synthesizer: synthesizerConfigSchema,
+    conversation: conversationConfigSchema,
+    guardrails: callGuardrailsSchema,
+    calendar: calendarConfigSchema,
+  };
+  const nestedPaths = Object.entries(nested).flatMap(([section, schema]) =>
+    schema.keyof().options.map((key) => `config.${section}.${key}`),
+  );
+  const flatPaths = agentConfigSchema
+    .keyof()
+    .options.filter((key) => !(key in nested))
+    .map((key) => `config.${key}`);
+  return [...nestedPaths, ...flatPaths];
+}
 
 const draft: AgentDraft = {
   name: "Front desk",
@@ -62,40 +93,65 @@ describe("standingErrors", () => {
   });
 });
 
-describe("interpretSaveResult", () => {
-  const invalid = (path: string) =>
-    interpretSaveResult(
-      { status: "invalid", message: "Check it.", fieldErrors: { [path]: "Wrong." } },
-      draft,
-    );
-
+describe("sectionForPath", () => {
   it("sends a prompt-suffix error to the Prompt section", () => {
-    const outcome = invalid("config.llm.systemPromptSuffix");
-    assert.equal(outcome.kind === "invalid" && outcome.section, "prompt");
+    assert.equal(sectionForPath("config.llm.systemPromptSuffix"), "prompt");
   });
 
   it("sends a provider's model choice to Voice, where the providers are chosen", () => {
-    const outcome = invalid("config.llm.model");
-    assert.equal(outcome.kind === "invalid" && outcome.section, "voice");
+    assert.equal(sectionForPath("config.llm.model"), "voice");
   });
 
   it("sends the model's own tuning to the Model section", () => {
-    const outcome = invalid("config.llm.temperature");
-    assert.equal(outcome.kind === "invalid" && outcome.section, "model");
+    assert.equal(sectionForPath("config.llm.temperature"), "model");
   });
 
   it("sends the transfer number and the call limits to Phone", () => {
-    const transfer = invalid("config.conversation.transfer.phoneNumber");
-    assert.equal(transfer.kind === "invalid" && transfer.section, "phone");
-    const limit = invalid("config.conversation.maxDurationSec");
-    assert.equal(limit.kind === "invalid" && limit.section, "phone");
+    assert.equal(sectionForPath("config.conversation.transfer.phoneNumber"), "phone");
+    assert.equal(sectionForPath("config.conversation.maxDurationSec"), "phone");
   });
 
   it("sends the greeting to Basics and interruptions to Conversation", () => {
-    const greeting = invalid("config.conversation.welcomeMessage");
-    assert.equal(greeting.kind === "invalid" && greeting.section, "basics");
-    const interruptions = invalid("config.conversation.interruptionWordCount");
-    assert.equal(interruptions.kind === "invalid" && interruptions.section, "conversation");
+    assert.equal(sectionForPath("config.conversation.welcomeMessage"), "basics");
+    assert.equal(sectionForPath("config.conversation.welcomeMessageDelayMs"), "conversation");
+    assert.equal(sectionForPath("config.conversation.interruptionWordCount"), "conversation");
+  });
+
+  it("places every setting the builder can save on a section", () => {
+    // Settings with a language or a field below them are saved at a longer path.
+    const below = ["config.conversation.farewellMessage.en-US", "config.calendar.schedule.days"];
+    const paths = [...configPaths(), ...below, "name", "description", "systemPrompt"];
+    assert.deepEqual(
+      paths.filter((path) => sectionForPath(path) === undefined),
+      [],
+    );
+  });
+});
+
+describe("isAdvancedPath", () => {
+  it("shows advanced settings for tuning and keeps the always-visible fields out", () => {
+    assert.equal(isAdvancedPath("config.llm.temperature"), true);
+    assert.equal(isAdvancedPath("config.transcriber.endpointingMs"), true);
+    assert.equal(isAdvancedPath("config.conversation.maxDurationSec"), true);
+    assert.equal(isAdvancedPath("config.conversation.welcomeMessageDelayMs"), true);
+    assert.equal(isAdvancedPath("config.llm.model"), false);
+    assert.equal(isAdvancedPath("config.synthesizer.speed"), false);
+    assert.equal(isAdvancedPath("config.conversation.welcomeMessage"), false);
+    assert.equal(isAdvancedPath("config.conversation.recordCalls"), false);
+    assert.equal(isAdvancedPath("config.conversation.transfer.destination"), false);
+  });
+});
+
+describe("interpretSaveResult", () => {
+  it("keeps the refused fields and the draft they were refused for", () => {
+    const outcome = interpretSaveResult(
+      { status: "invalid", message: "Check it.", fieldErrors: { name: "Taken." } },
+      draft,
+    );
+    assert.deepEqual(outcome, {
+      kind: "invalid",
+      failure: { draft, message: "Check it.", fieldErrors: { name: "Taken." } },
+    });
   });
 
   it("records a refusal with no field errors", () => {

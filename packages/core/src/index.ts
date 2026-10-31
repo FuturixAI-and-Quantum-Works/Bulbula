@@ -260,18 +260,13 @@ export {
 } from "./campaign";
 
 /**
- * What a call used and what it cost at the workspace's rates. Shared because the engine
- * measures the usage and the dashboard prices it.
+ * What a call used. Shared because the engine measures the usage and the dashboard shows
+ * it, as quantities.
  */
 export {
-  type CallCost,
   type CallUsage,
-  type CostLine,
-  type ProviderRate,
   type RateKind,
   callUsageSchema,
-  costOfCall,
-  providerRateSchema,
   rateKinds,
   rateKindUnits,
 } from "./call-cost";

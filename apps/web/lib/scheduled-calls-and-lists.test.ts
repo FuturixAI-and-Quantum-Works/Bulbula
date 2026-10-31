@@ -7,13 +7,11 @@ import { prepareTestDatabase } from "@voxai/db/testing";
 import { eq } from "drizzle-orm";
 import { appendAgentVersion } from "./agent-lifecycle";
 import { createWorkspaceAudience, deleteWorkspaceAudience } from "./audiences";
-import { campaignCost, loadRates } from "./call-costs";
 import { createWorkspaceCampaign } from "./campaign-mutations";
 import { cancelScheduledCall, scheduleWorkspaceCall } from "./scheduled-calls";
 
 /**
- * Scheduling a single call, saving and reusing a contact list, and pricing a campaign,
- * against a real database. Runs in this package's own database, which other web test files
+ * Scheduling a single call, and saving and reusing a contact list, against a real database. Runs in this package's own database, which other web test files
  * share, so every test makes its own workspace. Skipped locally when `TEST_DATABASE_URL` is
  * unset; CI fails rather than skipping.
  */
@@ -22,7 +20,7 @@ const userId = "user-calls-lists-test";
 const now = new Date("2026-10-26T10:00:00Z");
 
 describe(
-  "scheduled calls, contact lists and campaign costs",
+  "scheduled calls and contact lists",
   { skip: process.env.TEST_DATABASE_URL === undefined && "TEST_DATABASE_URL is not set" },
   () => {
     let db: Database;
@@ -237,56 +235,6 @@ describe(
         now,
       });
       assert.equal(result.status, "error");
-    });
-
-    // ---------------------------------------------------------------- costs
-
-    it("prices a campaign's calls at the workspace's rates", async () => {
-      const workspaceId = await createWorkspace();
-      const agentId = await createAgent(workspaceId);
-      const [campaign] = await db
-        .insert(schema.campaign)
-        .values({ workspaceId, agentId, name: "Priced" })
-        .returning({ id: schema.campaign.id });
-      assert.ok(campaign);
-      const usage = {
-        sttSeconds: 60,
-        llmInputTokens: 1_000_000,
-        llmOutputTokens: 0,
-        ttsCharacters: 1_000,
-        telephonySeconds: 60,
-        providers: { stt: "sarvam", llm: "sarvam", tts: "sarvam", telephony: "vobiz" },
-      };
-      for (let index = 0; index < 2; index += 1) {
-        // oxlint-disable-next-line no-await-in-loop -- two rows, in order
-        await db.insert(schema.call).values({
-          workspaceId,
-          agentId,
-          agentVersion: 1,
-          batchId: campaign.id,
-          direction: "outbound",
-          status: "completed",
-          telephonyProvider: "vobiz",
-          usage,
-        });
-      }
-      await db.insert(schema.providerRate).values([
-        { workspaceId, provider: "sarvam", kind: "stt", amount: 0.5 },
-        { workspaceId, provider: "sarvam", kind: "llm_input", amount: 10 },
-        { workspaceId, provider: "sarvam", kind: "tts", amount: 2 },
-        { workspaceId, provider: "vobiz", kind: "telephony", amount: 0.6 },
-      ]);
-
-      const cost = await campaignCost(db, {
-        workspaceId,
-        campaignId: campaign.id,
-        rates: await loadRates(db, workspaceId),
-      });
-      assert.ok(cost);
-      assert.equal(cost.calls, 2);
-      // Each call: 0.5 + 10 + 2 + 0.6 = 13.1, so 26.2 for two.
-      assert.equal(Math.round(cost.total * 100) / 100, 26.2);
-      assert.equal(cost.isComplete, true);
     });
   },
 );

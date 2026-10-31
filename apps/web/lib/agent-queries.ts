@@ -1,7 +1,7 @@
-import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { agentConfigSchema, type AgentConfig } from "@voxai/core";
 import { getDb, listMcpServers, schema } from "@voxai/db";
-import { LIVE_CALL_MAX_AGE_HOURS } from "./queries/overview";
+import { isLiveCall } from "./queries/overview";
 
 /**
  * Reads for the agent screens.
@@ -42,7 +42,6 @@ export type AgentListRow = {
 };
 
 const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
 
 /** How many days the list's call sparkline covers. */
 export const LIST_WINDOW_DAYS = 7;
@@ -99,7 +98,6 @@ export async function listAgents(
     return [];
   }
 
-  const liveSince = new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS);
   const callStats = await db
     .select({
       agentId: schema.call.agentId,
@@ -111,12 +109,9 @@ export async function listAgents(
       // a column's decoder turns it into a Date. A bare aggregate has no column, so
       // without it the list received a string and `/agents` crashed formatting it.
       lastCallAt: sql`max(${schema.call.createdAt})`.mapWith(schema.call.createdAt),
-      // The same rule the sidebar's live count uses, so a row says "On a call" exactly
-      // when the count beside Calls includes it.
-      liveCalls: sql<number>`count(*) filter (where ${and(
-        inArray(schema.call.status, ["ringing", "in_progress"]),
-        gte(schema.call.createdAt, liveSince),
-      )})::int`,
+      // The sidebar's own rule, so a row says "On a call" exactly when the count beside
+      // Calls includes it.
+      liveCalls: sql<number>`count(*) filter (where ${isLiveCall(now)})::int`,
     })
     .from(schema.call)
     .where(eq(schema.call.workspaceId, workspaceId))
@@ -185,11 +180,17 @@ export async function listAgents(
   );
   const dailyByAgent = new Map<string, Map<string, number>>();
   const secondsByAgent = new Map<string, number>();
+  const windowDays = new Set(days);
   for (const row of dailyStats) {
     const byDay = dailyByAgent.get(row.agentId) ?? new Map<string, number>();
     byDay.set(row.day, row.calls);
     dailyByAgent.set(row.agentId, byDay);
-    secondsByAgent.set(row.agentId, (secondsByAgent.get(row.agentId) ?? 0) + row.seconds);
+    // The query's window starts mid-day seven days back, which is an eighth local day the
+    // bars do not draw. Its minutes stay out too, so the minutes cover the same seven
+    // days as the calls beside them.
+    if (windowDays.has(row.day)) {
+      secondsByAgent.set(row.agentId, (secondsByAgent.get(row.agentId) ?? 0) + row.seconds);
+    }
   }
 
   return agents.map((agent) => {
@@ -374,7 +375,13 @@ export async function listPhoneNumbers(workspaceId: string): Promise<readonly Ph
       inboundAgentName: schema.agent.name,
     })
     .from(schema.phoneNumber)
-    .leftJoin(schema.agent, eq(schema.agent.id, schema.phoneNumber.inboundAgentId))
+    .leftJoin(
+      schema.agent,
+      and(
+        eq(schema.agent.id, schema.phoneNumber.inboundAgentId),
+        eq(schema.agent.workspaceId, workspaceId),
+      ),
+    )
     .where(
       and(
         eq(schema.phoneNumber.workspaceId, workspaceId),

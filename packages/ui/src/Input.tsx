@@ -85,8 +85,14 @@ const field = cva(
         md: "text-body",
         lg: "text-body",
       },
+      // The mono face with tabular figures, for a value that is a token to match
+      // character by character: a phone number, a variable name, an id.
+      mono: {
+        true: "font-mono tabular-nums tracking-normal",
+        false: "",
+      },
     },
-    defaultVariants: { size: "md" },
+    defaultVariants: { size: "md", mono: false },
   },
 );
 
@@ -133,6 +139,8 @@ export type InputProps = Omit<
    * carry its own accessible name.
    */
   endAction?: React.ReactNode;
+  /** Draws the value in the mono face, for a phone number, a variable name or an id. */
+  mono?: boolean;
   /** Text-entry type. Defaults to `text`. */
   type?: InputType;
   /**
@@ -157,6 +165,7 @@ export function Input({
   startAdornment,
   endAdornment,
   endAction,
+  mono = false,
   type = "text",
   disabled = false,
   className,
@@ -177,7 +186,7 @@ export function Input({
         type={type}
         disabled={disabled}
         aria-invalid={invalid || undefined}
-        className={cn(field({ size }), className)}
+        className={cn(field({ size, mono }), className)}
       />
       {endAdornment === undefined ? null : (
         <span aria-hidden="true" className={adornment}>

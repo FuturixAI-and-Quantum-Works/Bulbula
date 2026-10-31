@@ -55,6 +55,7 @@ import {
   formatDuration,
   formatLatency,
   formatShortDateTime,
+  languageName,
   spokenDuration,
 } from "../../../../lib/format";
 import { formatCollectedValue } from "../../../../lib/campaign-brief";
@@ -189,15 +190,6 @@ function usageRows(usage: CallUsage): readonly UsageRow[] {
     });
   }
   return rows;
-}
-
-/** A language code by its English name: "hi" becomes "Hindi". The code itself if it has none. */
-function languageName(code: string): string {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
 }
 
 /**

@@ -1,12 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import { calendarProviders, findProvider, searchProviders } from "@voxai/core";
-import { Button, Callout, Card, Icon, Row, Stack, StepIndicator, toast } from "@voxai/ui";
+import { findProvider, searchProviders } from "@voxai/core";
+import {
+  Button,
+  ButtonLink,
+  Callout,
+  CenteredColumn,
+  Heading,
+  Icon,
+  Row,
+  Stack,
+  StepIndicator,
+  Text,
+  toast,
+} from "@voxai/ui";
 import { createAgentFromSetup } from "../../app/(dashboard)/agents/setup-actions";
 import type { FieldErrors } from "../../lib/action-result";
+import { languageLabel } from "../../lib/agent-languages";
 import type {
   KnowledgeBaseOption,
   McpServerOption,
@@ -16,15 +30,26 @@ import type {
 import { chooseSetupProviders } from "../../lib/agent-setup";
 import { fillBusiness, templateById, templateGreeting } from "../../lib/agent-templates";
 import { AddMcpServerDialog } from "../AddMcpServerDialog";
-import { ToolsTab } from "../agent-builder/ToolsTab";
-import { SETUP_STEPS, type SetupState } from "./setup-state";
+import {
+  SETUP_STEPS,
+  STEP_ABILITIES,
+  STEP_PHONE,
+  STEP_PURPOSE,
+  STEP_SCRIPT,
+  STEP_TEST,
+  STEP_VOICE,
+  type SetupState,
+} from "./setup-state";
+import { SetupAbilitiesStep } from "./SetupAbilitiesStep";
 import { SetupPhoneStep } from "./SetupPhoneStep";
 import { SetupPurposeStep } from "./SetupPurposeStep";
+import { SetupScriptStep } from "./SetupScriptStep";
+import { SetupTestStep } from "./SetupTestStep";
 import { SetupVoiceStep } from "./SetupVoiceStep";
 
 /**
- * Creating an agent in four short steps: purpose, voice and script, what it can do,
- * and its phone line.
+ * Creating an agent in six short steps: purpose, voice, script, what it can do, its
+ * phone line, and a last look with a test call.
  *
  * Built for someone who has never configured a voice agent. Nothing here asks for a
  * provider or a model: those are chosen from what the workspace has connected (see
@@ -99,9 +124,62 @@ function initialState(connected: readonly string[], carriers: readonly string[])
     mcpToolChoices: [],
     toolIds: [],
     knowledgeBaseIds: [],
+    openAbilities: [],
     telephonyProvider: carriers[0] ?? "web",
     inboundNumberId: null,
   });
+}
+
+/** The step that asks about a field, so a refused save can open the step that has the error. */
+function stepForField(field: string): number {
+  const root = field.split(".")[0] ?? field;
+  if (root === "name" || root === "language" || root === "secondLanguage") return STEP_PURPOSE;
+  if (root === "voice") return STEP_VOICE;
+  if (root === "greeting" || root === "prompt") return STEP_SCRIPT;
+  if (root === "telephonyProvider" || root === "inboundNumberId") return STEP_PHONE;
+  return STEP_ABILITIES;
+}
+
+type StepCopy = { title: string; description: string };
+
+function stepCopy(step: number, state: SetupState): StepCopy {
+  const template = templateById(state.templateId);
+  switch (step) {
+    case STEP_PURPOSE:
+      return {
+        title: "What is this agent for?",
+        description: "Pick the closest fit. It writes the first line and the instructions for you.",
+      };
+    case STEP_VOICE:
+      return {
+        title: "How should it sound?",
+        description: `Play a few voices for ${languageLabel(state.language)}, then choose one. You can change it later.`,
+      };
+    case STEP_SCRIPT:
+      return {
+        title: "What it says",
+        description:
+          template.id === "blank"
+            ? "Write the first line and the instructions yourself."
+            : `Written for you from the ${template.title} template. Change anything.`,
+      };
+    case STEP_ABILITIES:
+      return {
+        title: "What it can do",
+        description:
+          "All of this is optional, and you can change any of it later in the agent's settings.",
+      };
+    case STEP_PHONE:
+      return {
+        title: "Give it a phone line",
+        description: "Optional. Choose the number callers dial to reach this agent.",
+      };
+    default:
+      return {
+        title: "Check it, then talk to it",
+        description: "Look over your choices, then make a test call before you create the agent.",
+      };
+  }
 }
 
 export function AgentSetup({
@@ -124,7 +202,7 @@ export function AgentSetup({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isCreating, startCreating] = useTransition();
-  /** An app connected from step three, turned on once the refreshed list has it. */
+  /** An app connected from step four, turned on once the refreshed list has it. */
   const [pendingApp, setPendingApp] = useState<string | null>(null);
 
   const chosen = useMemo(
@@ -165,14 +243,23 @@ export function AgentSetup({
 
   /** The current step's own checks, so a missing answer is caught where it is asked. */
   function stepErrors(index: number): FieldErrors {
-    const found = new Map<string, string>();
-    if (index === 0 && state.name.trim() === "") found.set("name", "Give the agent a name.");
-    if (index === 1) {
-      if (state.voice.voiceId === "") found.set("voice", "Choose a voice.");
-      if (state.greeting.trim() === "") found.set("greeting", "Write what the agent says first.");
-      if (state.prompt.trim() === "") found.set("prompt", "Describe what the agent should do.");
+    const found: FieldErrors = {};
+    if (index === STEP_PURPOSE && state.name.trim() === "")
+      found["name"] = "Give the agent a name.";
+    if (index === STEP_VOICE && state.voice.voiceId === "") found["voice"] = "Choose a voice.";
+    if (index === STEP_SCRIPT) {
+      if (state.greeting.trim() === "") found["greeting"] = "Write what the agent says first.";
+      if (state.prompt.trim() === "") found["prompt"] = "Describe what the agent should do.";
     }
-    return Object.fromEntries(found);
+    if (index === STEP_ABILITIES) {
+      if (state.transfer !== undefined && state.transfer.destination.trim() === "") {
+        found["transfer.destination"] = "Enter the number to transfer to.";
+      }
+      if (state.calendar !== undefined && state.calendar.eventTypeId === "") {
+        found["calendar.eventTypeId"] = "Choose what the agent books.";
+      }
+    }
+    return found;
   }
 
   function goNext(): void {
@@ -181,7 +268,7 @@ export function AgentSetup({
       setErrors(found);
       return;
     }
-    setStep((current) => Math.min(current + 1, SETUP_STEPS.length - 1));
+    setStep((current) => Math.min(current + 1, STEP_TEST));
   }
 
   function create(): void {
@@ -207,7 +294,8 @@ export function AgentSetup({
       if (result.status === "invalid") {
         setErrors(result.fieldErrors);
         setFormError(result.message);
-        if (result.fieldErrors["name"] !== undefined) setStep(0);
+        const fields = Object.keys(result.fieldErrors);
+        if (fields.length > 0) setStep(Math.min(...fields.map(stepForField)));
         return;
       }
       if (result.status === "error") {
@@ -215,16 +303,34 @@ export function AgentSetup({
         return;
       }
       if (result.numberWarning !== null) toast.error(result.numberWarning);
-      toast.success(`${state.name} is ready`, { description: "Talk to it to try it out." });
+      toast.success(`${state.name} is ready`, {
+        description: "Press Start call in the Talk to agent panel to try it.",
+      });
       router.push(`/agents/${result.agentId}`);
     });
   }
 
   const carrier = findProvider("telephony", state.telephonyProvider);
-  const isLastStep = step === SETUP_STEPS.length - 1;
+  const copy = stepCopy(step, state);
+  const isLastStep = step === STEP_TEST;
+  const appNames = mcpServers
+    .filter((server) => state.mcpServerIds.includes(server.id))
+    .map((server) => server.name);
 
   return (
-    <Stack gap="lg">
+    <Stack gap="xl">
+      <Stack gap="xs">
+        <Text eyebrow size="xs" tone="subtle">
+          {`New agent · Step ${step + 1} of ${SETUP_STEPS.length}`}
+        </Text>
+        <Heading level={1} size="xl">
+          {copy.title}
+        </Heading>
+        <Text tone="muted" size="sm">
+          {copy.description}
+        </Text>
+      </Stack>
+
       <StepIndicator
         steps={SETUP_STEPS}
         current={step}
@@ -232,61 +338,50 @@ export function AgentSetup({
         label="Agent setup steps"
       />
 
-      {missingLayers.length === 0 ? null : (
-        <Callout tone="warning" title="Connect a provider first">
-          This agent needs {missingLayers.join(" and ")}. Connect one on the Connections page, then
-          come back.
-        </Callout>
-      )}
-      {formError === null ? null : (
-        <Callout tone="danger" title="Not created" live>
-          {formError}
-        </Callout>
-      )}
+      <CenteredColumn gap="md">
+        {missingLayers.length === 0 ? null : (
+          <Callout tone="warning" title="Connect a provider first">
+            This agent needs {missingLayers.join(" and ")}. Connect one on the Connections page,
+            then come back.
+          </Callout>
+        )}
+        {formError === null ? null : (
+          <Callout tone="danger" title="Not created" live>
+            {formError}
+          </Callout>
+        )}
 
-      <Card padding="lg">
-        {step === 0 ? (
+        {step === STEP_PURPOSE ? (
           <SetupPurposeStep state={state} onChange={patch} nameError={errors["name"]} />
         ) : null}
-        {step === 1 ? (
+        {step === STEP_VOICE ? (
           <SetupVoiceStep
             state={state}
             onChange={patch}
             voiceProvider={chosen.tts?.provider ?? null}
-            errors={{
-              voice: errors["voice"],
-              greeting: errors["greeting"],
-              prompt: errors["prompt"],
-            }}
+            error={errors["voice"] ?? errors["voice.voiceId"]}
           />
         ) : null}
-        {step === 2 ? (
-          <ToolsTab
-            transfer={{
-              value: state.transfer,
-              onChange: (next) => patch({ transfer: next }),
-              carrierSupportsTransfer:
-                carrier !== undefined && "callTransfer" in carrier && carrier.callTransfer,
-              carrierName: carrier?.name ?? state.telephonyProvider,
-              errorFor: () => undefined,
-            }}
-            calendar={{
-              value: state.calendar,
-              onChange: (next) => patch({ calendar: next }),
-              connected: calendarProviders
-                .filter((provider) => connected.has(provider.id))
-                .map((provider) => ({ id: provider.id, name: provider.name })),
-              defaultTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-              errorFor: () => undefined,
-            }}
-            webSearch={state.webSearch}
-            onWebSearchChange={(next) => patch({ webSearch: next })}
-            searchProviderName={searchProviders.find((p) => connected.has(p.id))?.name ?? null}
+        {step === STEP_SCRIPT ? (
+          <SetupScriptStep
+            state={state}
+            onChange={patch}
+            errors={{ greeting: errors["greeting"], prompt: errors["prompt"] }}
+          />
+        ) : null}
+        {step === STEP_ABILITIES ? (
+          <SetupAbilitiesStep
+            state={state}
+            onChange={patch}
+            errors={errors}
+            carrierSupportsTransfer={
+              carrier !== undefined && "callTransfer" in carrier && carrier.callTransfer
+            }
+            carrierName={carrier?.name ?? state.telephonyProvider}
+            connectedProviders={connected}
             mcpServers={mcpServers}
-            selectedMcpServerIds={state.mcpServerIds}
-            onMcpServersChange={(next) => patch({ mcpServerIds: next })}
-            mcpToolChoices={state.mcpToolChoices}
-            onMcpToolChoicesChange={(next) => patch({ mcpToolChoices: next })}
+            tools={tools}
+            knowledgeBases={knowledgeBases}
             connectApp={
               <AddMcpServerDialog
                 redirectUri={redirectUri}
@@ -295,33 +390,34 @@ export function AgentSetup({
                 onConnected={setPendingApp}
               />
             }
-            tools={tools}
-            knowledgeBases={knowledgeBases}
-            selectedToolIds={state.toolIds}
-            selectedKnowledgeBaseIds={state.knowledgeBaseIds}
-            onToolsChange={(next) => patch({ toolIds: next })}
-            onKnowledgeBasesChange={(next) => patch({ knowledgeBaseIds: next })}
           />
         ) : null}
-        {step === 3 ? (
-          <SetupPhoneStep
+        {step === STEP_PHONE ? (
+          <SetupPhoneStep state={state} onChange={patch} carriers={carriers} numbers={numbers} />
+        ) : null}
+        {step === STEP_TEST ? (
+          <SetupTestStep
             state={state}
-            onChange={patch}
-            carriers={carriers}
+            voiceProvider={chosen.tts?.provider ?? null}
             numbers={numbers}
-            appNames={mcpServers
-              .filter((server) => state.mcpServerIds.includes(server.id))
-              .map((server) => server.name)}
+            appNames={appNames}
+            onGoToStep={setStep}
+            onTestCall={create}
+            isCreating={isCreating}
+            isBlocked={missingLayers.length > 0}
           />
         ) : null}
-      </Card>
+      </CenteredColumn>
 
-      <Row gap="sm" justify="between">
-        {step === 0 ? (
-          <span />
+      <Row gap="sm" align="center" justify="between">
+        {step === STEP_PURPOSE ? (
+          <ButtonLink as={Link} href="/agents" variant="ghost" size="lg">
+            Cancel
+          </ButtonLink>
         ) : (
           <Button
             variant="ghost"
+            size="lg"
             startIcon={<Icon icon={ArrowLeft01Icon} />}
             onClick={() => setStep((current) => Math.max(current - 1, 0))}
           >
@@ -331,6 +427,7 @@ export function AgentSetup({
         {isLastStep ? (
           <Button
             variant="primary"
+            size="lg"
             loading={isCreating}
             disabled={missingLayers.length > 0}
             onClick={create}
@@ -338,7 +435,12 @@ export function AgentSetup({
             Create agent
           </Button>
         ) : (
-          <Button variant="primary" endIcon={<Icon icon={ArrowRight01Icon} />} onClick={goNext}>
+          <Button
+            variant="primary"
+            size="lg"
+            endIcon={<Icon icon={ArrowRight01Icon} />}
+            onClick={goNext}
+          >
             Next
           </Button>
         )}

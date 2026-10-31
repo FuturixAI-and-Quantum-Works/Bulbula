@@ -96,14 +96,8 @@ export function SignUpForm({ nextPath, social, defaultEmail }: SignUpFormProps) 
   }
 
   return (
-    <Stack gap="lg">
-      <SocialSignInButtons
-        social={social}
-        callbackURL={afterSignUpPath(nextPath)}
-        disabled={isSubmitting}
-      />
-
-      <Form noValidate onSubmit={() => void handleSubmit()}>
+    <Stack gap="xxl">
+      <Form noValidate aria-label="Create an account" onSubmit={() => void handleSubmit()}>
         <Field label="Your name" required error={nameError}>
           {(control) => (
             <Input
@@ -111,7 +105,7 @@ export function SignUpForm({ nextPath, social, defaultEmail }: SignUpFormProps) 
               ref={nameRef}
               autoComplete="name"
               autoFocus={defaultEmail === ""}
-              placeholder="Alex Chen"
+              placeholder="Meera Iyer"
               value={name}
               onChange={(event) => {
                 setName(event.target.value);
@@ -177,6 +171,12 @@ export function SignUpForm({ nextPath, social, defaultEmail }: SignUpFormProps) 
           Create account
         </Button>
       </Form>
+
+      <SocialSignInButtons
+        social={social}
+        callbackURL={afterSignUpPath(nextPath)}
+        disabled={isSubmitting}
+      />
     </Stack>
   );
 }

@@ -23,10 +23,12 @@ import { requireSession } from "../../../lib/session";
 export type AcceptInvitationResult =
   { readonly status: "joined" } | { readonly status: "error"; readonly message: string };
 
+const invitationInput = z.object({ invitationId: z.string().min(1).max(128) });
+
 export async function acceptInvitation(input: {
   invitationId: string;
 }): Promise<AcceptInvitationResult> {
-  const parsed = z.object({ invitationId: z.string().min(1).max(128) }).safeParse(input);
+  const parsed = invitationInput.safeParse(input);
   if (!parsed.success) {
     return { status: "error", message: "That invitation link is not valid." };
   }
@@ -61,4 +63,40 @@ export async function acceptInvitation(input: {
 
   revalidatePath("/", "layout");
   return { status: "joined" };
+}
+
+export type DeclineInvitationResult =
+  { readonly status: "declined" } | { readonly status: "error"; readonly message: string };
+
+/**
+ * Turning an invitation down.
+ *
+ * Better Auth's `rejectInvitation` applies the same checks as accepting: the invitation
+ * must be pending and addressed to the signed-in user's email. It marks the row
+ * `rejected` rather than deleting it, and `closedReason` on the page treats that as
+ * withdrawn, so a declined link stops being a way in.
+ */
+export async function declineInvitation(input: {
+  invitationId: string;
+}): Promise<DeclineInvitationResult> {
+  const parsed = invitationInput.safeParse(input);
+  if (!parsed.success) {
+    return { status: "error", message: "That invitation link is not valid." };
+  }
+
+  await requireSession(`/accept-invitation/${encodeURIComponent(parsed.data.invitationId)}`);
+
+  try {
+    await getAuth().api.rejectInvitation({
+      headers: await headers(),
+      body: { invitationId: parsed.data.invitationId },
+    });
+  } catch (cause) {
+    const message =
+      cause instanceof Error ? cause.message : "Could not decline the invitation. Try again.";
+    return { status: "error", message };
+  }
+
+  revalidatePath("/", "layout");
+  return { status: "declined" };
 }

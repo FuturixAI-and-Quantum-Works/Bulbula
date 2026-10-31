@@ -22,14 +22,24 @@ export type OnboardingFormProps = {
   nextPath: string;
   /** Canonical IANA zones, resolved on the server so the list is identical to what it validates against. */
   timezones: readonly string[];
+  /**
+   * The name field's value, owned by the screen so the panel beside the form can show it
+   * in the sidebar as it is typed.
+   */
+  name: string;
+  onNameChange: (name: string) => void;
 };
 
-export function OnboardingForm({ nextPath, timezones }: OnboardingFormProps) {
+export function OnboardingForm({ nextPath, timezones, name, onNameChange }: OnboardingFormProps) {
   const router = useRouter();
   const nameRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [timezone, setTimezone] = useState("UTC");
+  /*
+    What time it is in the browser, once the browser's zone has been read. Empty on the
+    server and on the first client render, for the same hydration reason as the zone.
+  */
+  const [browserTime, setBrowserTime] = useState("");
   /*
     Whether the user has picked a zone themselves.
 
@@ -49,6 +59,11 @@ export function OnboardingForm({ nextPath, timezones }: OnboardingFormProps) {
     const browserZone = canonicalTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
     if (timezones.includes(browserZone)) {
       setTimezone(browserZone);
+      setBrowserTime(
+        new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(
+          new Date(),
+        ),
+      );
     }
   }, [timezones]);
 
@@ -84,7 +99,7 @@ export function OnboardingForm({ nextPath, timezones }: OnboardingFormProps) {
   }
 
   return (
-    <Form noValidate onSubmit={() => void handleSubmit()}>
+    <Form noValidate aria-label="Create your workspace" onSubmit={() => void handleSubmit()}>
       <Field
         label="Workspace name"
         hint={nameError === undefined ? "Usually your company or team name." : undefined}
@@ -100,7 +115,7 @@ export function OnboardingForm({ nextPath, timezones }: OnboardingFormProps) {
             maxLength={100}
             value={name}
             onChange={(event) => {
-              setName(event.target.value);
+              onNameChange(event.target.value);
               if (nameError !== undefined && event.target.value.trim() !== "") {
                 setNameError(undefined);
               }
@@ -111,7 +126,11 @@ export function OnboardingForm({ nextPath, timezones }: OnboardingFormProps) {
 
       <Field
         label="Timezone"
-        hint="Campaign calling windows are measured in this zone, so calls land at a reasonable hour."
+        hint={
+          browserTime === ""
+            ? "Campaign calling windows are measured in this zone, so calls land at a reasonable hour."
+            : `Campaign calling windows are measured in this zone, so calls land at a reasonable hour. Picked from your browser, where it is ${browserTime} now.`
+        }
         required
       >
         {(control) => (
@@ -121,6 +140,8 @@ export function OnboardingForm({ nextPath, timezones }: OnboardingFormProps) {
             onChange={(event) => {
               hasPickedTimezone.current = true;
               setTimezone(event.target.value);
+              // The hint says the zone came from the browser, which stops being true.
+              setBrowserTime("");
             }}
           >
             {timezones.map((zone) => (

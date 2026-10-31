@@ -45,6 +45,7 @@ import {
   hangupLabel,
   hangupTextTone,
   shownCallStatus,
+  UNFINISHED_CALL_EXPLANATION,
   WEB_CALL_ENDPOINT,
 } from "../../../../lib/call-display";
 import {
@@ -239,7 +240,8 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
   const now = new Date();
   const isLive = isLiveCall(call, now);
   // A row still marked as running that the live rule left out never reported its end.
-  const shownStatus = shownCallStatus(call.status, isUnfinishedCall(call, now));
+  const isUnfinished = isUnfinishedCall(call, now);
+  const shownStatus = shownCallStatus(call.status, isUnfinished);
 
   // The live screen is re-queried every few seconds and shows neither the neighbouring calls
   // nor a stepper, so it does not ask for them; a finished call has no use for the live count.
@@ -441,9 +443,11 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
   const outcomeSentence =
     call.hangupReason !== null
       ? hangupDetail(call.hangupReason)
-      : call.status === "completed"
-        ? null
-        : callStatusExplanation(call.status);
+      : isUnfinished
+        ? UNFINISHED_CALL_EXPLANATION
+        : call.status === "completed"
+          ? null
+          : callStatusExplanation(call.status);
 
   return (
     <PageBody>
@@ -697,7 +701,9 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                   turns={turns}
                   agentName={call.agentName}
                   isLive={false}
-                  emptyReason={emptyTranscriptReason(call.status)}
+                  emptyReason={
+                    isUnfinished ? UNFINISHED_CALL_EXPLANATION : emptyTranscriptReason(call.status)
+                  }
                   connectedNote={connectedNote}
                   endedNote={endedNote}
                 />

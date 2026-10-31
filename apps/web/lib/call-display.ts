@@ -96,6 +96,13 @@ export function shownCallStatus(
 }
 
 /**
+ * What an unfinished call means, for its detail page. Its stored status still says it is
+ * ringing or connected, so the status's own explanation would describe a call in progress.
+ */
+export const UNFINISHED_CALL_EXPLANATION =
+  "This call never reported its end, so how it finished is unknown.";
+
+/**
  * What each status means, for a detail page where there is room to say.
  *
  * Only the ones that are genuinely ambiguous. "Completed" needs no gloss;

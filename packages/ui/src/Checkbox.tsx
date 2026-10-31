@@ -159,7 +159,12 @@ export function Checkbox({
   ...rest
 }: CheckboxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const labelId = useId();
   const descriptionId = useId();
+  // The description sits inside the `<label>` so a click on it toggles the box, and a
+  // label's whole content becomes the accessible name. Naming the input from the label
+  // text alone keeps the description out of the name, where it would be read twice.
+  const namesFromLabelText = description !== undefined && !labelHidden;
 
   // `indeterminate` exists only as a DOM property, so React cannot set it from
   // JSX and it has to be written after every render that changes it.
@@ -195,6 +200,7 @@ export function Checkbox({
         type="checkbox"
         disabled={disabled}
         aria-invalid={invalid || undefined}
+        aria-labelledby={namesFromLabelText ? labelId : rest["aria-labelledby"]}
         aria-describedby={
           description === undefined
             ? rest["aria-describedby"]
@@ -207,7 +213,9 @@ export function Checkbox({
         {labelHidden ? (
           <VisuallyHidden>{label}</VisuallyHidden>
         ) : (
-          <span className={labelText({ size, disabled })}>{label}</span>
+          <span id={labelId} className={labelText({ size, disabled })}>
+            {label}
+          </span>
         )}
         {description === undefined ? null : (
           <span

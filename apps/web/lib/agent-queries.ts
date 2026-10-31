@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { agentConfigSchema, type AgentConfig } from "@voxai/core";
 import { getDb, listMcpServers, schema } from "@voxai/db";
-import { isLiveCall } from "./queries/overview";
+import { liveCallPredicate } from "./queries/overview";
 
 /**
  * Reads for the agent screens.
@@ -111,7 +111,7 @@ export async function listAgents(
       lastCallAt: sql`max(${schema.call.createdAt})`.mapWith(schema.call.createdAt),
       // The sidebar's own rule, so a row says "On a call" exactly when the count beside
       // Calls includes it.
-      liveCalls: sql<number>`count(*) filter (where ${isLiveCall(now)})::int`,
+      liveCalls: sql<number>`count(*) filter (where ${liveCallPredicate(now)})::int`,
     })
     .from(schema.call)
     .where(eq(schema.call.workspaceId, workspaceId))

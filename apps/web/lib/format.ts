@@ -57,6 +57,49 @@ export function formatDateTimeParts(at: Date, timeZone: string) {
   return { time, date } as const;
 }
 
+/**
+ * A moment on one line without the year: "31 Oct, 14:27".
+ *
+ * For a table's "When" column, where every row is recent enough that the year is noise
+ * and the exact clock time is what someone matching a call to a complaint reads.
+ */
+export function formatShortDateTime(at: Date, timeZone: string): string {
+  const { date, time } = formatDateTimeParts(at, timeZone);
+  return `${date}, ${time}`;
+}
+
+/**
+ * A wall-clock slot as typed into a date and a time field: "2 Nov, 16:00".
+ *
+ * Takes the two field values as they are (`YYYY-MM-DD` and `HH:MM`) and does no time zone
+ * arithmetic, because the slot is read in the workspace's zone and never converted here.
+ * Null when either is empty or the date is not a real one.
+ */
+export function formatLocalSlot(date: string, time: string): string | null {
+  if (date === "" || time === "") return null;
+  const day = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return null;
+  const label = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+  }).format(day);
+  return `${label}, ${time}`;
+}
+
+/**
+ * A language code by its English name: "hi" becomes "Hindi", and a regional tag such as
+ * "hi-IN" is read as its language. The code itself when the runtime has no name for it.
+ */
+export function languageName(code: string): string {
+  const language = code.split("-")[0] ?? code;
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 /** A day, for a chart axis: "26 Aug". */
 export function formatDayLabel(at: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", {

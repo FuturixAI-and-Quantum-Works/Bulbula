@@ -52,10 +52,13 @@ const text = cva(
         /** A line the agent will speak: a greeting, a sample. Saffron means voice. */
         voice: "text-voice-foreground",
         success: "text-success-foreground",
+        /**
+         * A call in progress, such as its running time: the teal that `Status` and a live
+         * row share.
+         */
+        live: "text-live-foreground",
         warning: "text-warning-foreground",
         danger: "text-danger-foreground",
-        /** A figure that belongs to a call in progress, such as its running time: teal. */
-        live: "text-live-foreground",
         /**
          * Text on an accent-filled surface. Named for the fill it belongs on
          * rather than the generic "solid", because the correct ink differs per

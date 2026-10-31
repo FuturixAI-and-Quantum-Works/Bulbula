@@ -226,6 +226,21 @@ export function callDirectionLabel(direction: CallDirection): string {
   return directionLabel[direction];
 }
 
+const directionPhrase = {
+  inbound: "Inbound call to",
+  outbound: "Outbound call by",
+  web: "Test call with",
+} as const satisfies Record<CallDirection, string>;
+
+/**
+ * What a call page's header says the call was, ahead of the agent's name: "Outbound call by
+ * Renewal outreach". Worded around the agent because the number is already the page's title,
+ * and "Outbound to" an agent would read as though the call had gone to it.
+ */
+export function callDirectionPhrase(direction: CallDirection): string {
+  return directionPhrase[direction];
+}
+
 /**
  * A one-line description of a test call's endpoints.
  *

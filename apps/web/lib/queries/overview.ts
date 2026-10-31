@@ -1,4 +1,15 @@
-import { and, desc, eq, gte, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  notInArray,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { findProvider, type CallDirection, type CallStatus, type ProviderKind } from "@voxai/core";
 import { getDb, listCredentials, schema } from "@voxai/db";
 import {
@@ -73,15 +84,32 @@ export type LiveCalls = {
  * young enough not to be a stranded row. It says nothing about whose the call is, so a
  * caller adds its own workspace scope.
  */
-export function isLiveCall(now: Date) {
-  return and(
-    inArray(schema.call.status, ["ringing", "in_progress"]),
-    gte(schema.call.createdAt, liveCallCutoff(now)),
+export function liveCallPredicate(now: Date): SQL {
+  // A `sql` template rather than `and(...)`, which is typed as possibly undefined (it
+  // drops absent conditions) and so cannot be negated with `not` in the call log.
+  return sql`(${inArray(schema.call.status, ["ringing", "in_progress"])} and ${gte(
+    schema.call.createdAt,
+    liveCallCutoff(now),
+  )})`;
+}
+
+/**
+ * The same rule for a call already in hand, for the page of one call that has to choose
+ * between the live screen and the finished one. It must agree with `liveCallPredicate`, or
+ * a row the log files under History would open as a live call.
+ */
+export function isLiveCall(
+  call: { readonly status: CallStatus; readonly createdAt: Date },
+  now: Date,
+): boolean {
+  return (
+    (call.status === "ringing" || call.status === "in_progress") &&
+    call.createdAt.getTime() >= liveCallCutoff(now).getTime()
   );
 }
 
 function liveCallsWhere(workspaceId: string, now: Date) {
-  return and(eq(schema.call.workspaceId, workspaceId), isLiveCall(now));
+  return and(eq(schema.call.workspaceId, workspaceId), liveCallPredicate(now));
 }
 
 /**

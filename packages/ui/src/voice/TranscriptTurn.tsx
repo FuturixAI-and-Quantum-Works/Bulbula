@@ -173,8 +173,9 @@ export function TranscriptTurn({
           // and drops it in favor of `border-s-warning`.
           interrupted && "border-s-3 border-s-warning",
           // The turn being heard. A ring rather than a fill change, because the
-          // bubble's fill already encodes the speaker.
-          active && "ring-2 ring-ring",
+          // bubble's fill already encodes the speaker. Not on a system line, which has
+          // no bubble: the ring would be drawn hard against the text itself.
+          active && role !== "system" && "ring-2 ring-ring",
         )}
       >
         {/* Metadata must never be squeezed by a long speaker name, and must not

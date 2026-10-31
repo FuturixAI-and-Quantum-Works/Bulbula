@@ -55,7 +55,7 @@ const SECTIONS = new Map<string, Section>([
 const FIXED_CHILDREN = new Map([
   ["agents/new", "New agent"],
   ["campaigns/new", "New campaign"],
-  ["calls/new", "Place a call"],
+  ["calls/new", "New call"],
   ["audiences/new", "New contact list"],
   ["tools/new", "New tool"],
   ["tools/custom", "Custom tool"],

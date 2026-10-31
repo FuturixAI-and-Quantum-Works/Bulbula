@@ -671,8 +671,7 @@ export function AgentBuilder({
 
   // ------------------------------------------------------------- test call
 
-  const isInCall = testCall.phase === "connecting" || testCall.phase === "live";
-  const isPanelOpen = isCallView(testCall);
+  const isInCall = isCallView(testCall);
 
   const liveEntry = versions.find((version) => version.version === liveVersion);
   const savedAtLabel =
@@ -805,7 +804,7 @@ export function AgentBuilder({
 
           <Box
             className={
-              isPanelOpen
+              isInCall
                 ? "grid grid-cols-1 items-start gap-6 xl:grid-cols-[var(--spacing-rail)_minmax(0,1fr)_var(--spacing-test-panel-live)]"
                 : "grid grid-cols-1 items-start gap-6 xl:grid-cols-[var(--spacing-rail)_minmax(0,1fr)_var(--spacing-test-panel)]"
             }

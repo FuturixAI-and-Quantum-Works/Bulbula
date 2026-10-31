@@ -4,7 +4,6 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import {
   Alert01Icon,
-  Call02Icon,
   CallEnd01Icon,
   InformationCircleIcon,
   Mic01Icon,
@@ -38,8 +37,9 @@ import type { TestCallSession } from "./test-call";
 
 /**
  * The test-call panel. At rest it is a card beside the form: the orb, one button, and what
- * a call would run. Once a call starts it opens out into the live voice moment: the orb
- * with the state and the running time, the transcript, and the mute and end controls.
+ * a call would run. While a call is underway it opens out into the live voice moment: the
+ * orb with the state and the running time, the transcript, and the mute and end controls.
+ * When the call ends it closes back to the card, which says why it ended.
  *
  * It draws a `TestCallSession` and holds no call logic; `useTestCall` supplies the session.
  *
@@ -63,9 +63,12 @@ export type TalkToAgentPanelProps = {
   voiceLabel: string | null;
 };
 
-/** Whether the panel shows the call rather than the card at rest. */
+/**
+ * Whether a call is underway, so the panel shows it rather than the card at rest. When the
+ * call ends the panel closes again and the card reports how it ended.
+ */
 export function isCallView(session: TestCallSession): boolean {
-  return session.phase !== "idle";
+  return session.phase === "connecting" || session.phase === "live";
 }
 
 const statusLabel = {
@@ -144,8 +147,6 @@ export function TalkToAgentPanel({
   const { call } = session;
   const unavailableReason =
     session.availability.status === "unavailable" ? session.availability.reason : null;
-  const isInCall = session.phase === "connecting" || session.phase === "live";
-  const isExpanded = isCallView(session);
   const startBlockedReason =
     liveVersion === null
       ? "Save the agent first. A test call uses its saved settings."
@@ -209,7 +210,7 @@ export function TalkToAgentPanel({
     </>
   );
 
-  if (!isExpanded) {
+  if (!isCallView(session)) {
     return (
       <Card as="section" aria-labelledby={titleId} padding="none" className="overflow-hidden">
         <Aura className="flex flex-col items-center gap-2 px-5 pb-4 pt-5">
@@ -320,9 +321,7 @@ export function TalkToAgentPanel({
               {call.phase === "live" ? <CallTimer /> : null}
             </Row>
             <Text size="xs" tone="muted">
-              {isInCall
-                ? "Using your microphone. Interrupt it at any time, as a caller would."
-                : "The call is over. The transcript stays here until you start another."}
+              Using your microphone. Interrupt it at any time, as a caller would.
             </Text>
           </Stack>
         </Aura>
@@ -333,16 +332,14 @@ export function TalkToAgentPanel({
           {session.turns.length === 0 ? (
             <Stack gap="xs" align="center" justify="center" className="h-full px-6 text-center">
               <Text size="sm" weight="medium">
-                {isInCall ? "Nothing said yet" : "No one spoke on this call"}
+                Nothing said yet
               </Text>
-              {isInCall ? (
-                <Text size="xs" tone="muted">
-                  <ShimmeringText>Listening… say something</ShimmeringText>
-                </Text>
-              ) : null}
+              <Text size="xs" tone="muted">
+                <ShimmeringText>Listening… say something</ShimmeringText>
+              </Text>
             </Stack>
           ) : (
-            <TranscriptView label="Test call transcript" live={isInCall}>
+            <TranscriptView label="Test call transcript" live>
               {session.turns.map((turn) => (
                 <TranscriptTurn
                   key={turn.id}
@@ -363,47 +360,30 @@ export function TalkToAgentPanel({
 
         <Divider />
 
-        <Stack gap="sm" className="bg-background-sunken px-5 py-4">
+        <Stack gap="sm" className="px-5 py-4">
           {callouts}
-          {isInCall ? (
-            <Row gap="md" align="center">
-              <Button
-                variant="secondary"
-                aria-pressed={session.isMuted}
-                disabled={session.phase !== "live"}
-                startIcon={<Icon icon={session.isMuted ? MicOff01Icon : Mic01Icon} />}
-                onClick={session.toggleMute}
-              >
-                {session.isMuted ? "Unmute" : "Mute"}
-              </Button>
-              <Text size="xs" tone="subtle" tabular>
-                {session.turns.length === 1 ? "1 turn" : `${session.turns.length} turns`}
-              </Text>
-              <Button
-                variant="danger"
-                className="ms-auto"
-                startIcon={<Icon icon={CallEnd01Icon} />}
-                onClick={session.end}
-              >
-                End call
-              </Button>
-            </Row>
-          ) : (
-            <Row gap="md" align="center">
-              <Text size="xs" tone="subtle" tabular>
-                {session.turns.length === 1 ? "1 turn" : `${session.turns.length} turns`}
-              </Text>
-              <Button
-                variant="voice"
-                className="ms-auto"
-                startIcon={<Icon icon={Call02Icon} />}
-                disabled={unavailableReason !== null || startBlockedReason !== null}
-                onClick={session.start}
-              >
-                Call again
-              </Button>
-            </Row>
-          )}
+          <Row gap="md" align="center">
+            {/* The label says which way it will switch, so no pressed state is added to it. */}
+            <Button
+              variant="secondary"
+              disabled={session.phase !== "live"}
+              startIcon={<Icon icon={session.isMuted ? MicOff01Icon : Mic01Icon} />}
+              onClick={session.toggleMute}
+            >
+              {session.isMuted ? "Unmute" : "Mute"}
+            </Button>
+            <Text size="xs" tone="subtle" tabular>
+              {session.turns.length === 1 ? "1 turn" : `${session.turns.length} turns`}
+            </Text>
+            <Button
+              variant="danger"
+              className="ms-auto"
+              startIcon={<Icon icon={CallEnd01Icon} />}
+              onClick={session.end}
+            >
+              End call
+            </Button>
+          </Row>
         </Stack>
       </Stack>
     </Card>

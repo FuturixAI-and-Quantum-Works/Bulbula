@@ -78,15 +78,29 @@ export function useTestCall({ agentId }: { agentId: string }): TestCallSession {
     dispatchCall({ type: "start_requested" });
 
     // Constructed here, inside the click, so the AudioContext is allowed to run.
-    const connection = new TestCallConnection({
-      startCall: () => startTestCall(agentId),
-      listener: {
-        onCall: dispatchCall,
-        onTranscript: dispatchTranscript,
-        onMicrophone: setMicrophone,
-        onLevels: (next) => setLevels((current) => (isSimilar(current, next) ? current : next)),
-      },
-    });
+    let connection: TestCallConnection;
+    try {
+      connection = new TestCallConnection({
+        startCall: () => startTestCall(agentId),
+        listener: {
+          onCall: dispatchCall,
+          onTranscript: dispatchTranscript,
+          onMicrophone: setMicrophone,
+          onLevels: (next) => setLevels((current) => (isSimilar(current, next) ? current : next)),
+        },
+      });
+    } catch {
+      // The browser refused an audio context, such as at its limit of open ones. Without
+      // this the call would sit at "requesting microphone" with nothing to end.
+      dispatchCall({
+        type: "failed",
+        failure: {
+          kind: "engine_error",
+          message: "This browser could not start audio for the call. Reload the page and try again.",
+        },
+      });
+      return;
+    }
     connectionRef.current = connection;
     void connection.run();
   }, [call, agentId]);

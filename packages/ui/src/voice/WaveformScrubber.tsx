@@ -421,6 +421,10 @@ export function WaveformScrubber({
             // The second lane: the person on the line. Heard is the control border,
             // not yet heard is the hairline.
             "[--voxai-scrub-other-played:var(--muted-foreground)] [--voxai-scrub-other-unplayed:var(--border)]",
+            // With two lanes the first one is still the agent before it is heard, so it
+            // carries a tint of its own colour: a legend that says "saffron" has to be true
+            // of the bars before the playhead reaches them, not only after.
+            lanes !== undefined && "[--voxai-scrub-unplayed:var(--voice-border)]",
           )}
         />
         <span

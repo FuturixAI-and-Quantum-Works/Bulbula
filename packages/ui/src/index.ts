@@ -275,6 +275,8 @@ export { FactList, type FactItem, type FactListProps } from "./FactList";
 export { CodeBlock, type CodeBlockProps } from "./CodeBlock";
 export { DangerZone, type DangerZoneProps } from "./DangerZone";
 export { SeriesSwatch, type SeriesSwatchProps } from "./SeriesSwatch";
+export { ScrollPanel, type ScrollPanelProps } from "./ScrollPanel";
+export { AddCard, type AddCardProps } from "./AddCard";
 
 // Voice
 //

@@ -57,6 +57,9 @@ export default function DashboardError({
    *  re-render the client tree and hit the same failed payload. */
   retry: () => void;
 }) {
+  // Only a server error carries a digest. Without one the page failed while drawing
+  // itself in the browser, where the message is not hidden and the server log has nothing.
+  const isServerError = error.digest !== undefined;
   return (
     <PageBody>
       <Card
@@ -90,8 +93,9 @@ export default function DashboardError({
             items={[
               {
                 term: "What happened",
-                value:
-                  "The server hit an error while building this page. A server error hides its message from the browser, so the detail is in the server log only.",
+                value: isServerError
+                  ? "The server hit an error while building this page. A server error hides its message from the browser, so the detail is in the server log only."
+                  : "The page hit an error while drawing itself in your browser. The detail is in the browser console.",
               },
               {
                 term: "What to try",
@@ -101,7 +105,9 @@ export default function DashboardError({
                       Try again. A one-off failure, such as a database restart, clears itself.
                     </Text>
                     <Text as="li" size="sm">
-                      If it fails again, search the server log for the reference below.
+                      {isServerError
+                        ? "If it fails again, search the server log for the reference below."
+                        : "If it fails again, reload the page and check the browser console."}
                     </Text>
                     <Text as="li" size="sm">
                       Check that the database and the worker are running.
@@ -112,7 +118,9 @@ export default function DashboardError({
             ]}
           />
 
-          {error.digest === undefined ? null : <CopyField label="Reference" value={error.digest} />}
+          {error.digest === undefined ? null : (
+            <CopyField label="Reference" value={error.digest} />
+          )}
 
           <Row gap="md">
             <Button

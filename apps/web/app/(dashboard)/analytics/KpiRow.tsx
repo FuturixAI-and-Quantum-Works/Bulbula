@@ -6,7 +6,7 @@ import {
   type Change,
 } from "../../../lib/analytics-format";
 import type { AnalyticsRange } from "../../../lib/analytics-range";
-import { formatCount, formatLatency, formatPercent } from "../../../lib/format";
+import { formatCount, formatLatency, formatPercent, splitLatency } from "../../../lib/format";
 import type { AnalyticsData } from "../../../lib/queries/analytics";
 
 /** A chip for a change, or nothing when there is none to report. */
@@ -42,16 +42,10 @@ function carryForward(values: readonly (number | null)[]): number[] {
   return filled.map((value) => value ?? first);
 }
 
-/** `formatLatency` gives "780ms" or "1.7s"; the digits and the unit are set apart in the tile. */
-function latencyFigure(milliseconds: number) {
-  const text = formatLatency(milliseconds);
-  const unit = text.endsWith("ms") ? "ms" : "s";
-  return { value: text.slice(0, text.length - unit.length), unit };
-}
-
 export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsRange }) {
   const { summary, previous, days } = data;
-  const window = `previous ${range.days} ${range.days === 1 ? "day" : "days"}`;
+  const comparison = `previous ${range.days} ${range.days === 1 ? "day" : "days"}`;
+  const median = summary.medianResponseMs === null ? null : splitLatency(summary.medianResponseMs);
 
   return (
     <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
@@ -61,7 +55,7 @@ export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsR
           value={formatCount(summary.callCount)}
           delta={chip(describeChange(summary.callCount, previous.callCount), "up")}
           trend={days.map((day) => day.callCount)}
-          detail={`${formatCount(previous.callCount)} in the ${window}`}
+          detail={`${formatCount(previous.callCount)} in the ${comparison}`}
         />
       </Card>
       <Card padding="md">
@@ -94,10 +88,8 @@ export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsR
       <Card padding="md">
         <StatTile
           label="Median response"
-          value={summary.medianResponseMs === null ? "—" : latencyFigure(summary.medianResponseMs).value}
-          {...(summary.medianResponseMs === null
-            ? {}
-            : { unit: latencyFigure(summary.medianResponseMs).unit })}
+          value={median === null ? "—" : median.value}
+          {...(median === null ? {} : { unit: median.unit })}
           delta={
             summary.medianResponseMs === null || previous.medianResponseMs === null
               ? undefined

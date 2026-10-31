@@ -1,4 +1,4 @@
-import { Card, Row, Skeleton, Stack } from "@voxai/ui";
+import { Box, Card, Row, Skeleton, Stack } from "@voxai/ui";
 
 /**
  * The shape of the analytics content while it loads: four tiles, the wide calls chart and
@@ -20,7 +20,7 @@ function PanelSkeleton({ chartHeight }: { chartHeight: string }) {
 
 export function AnalyticsSkeleton() {
   return (
-    <div role="status" aria-label="Loading analytics">
+    <Box role="status" aria-label="Loading analytics">
       <Stack gap="xl">
         <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
           {["calls", "rate", "talk", "response"].map((tile) => (
@@ -39,6 +39,6 @@ export function AnalyticsSkeleton() {
           <PanelSkeleton chartHeight="10rem" />
         </Row>
       </Stack>
-    </div>
+    </Box>
   );
 }

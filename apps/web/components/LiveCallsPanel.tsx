@@ -6,6 +6,7 @@ import {
   Divider,
   Heading,
   Icon,
+  IconLink,
   Row,
   Stack,
   Status,
@@ -157,9 +158,13 @@ export function LiveCallsPanel({ live, asOf, timeZone }: LiveCallsPanelProps) {
                         </Text>
                       </TableCell>
                       <TableCell align="end" nowrap>
-                        <Text as="span" tone="subtle">
-                          <Icon icon={ArrowRight01Icon} size="sm" />
-                        </Text>
+                        <IconLink
+                          as={Link}
+                          href={`/calls/${call.id}`}
+                          label={`Open call with ${call.agentName}`}
+                          size="sm"
+                          icon={<Icon icon={ArrowRight01Icon} size="sm" />}
+                        />
                       </TableCell>
                     </TableRow>
                   );

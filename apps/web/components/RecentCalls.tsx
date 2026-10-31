@@ -6,6 +6,7 @@ import {
   EmptyState,
   Heading,
   Icon,
+  IconLink,
   Row,
   Stack,
   Status,
@@ -130,10 +131,12 @@ export function RecentCalls({ calls, timeZone }: RecentCallsProps) {
                         —
                       </Text>
                     ) : (
-                      <Text as="span" size="sm" mono>
+                      <>
                         <VisuallyHidden>{spokenDuration(call.durationSec)}</VisuallyHidden>
-                        <span aria-hidden="true">{formatDuration(call.durationSec)}</span>
-                      </Text>
+                        <Text as="span" size="sm" mono aria-hidden="true">
+                          {formatDuration(call.durationSec)}
+                        </Text>
+                      </>
                     )}
                   </TableCell>
                   <TableCell align="end" nowrap>
@@ -146,9 +149,13 @@ export function RecentCalls({ calls, timeZone }: RecentCallsProps) {
                     </Text>
                   </TableCell>
                   <TableCell align="end" nowrap>
-                    <Text as="span" tone="subtle">
-                      <Icon icon={ArrowRight01Icon} size="sm" />
-                    </Text>
+                    <IconLink
+                      as={Link}
+                      href={`/calls/${call.id}`}
+                      label={`Open call with ${call.agentName}`}
+                      size="sm"
+                      icon={<Icon icon={ArrowRight01Icon} size="sm" />}
+                    />
                   </TableCell>
                 </TableRow>
               ))}

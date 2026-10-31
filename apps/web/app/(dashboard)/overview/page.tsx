@@ -122,7 +122,7 @@ export default async function OverviewPage() {
     getSetupSteps(workspace.id),
     listAgents(workspace.id, { timeZone: workspace.timezone, now }),
     listCredentials({ workspaceId: workspace.id }),
-    getRecentCalls(workspace.id),
+    getRecentCalls(workspace.id, now),
   ]);
   const firstName = user.name.trim().split(/\s+/)[0] ?? "";
   const agentItems = agents
@@ -135,7 +135,10 @@ export default async function OverviewPage() {
     return (
       <PageBody>
         <AutoRefresh />
-        <OverviewFirstRun where={`${workspace.name} · ${date}, ${time}`} />
+        <OverviewFirstRun
+          where={`${workspace.name} · ${date}, ${time}`}
+          isClear={attention.length === 0}
+        />
         <SetupChecklist steps={setup} />
         {attention.length === 0 ? null : <AttentionPanel items={attention} />}
       </PageBody>

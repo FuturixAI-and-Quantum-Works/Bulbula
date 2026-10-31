@@ -15,7 +15,6 @@ import {
   ButtonLink,
   Heading,
   Icon,
-  Kbd,
   LinkTile,
   Ornament,
   Row,
@@ -30,7 +29,9 @@ import {
  * Two files need it because Next renders a route group's `not-found` only for a
  * `notFound()` call made inside the group. A URL that matches no route at all falls
  * through to the root file, which renders without the sidebar. Both show the same
- * words, so a person who mistypes an address sees one page whichever way it failed.
+ * words, so a person who mistypes an address sees one page whichever way it failed. It
+ * names no search shortcut: the root page has no command palette, and the key differs
+ * by platform.
  *
  * It reads the path from the router so the page can say what was asked for. A reader
  * who followed a stale link needs to see the address to know whether the link or the
@@ -78,15 +79,6 @@ export function NotFoundBody() {
           Nothing lives at <Text as="span" weight="medium">{pathname}</Text>. It may have been
           moved or deleted, or the address may have a typo.
         </Text>
-        <Row gap="xs" align="center" justify="center">
-          <Text size="sm" tone="muted">
-            To look for something, press
-          </Text>
-          <Kbd>⌘K</Kbd>
-          <Text size="sm" tone="muted">
-            anywhere in the app.
-          </Text>
-        </Row>
       </Stack>
 
       <Row gap="md" justify="center">

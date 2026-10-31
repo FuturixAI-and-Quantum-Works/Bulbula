@@ -16,7 +16,7 @@ import type { AgentListItem } from "../lib/agent-list";
 
 /**
  * The workspace's agents at a glance, on the home page: each one's state and how busy
- * its week has been, most active first. A business user thinks in agents ("is the
+ * its week has been, in the order given: the page passes them most active first. A business user thinks in agents ("is the
  * support agent working?") before calls, so the home page starts there too.
  *
  * Each row ends in a saffron mic that opens the agent, where a test call is made. The
@@ -39,9 +39,7 @@ export type OverviewAgentsProps = { agents: readonly AgentListItem[] };
 
 export function OverviewAgents({ agents }: OverviewAgentsProps) {
   if (agents.length === 0) return null;
-  const shown = [...agents]
-    .toSorted((left, right) => right.callsLast7Days - left.callsLast7Days)
-    .slice(0, SHOWN);
+  const shown = agents.slice(0, SHOWN);
 
   return (
     <Stack gap="md" as="section" aria-labelledby="overview-agents">

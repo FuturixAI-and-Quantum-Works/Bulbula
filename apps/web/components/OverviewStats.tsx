@@ -1,5 +1,5 @@
 import { Card, DeltaChip, Row, StatTile } from "@voxai/ui";
-import { formatCount, formatDuration, formatLatency } from "../lib/format";
+import { formatCount, formatDuration, splitLatency } from "../lib/format";
 import {
   computeDelta,
   type DeltaKind,
@@ -44,13 +44,6 @@ function talkTime(seconds: number): Figure {
   return { value: formatCount(Math.round(minutes / 60)), unit: "hr" };
 }
 
-/** `formatLatency` gives "820ms" or "1.9s"; the digits and the unit are set apart here. */
-function latency(milliseconds: number): Figure {
-  const text = formatLatency(milliseconds);
-  const unit = text.endsWith("ms") ? "ms" : "s";
-  return { value: text.slice(0, text.length - unit.length), unit };
-}
-
 const TILES = [
   {
     key: "calls",
@@ -86,7 +79,7 @@ const TILES = [
     key: "p50LatencyMs",
     label: "Median response",
     kind: "latency",
-    format: latency,
+    format: splitLatency,
     detail: () => "Caller stops to agent speaks",
     emptyDetail: "No measured turns yet",
   },

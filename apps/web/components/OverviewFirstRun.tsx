@@ -23,22 +23,26 @@ import {
  * `SetupChecklist`, is the way through.
  *
  * The hero is the page's `h1`. The status line above it is the quiet counterpart of
- * the greeting a working workspace gets, and says the same thing the headline does: the
- * system is up and nothing is on a call.
+ * the greeting a working workspace gets, and says the same thing the headline does: what
+ * is on the phones and, only when nothing needs fixing, that everything is running. A
+ * workspace with a failing connection and no agent yet is shown the problem below the
+ * hero, so the line above must not call it all clear.
  */
 
 export type OverviewFirstRunProps = {
   /** "Workspace name, 31 Oct, 14:05", already formatted in the workspace's zone. */
   where: string;
+  /** Whether nothing is waiting in the needs-attention list. */
+  isClear: boolean;
 };
 
-export function OverviewFirstRun({ where }: OverviewFirstRunProps) {
+export function OverviewFirstRun({ where, isClear }: OverviewFirstRunProps) {
   return (
     <Stack gap="lg">
       <Row gap="sm" align="center">
-        <Status tone="success">All clear</Status>
+        {isClear ? <Status tone="success">All clear</Status> : null}
         <Text size="sm" tone="muted">
-          {where}. Everything is running. No calls in progress.
+          {where}. {isClear ? "Everything is running. " : ""}No calls in progress.
         </Text>
       </Row>
 
@@ -66,7 +70,7 @@ export function OverviewFirstRun({ where }: OverviewFirstRunProps) {
               >
                 Create agent
               </ButtonLink>
-              <ButtonLink as={Link} href="/settings/providers" variant="secondary" size="lg">
+              <ButtonLink as={Link} href="/connections" variant="secondary" size="lg">
                 Connect providers
               </ButtonLink>
             </Row>

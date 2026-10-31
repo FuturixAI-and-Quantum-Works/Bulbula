@@ -35,9 +35,11 @@ export type DescriptionListProps = {
   /**
    * `inline` puts each term above its value in a wrapping row, which suits a compact
    * strip of facts under a heading. `stacked` is a single column, for a narrow panel.
-   * `columns` is a two-column grid of term/value pairs, for a detail page.
+   * `columns` is a two-column grid of term/value pairs, for a detail page. `aligned` puts
+   * each term in a fixed column beside its value so the values line up down a narrow side
+   * card, where a long value would otherwise wrap under its own label.
    */
-  layout?: "inline" | "stacked" | "columns";
+  layout?: "inline" | "stacked" | "columns" | "aligned";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -48,6 +50,15 @@ const layoutClass = {
   inline: "flex flex-row flex-wrap gap-x-8 gap-y-3",
   stacked: "flex flex-col gap-3",
   columns: "grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3",
+  aligned: "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2",
+} satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
+
+/** Each pair is a subgrid row in `aligned`, so the term and value share its two columns. */
+const itemClass = {
+  inline: "min-w-0 flex flex-col gap-1",
+  stacked: "min-w-0 flex flex-col gap-1",
+  columns: "min-w-0 flex flex-col gap-1",
+  aligned: "min-w-0 col-span-2 grid grid-cols-subgrid",
 } satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
 
 export function DescriptionList({ items, layout = "inline", className }: DescriptionListProps) {
@@ -58,11 +69,11 @@ export function DescriptionList({ items, layout = "inline", className }: Descrip
         // wraps or becomes a grid. `<div>` is valid inside a `<dl>` as of HTML 5.2
         // precisely for this, and it is what stops a two-column layout pairing one
         // item's term with the next item's value.
-        <div key={item.term} className="min-w-0 flex flex-col gap-1">
+        <div key={item.term} className={itemClass[layout]}>
           <Text as="dt" size="sm" tone="muted">
             {item.term}
           </Text>
-          <Text as="dd" size="md" className="m-0">
+          <Text as="dd" size={layout === "aligned" ? "sm" : "md"} className="m-0">
             {item.value}
           </Text>
         </div>

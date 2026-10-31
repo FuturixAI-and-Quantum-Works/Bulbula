@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   AlertCircleIcon,
-  ArrowRight01Icon,
   CheckmarkCircle02Icon,
   Globe02Icon,
   MinusSignIcon,
@@ -23,6 +22,8 @@ import {
   Text,
   TextLink,
 } from "@voxai/ui";
+import { ChevronCell } from "./ChevronCell";
+import { UsedByCell, type UsedBy } from "./UsedByCell";
 
 /**
  * Everything an agent can use beyond its prompt, in one table: the apps connected to the
@@ -33,9 +34,6 @@ import {
  * the thing is, which agents use it, and whether it is working. An app opens its details in
  * the card beside the table; a custom tool opens its own page.
  */
-
-/** An agent that uses something, as the table names it. */
-export type UsedBy = { readonly id: string; readonly name: string };
 
 export type AppRow = {
   readonly id: string;
@@ -73,40 +71,6 @@ export type ToolsTableProps = {
 };
 
 const COLUMNS = 4;
-
-/** The agents that use a tool: the first by name, then how many more. */
-function UsedByCell({ agents }: { agents: readonly UsedBy[] }) {
-  const [first, ...rest] = agents;
-  if (first === undefined) {
-    return (
-      <Text size="sm" tone="subtle">
-        No agent yet
-      </Text>
-    );
-  }
-  return (
-    <Stack gap="none" className="min-w-0">
-      <Text size="sm" truncate>
-        {first.name}
-      </Text>
-      {rest.length === 0 ? null : (
-        <Text size="xs" tone="subtle">
-          and {rest.length} more
-        </Text>
-      )}
-    </Stack>
-  );
-}
-
-function ChevronCell() {
-  return (
-    <TableCell align="end">
-      <Text as="span" tone="subtle">
-        <Icon icon={ArrowRight01Icon} size="sm" />
-      </Text>
-    </TableCell>
-  );
-}
 
 export function ToolsTable({
   apps,

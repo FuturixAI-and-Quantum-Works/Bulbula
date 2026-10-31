@@ -1,5 +1,6 @@
+import { Fragment } from "react";
 import { findProvider } from "@voxai/core";
-import { Box, Card, Heading, Row, Stack, Text } from "@voxai/ui";
+import { Box, Card, Divider, Heading, Row, Stack, Text } from "@voxai/ui";
 import { formatCount } from "../lib/format";
 import type { ProviderSlot, ProviderUsage } from "../lib/queries/usage";
 import { providerSlots } from "../lib/queries/usage";
@@ -58,31 +59,27 @@ export function UsageProviders({ providers }: UsageProvidersProps) {
           if (rows.length === 0) return null;
           const total = rows.reduce((sum, row) => sum + row.calls, 0);
           return (
-            <Stack key={slot} gap="xs" as="section" aria-label={SLOT_HEADINGS[slot]}>
+            <Stack key={slot} gap="sm" as="section" aria-label={SLOT_HEADINGS[slot]}>
               <Text eyebrow size="xs" tone="subtle">
                 {SLOT_HEADINGS[slot]}
               </Text>
-              {rows.map((row) => (
-                <Row
-                  key={row.provider}
-                  gap="lg"
-                  align="center"
-                  justify="between"
-                  wrap={false}
-                  className="border-t border-border-subtle py-3 first:border-t-0"
-                >
-                  <Stack gap="none" className="min-w-0">
-                    <Text size="sm" weight="medium">
-                      {findProvider(slot, row.provider)?.name ?? row.provider}
-                    </Text>
-                    <Text size="xs" tone="subtle">
-                      {carried(slot, row)}
-                    </Text>
-                  </Stack>
-                  <Box className="w-36 shrink-0">
-                    <UsageShare part={row.calls} total={total} label="Share of calls" />
-                  </Box>
-                </Row>
+              {rows.map((row, index) => (
+                <Fragment key={row.provider}>
+                  {index === 0 ? null : <Divider subtle />}
+                  <Row gap="lg" align="center" justify="between" wrap={false}>
+                    <Stack gap="none" className="min-w-0">
+                      <Text size="sm" weight="medium">
+                        {findProvider(slot, row.provider)?.name ?? row.provider}
+                      </Text>
+                      <Text size="xs" tone="subtle">
+                        {carried(slot, row)}
+                      </Text>
+                    </Stack>
+                    <Box className="w-36 shrink-0">
+                      <UsageShare part={row.calls} total={total} label="Share of calls" />
+                    </Box>
+                  </Row>
+                </Fragment>
               ))}
             </Stack>
           );

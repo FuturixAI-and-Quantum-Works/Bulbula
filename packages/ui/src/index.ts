@@ -271,7 +271,6 @@ export { LinkTabs, type LinkTabItem, type LinkTabsProps } from "./LinkTabs";
 export { IconTile, type IconTileProps } from "./IconTile";
 export { CatalogTile, type CatalogTileProps } from "./CatalogTile";
 export { TableSectionRow, type TableSectionRowProps } from "./TableSectionRow";
-export { FactList, type FactItem, type FactListProps } from "./FactList";
 export { CodeBlock, type CodeBlockProps } from "./CodeBlock";
 export { DangerZone, type DangerZoneProps } from "./DangerZone";
 export { SeriesSwatch, type SeriesSwatchProps } from "./SeriesSwatch";

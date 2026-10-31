@@ -11,7 +11,7 @@ import { cn } from "./cn";
 
 export type CodeBlockProps = {
   children: string;
-  /** Names the block for assistive technology, since a bare `pre` has no name. */
+  /** Names the region for assistive technology, such as "What the agent would be told". */
   label: string;
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
@@ -20,6 +20,8 @@ export type CodeBlockProps = {
 export function CodeBlock({ children, label, className }: CodeBlockProps) {
   return (
     <pre
+      // A bare `pre` has no role, and a name on a role-less element is not announced.
+      role="region"
       tabIndex={0}
       aria-label={label}
       className={cn(

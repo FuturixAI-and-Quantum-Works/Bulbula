@@ -5,9 +5,10 @@ import { cn } from "./cn";
  * is empty.
  *
  * A row of the one table rather than a second table, so the columns of every group line
- * up and a screen reader still counts one table. The heading form is a `colgroup` header,
- * which tells assistive technology it names the rows beneath it; the note form is a plain
- * cell holding a sentence.
+ * up and a screen reader still counts one table. The heading form is a row header for its
+ * own row only: `scope="colgroup"` would make it the column header of every cell in the
+ * table, so each cell of a later group would be announced under this group's name. The note
+ * form is a plain cell holding a sentence.
  */
 
 export type TableSectionRowProps = {
@@ -41,7 +42,7 @@ export function TableSectionRow({
   return (
     <tr className={cn("border-b border-b-border-subtle", className)}>
       <th
-        scope="colgroup"
+        scope="row"
         colSpan={columns}
         className="px-4 pt-4 pb-2 text-start text-xs font-medium uppercase tracking-wider text-subtle-foreground"
       >

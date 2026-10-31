@@ -8,8 +8,8 @@ import {
   Button,
   Callout,
   Card,
+  DescriptionList,
   Dialog,
-  FactList,
   Heading,
   Icon,
   IconTile,
@@ -24,7 +24,7 @@ import {
   signInToMcpServerAgain,
 } from "../app/(dashboard)/tools/actions";
 import { AgentLinks } from "./AgentLinks";
-import type { UsedBy } from "./ToolsTable";
+import type { UsedBy } from "./UsedByCell";
 
 /**
  * One connected MCP server, in the card beside the table: where it is, whether the last
@@ -136,7 +136,8 @@ export function McpServerCard(props: McpServerCardProps) {
           </Callout>
         )}
 
-        <FactList
+        <DescriptionList
+          layout="aligned"
           items={[
             ...(props.summary === null ? [] : [{ term: "Lets an agent", value: props.summary }]),
             { term: "Used by", value: <AgentLinks agents={props.usedBy} /> },

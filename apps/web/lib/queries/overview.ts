@@ -75,15 +75,19 @@ export type LiveCalls = {
 };
 
 /**
- * Which rows are live, in one place so the Overview panel and the sidebar's count can
- * never disagree: ringing or connected, and young enough not to be a stranded row.
+ * Which rows are live, in one place so every count of calls on the line can never
+ * disagree: ringing or connected, and young enough not to be a stranded row. The
+ * Overview panel, the sidebar's count and the campaign pages all read it.
  */
-function liveCallsWhere(workspaceId: string, now: Date) {
+export function liveCallCondition(now: Date) {
   return and(
-    eq(schema.call.workspaceId, workspaceId),
     inArray(schema.call.status, ["ringing", "in_progress"]),
     gte(schema.call.createdAt, new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS)),
   );
+}
+
+function liveCallsWhere(workspaceId: string, now: Date) {
+  return and(eq(schema.call.workspaceId, workspaceId), liveCallCondition(now));
 }
 
 /**

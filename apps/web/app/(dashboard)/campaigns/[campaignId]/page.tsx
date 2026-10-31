@@ -52,7 +52,7 @@ import {
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import { campaignStatusPresentation } from "../../../../lib/campaign-status";
 import { tallyOutcomes } from "../../../../lib/campaign-brief";
-import { calledCount } from "../../../../lib/campaign-progress";
+import { calledCount, withLiveCalls } from "../../../../lib/campaign-progress";
 import { formatRetryGap } from "../../../../lib/campaign-plan";
 import {
   CONTACT_PAGE_SIZE,
@@ -214,11 +214,14 @@ export default async function CampaignDetailPage({
   const brief = briefParsed.success ? briefParsed.data : emptyCampaignBrief;
   const hasBrief = briefNeedsAnalysis(brief);
 
-  const [progress, live, callSeconds] = await Promise.all([
+  const [counted, live, callSeconds] = await Promise.all([
     readCampaignProgress({ workspaceId: workspace.id, campaignId }),
     readCampaignLiveCalls({ workspaceId: workspace.id, campaignId, now }),
     readCampaignCallSeconds({ workspaceId: workspace.id, campaignId }),
   ]);
+  // The bar and the legend say "calling now" only for calls the live rule counts, the
+  // same ones the card lists, so the two cannot disagree.
+  const progress = withLiveCalls(counted, live.total);
 
   /*
     How each contact's latest call ended, counted by outcome. Grouped by whether the
@@ -670,7 +673,8 @@ export default async function CampaignDetailPage({
                     </Row>
                   )}
                   {progress.total === 0 ? null : (
-                    <CampaignContactFilters progress={progress} hasFilters={isFiltered} />
+                    // The contact states as stored: each count here is what its filter lists.
+                    <CampaignContactFilters progress={counted} hasFilters={isFiltered} />
                   )}
                 </Stack>
 

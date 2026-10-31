@@ -35,9 +35,11 @@ import {
   parseCampaignListQuery,
   type CampaignSort,
 } from "../../../lib/campaign-query";
+import { withLiveCalls } from "../../../lib/campaign-progress";
 import { describeCampaignSchedule } from "../../../lib/campaign-schedule";
 import { formatCount, formatPercent } from "../../../lib/format";
 import { likePattern } from "../../../lib/like-pattern";
+import { readCampaignLiveCounts } from "../../../lib/queries/campaign-live";
 import {
   readCampaignsToday,
   readCampaignStatusCounts,
@@ -167,13 +169,13 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/campai
 
   // One batched query for every row's progress rather than two per row. See
   // `readCampaignProgressMany`.
-  const [progressByCampaign, counts, today] = await Promise.all([
-    readCampaignProgressMany({
-      workspaceId: workspace.id,
-      campaignIds: campaigns.map((campaign) => campaign.id),
-    }),
+  const now = new Date();
+  const campaignIds = campaigns.map((campaign) => campaign.id);
+  const [progressByCampaign, liveByCampaign, counts, today] = await Promise.all([
+    readCampaignProgressMany({ workspaceId: workspace.id, campaignIds }),
+    readCampaignLiveCounts({ workspaceId: workspace.id, campaignIds, now }),
     readCampaignStatusCounts({ workspaceId: workspace.id }),
-    readCampaignsToday({ workspaceId: workspace.id, timezone: workspace.timezone }),
+    readCampaignsToday({ workspaceId: workspace.id, timezone: workspace.timezone, now }),
   ]);
 
   const mayAdminister = canAdminister(workspace.role);
@@ -337,7 +339,11 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/campai
             </TableHead>
             <TableBody>
               {campaigns.map((campaign) => {
-                const progress = progressByCampaign.get(campaign.id);
+                const counted = progressByCampaign.get(campaign.id);
+                const progress =
+                  counted === undefined
+                    ? undefined
+                    : withLiveCalls(counted, liveByCampaign.get(campaign.id) ?? 0);
 
                 const schedule = describeCampaignSchedule({
                   status: campaign.status,
@@ -416,7 +422,8 @@ export default async function CampaignsPage({ searchParams }: PageProps<"/campai
               : isFiltered
                 ? `Showing ${campaigns.length} of ${counts.all} campaigns.`
                 : `Showing all ${counts.all} campaigns.`}{" "}
-            Each bar reads reached, on the line now, not reached, and never called, in that order.
+            Each bar reads reached, on the line now, not reached, skipped, and never called, in that
+            order.
           </Text>
         </Stack>
       )}

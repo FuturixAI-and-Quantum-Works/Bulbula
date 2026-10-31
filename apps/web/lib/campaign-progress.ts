@@ -65,6 +65,23 @@ export function progressParts(
   ];
 }
 
+/**
+ * Progress with `dialing` held to the calls that are really on the line.
+ *
+ * A contact stays `dialing` until its call reaches a terminal status, so a call stranded
+ * in `in_progress` keeps its contact there for good. `liveCalls` is counted by the shared
+ * live rule (ringing or connected, under six hours old); contacts beyond it are not on
+ * the phone, and they go back to `pending`, where the reconciler will pick them up.
+ */
+export function withLiveCalls(progress: CampaignProgress, liveCalls: number): CampaignProgress {
+  const dialing = Math.min(progress.dialing, liveCalls);
+  return {
+    ...progress,
+    dialing,
+    pending: progress.pending + (progress.dialing - dialing),
+  };
+}
+
 /** Contacts a dial has been attempted for: finished either way, or on the line now. */
 export function calledCount(progress: CampaignProgress): number {
   return progress.done + progress.failed + progress.dialing;

@@ -1,6 +1,6 @@
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
-import { LIVE_CALL_MAX_AGE_HOURS } from "./overview";
+import { liveCallCondition } from "./overview";
 
 /**
  * What one campaign is doing on the phone right now, and how long it has talked.
@@ -12,8 +12,6 @@ import { LIVE_CALL_MAX_AGE_HOURS } from "./overview";
 
 /** How many live calls are drawn before the card says "and N more". */
 export const CAMPAIGN_LIVE_CALLS_SHOWN = 6;
-
-const HOUR_MS = 60 * 60 * 1000;
 
 export type CampaignLiveCall = {
   readonly id: string;
@@ -54,13 +52,7 @@ export async function readCampaignLiveCalls(params: {
       and(
         eq(schema.call.workspaceId, params.workspaceId),
         eq(schema.call.batchId, params.campaignId),
-        inArray(schema.call.status, ["ringing", "in_progress"]),
-        // The same ceiling the Overview uses, so a call stranded in `in_progress` does not
-        // sit here counting up for ever.
-        gte(
-          schema.call.createdAt,
-          new Date(params.now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS),
-        ),
+        liveCallCondition(params.now),
       ),
     )
     .orderBy(desc(schema.call.createdAt), desc(schema.call.id))
@@ -75,6 +67,34 @@ export async function readCampaignLiveCalls(params: {
     })),
     total: rows[0]?.total ?? 0,
   };
+}
+
+/**
+ * How many calls each of these campaigns has on the line, for the bar in each list row.
+ *
+ * A campaign with none is absent from the map. The rule is `liveCallCondition`, the one
+ * the live card and the Overview use.
+ */
+export async function readCampaignLiveCounts(params: {
+  readonly workspaceId: string;
+  readonly campaignIds: readonly string[];
+  readonly now: Date;
+}): Promise<ReadonlyMap<string, number>> {
+  if (params.campaignIds.length === 0) return new Map();
+
+  const rows = await getDb()
+    .select({ campaignId: schema.call.batchId, total: count() })
+    .from(schema.call)
+    .where(
+      and(
+        eq(schema.call.workspaceId, params.workspaceId),
+        inArray(schema.call.batchId, [...params.campaignIds]),
+        liveCallCondition(params.now),
+      ),
+    )
+    .groupBy(schema.call.batchId);
+
+  return new Map(rows.flatMap((row) => (row.campaignId === null ? [] : [[row.campaignId, row.total]])));
 }
 
 /**

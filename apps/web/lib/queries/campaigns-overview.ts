@@ -1,6 +1,7 @@
 import { and, count, eq, isNotNull, sql } from "drizzle-orm";
 import type { CampaignStatus } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
+import { liveCallCondition } from "./overview";
 
 /**
  * What the campaigns list says about the workspace as a whole, above the rows.
@@ -45,7 +46,7 @@ export async function readCampaignStatusCounts(params: {
 export type CampaignsToday = {
   /** Campaigns that are dialling now. */
   readonly runningCampaigns: number;
-  /** Campaign calls on the line this moment. */
+  /** Campaign calls on the line this moment, by the same rule as the Overview's live count. */
   readonly callsOnTheLine: number;
   /** Campaign calls placed since the workspace's midnight. */
   readonly placedToday: number;
@@ -60,8 +61,10 @@ export type CampaignsToday = {
 export async function readCampaignsToday(params: {
   readonly workspaceId: string;
   readonly timezone: string;
+  readonly now: Date;
 }): Promise<CampaignsToday> {
   const db = getDb();
+  const onTheLine = liveCallCondition(params.now);
 
   // Midnight in the workspace's zone, as an instant. `at time zone` twice: the first turns
   // the instant into local wall-clock time so `date_trunc` cuts at local midnight, the
@@ -73,7 +76,7 @@ export async function readCampaignsToday(params: {
       placedToday: sql<number>`count(*) filter (where ${schema.call.createdAt} >= ${startOfToday})::int`,
       answeredToday: sql<number>`count(*) filter (where ${schema.call.createdAt} >= ${startOfToday} and ${schema.call.status} = 'completed')::int`,
       placedYesterdaySoFar: sql<number>`count(*) filter (where ${schema.call.createdAt} >= ${startOfToday} - interval '1 day' and ${schema.call.createdAt} < now() - interval '1 day')::int`,
-      onTheLine: sql<number>`count(*) filter (where ${schema.call.status} = 'in_progress')::int`,
+      onTheLine: sql<number>`count(*) filter (where ${onTheLine})::int`,
     })
     .from(schema.call)
     .where(
@@ -82,7 +85,7 @@ export async function readCampaignsToday(params: {
         // A campaign's calls carry its id as their batch, which is what tells them apart
         // from calls someone placed by hand.
         isNotNull(schema.call.batchId),
-        sql`(${schema.call.createdAt} >= ${startOfToday} - interval '1 day' or ${schema.call.status} = 'in_progress')`,
+        sql`(${schema.call.createdAt} >= ${startOfToday} - interval '1 day' or ${onTheLine})`,
       ),
     );
 

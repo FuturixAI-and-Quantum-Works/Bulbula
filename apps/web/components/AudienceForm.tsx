@@ -151,11 +151,13 @@ export function AudienceForm() {
                 loading={isPending}
                 aria-describedby="audience-save-why"
               >
-                {contactCount === 0 ? "Save list" : `Save ${formatCount(contactCount)} contacts`}
+                {contactCount === 0
+                  ? "Save list"
+                  : `Save ${formatCount(contactCount)} ${contactCount === 1 ? "contact" : "contacts"}`}
               </Button>
               <HelpText id="audience-save-why">
                 {leftOut > 0
-                  ? `The ${formatCount(leftOut)} ${leftOut === 1 ? "row" : "rows"} above ${leftOut === 1 ? "is" : "are"} left out. Saving a list dials nobody.`
+                  ? `${formatCount(leftOut)} ${leftOut === 1 ? "row has" : "rows have"} a problem and ${leftOut === 1 ? "is" : "are"} left out. Saving a list dials nobody.`
                   : "Saving a list dials nobody."}
               </HelpText>
               <Button variant="ghost" onClick={() => router.push("/audiences")}>

@@ -5,12 +5,16 @@ import {
   ArrowLeft01Icon,
   BookOpen01Icon,
   File01Icon,
+  FileCodeIcon,
   Link01Icon,
+  ListViewIcon,
+  Upload01Icon,
 } from "@hugeicons/core-free-icons";
 import { and, asc, eq } from "drizzle-orm";
 import { allProviders, parseKnowledgeBackend } from "@voxai/core";
 import { getDb, listCredentials, schema } from "@voxai/db";
 import {
+  Badge,
   ButtonLink,
   Callout,
   Card,
@@ -22,7 +26,6 @@ import {
   PageHeader,
   Row,
   Stack,
-  StatTile,
   Status,
   Table,
   TableBody,
@@ -32,15 +35,18 @@ import {
   TableRow,
   Text,
   TextLink,
-  VisuallyHidden,
 } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
+import { formatBytes } from "../../../../lib/format-bytes";
+import { formatCount } from "../../../../lib/format";
 import {
   countSources,
   knowledgeBasePresentation,
   knowledgeBaseState,
   presentIngestStatus,
 } from "../../../../lib/knowledge-status";
+import { sourceType, type SourceGlyph } from "../../../../lib/knowledge-source-type";
+import { getAgentsByKnowledgeBase } from "../../../../lib/knowledge-usage";
 import { AddSourceForm } from "../../../../components/AddSourceForm";
 import { AdvancedIndexingSection } from "../../../../components/AdvancedIndexingSection";
 import { DeleteSourceButton } from "../../../../components/DeleteSourceButton";
@@ -57,6 +63,13 @@ import {
 } from "../../../../lib/knowledge-backends";
 
 export const metadata: Metadata = { title: "Knowledge base" };
+
+const GLYPH_ICON = {
+  link: Link01Icon,
+  table: ListViewIcon,
+  code: FileCodeIcon,
+  file: File01Icon,
+} satisfies Record<SourceGlyph, typeof File01Icon>;
 
 export default async function KnowledgeBaseDetailPage({
   params,
@@ -103,10 +116,13 @@ export default async function KnowledgeBaseDetailPage({
       status: schema.knowledgeSource.status,
       errorMessage: schema.knowledgeSource.errorMessage,
       chunkCount: schema.knowledgeSource.chunkCount,
+      byteSize: schema.knowledgeSource.byteSize,
     })
     .from(schema.knowledgeSource)
     .where(eq(schema.knowledgeSource.knowledgeBaseId, knowledgeBaseId))
     .orderBy(asc(schema.knowledgeSource.createdAt));
+
+  const agents = (await getAgentsByKnowledgeBase(workspace.id)).get(base.id) ?? [];
 
   const counts = countSources(sources.map((source) => source.status));
   const state = knowledgeBaseState(counts);
@@ -138,12 +154,12 @@ export default async function KnowledgeBaseDetailPage({
   const canRemoveSources = mayAdminister && disconnectedStoreName === null;
 
   const emptyDescription = !backend.ok
-    ? "Pages cannot be added to this base. Recreate it with valid storage settings."
+    ? "Documents cannot be added to this base. Recreate it with valid storage settings."
     : disconnectedStoreName !== null
-      ? "Pages cannot be added until the store is reconnected."
+      ? "Documents cannot be added until the store is reconnected."
       : mayAdminister
-        ? "Add a page below. Agents will be able to look things up in it."
-        : "An admin can add a page. Agents will be able to look things up in it.";
+        ? "Add a page or file below. Agents will be able to look things up in it."
+        : "An admin can add a document. Agents will be able to look things up in it.";
 
   // Only read for an admin shown the form, and only a built-in base has one.
   const credentialOptions: EmbeddingCredentialOption[] = [];
@@ -173,6 +189,7 @@ export default async function KnowledgeBaseDetailPage({
   }
 
   const totalPassages = sources.reduce((sum, source) => sum + source.chunkCount, 0);
+  const totalBytes = sources.reduce((sum, source) => sum + (source.byteSize ?? 0), 0);
   const showsError = state === "failed" || state === "partial";
 
   return (
@@ -190,35 +207,69 @@ export default async function KnowledgeBaseDetailPage({
           </ButtonLink>
         </Row>
 
-        <Stack gap="sm">
-          <PageHeader
-            eyebrow="Knowledge base"
-            title={base.name}
-            description={base.description ?? presentation.meaning}
-            actions={
-              // Unreadable settings outrank the source-derived state: "Empty" or "Ready"
-              // would read as a base that works.
-              backend.ok ? (
-                <Status tone={presentation.tone}>{presentation.label}</Status>
-              ) : (
-                <Status tone="danger">Settings invalid</Status>
-              )
-            }
-          />
+        <PageHeader
+          title={base.name}
+          description={base.description ?? presentation.meaning}
+          actions={
+            canAddSources ? (
+              <ButtonLink href="#add" variant="primary" startIcon={<Icon icon={Upload01Icon} />}>
+                Add documents
+              </ButtonLink>
+            ) : undefined
+          }
+        />
 
+        <Row gap="lg" align="center">
+          {/* Unreadable settings outrank the source-derived state: "Ready" would read as a base that works. */}
           {backend.ok ? (
-            <Row gap="sm" align="baseline">
-              <Text size="sm" tone="muted">
-                Stored in {knowledgeBackendName(backend.value)}
+            <Status tone={presentation.tone}>{presentation.label}</Status>
+          ) : (
+            <Status tone="danger">Settings invalid</Status>
+          )}
+          <Text as="span" size="data" mono>
+            {formatCount(sources.length)}{" "}
+            <Text as="span" size="data" mono tone="subtle">
+              {sources.length === 1 ? "document" : "documents"}
+            </Text>
+          </Text>
+          <Text as="span" size="data" mono>
+            {formatCount(totalPassages)}{" "}
+            <Text as="span" size="data" mono tone="subtle">
+              {totalPassages === 1 ? "passage" : "passages"}
+            </Text>
+          </Text>
+          {totalBytes === 0 ? null : (
+            <Text as="span" size="data" mono>
+              {formatBytes(totalBytes)}
+            </Text>
+          )}
+          {counts.failed === 0 ? null : (
+            <Text as="span" size="data" mono tone="danger">
+              {formatCount(counts.failed)}{" "}
+              <Text as="span" size="data" mono tone="subtle">
+                failed
               </Text>
-              {backend.value.provider === "cloudflare-ai-search" ? (
-                <Text size="sm" tone="subtle" mono>
-                  Instance {backend.value.instance} · Namespace {backend.value.namespace}
-                </Text>
-              ) : null}
-            </Row>
+            </Text>
+          )}
+          {backend.ok ? (
+            <Text as="span" size="sm" tone="subtle">
+              Stored in {knowledgeBackendName(backend.value)}
+              {backend.value.provider === "cloudflare-ai-search"
+                ? ` · Instance ${backend.value.instance} · Namespace ${backend.value.namespace}`
+                : ""}
+            </Text>
           ) : null}
-        </Stack>
+          {agents.length === 0 ? null : (
+            <Row gap="sm">
+              <Text as="span" size="sm" tone="subtle">
+                Used by
+              </Text>
+              {agents.map((agent) => (
+                <Badge key={agent.id}>{agent.name}</Badge>
+              ))}
+            </Row>
+          )}
+        </Row>
       </Stack>
 
       <KnowledgeSearchNotice />
@@ -235,7 +286,7 @@ export default async function KnowledgeBaseDetailPage({
           <TextLink as={Link} href="/connections" variant="inline" tone="accent">
             Connections page
           </TextLink>{" "}
-          to add or remove pages.
+          to add or remove documents.
         </Callout>
       )}
 
@@ -245,39 +296,33 @@ export default async function KnowledgeBaseDetailPage({
         </Callout>
       ) : null}
 
-      <Card>
-        <Row gap="lg" align="stretch" className="grid grid-cols-3">
-          <StatTile label="Sources" value={String(sources.length)} />
-          <StatTile label="Passages" value={totalPassages.toLocaleString("en-US")} />
-          <StatTile label="Failed" value={String(counts.failed)} />
-        </Row>
-      </Card>
+      <Stack as="section" gap="md" aria-labelledby="documents-heading">
+        <Heading level={2} size="lg" id="documents-heading">
+          Documents
+        </Heading>
 
-      <Card padding="none">
-        <Stack gap="none">
-          <Row gap="sm" align="center" justify="between" className="p-4 pb-2">
-            <Heading level={2} size="sm">
-              Sources
-            </Heading>
-          </Row>
-
-          {sources.length === 0 ? (
+        {sources.length === 0 ? (
+          <Card padding="none">
             <EmptyState
               compact
               icon={<Icon icon={BookOpen01Icon} size="lg" />}
-              title="No sources yet"
+              title="No documents yet"
               description={emptyDescription}
             />
-          ) : (
-            <Table caption="Sources in this knowledge base, oldest first">
+          </Card>
+        ) : (
+          <>
+            <Table caption="Documents in this knowledge base, oldest first">
               <TableHead>
                 <TableRow>
-                  <TableHeaderCell>Source</TableHeaderCell>
-                  <TableHeaderCell>Status</TableHeaderCell>
+                  <TableHeaderCell>Document</TableHeaderCell>
+                  <TableHeaderCell>Type</TableHeaderCell>
+                  <TableHeaderCell align="end">Size</TableHeaderCell>
                   <TableHeaderCell align="end">Passages</TableHeaderCell>
+                  <TableHeaderCell>Indexing</TableHeaderCell>
                   {canRemoveSources ? (
-                    <TableHeaderCell align="end">
-                      <VisuallyHidden>Actions</VisuallyHidden>
+                    <TableHeaderCell labelHidden align="end">
+                      Actions
                     </TableHeaderCell>
                   ) : null}
                 </TableRow>
@@ -285,47 +330,61 @@ export default async function KnowledgeBaseDetailPage({
               <TableBody>
                 {sources.map((source) => {
                   const sourcePresentation = presentIngestStatus(source.status);
+                  const type = sourceType(source.kind, source.origin);
 
                   return (
                     <TableRow key={source.id}>
                       <TableCell>
-                        <Row gap="sm" align="center" wrap={false}>
-                          <Icon icon={source.kind === "url" ? Link01Icon : File01Icon} size="sm" />
-                          {source.kind === "url" ? (
-                            <ExternalLink href={source.origin}>{source.origin}</ExternalLink>
-                          ) : (
-                            <Text size="sm" className="wrap-anywhere">
-                              {source.origin}
-                            </Text>
-                          )}
+                        <Row gap="sm" align="start" wrap={false}>
+                          <Icon icon={GLYPH_ICON[type.glyph]} size="sm" />
+                          <Stack gap="xs">
+                            {source.kind === "url" ? (
+                              <ExternalLink href={source.origin}>{source.origin}</ExternalLink>
+                            ) : (
+                              <Text size="data" mono className="wrap-anywhere">
+                                {source.origin}
+                              </Text>
+                            )}
+                            {source.status === "failed" && source.errorMessage !== null ? (
+                              // The worker writes this message for the customer.
+                              <Text size="xs" tone="danger">
+                                {source.errorMessage}
+                              </Text>
+                            ) : null}
+                          </Stack>
                         </Row>
                       </TableCell>
 
-                      <TableCell>
-                        <Stack gap="xs">
-                          <Status tone={sourcePresentation.tone} size="sm">
-                            {sourcePresentation.label}
-                          </Status>
-                          {source.status === "failed" && source.errorMessage !== null ? (
-                            // The worker writes this message for the customer.
-                            <Text size="xs" tone="danger">
-                              {source.errorMessage}
-                            </Text>
-                          ) : null}
-                        </Stack>
+                      <TableCell nowrap>
+                        <Badge>{type.label}</Badge>
                       </TableCell>
 
                       <TableCell align="end" nowrap>
                         <Text
                           as="span"
-                          size="sm"
+                          size="data"
+                          mono
+                          tone={source.byteSize === null ? "subtle" : "default"}
+                        >
+                          {source.byteSize === null ? "–" : formatBytes(source.byteSize)}
+                        </Text>
+                      </TableCell>
+
+                      <TableCell align="end" nowrap>
+                        <Text
+                          as="span"
+                          size="data"
                           mono
                           tone={source.chunkCount === 0 ? "subtle" : "default"}
                         >
-                          {source.chunkCount === 0
-                            ? "—"
-                            : source.chunkCount.toLocaleString("en-US")}
+                          {source.chunkCount === 0 ? "–" : formatCount(source.chunkCount)}
                         </Text>
+                      </TableCell>
+
+                      <TableCell nowrap>
+                        <Status tone={sourcePresentation.tone} size="sm">
+                          {sourcePresentation.label}
+                        </Status>
                       </TableCell>
 
                       {canRemoveSources ? (
@@ -343,15 +402,20 @@ export default async function KnowledgeBaseDetailPage({
                 })}
               </TableBody>
             </Table>
-          )}
-        </Stack>
-      </Card>
+            {canRemoveSources ? (
+              <Text size="xs" tone="subtle">
+                Removing a document also deletes its passages, so agents stop finding it.
+              </Text>
+            ) : null}
+          </>
+        )}
+      </Stack>
 
       {canAddSources ? (
-        <Card>
-          <Stack gap="md">
-            <Heading level={2} size="sm">
-              Add a source
+        <Card as="section" id="add" aria-labelledby="add-documents-heading">
+          <Stack gap="lg">
+            <Heading level={2} size="lg" id="add-documents-heading">
+              Add documents
             </Heading>
             <AddSourceForm knowledgeBaseId={base.id} />
           </Stack>

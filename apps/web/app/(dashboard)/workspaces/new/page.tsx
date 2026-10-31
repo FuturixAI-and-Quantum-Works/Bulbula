@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
-import { and, count, eq, isNull } from "drizzle-orm";
-import { Card, PageBody, PageHeader } from "@voxai/ui";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { PageBody, PageHeader } from "@voxai/ui";
+import { findProvider, providerKindSchema } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 import { NewWorkspaceForm } from "../../../../components/NewWorkspaceForm";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import { canonicalTimezone, timezoneOptions } from "../../../../lib/timezones";
 
 export const metadata: Metadata = { title: "New workspace" };
+
+/** How many names a choice lists before summing up the rest as "and 5 more". */
+const PREVIEW_NAMES = 2;
 
 /**
  * Creating another workspace, reached from the switcher's "New workspace".
@@ -21,40 +25,64 @@ export default async function NewWorkspacePage() {
   const timezone = canonicalTimezone(workspace.timezone);
 
   const db = getDb();
-  const [connections, agents, knowledgeBases] = await Promise.all([
-    db
-      .select({ total: count() })
-      .from(schema.providerCredential)
-      .where(eq(schema.providerCredential.workspaceId, workspace.id)),
-    db
-      .select({ total: count() })
-      .from(schema.agent)
-      .where(and(eq(schema.agent.workspaceId, workspace.id), isNull(schema.agent.archivedAt))),
-    db
-      .select({ total: count() })
-      .from(schema.knowledgeBase)
-      .where(eq(schema.knowledgeBase.workspaceId, workspace.id)),
-  ]);
+  const activeAgents = and(
+    eq(schema.agent.workspaceId, workspace.id),
+    isNull(schema.agent.archivedAt),
+  );
+  const [connectionRows, agentCount, agentNames, knowledgeBaseCount, knowledgeBaseNames] =
+    await Promise.all([
+      db
+        .select({ provider: schema.providerCredential.provider, kind: schema.providerCredential.kind })
+        .from(schema.providerCredential)
+        .where(eq(schema.providerCredential.workspaceId, workspace.id)),
+      db.select({ total: count() }).from(schema.agent).where(activeAgents),
+      db
+        .select({ name: schema.agent.name })
+        .from(schema.agent)
+        .where(activeAgents)
+        .orderBy(asc(schema.agent.name))
+        .limit(PREVIEW_NAMES),
+      db
+        .select({ total: count() })
+        .from(schema.knowledgeBase)
+        .where(eq(schema.knowledgeBase.workspaceId, workspace.id)),
+      db
+        .select({ name: schema.knowledgeBase.name })
+        .from(schema.knowledgeBase)
+        .where(eq(schema.knowledgeBase.workspaceId, workspace.id))
+        .orderBy(asc(schema.knowledgeBase.name))
+        .limit(PREVIEW_NAMES),
+    ]);
+
+  // Several credentials can belong to one provider, and the user is shown providers.
+  const connectionNames = [...new Set(connectionRows.map(providerName))].toSorted();
 
   return (
-    <PageBody className="max-w-2xl">
+    <PageBody>
       <PageHeader
         title="New workspace"
         description="A workspace has its own agents, numbers, calls and members. You can switch between workspaces from the sidebar."
       />
-      <Card padding="lg">
-        <NewWorkspaceForm
-          currentWorkspaceName={workspace.name}
-          timezone={timezone}
-          timezones={timezoneOptions(timezone)}
-          canCopy={canCopy}
-          available={{
-            connections: connections[0]?.total ?? 0,
-            agents: agents[0]?.total ?? 0,
-            knowledgeBases: knowledgeBases[0]?.total ?? 0,
-          }}
-        />
-      </Card>
+      <NewWorkspaceForm
+        currentWorkspaceName={workspace.name}
+        timezone={timezone}
+        timezones={timezoneOptions(timezone)}
+        canCopy={canCopy}
+        available={{
+          connections: { count: connectionNames.length, names: connectionNames },
+          agents: { count: agentCount[0]?.total ?? 0, names: agentNames.map((row) => row.name) },
+          knowledgeBases: {
+            count: knowledgeBaseCount[0]?.total ?? 0,
+            names: knowledgeBaseNames.map((row) => row.name),
+          },
+        }}
+      />
     </PageBody>
   );
+}
+
+/** The provider's display name, or its id for one the catalogue no longer lists. */
+function providerName(row: { provider: string; kind: string }): string {
+  const kind = providerKindSchema.safeParse(row.kind);
+  return (kind.success ? findProvider(kind.data, row.provider)?.name : undefined) ?? row.provider;
 }

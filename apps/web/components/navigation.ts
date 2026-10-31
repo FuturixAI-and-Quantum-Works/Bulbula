@@ -96,10 +96,20 @@ export const FOOTER_ENTRIES = [
   { href: "/settings/workspace", label: "Settings", icon: Settings02Icon, match: "/settings" },
 ] as const satisfies readonly NavEntry[];
 
+/**
+ * Pages that are reached from inside another page rather than from the sidebar. The
+ * sidebar has one Settings entry; Usage is its second tab, so it is findable from search
+ * and not repeated in the rail.
+ */
+const SEARCH_ONLY_ENTRIES = [
+  { href: "/settings/usage", label: "Usage", icon: Analytics01Icon },
+] as const satisfies readonly NavEntry[];
+
 /** Every destination, for the command palette and the breadcrumbs. */
 export const ALL_NAV_ENTRIES: readonly NavEntry[] = [
   ...NAV_SECTIONS.flatMap((section): readonly NavEntry[] => section.entries),
   ...FOOTER_ENTRIES,
+  ...SEARCH_ONLY_ENTRIES,
 ];
 
 export function isEntryActive(entry: NavEntry, pathname: string): boolean {

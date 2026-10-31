@@ -86,8 +86,11 @@ export type ProgressBarProps = {
    * "Campaign progress". Required for the same reason `Table` requires a caption.
    */
   label: string;
-  /** A thicker track, for a bar that is the main content of a panel rather than a row. */
-  size?: "sm" | "md";
+  /**
+   * A thicker track, for a bar that is the main content of a panel rather than a row.
+   * `lg` is for the one bar that is the point of a page, such as a campaign's progress.
+   */
+  size?: "sm" | "md" | "lg";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -95,6 +98,7 @@ export type ProgressBarProps = {
 const trackHeight = {
   sm: "h-1",
   md: "h-2",
+  lg: "h-3.5",
 } satisfies Record<NonNullable<ProgressBarProps["size"]>, string>;
 
 export function ProgressBar({ segments, total, label, size = "md", className }: ProgressBarProps) {
@@ -151,6 +155,10 @@ export function ProgressBar({ segments, total, label, size = "md", className }: 
           aria-hidden="true"
           className={cn(
             toneFill[segment.tone],
+            // A segment that exists never vanishes: three calls ringing out of twelve
+            // hundred contacts is a fraction of a pixel, and a bar that hides them reads
+            // as nobody being on the line.
+            "min-w-1",
             // A hairline between adjacent segments, so two similar tones do not merge
             // into one bar. On the fill rather than as a border, which would change
             // the segment's width and make the proportions wrong.

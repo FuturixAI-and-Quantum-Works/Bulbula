@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircleIcon } from "@hugeicons/core-free-icons";
-import { Button, Callout, Icon, Stack } from "@voxai/ui";
-import { acceptInvitation } from "../app/accept-invitation/[id]/actions";
+import { Alert01Icon, CancelCircleIcon } from "@hugeicons/core-free-icons";
+import { Button, Callout, Icon, Row, Stack, Text } from "@voxai/ui";
+import { acceptInvitation, declineInvitation } from "../app/accept-invitation/[id]/actions";
 import { signOut } from "../lib/auth-client";
 
 /**
- * The join button on an invitation for the signed-in recipient, and the way out for a
- * signed-in user who is not.
+ * The buttons under an invitation's details for a signed-in visitor: join or decline for
+ * the recipient, and the way out for someone signed in as somebody else.
  *
  * `mode` is decided on the server, where the invitation and the session are both
  * known. This component only carries out what the page chose.
@@ -20,6 +20,8 @@ export type AcceptInvitationProps =
       mode: "accept";
       invitationId: string;
       workspaceName: string;
+      /** The signed-in recipient's first name, for "Not Ananya?". */
+      firstName: string;
     }
   | {
       mode: "wrong-account";
@@ -27,18 +29,20 @@ export type AcceptInvitationProps =
       invitedEmail: string;
     };
 
+type Pending = "accept" | "decline" | "sign-out" | null;
+
 export function AcceptInvitation(props: AcceptInvitationProps) {
   const router = useRouter();
-  const [isWorking, setIsWorking] = useState(false);
+  const [pending, setPending] = useState<Pending>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function handleAccept(invitationId: string): Promise<void> {
-    setIsWorking(true);
+    setPending("accept");
     setError(null);
     const result = await acceptInvitation({ invitationId });
 
     if (result.status === "error") {
-      setIsWorking(false);
+      setPending(null);
       setError(result.message);
       return;
     }
@@ -49,11 +53,28 @@ export function AcceptInvitation(props: AcceptInvitationProps) {
     router.push("/overview");
   }
 
+  async function handleDecline(invitationId: string): Promise<void> {
+    setPending("decline");
+    setError(null);
+    const result = await declineInvitation({ invitationId });
+
+    if (result.status === "error") {
+      setPending(null);
+      setError(result.message);
+      return;
+    }
+
+    // The overview's own `requireWorkspace` sends someone with no workspace on to
+    // onboarding, so declining does not need to know which of the two this user is.
+    router.refresh();
+    router.push("/overview");
+  }
+
   async function handleSignOut(): Promise<void> {
-    setIsWorking(true);
+    setPending("sign-out");
     await signOut();
     router.refresh();
-    setIsWorking(false);
+    setPending(null);
   }
 
   if (props.mode === "wrong-account") {
@@ -61,7 +82,7 @@ export function AcceptInvitation(props: AcceptInvitationProps) {
       <Stack gap="lg">
         <Callout
           tone="warning"
-          icon={<Icon icon={AlertCircleIcon} size="sm" />}
+          icon={<Icon icon={Alert01Icon} size="sm" />}
           title={`You are signed in as ${props.signedInAs}`}
         >
           This invitation is for {props.invitedEmail}. Sign out, then sign in or create an account
@@ -71,7 +92,7 @@ export function AcceptInvitation(props: AcceptInvitationProps) {
           variant="primary"
           size="lg"
           fullWidth
-          loading={isWorking}
+          loading={pending === "sign-out"}
           onClick={() => void handleSignOut()}
         >
           Sign out
@@ -80,27 +101,59 @@ export function AcceptInvitation(props: AcceptInvitationProps) {
     );
   }
 
-  const { invitationId, workspaceName } = props;
+  const { invitationId, workspaceName, firstName } = props;
+  const isBusy = pending !== null;
 
   return (
-    <Stack gap="lg">
+    <Stack gap="md">
       {error === null ? null : (
         <Callout
           tone="danger"
           live
-          icon={<Icon icon={AlertCircleIcon} size="sm" />}
+          icon={<Icon icon={CancelCircleIcon} size="sm" />}
           title={error}
         />
       )}
-      <Button
-        variant="primary"
-        size="lg"
-        fullWidth
-        loading={isWorking}
-        onClick={() => void handleAccept(invitationId)}
-      >
-        Join {workspaceName}
-      </Button>
+
+      <Row gap="md">
+        <Button
+          variant="primary"
+          size="lg"
+          loading={pending === "accept"}
+          disabled={isBusy && pending !== "accept"}
+          onClick={() => void handleAccept(invitationId)}
+          className="grow basis-56"
+        >
+          Join {workspaceName}
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
+          loading={pending === "decline"}
+          disabled={isBusy && pending !== "decline"}
+          onClick={() => void handleDecline(invitationId)}
+        >
+          Decline
+        </Button>
+      </Row>
+
+      <Row gap="xs">
+        <Text size="sm" tone="muted">
+          Not {firstName}?
+        </Text>
+        <Button
+          variant="ghost"
+          size="sm"
+          loading={pending === "sign-out"}
+          disabled={isBusy && pending !== "sign-out"}
+          onClick={() => void handleSignOut()}
+        >
+          Sign out
+        </Button>
+        <Text size="sm" tone="muted">
+          and use the invited address.
+        </Text>
+      </Row>
     </Stack>
   );
 }

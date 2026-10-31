@@ -1119,6 +1119,8 @@
   --spacing-header: 3.5rem; /* 56px */
   /* One row of the sidebar's nav. */
   --spacing-nav-item: 2.25rem; /* 36px */
+  /* The term column of a label-and-value list in a card rail, so the values line up. */
+  --spacing-term: 7.5rem; /* 120px */
 
   /* Switch and slider get their own steps rather than borrowing icon sizes. A
    * switch is a distinct control shape whose proportion is the ratio of these two
@@ -1184,15 +1186,39 @@
 
   /* The agent builder's split view: a section rail on the left and the test-call
    * panel on the right, with the configuration taking whatever is left between. */
-  --spacing-rail: 12.5rem;
+  --spacing-rail: 11.5rem;
   --spacing-side-panel: 25rem;
+  /* The builder's test panel at rest, and widened for a call in progress, when the
+   * transcript is the thing being looked at and the form beside it gives way. */
+  --spacing-test-panel: 20rem;
+  --spacing-test-panel-live: 27.5rem;
+  /* The height of a live transcript in the widened panel: about eight turns. */
+  --spacing-test-log: 24.5rem;
   /* A popover's width: wide enough for a paragraph of explanation, narrow enough to
    * stay beside the control it explains. */
   --spacing-popover: 20rem;
 
+  /* The narrowest a column of a responsive grid may get before the grid drops a column.
+   * `Grid` reads these through `minmax(min(100%, …), 1fr)`, so on a phone a column that is
+   * wider than the screen shrinks to the screen instead of widening the page. */
+  --spacing-column-xs: 9.75rem; /* 156px. A stat tile. */
+  --spacing-column-sm: 11.25rem; /* 180px. Two short fields side by side. */
+  --spacing-column-md: 14.375rem; /* 230px. A tile with a title, a line and a badge. */
+  --spacing-column-lg: 21.25rem; /* 340px. A list card or one half of a form. */
+  --spacing-column-xl: 28.75rem; /* 460px. A card holding a list of rows. */
+
   /* Reading measures. */
   --container-prose: 68ch; /* Long-form text, ~70 characters. */
   --container-form: 30rem; /* Centered form or dialog body. */
+  /* The form column on the sign-in, sign-up and onboarding screens, and the slightly wider
+   * one that holds an invitation's details. */
+  --container-auth: 26rem;
+  --container-invite: 28rem;
+  /* What the aura panel beside those forms holds: the sample call and the tagline. */
+  --container-aside: 34rem;
+  /* The panel's tagline, kept short so it breaks into two or three lines. */
+  --container-tagline: 24ch;
+  --container-column: 45rem; /* 720px. One calm centred column: a setup step, a short wizard. */
   --container-page: 72.5rem; /* 1160px. Page content column, gutters included. */
   /* The ceiling for a dialog that sizes to its content: the page column, or the
    * viewport less a one-rem margin each side where that is narrower. */

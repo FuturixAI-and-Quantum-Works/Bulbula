@@ -18,12 +18,9 @@ export type ModelTabProps = SectionProps<LlmConfig>;
 
 export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
   return (
-    <Stack gap="xxl">
+    <Stack gap="xl">
       {/* The provider and model are chosen in `ProviderStack`, at the top of the section. */}
-      <Fieldset
-        legend="Response shape"
-        hint="How long the agent talks and how much it thinks first; both add latency."
-      >
+      <Fieldset legend="Response shape" legendHidden>
         <Field {...guided(LLM_GUIDANCE.maxTokens)} error={errorFor("maxTokens")}>
           {(control) => (
             <Stack gap="xs">
@@ -79,6 +76,7 @@ export function ModelTab({ value, onChange, errorFor }: ModelTabProps) {
       </Fieldset>
 
       <Fieldset
+        variant="group"
         legend="Sampling"
         hint="How much the model varies its wording; lower is more repeatable."
       >

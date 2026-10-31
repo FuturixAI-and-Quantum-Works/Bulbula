@@ -10,12 +10,16 @@
 export { Box, type BoxProps } from "./Box";
 export { Stack, type StackProps, type StackGap, type StackAlign, type StackJustify } from "./Stack";
 export { Row, type RowProps, type RowGap, type RowAlign, type RowJustify } from "./Row";
+// A responsive grid of equal cells that drops a column as the space narrows.
+export { Grid, type GridProps, type GridColumns, type GridGap } from "./Grid";
 // The dashboard frame and the title block every page opens with. Both own
 // geometry only: what goes in the sidebar, the header, and the actions is the
 // app's business.
 export { AppShell, type AppShellProps } from "./AppShell";
 export { PageBody, type PageBodyProps } from "./PageBody";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
+// One calm column, centred in the space it is given, for a step in a short wizard.
+export { CenteredColumn, type CenteredColumnProps } from "./CenteredColumn";
 
 // Brand
 //
@@ -23,7 +27,12 @@ export { PageHeader, type PageHeaderProps } from "./PageHeader";
 // decorative glow for a voice moment, clipped to its own box.
 export { Logo, type LogoProps, type LogoSize } from "./Logo";
 export { Aura, type AuraProps } from "./Aura";
+export { Ornament, type OrnamentProps } from "./Ornament";
+// A glyph in a round tinted disc, at the head of a message about something that went wrong.
+export { IconDisc, type IconDiscProps } from "./IconDisc";
 export { Avatar, type AvatarProps } from "./Avatar";
+// A glyph in a small round disc, at the head of a row or a card.
+export { IconCircle, type IconCircleProps, type IconCircleTone } from "./IconCircle";
 
 // Surfaces
 export { Card, type CardProps, type CardPadding, type CardVariant, type CardTone } from "./Card";
@@ -49,6 +58,9 @@ export {
   type TableProps,
   type TableRowProps,
 } from "./Table";
+// A row spanning the whole table that names a group of rows ("History", "Apps · 3") or
+// stands in for an empty one.
+export { TableSectionRow, type TableSectionRowProps } from "./TableSectionRow";
 export {
   DescriptionList,
   type DescriptionItem,
@@ -101,6 +113,10 @@ export {
 // through this barrel would defeat tree-shaking.
 export { Icon, type IconProps, type IconSize, type IconSvgElement } from "./Icon";
 export { Badge, type BadgeProps, type BadgeTone, type BadgeSize } from "./Badge";
+// A colored dot and its word: one entry of a legend.
+export { SeriesKey, type SeriesKeyProps, type SeriesTone } from "./SeriesKey";
+// One whole split into labelled parts, as a legend and a thin bar.
+export { PartsBar, type PartsBarPart, type PartsBarProps } from "./PartsBar";
 // The one status mark: a dot and a word. `Badge` is for counts and tags.
 export { Status, type StatusProps, type StatusTone, type StatusSize } from "./Status";
 // A relative time with its exact moment kept alongside, in the title and for
@@ -123,8 +139,23 @@ export { Callout, type CalloutProps, type CalloutTone } from "./Callout";
 // A heading that shows or hides what is under it, for content that is real but rarely
 // wanted. Not a place for anything the user has to act on.
 export { Disclosure, type DisclosureProps } from "./Disclosure";
+// One choice from two or three options as large side-by-side cards: when a call happens.
 export { ChoiceCards, type ChoiceCardOption, type ChoiceCardsProps } from "./ChoiceCards";
+// One choice from a short list as rows in a single card: a template, a voice, a number.
+export { ChoiceList, type ChoiceListOption, type ChoiceListProps } from "./ChoiceList";
+// The rows of a settings or review list: a hairline card, and the two kinds of row that
+// go in it.
+export { RowList, type RowListProps } from "./RowList";
+export { SettingRow, type SettingRowProps } from "./SettingRow";
+export { ReviewRow, type ReviewRowProps } from "./ReviewRow";
 export { StepIndicator, type StepIndicatorProps } from "./StepIndicator";
+// The enclosed, vertical form of `NumberedSteps`, for a narrow panel beside a form,
+// with the reader's current step marked.
+export { StepList, type StepListItem, type StepListProps } from "./StepList";
+// Icon tile, name and one line of detail, repeated: what a thing holds or includes.
+export { FeatureList, type FeatureListItem, type FeatureListProps } from "./FeatureList";
+// Plain lines with an in-or-out icon: what a new workspace starts with.
+export { SummaryList, type SummaryListItem, type SummaryListProps } from "./SummaryList";
 export { NumberedSteps, type NumberedStep, type NumberedStepsProps } from "./NumberedSteps";
 export { ShimmeringText, type ShimmeringTextProps } from "./ShimmeringText";
 export { MessageBubble, type MessageBubbleProps, type MessageRole } from "./MessageBubble";
@@ -171,10 +202,26 @@ export { NavItem, type NavItemProps } from "./NavItem";
 // are peers and `NavItem` is a route.
 export {
   SectionRail,
+  type SectionRailGroup,
   type SectionRailItem,
   type SectionRailMarkTone,
   type SectionRailProps,
 } from "./SectionRail";
+// One block of a long settings page: a titled card a rail can link to.
+export { SectionCard, type SectionCardProps } from "./SectionCard";
+// A switchable thing as a row with an icon tile, for tools, apps and knowledge bases.
+export { OptionRow, type OptionRowProps } from "./OptionRow";
+// A pill that is on or off, for picking several from a short set such as weekdays.
+export { ToggleChip, type ToggleChipProps } from "./ToggleChip";
+// Two read-only pictures that follow the controls beside them: a window of hours in a
+// day, and an ordered run of steps.
+export { HoursStrip, type HoursStripProps } from "./HoursStrip";
+export {
+  SegmentStrip,
+  type Segment,
+  type SegmentStripProps,
+  type SegmentTone,
+} from "./SegmentStrip";
 // A link that leaves the product. Separate from `ButtonLink` and `NavItem`, which
 // both navigate inside the app through the router's own link component: this one
 // owns the `target`/`rel` pairing that makes an outbound link safe, so no feature
@@ -191,14 +238,35 @@ export { Breadcrumbs, type BreadcrumbItem, type BreadcrumbsProps } from "./Bread
 export { Kbd, type KbdProps } from "./Kbd";
 export { SearchTrigger, type SearchTriggerProps } from "./SearchTrigger";
 export { ActionTile, type ActionTileProps } from "./ActionTile";
+// A link to elsewhere in the product, for a page that has lost the person. `ActionTile`
+// adds something; this goes somewhere.
+export { LinkTile, type LinkTileProps } from "./LinkTile";
 export { Tabs, TabPanel, type TabsProps, type TabPanelProps, type TabDefinition } from "./Tabs";
+
+// Names, facts and live state
+//
+// `Tag` names a thing; a `Button` with the `chip` variant is the same pill when pressing it
+// does something. `LiveDot` is the pulsing teal dot for anything happening now, and `LiveCard` is the
+// teal card that lists such things. `FormSection` numbers the parts of one long form in
+// a single card, and `FactList` restates a choice as glyph, name and value.
+export { Tag, type TagProps, type TagSize } from "./Tag";
+export { LiveDot, type LiveDotProps } from "./LiveDot";
+export { LiveCard, type LiveCardProps } from "./LiveCard";
+export { FormSection, type FormSectionProps } from "./FormSection";
+export { FactList, type FactListItem, type FactListProps } from "./FactList";
 
 // Typography
 export { Text, type TextProps, type TextSize, type TextWeight, type TextTone } from "./Text";
 // A link in body text or a table cell, rendering the caller's element so a route
 // inside the app keeps client-side navigation. `ExternalLink` is the counterpart
 // for a destination outside the product, where `target`/`rel` is the point.
-export { TextLink, type TextLinkProps, type TextLinkTone, type TextLinkVariant } from "./TextLink";
+export {
+  TextLink,
+  type TextLinkLayer,
+  type TextLinkProps,
+  type TextLinkTone,
+  type TextLinkVariant,
+} from "./TextLink";
 export {
   Heading,
   type HeadingProps,
@@ -226,11 +294,13 @@ export { IconLink, type IconLinkProps } from "./IconLink";
 export { TriggerButton, type TriggerButtonProps } from "./TriggerButton";
 
 // Form controls
-export { Input, type InputProps, type InputSize } from "./Input";
+export { Input, type InputProps, type InputSize, type InputTone } from "./Input";
 // A password `Input` with a show/hide toggle. Separate from `Input` because the
 // visibility state and the toggle's name belong to this one field type.
 export { PasswordInput, type PasswordInputProps } from "./PasswordInput";
 export { Textarea, type TextareaProps, type TextareaSize } from "./Textarea";
+// A textarea that marks the `{variables}` a call fills in, for a prompt or a greeting.
+export { HighlightedTextarea, type HighlightedTextareaProps } from "./HighlightedTextarea";
 export { Select, type SelectProps, type SelectSize } from "./Select";
 // Several values from a short list, in one field. For a long, searchable list a
 // combobox would be the next step; this is the check-row list under a trigger.
@@ -262,6 +332,19 @@ export { HelpText, type HelpTextProps, type HelpTextTone } from "./HelpText";
 // Accessibility
 export { VisuallyHidden, type VisuallyHiddenProps } from "./VisuallyHidden";
 export { SkipLink, type SkipLinkProps } from "./SkipLink";
+
+// Tools and settings
+//
+// Route-level section links, a glyph tile, a pressable catalog entry, a preformatted block
+// and the destructive-action panel.
+export { LinkTabs, type LinkTabItem, type LinkTabsProps } from "./LinkTabs";
+export { IconTile, type IconTileProps } from "./IconTile";
+export { CatalogTile, type CatalogTileProps } from "./CatalogTile";
+export { CodeBlock, type CodeBlockProps } from "./CodeBlock";
+export { DangerZone, type DangerZoneProps } from "./DangerZone";
+export { SeriesSwatch, type SeriesSwatchProps } from "./SeriesSwatch";
+export { ScrollPanel, type ScrollPanelProps } from "./ScrollPanel";
+export { AddCard, type AddCardProps } from "./AddCard";
 
 // Voice
 //

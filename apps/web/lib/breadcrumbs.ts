@@ -55,9 +55,9 @@ const SECTIONS = new Map<string, Section>([
 const FIXED_CHILDREN = new Map([
   ["agents/new", "New agent"],
   ["campaigns/new", "New campaign"],
-  ["calls/new", "Place a call"],
+  ["calls/new", "New call"],
   ["audiences/new", "New contact list"],
-  ["tools/new", "New tool"],
+  ["tools/new", "Add a tool"],
   ["tools/custom", "Custom tool"],
 ]);
 
@@ -75,7 +75,7 @@ export function buildBreadcrumbTrail(pathname: string): readonly Crumb[] {
   if (first === "settings") {
     // `/settings` itself has no page, so the only crumb is the page that exists.
     if (second === "workspace") return [{ kind: "static", label: "Workspace" }];
-    return second === "costs" ? [{ kind: "static", label: "Costs" }] : [];
+    return second === "usage" ? [{ kind: "static", label: "Usage" }] : [];
   }
 
   if (first === "workspaces") {
@@ -91,6 +91,15 @@ export function buildBreadcrumbTrail(pathname: string): readonly Crumb[] {
   }
 
   const root: Crumb = { kind: "static", label: section.label, href: section.href };
+
+  // A new custom tool is reached from Add a tool, so the trail passes through it.
+  if (first === "tools" && second === "custom" && segments[2] === "new") {
+    return [
+      root,
+      { kind: "static", label: "Add a tool", href: "/tools/new" },
+      { kind: "static", label: "New custom tool" },
+    ];
+  }
 
   const fixed = FIXED_CHILDREN.get(`${first}/${second}`);
   if (fixed !== undefined) return [root, { kind: "static", label: fixed }];

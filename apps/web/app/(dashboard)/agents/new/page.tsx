@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { listCredentials } from "@voxai/db";
-import { PageBody, PageHeader } from "@voxai/ui";
+import { PageBody } from "@voxai/ui";
 import { AgentSetup } from "../../../../components/agent-setup/AgentSetup";
 import {
   listKnowledgeBases,
@@ -13,7 +13,7 @@ import { requireWorkspace } from "../../../../lib/session";
 
 export const metadata: Metadata = { title: "New agent" };
 
-/** Setting up a new agent. The flow itself is `AgentSetup`. */
+/** Setting up a new agent. The flow, and the title that changes with each step, is `AgentSetup`. */
 export default async function NewAgentPage() {
   const { workspace } = await requireWorkspace("/agents/new");
   const [credentials, numbers, mcpServers, tools, knowledgeBases] = await Promise.all([
@@ -26,11 +26,6 @@ export default async function NewAgentPage() {
 
   return (
     <PageBody>
-      <PageHeader
-        eyebrow="New agent"
-        title="Set up your agent"
-        description="Four short steps. You can change everything afterwards."
-      />
       <AgentSetup
         connectedProviders={credentials.map((credential) => credential.provider)}
         numbers={numbers}

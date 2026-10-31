@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { AgentConfig, ProviderKind } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
 
@@ -27,6 +27,8 @@ export function usageKey(kind: ProviderKind, providerId: string): string {
 export type ProviderUsage = {
   /** Live agents naming each provider, keyed by `usageKey`. Absent means none. */
   readonly agentCounts: ReadonlyMap<string, number>;
+  /** The same agents by name, in the order given, for "Used by Clinic reception and 2 more". */
+  readonly agentNames: ReadonlyMap<string, readonly string[]>;
   /**
    * Knowledge bases leaning on each provider, keyed by `usageKey`: under `llm` for the
    * key a built-in base embeds with, under `knowledge` for the store a hosted base lives in.
@@ -84,13 +86,37 @@ export function tallyAgentUsage(configs: readonly ConfiguredProviders[]): Map<st
   return counts;
 }
 
+/**
+ * Names the agents under each provider they use, one name per slot, in the order given.
+ * The counterpart of `tallyAgentUsage`, so a count and its names always agree.
+ */
+export function tallyAgentNames(
+  agents: readonly { readonly name: string; readonly config: ConfiguredProviders }[],
+): Map<string, string[]> {
+  const names = new Map<string, string[]>();
+  const add = (kind: ProviderKind, providerId: string, name: string): void => {
+    const key = usageKey(kind, providerId);
+    const list = names.get(key) ?? [];
+    list.push(name);
+    names.set(key, list);
+  };
+
+  for (const { name, config } of agents) {
+    add("stt", config.transcriber.provider, name);
+    add("llm", config.llm.provider, name);
+    add("tts", config.synthesizer.provider, name);
+    add("telephony", config.telephonyProvider, name);
+  }
+  return names;
+}
+
 export async function getProviderUsage(workspaceId: string): Promise<ProviderUsage> {
   const db = getDb();
 
   // The live version of each non-archived agent: the row the engine reads at call
   // setup, so the page and a call agree about what is in use.
   const live = await db
-    .select({ config: schema.agentVersion.config })
+    .select({ name: schema.agent.name, config: schema.agentVersion.config })
     .from(schema.agent)
     .innerJoin(
       schema.agentVersion,
@@ -105,7 +131,8 @@ export async function getProviderUsage(workspaceId: string): Promise<ProviderUsa
         isNull(schema.agent.archivedAt),
         isNotNull(schema.agent.currentVersion),
       ),
-    );
+    )
+    .orderBy(asc(schema.agent.name));
 
   const bases = await db
     .select({
@@ -117,6 +144,7 @@ export async function getProviderUsage(workspaceId: string): Promise<ProviderUsa
 
   return {
     agentCounts: tallyAgentUsage(live.map((row) => row.config)),
+    agentNames: tallyAgentNames(live),
     knowledgeBaseCounts: tallyKnowledgeBaseUsage(bases),
   };
 }

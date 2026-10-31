@@ -200,7 +200,9 @@ export function TableRow({
         selected && "bg-surface-selected",
         tone === "warning" && "bg-warning-subtle",
         tone === "live" && "bg-live-subtle",
-        interactive && "transition-colors duration-instant ease-out",
+        // `relative` so a link in one cell can stretch over the whole row (`TextLink`'s
+        // `stretched` layer) and the row, not the page, is what it covers.
+        interactive && "relative transition-colors duration-instant ease-out",
         // A selected row keeps its tint and a live row keeps its own, so hover only
         // lifts a row that has no state of its own to show.
         interactive && tone !== "live" && !selected && "hover:bg-surface-hover",

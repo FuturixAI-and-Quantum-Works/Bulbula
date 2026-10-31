@@ -52,6 +52,13 @@ const iconButton = cva(
           "not-disabled:hover:bg-accent-solid-hover",
           "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
+        // The voice call-to-action in icon form: a "Test call" beside an agent in a
+        // list. Saffron, as on `Button`.
+        voice: [
+          "bg-voice-solid text-on-voice shadow-button-voice",
+          "not-disabled:hover:bg-voice-solid-hover",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
+        ],
         secondary: [
           "bg-accent-subtle text-accent-foreground shadow-button-secondary",
           "not-disabled:hover:bg-accent-subtle-hover",

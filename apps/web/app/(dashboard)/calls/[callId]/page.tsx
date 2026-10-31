@@ -14,6 +14,7 @@ import {
   Box,
   ButtonLink,
   Card,
+  CopyField,
   DescriptionList,
   Divider,
   Heading,
@@ -29,51 +30,53 @@ import {
   type DescriptionItem,
   type IconSvgElement,
 } from "@voxai/ui";
-import {
-  costOfCall,
-  findProvider,
-  type CallDirection,
-  type JsonValue,
-  type RateKind,
-} from "@voxai/core";
-import { getDb } from "@voxai/db";
+import { findProvider, type CallDirection, type CallUsage, type JsonValue } from "@voxai/core";
 import { z } from "zod";
 import { AutoRefresh } from "../../../../components/AutoRefresh";
 import { CallPlaybackProvider } from "../../../../components/CallPlayback";
 import { CallTranscript } from "../../../../components/CallTranscript";
+import { LiveCallView } from "../../../../components/LiveCallView";
 import { PhoneNumber } from "../../../../components/PhoneNumber";
 import { RecordingPlayer } from "../../../../components/RecordingPlayer";
 import {
-  callDirectionLabel,
+  callDirectionPhrase,
   callStatusExplanation,
-  callStatusLabel,
-  callStatusTone,
   hangupDetail,
   hangupLabel,
   hangupTextTone,
+  shownCallStatus,
+  UNFINISHED_CALL_EXPLANATION,
   WEB_CALL_ENDPOINT,
 } from "../../../../lib/call-display";
 import {
+  formatCount,
   formatDateTime,
+  formatDateTimeParts,
   formatDuration,
   formatLatency,
+  formatShortDateTime,
+  languageName,
   spokenDuration,
 } from "../../../../lib/format";
 import { formatCollectedValue } from "../../../../lib/campaign-brief";
-import { formatMoney, loadRates } from "../../../../lib/call-costs";
-import { relativeTime } from "../../../../lib/format-time";
 import {
   getAdjacentCalls,
   getCall,
   getCallTranscript,
   getRecordingPeaks,
 } from "../../../../lib/queries/calls";
+import { isLiveCall, isUnfinishedCall } from "../../../../lib/live-call";
+import { countLiveCallsNow } from "../../../../lib/queries/overview";
 import { requireWorkspace } from "../../../../lib/session";
+import { speechActivity } from "../../../../lib/speech-activity";
 
 export const metadata: Metadata = { title: "Call" };
 
 /** How often a call that is still running re-queries its transcript. */
 const LIVE_REFRESH_MS = 3000;
+
+/** What the neighbours of a call are when the live screen, which has no stepper, skips the query. */
+const NO_ADJACENT_CALLS = { newer: null, older: null } as const;
 
 /**
  * One call, with its transcript.
@@ -126,15 +129,6 @@ function extractedValueText(value: JsonValue): string {
   return asString.success ? asString.data : JSON.stringify(value);
 }
 
-/** Each part of a call's cost, named for someone reading the bill. */
-const COST_LINE_LABELS = {
-  stt: "Speech to text",
-  llm_input: "Model input",
-  llm_output: "Model output",
-  tts: "Voice",
-  telephony: "Phone line",
-} satisfies Record<RateKind, string>;
-
 /** A provider id by its catalogue name, whichever kind of provider it is. */
 function providerDisplayName(id: string): string {
   for (const kind of ["stt", "llm", "tts", "telephony"] as const) {
@@ -144,18 +138,62 @@ function providerDisplayName(id: string): string {
   return id === "web" ? "Browser" : id;
 }
 
-/** How much of a part was used, in its own unit. */
-function costLineQuantity(kind: RateKind, quantity: number): string {
-  switch (kind) {
-    case "stt":
-    case "telephony":
-      return `${quantity.toFixed(1)} min`;
-    case "llm_input":
-    case "llm_output":
-      return `${Math.round(quantity * 1_000_000).toLocaleString("en-IN")} tokens`;
-    case "tts":
-      return `${Math.round(quantity * 1_000).toLocaleString("en-IN")} characters`;
+/** Seconds of audio as minutes with one decimal: "1.2 min". */
+function usageMinutes(seconds: number): string {
+  return `${(seconds / 60).toFixed(1)} min`;
+}
+
+type UsageRow = {
+  /** The part of the call: "Speech to text". */
+  readonly part: string;
+  /** The provider that did it, or null when the call did not record one. */
+  readonly provider: string | null;
+  /** How much it did, in its own unit. */
+  readonly quantity: string;
+};
+
+/**
+ * What a call used, by provider, in the units the providers themselves meter by: minutes
+ * of audio and of phone line, tokens through the model, characters through the voice.
+ *
+ * Units and not money. What a provider charges is between the workspace and that provider,
+ * and a figure computed from rates the product cannot see would be a guess presented as a
+ * bill. A part that was not used is left out rather than listed as zero.
+ */
+function usageRows(usage: CallUsage): readonly UsageRow[] {
+  const named = (id: string | undefined) => (id === undefined ? null : providerDisplayName(id));
+  const tokens = usage.llmInputTokens + usage.llmOutputTokens;
+
+  const rows: UsageRow[] = [];
+  if (usage.sttSeconds > 0) {
+    rows.push({
+      part: "Speech to text",
+      provider: named(usage.providers.stt),
+      quantity: usageMinutes(usage.sttSeconds),
+    });
   }
+  if (tokens > 0) {
+    rows.push({
+      part: "Model",
+      provider: named(usage.providers.llm),
+      quantity: `${formatCount(tokens)} tokens`,
+    });
+  }
+  if (usage.ttsCharacters > 0) {
+    rows.push({
+      part: "Voice",
+      provider: named(usage.providers.tts),
+      quantity: `${formatCount(usage.ttsCharacters)} characters`,
+    });
+  }
+  if (usage.telephonySeconds > 0) {
+    rows.push({
+      part: "Phone line",
+      provider: named(usage.providers.telephony),
+      quantity: usageMinutes(usage.telephonySeconds),
+    });
+  }
+  return rows;
 }
 
 /**
@@ -197,15 +235,66 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
     notFound();
   }
 
-  const [turns, adjacent, rates] = await Promise.all([
-    getCallTranscript(workspace.id, callId),
-    getAdjacentCalls(workspace.id, { id: call.id, createdAt: call.createdAt }),
-    loadRates(getDb(), workspace.id),
-  ]);
-  const cost = call.usage === null ? null : costOfCall(call.usage, rates);
+  // Live by the one rule the sidebar and the call log use (ringing or connected, and not
+  // older than the ceiling), so a call that is a stranded row is not shown as running.
+  const now = new Date();
+  const isLive = isLiveCall(call, now);
+  // A row still marked as running that the live rule left out never reported its end.
+  const isUnfinished = isUnfinishedCall(call, now);
+  const shownStatus = shownCallStatus(call.status, isUnfinished);
 
-  const isLive = call.status === "in_progress";
+  // The live screen is re-queried every few seconds and shows neither the neighbouring calls
+  // nor a stepper, so it does not ask for them; a finished call has no use for the live count.
+  const [turns, adjacent, liveCount] = await Promise.all([
+    getCallTranscript(workspace.id, callId),
+    isLive
+      ? NO_ADJACENT_CALLS
+      : getAdjacentCalls(workspace.id, { id: call.id, createdAt: call.createdAt }),
+    isLive ? countLiveCallsNow(workspace.id, now) : 0,
+  ]);
+
+  // A call in progress gets its own screen at the same address, and is re-queried so its
+  // transcript grows in front of the reader.
+  if (isLive) {
+    return (
+      <PageBody>
+        <AutoRefresh intervalMs={LIVE_REFRESH_MS} />
+        <LiveCallView
+          call={call}
+          turns={turns}
+          timeZone={workspace.timezone}
+          now={now}
+          // This call is one of the live ones counted, so the others are the rest.
+          otherLive={Math.max(liveCount - 1, 0)}
+          emptyReason={emptyTranscriptReason(call.status)}
+        />
+      </PageBody>
+    );
+  }
+
+  const usage = call.usage === null ? [] : usageRows(call.usage);
   const hasPlayableRecording = call.hasRecording && call.recordingStored;
+
+  // Who was speaking when, from the turns' own timing: the strip the recording is drawn as.
+  const activity = speechActivity(turns, call.durationSec);
+
+  // The two lines that bracket the transcript. The end line is left off when nothing was said,
+  // where "ended" would only repeat the header.
+  // Left off too when the engine already wrote a system turn at that end, which says the same
+  // thing in its own words and would otherwise appear twice.
+  const connectedNote =
+    call.startedAt === null || turns[0]?.role === "system"
+      ? null
+      : `Call connected, ${formatDateTimeParts(call.startedAt, workspace.timezone).time}`;
+  const endedNote =
+    turns.length === 0 || call.durationSec === 0 || turns.at(-1)?.role === "system"
+      ? null
+      : `Call ended, ${formatDuration(call.durationSec)}.${call.hangupReason === null ? "" : ` ${hangupLabel(call.hangupReason)}.`}`;
+
+  // The languages spoken, named, for the badge beside the transcript's heading.
+  const languages = [
+    ...new Set(turns.flatMap((turn) => (turn.language === null ? [] : [turn.language]))),
+  ];
 
   /**
    * The far end of the call: who was dialled, or who rang in. Our own number is a
@@ -314,16 +403,14 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       value:
         call.startedAt === null
           ? "Never connected"
-          : formatDateTime(call.startedAt, workspace.timezone),
+          : formatShortDateTime(call.startedAt, workspace.timezone),
     },
     {
       term: "Ended",
       value:
         call.endedAt === null
-          ? isLive
-            ? "Still in progress"
-            : "Not recorded"
-          : formatDateTime(call.endedAt, workspace.timezone),
+          ? "Not recorded"
+          : formatShortDateTime(call.endedAt, workspace.timezone),
     },
   );
 
@@ -356,15 +443,14 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
   const outcomeSentence =
     call.hangupReason !== null
       ? hangupDetail(call.hangupReason)
-      : call.status === "completed"
-        ? null
-        : callStatusExplanation(call.status);
+      : isUnfinished
+        ? UNFINISHED_CALL_EXPLANATION
+        : call.status === "completed"
+          ? null
+          : callStatusExplanation(call.status);
 
   return (
     <PageBody>
-      {/* A call in progress is re-queried so its transcript grows in front of the reader. */}
-      {isLive ? <AutoRefresh intervalMs={LIVE_REFRESH_MS} /> : null}
-
       <Row gap="sm" align="center" justify="between" wrap>
         <ButtonLink
           as={Link}
@@ -424,17 +510,13 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         </Heading>
 
         <Row gap="md" align="center" wrap>
-          <Status tone={callStatusTone(call.status)}>{callStatusLabel(call.status)}</Status>
+          <Status tone={shownStatus.tone}>{shownStatus.label}</Status>
           <Row gap="xs" align="center" wrap={false}>
             <Text as="span" tone="muted">
               <Icon icon={directionIcon[call.direction]} size="sm" />
             </Text>
             <Text as="span" size="sm" tone="muted">
-              {call.direction === "outbound"
-                ? "Outbound to"
-                : call.direction === "inbound"
-                  ? "Inbound from"
-                  : callDirectionLabel(call.direction)}
+              {callDirectionPhrase(call.direction)}
             </Text>
             <Text as="span" size="sm" tone="muted">
               <TextLink as={Link} href={`/agents/${call.agentId}`} tone="muted">
@@ -453,7 +535,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
           <Text as="span" size="sm" tone="muted">
             <Timestamp
               dateTime={call.createdAt.toISOString()}
-              relative={relativeTime(call.createdAt)}
+              relative={formatShortDateTime(call.createdAt, workspace.timezone)}
               absolute={formatDateTime(call.createdAt, workspace.timezone)}
             />
           </Text>
@@ -471,11 +553,20 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         <Stack gap="lg">
           <Stack gap="xs">
             <Row gap="sm" align="baseline" wrap>
-              <Heading level={2} size="sm">
+              <Heading level={2} size="lg">
                 {call.hangupReason === null ? "Outcome" : hangupLabel(call.hangupReason)}
               </Heading>
               {call.hangupReason === null ? null : (
-                <Badge size="sm" tone="neutral">
+                <Badge
+                  size="sm"
+                  tone={
+                    hangupTextTone(call.hangupReason) === "danger"
+                      ? "danger"
+                      : hangupTextTone(call.hangupReason) === "warning"
+                        ? "warning"
+                        : "success"
+                  }
+                >
                   {hangupTextTone(call.hangupReason) === "danger"
                     ? "Needs a look"
                     : hangupTextTone(call.hangupReason) === "warning"
@@ -567,7 +658,9 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
               <Card padding="sm" className="sticky top-0 z-10">
                 <RecordingPlayer
                   src={`/api/calls/${call.id}/recording`}
-                  peaks={getRecordingPeaks()}
+                  // The turns' own timing when there are turns, else the (empty) stored peaks.
+                  peaks={activity.hasSpeech ? activity.peaks : getRecordingPeaks()}
+                  {...(activity.hasSpeech ? { lanes: activity.lanes } : {})}
                   durationSec={call.durationSec}
                 />
               </Card>
@@ -576,7 +669,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
             <Card>
               <Stack gap="md">
                 <Row gap="md" justify="between" align="center" wrap>
-                  <Heading level={2} size="sm">
+                  <Heading level={2} size="lg">
                     Transcript
                   </Heading>
                   {/*
@@ -596,14 +689,23 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                         {`Caller cut in ${call.userInterruptedAgent}×`}
                       </Badge>
                     ) : null}
+                    {languages.map((code) => (
+                      <Badge key={code} size="sm" tone="info">
+                        {languageName(code)}
+                      </Badge>
+                    ))}
                   </Row>
                 </Row>
 
                 <CallTranscript
                   turns={turns}
                   agentName={call.agentName}
-                  isLive={isLive}
-                  emptyReason={emptyTranscriptReason(call.status)}
+                  isLive={false}
+                  emptyReason={
+                    isUnfinished ? UNFINISHED_CALL_EXPLANATION : emptyTranscriptReason(call.status)
+                  }
+                  connectedNote={connectedNote}
+                  endedNote={endedNote}
                 />
               </Stack>
             </Card>
@@ -611,18 +713,46 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         </CallPlaybackProvider>
 
         <Stack gap="lg">
-          {/*
-            What the campaign asked this call to find out, named and formatted as the
-            campaign defined it. A campaign call that has not been read yet says so, since
-            its results arrive a minute or so after it ends.
-          */}
-          {campaignOutcome === undefined && collected.length === 0 ? null : (
+          {/* What the call produced, first: the summary, then what was extracted from it. */}
+          {call.summary === null ? null : (
             <Card>
               <Stack gap="md">
-                <Heading level={2} size="sm">
-                  Campaign results
+                <Heading level={2} size="lg">
+                  Summary
                 </Heading>
-                {!call.isAnalyzed ? (
+                <Text size="sm" prose>
+                  {call.summary}
+                </Text>
+                <Text size="xs" tone="subtle">
+                  Generated after the call from the transcript.
+                </Text>
+              </Stack>
+            </Card>
+          )}
+
+          {/*
+            What the campaign asked this call to find out, named and formatted as the
+            campaign defined it, then any extracted value no campaign field names. A
+            campaign call that has not been read yet says so, since its results arrive a
+            minute or so after it ends.
+          */}
+          {campaignOutcome === undefined &&
+          collected.length === 0 &&
+          otherExtracted.length === 0 ? null : (
+            <Card>
+              <Stack gap="md">
+                <Row gap="sm" align="baseline" justify="between" wrap>
+                  <Heading level={2} size="lg">
+                    Extracted data
+                  </Heading>
+                  {call.campaignName === null ? null : (
+                    <Text as="span" size="xs" tone="subtle">
+                      {call.campaignName}
+                    </Text>
+                  )}
+                </Row>
+                {campaignOutcome === undefined &&
+                collected.length === 0 ? null : !call.isAnalyzed ? (
                   <Text size="sm" tone="muted">
                     {call.endedAt === null
                       ? "The call's answers are read once it ends."
@@ -630,7 +760,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                   </Text>
                 ) : (
                   <DescriptionList
-                    layout="stacked"
+                    layout="rows"
                     items={[
                       ...(campaignOutcome === undefined
                         ? []
@@ -653,109 +783,49 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                     ]}
                   />
                 )}
-              </Stack>
-            </Card>
-          )}
 
-          {/*
-            What the call cost, part by part, at the workspace's rates. A part with no
-            rate shows its usage and says so, rather than counting as free.
-          */}
-          {cost === null ? null : (
-            <Card>
-              <Stack gap="md">
-                <Row gap="sm" align="baseline" justify="between">
-                  <Heading level={2} size="sm">
-                    Cost
-                  </Heading>
-                  <Text size="md" weight="medium" tabular>
-                    {cost.lines.every((line) => line.cost === null)
-                      ? "–"
-                      : `${formatMoney(cost.total, workspace.currency)}${cost.isComplete ? "" : "+"}`}
-                  </Text>
-                </Row>
-                <DescriptionList
-                  layout="stacked"
-                  items={cost.lines
-                    .filter((line) => line.quantity > 0)
-                    .map((line) => ({
-                      term: `${COST_LINE_LABELS[line.kind]}${line.provider === undefined ? "" : ` · ${providerDisplayName(line.provider)}`}`,
-                      value: (
-                        <Text as="span" size="sm" tabular>
-                          {line.cost === null ? "No rate set" : formatMoney(line.cost, workspace.currency)}
-                          <Text as="span" size="xs" tone="muted">
-                            {` · ${costLineQuantity(line.kind, line.quantity)}`}
+                {/* Values the engine extracted that no campaign field names, as they were stored. */}
+                {otherExtracted.length === 0 ? null : (
+                  <Stack gap="sm">
+                    {campaignOutcome === undefined && collected.length === 0 ? null : (
+                      <Divider subtle />
+                    )}
+                    <Text eyebrow size="xs" tone="subtle">
+                      Also extracted
+                    </Text>
+                    <DescriptionList
+                      layout="rows"
+                      items={otherExtracted.map(([key, value]) => ({
+                        term: key,
+                        value: (
+                          <Text as="span" size="data" mono>
+                            {extractedValueText(value)}
                           </Text>
-                        </Text>
-                      ),
-                    }))}
-                />
-                {cost.isComplete ? null : (
-                  <Text size="xs" tone="muted">
-                    Some parts have no rate yet, so the total is a minimum.{" "}
-                    <TextLink as={Link} href="/settings/costs" variant="inline">
-                      Set rates
-                    </TextLink>
-                  </Text>
+                        ),
+                      }))}
+                    />
+                  </Stack>
                 )}
               </Stack>
             </Card>
           )}
 
-          {/* The summary, and any extracted data no campaign field accounts for. */}
-          {call.summary === null ? null : (
-            <Card>
-              <Stack gap="md">
-                <Heading level={2} size="sm">
-                  Summary
-                </Heading>
-                <Text size="sm" prose>
-                  {call.summary}
-                </Text>
-                <Text size="xs" tone="subtle">
-                  Generated after the call from the transcript.
-                </Text>
-              </Stack>
-            </Card>
-          )}
-
-          {otherExtracted.length === 0 ? null : (
-            <Card>
-              <Stack gap="md">
-                <Heading level={2} size="sm">
-                  Extracted fields
-                </Heading>
-                <DescriptionList
-                  layout="stacked"
-                  items={otherExtracted.map(([key, value]) => ({
-                    term: key,
-                    value: (
-                      <Text as="span" size="sm" mono>
-                        {extractedValueText(value)}
-                      </Text>
-                    ),
-                  }))}
-                />
-              </Stack>
-            </Card>
-          )}
-
-          {/* The mechanical facts, last. Needed occasionally, scanned rarely. */}
+          {/* The mechanical facts. Needed occasionally, scanned rarely. */}
           <Card>
             <Stack gap="md">
-              <Heading level={2} size="sm">
+              <Heading level={2} size="lg">
                 Call details
               </Heading>
-              <DescriptionList layout="stacked" items={facts} />
+              <DescriptionList layout="rows" items={facts} />
 
               {Object.keys(call.variables).length === 0 ? null : (
                 <Stack gap="sm">
                   <Divider subtle />
-                  <Text size="xs" tone="muted">
+                  <Text eyebrow size="xs" tone="subtle">
                     Prompt variables
                   </Text>
                   <DescriptionList
-                    layout="stacked"
+                    layout="rows"
                     items={Object.entries(call.variables).map(([key, value]) => ({
                       term: key,
                       value: (
@@ -770,15 +840,44 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
 
               <Divider subtle />
               {/*
-                The id, shown rather than hidden. It is what an API call and a support
-                conversation both need, and a page that keeps it secret makes the user
-                dig it out of the URL bar.
+                The id, shown rather than hidden, with a button to copy it. It is what an
+                API call and a support conversation both need, and a page that keeps it
+                secret makes the user dig it out of the URL bar.
               */}
-              <Text size="xs" tone="subtle" mono>
-                {call.id}
-              </Text>
+              <CopyField label="Call id" value={call.id} />
             </Stack>
           </Card>
+
+          {/*
+            What the call used, by provider, in minutes, tokens and characters. No money: the
+            product does not see what any provider charges this workspace, so a total here
+            would be a guess presented as a bill.
+          */}
+          {usage.length === 0 ? null : (
+            <Card>
+              <Stack gap="md">
+                <Heading level={2} size="lg">
+                  Providers and usage
+                </Heading>
+                <DescriptionList
+                  layout="rows"
+                  items={usage.map((row) => ({
+                    term: row.part,
+                    value: (
+                      <Stack gap="none">
+                        <Text as="span" size="sm">
+                          {row.provider ?? "Not recorded"}
+                        </Text>
+                        <Text as="span" size="data" mono tone="subtle">
+                          {row.quantity}
+                        </Text>
+                      </Stack>
+                    ),
+                  }))}
+                />
+              </Stack>
+            </Card>
+          )}
         </Stack>
       </Box>
     </PageBody>

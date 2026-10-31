@@ -6,7 +6,6 @@ import {
   buildMessages,
   campaignInstructions,
   currentDateLine,
-  fillVariables,
   INTERRUPTED_MARKER,
   spokenPrefix,
   spokenStyleRules,
@@ -45,33 +44,6 @@ test("the date's time zone is the calendar's, then the calls' fallback, then UTC
     calendar: { provider: "google-calendar", eventTypeId: "primary", timeZone: "Asia/Dubai" },
   };
   assert.equal(agentTimeZone(withCalendar), "Asia/Dubai");
-});
-
-// ------------------------------------------------------------------ variables
-
-test("fills variables in a prompt", () => {
-  assert.equal(
-    fillVariables("Hello {firstName}, calling about order {orderId}.", {
-      firstName: "Priya",
-      orderId: "A-1234",
-    }),
-    "Hello Priya, calling about order A-1234.",
-  );
-});
-
-test("an unknown variable is left standing rather than blanked", () => {
-  // "Hello {firstName}" is obviously broken to whoever hears it; "Hello " sounds like a bug
-  // we chose not to notice.
-  assert.equal(fillVariables("Hello {firstName}.", {}), "Hello {firstName}.");
-});
-
-test("a variable's value cannot introduce another placeholder", () => {
-  // Single-pass, same as the tool templater: a campaign CSV must not be able to reach a
-  // variable it was not given.
-  assert.equal(
-    fillVariables("Note: {note}", { note: "{secret}", secret: "leaked" }),
-    "Note: {secret}",
-  );
 });
 
 // -------------------------------------------------------------- system prompt

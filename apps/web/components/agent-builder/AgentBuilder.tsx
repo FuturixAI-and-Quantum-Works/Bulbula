@@ -12,11 +12,14 @@ import {
 import { useRouter } from "next/navigation";
 import {
   Alert01Icon,
-  Chat01Icon,
   Clock01Icon,
+  Edit02Icon,
+  Message01Icon,
+  Mic01Icon,
   Settings02Icon,
-  TelephoneIcon,
-  VoiceIcon,
+  SmartPhone01Icon,
+  SparklesIcon,
+  VolumeHighIcon,
   WrenchIcon,
 } from "@hugeicons/core-free-icons";
 import {
@@ -32,18 +35,30 @@ import {
 } from "@voxai/core";
 import {
   Badge,
+  Box,
   Button,
-  Card,
+  Callout,
   Dialog,
   EmptyState,
   Fieldset,
   Icon,
+  PageHeader,
   Row,
+  SectionCard,
   SectionRail,
   Stack,
   Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
   Text,
+  TextLink,
   toast,
+  type IconSvgElement,
+  type SectionRailGroup,
   type SectionRailItem,
 } from "@voxai/ui";
 import {
@@ -63,26 +78,36 @@ import { BasicsTab } from "./BasicsTab";
 import { builderChecklist } from "./checklist";
 import { ConversationTab } from "./ConversationTab";
 import {
+  CARD_IDS,
+  CARD_LABELS,
+  SECTION_FOR_CARD,
+  cardForPath,
+  cardsForPaths,
   changedPaths,
   countBySection,
   errorLookup,
+  fieldLabel,
   interpretSaveResult,
-  isDirty,
   isAdvancedPath,
+  isDirty,
   standingErrors,
   toSectionId,
   versionAdoption,
   type AgentDraft,
+  type CardId,
   type SaveFailure,
   type SectionId,
 } from "./draft";
+import { GreetingTab } from "./GreetingTab";
 import { ModelTab } from "./ModelTab";
+import { PhoneTab } from "./PhoneTab";
 import { ProviderConnectionsProvider } from "./ProviderConnectionNote";
 import { PromptTab } from "./PromptTab";
+import { ReadinessChecklist } from "./ReadinessChecklist";
 import { SaveBar } from "./SaveBar";
-import { TalkToAgentPanel } from "./TalkToAgentPanel";
+import { isCallView, TalkToAgentPanel } from "./TalkToAgentPanel";
+import { TestCallContext } from "./TestCallContext";
 import { useTestCall } from "./use-test-call";
-import { TelephonyTab } from "./TelephonyTab";
 import { AddMcpServerDialog } from "../AddMcpServerDialog";
 import { AdvancedHint } from "./AdvancedHint";
 import { ToolsTab } from "./ToolsTab";
@@ -92,14 +117,22 @@ import { ProviderStack } from "./ProviderStack";
 import { VoiceTab } from "./VoiceTab";
 
 /**
- * The agent builder: a split view with the configuration on the left, organised by a
- * section rail, and a test-call panel on the right.
+ * The agent builder: one long page of titled cards with a rail of the sections beside it,
+ * and a test-call panel on the right that stays in view while the form scrolls.
  *
  * Owns the whole draft in one state object and hands each section its own slice. That
  * is what makes the two hard requirements on this screen tractable: "has anything
  * changed" is one comparison against the snapshot the page loaded, and the save
  * payload is the thing being edited rather than something reassembled from twenty
  * variables at submit time — where one forgotten field is a silent data loss.
+ *
+ * ## One page, with addresses
+ *
+ * Every card has an id, and the rail links to it, so `/agents/<id>#phone` opens the page
+ * at the phone card and the browser's own back button, new tab and copy-link all work.
+ * The rail marks the card nearest the top of the screen as it scrolls. Showing the
+ * sections as one page instead of tabs means a long edit never hides the thing it
+ * affected: the marks on the rail say where the unsaved edits and the problems are.
  *
  * ## Unsaved-changes protection
  *
@@ -117,15 +150,18 @@ import { VoiceTab } from "./VoiceTab";
  *
  * The server returns field errors keyed by dotted path, and each section is handed a
  * lookup bound to its own prefix. A section asks for `endpointingMs` and gets whatever
- * the server reported at `config.transcriber.endpointingMs`. Errors in a section the
- * user is not looking at are marked on the rail, because a save that fails silently
- * elsewhere is indistinguishable from one that did nothing. An error clears as soon as
- * its own field is edited, so a fixed field stops being red before the next save.
+ * the server reported at `config.transcriber.endpointingMs`. A refused save is listed at
+ * the top of the page with a link to each field, and marked on the rail beside the
+ * section that holds it, because a save that fails silently elsewhere is indistinguishable
+ * from one that did nothing. An error clears as soon as its own field is edited, so a
+ * fixed field stops being red before the next save.
  */
 
 export type AgentBuilderProps = {
   agentId: string;
   agentName: string;
+  /** One line on whether the agent is working and where it picks up, under the title. */
+  summary: string;
   /** The draft to open with: the live version's config, or the defaults. */
   initialDraft: AgentDraft;
   /** Null while the agent has never been saved. */
@@ -138,7 +174,7 @@ export type AgentBuilderProps = {
   initialInboundPhoneNumberId: string | null;
   /** Registry ids of the providers this workspace has a credential for. */
   connectedProviders: readonly string[];
-  /** Where an app's sign-in returns to, for connecting one from the Tools tab. */
+  /** Where an app's sign-in returns to, for connecting one from the Tools card. */
   appRedirectUri: string;
 };
 
@@ -158,9 +194,22 @@ function carrierSupportsTransfer(telephonyProvider: string): boolean {
   return provider !== undefined && "callTransfer" in provider && provider.callTransfer;
 }
 
+/** Marks a card whose settings differ from the saved version. */
+function editedMark(isEdited: boolean): React.ReactNode {
+  return isEdited ? (
+    <Badge size="sm" tone="warning">
+      Edited
+    </Badge>
+  ) : null;
+}
+
+/** What `scrollIntoView` and the observer treat as the top of the page, below the header. */
+const SPY_MARGIN = "-80px 0px -60% 0px";
+
 export function AgentBuilder({
   agentId,
   agentName,
+  summary,
   initialDraft,
   liveVersion,
   versions,
@@ -186,9 +235,10 @@ export function AgentBuilder({
 
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeSection, setActiveSection] = useState<SectionId>("essentials");
+  /** The rail item for the card nearest the top of the screen. */
+  const [activeSection, setActiveSection] = useState<SectionId>("basics");
   const [isAdvanced, setAdvanced] = useAdvancedSettings();
-  /** An app connected from the Tools tab, turned on once the refreshed list has it. */
+  /** An app connected from the Tools card, turned on once the refreshed list has it. */
   const [pendingApp, setPendingApp] = useState<string | null>(null);
   useEffect(() => {
     if (pendingApp === null) return;
@@ -357,6 +407,59 @@ export function AgentBuilder({
     return () => document.removeEventListener("click", handleClick, true);
   }, [agentId]);
 
+  // ------------------------------------------------------------ scroll spy
+
+  /**
+   * Marks the rail item of the card nearest the top of the screen. The first card, in
+   * page order, that sits inside the band under the header wins, so a tall card keeps
+   * its mark for as long as it fills the band and the next one takes over as it ends.
+   */
+  useEffect(() => {
+    const inView = new Set<CardId>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const card = CARD_IDS.find((id) => id === entry.target.id);
+          if (card === undefined) continue;
+          if (entry.isIntersecting) inView.add(card);
+          else inView.delete(card);
+        }
+        const first = CARD_IDS.find((id) => inView.has(id));
+        if (first !== undefined) {
+          setActiveSection(SECTION_FOR_CARD[first]);
+        }
+      },
+      { rootMargin: SPY_MARGIN },
+    );
+    for (const id of CARD_IDS) {
+      const element = document.getElementById(id);
+      if (element !== null) observer.observe(element);
+    }
+    // The last card is shorter than the band, so at the very bottom of the page it never
+    // reaches the top of it. Past that point it is the one being read. The page scrolls
+    // inside the shell's content region, not the window, so that is what is listened to,
+    // and a state update is made only when the scroller reaches the bottom, not on every
+    // scroll event.
+    const scroller = document.getElementById("basics")?.closest("main") ?? null;
+    let isAtBottom = false;
+    const onScroll = () => {
+      if (scroller === null) return;
+      const next = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      if (next === isAtBottom) return;
+      isAtBottom = next;
+      const history = document.getElementById("history");
+      // A card hidden during a call has no boxes, and is not the one being read.
+      if (next && history !== null && history.getClientRects().length > 0) {
+        setActiveSection("history");
+      }
+    };
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      scroller?.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
   // ---------------------------------------------------------------- errors
 
   /**
@@ -368,12 +471,14 @@ export function AgentBuilder({
 
   const fieldErrors = standing.fieldErrors;
   const errorFor = (path: string): string | undefined => fieldErrors[path];
+  const refusedFields = Object.entries(fieldErrors);
 
   const errorCountBySection = useMemo(
     () => countBySection(Object.keys(fieldErrors)),
     [fieldErrors],
   );
   const changeCountBySection = useMemo(() => countBySection(changes), [changes]);
+  const editedCards = useMemo(() => new Set(cardsForPaths(changes)), [changes]);
 
   /**
    * Problems the saved config already has, whether or not a save has been tried.
@@ -384,8 +489,23 @@ export function AgentBuilder({
    */
   const isMissingVoice = draft.config.synthesizer.voiceId === "";
 
-  /** What the Basics tab says is still missing, from the draft as it is being edited. */
+  /** What is still missing, from the draft as it is being edited. */
   const checklist = useMemo(() => builderChecklist(draft, connected), [draft, connected]);
+
+  /**
+   * Goes to the card holding a refused field and focuses the field. A link in the error
+   * list rather than the plain `#card` anchor, because landing on a card is not the same as
+   * landing on the one red field in it.
+   */
+  function goToField(event: React.MouseEvent, card: CardId): void {
+    const target = document.getElementById(card);
+    if (target === null) return;
+    event.preventDefault();
+    target.scrollIntoView({ block: "start" });
+    window.history.replaceState(null, "", `#${card}`);
+    setActiveSection(SECTION_FOR_CARD[card]);
+    target.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus({ preventScroll: true });
+  }
 
   // ----------------------------------------------------------------- save
 
@@ -411,17 +531,20 @@ export function AgentBuilder({
     switch (outcome.kind) {
       case "invalid":
         setFailure(outcome.failure);
-        // Move to the section holding the first error, so the user does not hunt for it,
-        // and show the advanced settings when that is where it is.
-        if (outcome.section !== undefined) {
-          setActiveSection(outcome.section);
-        }
+        // Show the advanced settings when that is where a field is, then bring the list of
+        // fields to the top of the screen. It names every one, so the user does not hunt.
         if (Object.keys(outcome.failure.fieldErrors).some(isAdvancedPath)) {
           setAdvanced(true);
         }
+        window.setTimeout(() => {
+          document.getElementById("save-errors")?.scrollIntoView({ block: "start" });
+        }, 0);
         return false;
       case "error":
         setFailure(outcome.failure);
+        window.setTimeout(() => {
+          document.getElementById("save-errors")?.scrollIntoView({ block: "start" });
+        }, 0);
         return false;
       case "saved":
         setDraft(outcome.nextDraft);
@@ -487,333 +610,585 @@ export function AgentBuilder({
   // ------------------------------------------------------------------ rail
 
   /**
-   * The rail's items, each marked with the most urgent thing it holds: a refused field,
-   * then a gap in the saved config, then an unsaved edit. One mark per section, so the
-   * rail stays quiet enough to scan.
+   * One rail item, marked with the most urgent thing its section holds: a refused field,
+   * then a gap in the config, then an unsaved edit. One mark per section, so the rail
+   * stays quiet enough to scan.
    */
-  const railItems: SectionRailItem[] = [
-    railItem("essentials", "Essentials", <Icon icon={Settings02Icon} size="sm" />),
-    railItem("behaviour", "Behaviour", <Icon icon={Chat01Icon} size="sm" />),
-    railItem("voice", "Voice and model", <Icon icon={VoiceIcon} size="sm" />),
-    railItem("tools", "Tools and apps", <Icon icon={WrenchIcon} size="sm" />),
-    railItem("phone", "Phone", <Icon icon={TelephoneIcon} size="sm" />),
-    railItem("history", "History", <Icon icon={Clock01Icon} size="sm" />),
-  ];
-
-  function railItem(value: SectionId, label: string, icon: React.ReactNode): SectionRailItem {
+  function railItem(value: SectionId, label: string, icon: IconSvgElement): SectionRailItem {
     const errors = errorCountBySection.get(value) ?? 0;
     const edits = changeCountBySection.get(value) ?? 0;
-    const item: SectionRailItem = { value, label, icon };
+    const item: SectionRailItem = { value, label, icon: <Icon icon={icon} size="sm" /> };
     if (errors > 0) {
       item.mark = {
         tone: "error",
         label: errors === 1 ? "1 problem to fix" : `${errors} problems to fix`,
       };
-    } else if (value === "essentials" && isMissingVoice) {
+      item.count = errors;
+    } else if (value === "voice" && isMissingVoice) {
       item.mark = { tone: "warning", label: "No voice chosen" };
     } else if (edits > 0) {
       item.mark = {
         tone: "changed",
         label: edits === 1 ? "1 unsaved change" : `${edits} unsaved changes`,
       };
+      item.count = edits;
     }
     return item;
   }
 
-  const sectionLabel = railItems.find((item) => item.value === activeSection)?.label ?? "";
+  const railGroups: SectionRailGroup[] = [
+    {
+      label: "Identity",
+      items: [
+        railItem("basics", "Basics", Settings02Icon),
+        railItem("prompt", "Prompt", Edit02Icon),
+      ],
+    },
+    {
+      label: "Sound",
+      items: [
+        railItem("voice", "Voice", VolumeHighIcon),
+        railItem("transcriber", "Transcriber", Mic01Icon),
+        railItem("model", "Model", SparklesIcon),
+      ],
+    },
+    {
+      label: "Behaviour",
+      items: [railItem("conversation", "Conversation", Message01Icon)],
+    },
+    {
+      label: "Capabilities",
+      items: [
+        railItem("tools", "Tools and apps", WrenchIcon),
+        railItem("phone", "Phone", SmartPhone01Icon),
+      ],
+    },
+    {
+      label: "Versions",
+      items: [railItem("history", "History", Clock01Icon)],
+    },
+  ];
 
+  // ------------------------------------------------------------- test call
+
+  const isInCall = isCallView(testCall);
+
+  const liveEntry = versions.find((version) => version.version === liveVersion);
+  const savedAtLabel =
+    isClient && liveEntry !== undefined
+      ? liveEntry.createdAt.toLocaleString(undefined, {
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : null;
+  const savedSynthesizer = savedDraft.config.synthesizer;
+  const voiceLabel =
+    savedSynthesizer.voiceId === ""
+      ? null
+      : `${savedSynthesizer.voiceName ?? savedSynthesizer.voiceId}, ${
+          findProvider("tts", savedSynthesizer.provider)?.name ?? savedSynthesizer.provider
+        }`;
+
+  const changedSections = cardsForPaths(changes).map((card) => CARD_LABELS[card]);
   const showsSaveBar = changes.length > 0 || liveVersion === null || failure !== null;
+
+  const saveBar = showsSaveBar ? (
+    <SaveBar
+      changeCount={changes.length}
+      changedSections={changedSections}
+      isFirstSave={liveVersion === null}
+      changeNote={draft.changeNote}
+      onChangeNote={(next) => setDraft((current) => ({ ...current, changeNote: next }))}
+      onSave={() => void handleSave()}
+      onDiscard={handleDiscard}
+      isSaving={isSaving}
+      fieldsToFix={refusedFields.length}
+      errorMessage={refusedFields.length === 0 ? standing.message : null}
+      {...(isInCall ? { className: "mt-auto" } : {})}
+    />
+  ) : null;
+
+  const languageTag = draft.config.primaryLanguage;
 
   return (
     <ProviderConnectionsProvider value={connected}>
       <Fieldset legend="Agent configuration" legendHidden disabled={isRestoring}>
-        <Stack gap="lg">
-          <Row gap="md" align="center" justify="between">
-            <Row gap="sm" align="center" className="min-w-0">
+        <Stack gap="xl">
+          <Stack gap="sm">
+            <PageHeader
+              title={agentName}
+              description={summary}
+              actions={
+                <Switch
+                  label="Advanced settings"
+                  hint="Providers, interruptions and silence."
+                  labelFirst
+                  checked={isAdvanced}
+                  onChange={(event) => setAdvanced(event.target.checked)}
+                />
+              }
+            />
+            <Row gap="sm" align="center">
               {liveVersion === null ? (
                 <Badge tone="neutral">Not saved yet</Badge>
               ) : changes.length > 0 ? (
-                <Badge tone="warning">Unsaved changes</Badge>
+                <Badge tone="warning" startIcon={<Icon icon={Alert01Icon} size="xs" />}>
+                  Unsaved changes
+                </Badge>
               ) : (
                 <Badge tone="success">All changes saved</Badge>
               )}
-              <Text size="xs" tone="muted">
+              <Text size="xs" tone="subtle">
                 {liveVersion === null
                   ? "This agent cannot take a call until it is saved."
-                  : "Saved changes apply to new calls. A call in progress keeps the settings it started with."}
+                  : `Version ${liveVersion} is live. Saved changes apply to new calls. A call in progress keeps the settings it started with.`}
               </Text>
             </Row>
-            <Switch
-              label="Advanced settings"
-              hint="Speech and model providers, and fine-tuning of interruptions and silence."
-              labelFirst
-              checked={isAdvanced}
-              onChange={(event) => setAdvanced(event.target.checked)}
-            />
-          </Row>
+          </Stack>
 
-          {/*
-            The sections as tabs across the top, after the ElevenLabs agent editor,
-            so the form below gets the page's full width beside the test panel
-            rather than a third of it going to a menu.
-          */}
-          <SectionRail
-            label="Agent sections"
-            orientation="horizontal"
-            items={railItems}
-            value={activeSection}
-            onValueChange={(next) => {
-              const section = toSectionId(next);
-              if (section !== undefined) {
-                setActiveSection(section);
-              }
-            }}
-          />
+          {refusedFields.length > 0 || standing.message !== null ? (
+            <Box id="save-errors" className="scroll-mt-6">
+              <Callout
+                live
+                tone="danger"
+                icon={<Icon icon={Alert01Icon} size="sm" />}
+                title={
+                  refusedFields.length === 0
+                    ? "Not saved."
+                    : `Not saved. ${
+                        refusedFields.length === 1
+                          ? "1 field needs"
+                          : `${refusedFields.length} fields need`
+                      } attention.`
+                }
+              >
+                <Stack gap="sm">
+                  <Text size="sm">
+                    {liveVersion === null
+                      ? "Nothing was saved. "
+                      : `Nothing was changed and version ${liveVersion} is still live. `}
+                    {refusedFields.length === 0
+                      ? (standing.message ?? "")
+                      : "Fix the fields marked below, then save again."}
+                  </Text>
+                  {refusedFields.length === 0 ? null : (
+                    <Stack as="ul" gap="xs" className="m-0 list-disc ps-5">
+                      {refusedFields.map(([path, message]) => {
+                        const card = cardForPath(path);
+                        return (
+                          <Text as="li" size="sm" key={path}>
+                            {card === undefined ? (
+                              fieldLabel(path)
+                            ) : (
+                              <TextLink
+                                href={`#${card}`}
+                                tone="accent"
+                                variant="inline"
+                                onClick={(event) => goToField(event, card)}
+                              >
+                                {fieldLabel(path)}
+                              </TextLink>
+                            )}
+                            : {message}
+                          </Text>
+                        );
+                      })}
+                    </Stack>
+                  )}
+                </Stack>
+              </Callout>
+            </Box>
+          ) : null}
 
-          <Row
-            gap="lg"
-            align="start"
-            wrap={false}
-            className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_var(--spacing-side-panel)]"
+          <Box
+            className={
+              isInCall
+                ? "grid grid-cols-1 items-start gap-6 xl:grid-cols-[var(--spacing-rail)_minmax(0,1fr)_var(--spacing-test-panel-live)]"
+                : "grid grid-cols-1 items-start gap-6 xl:grid-cols-[var(--spacing-rail)_minmax(0,1fr)_var(--spacing-test-panel)]"
+            }
           >
-            <Card as="section" aria-label={sectionLabel} padding="lg">
-              {activeSection === "essentials" ? (
-                <BasicsTab
-                  draft={draft}
-                  onChange={setDraft}
-                  errorFor={errorFor}
-                  checklist={checklist}
+            <SectionRail
+              label="Agent sections"
+              orientation="adaptive"
+              groups={railGroups}
+              value={activeSection}
+              hrefFor={(value) => `#${value}`}
+              onValueChange={(next) => {
+                const section = toSectionId(next);
+                if (section !== undefined) {
+                  setActiveSection(section);
+                }
+              }}
+              className="xl:sticky xl:top-6 xl:self-start"
+            />
+
+            <Stack gap="md" className={isInCall ? "xl:self-stretch" : ""}>
+              {isInCall && liveVersion !== null ? (
+                <TestCallContext
+                  saved={savedDraft.config}
+                  liveVersion={liveVersion}
+                  savedAtLabel={savedAtLabel}
+                  tools={tools}
+                  mcpServers={mcpServers}
+                  unsavedSections={changedSections}
+                  turns={testCall.turns}
                 />
               ) : null}
 
-              {activeSection === "behaviour" ? (
-                <Stack gap="xxl">
-                  <PromptTab
-                    systemPrompt={draft.systemPrompt}
-                    onSystemPromptChange={(next) =>
-                      setDraft((current) => ({ ...current, systemPrompt: next }))
-                    }
-                    systemPromptError={errorFor("systemPrompt")}
-                    suffix={draft.config.llm.systemPromptSuffix}
-                    onSuffixChange={(next) => patchConfig("llm", { systemPromptSuffix: next })}
-                    suffixError={errorFor("config.llm.systemPromptSuffix")}
-                  />
-                  {isAdvanced ? (
-                    <ConversationTab
-                      value={draft.config.conversation}
-                      onChange={(patch: Partial<ConversationConfig>) =>
-                        patchConfig("conversation", patch)
-                      }
-                      errorFor={errorLookup(fieldErrors, "config.conversation")}
-                    />
-                  ) : (
-                    <AdvancedHint>
-                      Interruptions, silence and call length are tuned for phone calls. Turn on
-                      advanced settings to change them.
-                    </AdvancedHint>
-                  )}
-                </Stack>
-              ) : null}
+              {/*
+                Hidden rather than unmounted during a call, so a half-typed field and a
+                picker's own state are still there when the call ends.
+              */}
+              <Box hidden={isInCall}>
+                <Stack gap="md">
+                  <ReadinessChecklist items={checklist} isSaved={liveVersion !== null} />
 
-              {activeSection === "voice" ? (
-                <Stack gap="xxl">
-                  <ProviderStack
-                    transcriber={draft.config.transcriber}
-                    llm={draft.config.llm}
-                    synthesizer={draft.config.synthesizer}
-                    onTranscriberChange={(patch) => patchConfig("transcriber", patch)}
-                    onLlmChange={(patch) => patchConfig("llm", patch)}
-                    onSynthesizerChange={(patch) => patchConfig("synthesizer", patch)}
-                    errorFor={errorLookup(fieldErrors, "config")}
-                  />
-                  <VoiceTab
-                    value={draft.config.synthesizer}
-                    onChange={(patch: Partial<SynthesizerConfig>) =>
-                      patchConfig("synthesizer", patch)
-                    }
-                    errorFor={errorLookup(fieldErrors, "config.synthesizer")}
-                  />
-                  {isAdvanced ? (
-                    <>
+                  <SectionCard
+                    id="basics"
+                    title="Basics"
+                    description="Who this agent is in your workspace, and how it sounds."
+                    aside={editedMark(editedCards.has("basics"))}
+                  >
+                    <BasicsTab draft={draft} onChange={setDraft} errorFor={errorFor} />
+                  </SectionCard>
+
+                  <SectionCard
+                    id="greeting"
+                    title="Greeting"
+                    description="The first thing the caller hears."
+                    aside={editedMark(editedCards.has("greeting"))}
+                  >
+                    <GreetingTab
+                      value={draft.config.conversation.welcomeMessage}
+                      onChange={(next) => patchConfig("conversation", { welcomeMessage: next })}
+                      languageTag={languageTag}
+                      error={errorFor("config.conversation.welcomeMessage")}
+                    />
+                  </SectionCard>
+
+                  <SectionCard
+                    id="prompt"
+                    title="Prompt"
+                    description="Who the agent is, what it knows and what it must never do. Write it for speech."
+                    aside={editedMark(editedCards.has("prompt"))}
+                  >
+                    <PromptTab
+                      systemPrompt={draft.systemPrompt}
+                      onSystemPromptChange={(next) =>
+                        setDraft((current) => ({ ...current, systemPrompt: next }))
+                      }
+                      systemPromptError={errorFor("systemPrompt")}
+                      suffix={draft.config.llm.systemPromptSuffix}
+                      onSuffixChange={(next) => patchConfig("llm", { systemPromptSuffix: next })}
+                      suffixError={errorFor("config.llm.systemPromptSuffix")}
+                      languageTag={languageTag}
+                    />
+                  </SectionCard>
+
+                  <SectionCard
+                    id="providers"
+                    title="Providers"
+                    description="The three services a call runs on. Each can come from a different provider."
+                    aside={editedMark(editedCards.has("providers"))}
+                  >
+                    <ProviderStack
+                      transcriber={draft.config.transcriber}
+                      llm={draft.config.llm}
+                      synthesizer={draft.config.synthesizer}
+                      onTranscriberChange={(patch) => patchConfig("transcriber", patch)}
+                      onLlmChange={(patch) => patchConfig("llm", patch)}
+                      onSynthesizerChange={(patch) => patchConfig("synthesizer", patch)}
+                      errorFor={errorLookup(fieldErrors, "config")}
+                    />
+                  </SectionCard>
+
+                  <SectionCard
+                    id="voice"
+                    title="Voice"
+                    description="Which voice speaks, how fast, and how much delay to trade for expression."
+                    aside={editedMark(editedCards.has("voice"))}
+                  >
+                    <VoiceTab
+                      value={draft.config.synthesizer}
+                      onChange={(patch: Partial<SynthesizerConfig>) =>
+                        patchConfig("synthesizer", patch)
+                      }
+                      errorFor={errorLookup(fieldErrors, "config.synthesizer")}
+                    />
+                  </SectionCard>
+
+                  <SectionCard
+                    id="transcriber"
+                    title="Transcriber"
+                    description="What the agent hears, and when it decides the caller has finished."
+                    aside={editedMark(editedCards.has("transcriber"))}
+                  >
+                    {isAdvanced ? (
                       <TranscriberTab
                         value={draft.config.transcriber}
                         onChange={(patch: Partial<TranscriberConfig>) =>
                           patchConfig("transcriber", patch)
                         }
                         errorFor={errorLookup(fieldErrors, "config.transcriber")}
+                        pauseAllowanceMs={draft.config.conversation.incrementalDelayMs}
                       />
+                    ) : (
+                      <AdvancedHint onShow={() => setAdvanced(true)}>
+                        Recognition language and turn-taking are tuned for phone calls.
+                      </AdvancedHint>
+                    )}
+                  </SectionCard>
+
+                  <SectionCard
+                    id="model"
+                    title="Model"
+                    description="How long the agent talks, how much it thinks first, and how much it varies."
+                    aside={editedMark(editedCards.has("model"))}
+                  >
+                    {isAdvanced ? (
                       <ModelTab
                         value={draft.config.llm}
                         onChange={(patch: Partial<LlmConfig>) => patchConfig("llm", patch)}
                         errorFor={errorLookup(fieldErrors, "config.llm")}
                       />
-                    </>
-                  ) : (
-                    <AdvancedHint>
-                      Turn-taking, recognition language and the model&apos;s sampling are tuned for
-                      phone calls. Turn on advanced settings to change them.
-                    </AdvancedHint>
-                  )}
+                    ) : (
+                      <AdvancedHint onShow={() => setAdvanced(true)}>
+                        The length and sampling of the model&apos;s replies are tuned for phone
+                        calls.
+                      </AdvancedHint>
+                    )}
+                  </SectionCard>
+
+                  <SectionCard
+                    id="conversation"
+                    title="Conversation"
+                    description="How the agent starts, handles being interrupted, and ends a call."
+                    aside={editedMark(editedCards.has("conversation"))}
+                  >
+                    {isAdvanced ? (
+                      <ConversationTab
+                        value={draft.config.conversation}
+                        onChange={(patch: Partial<ConversationConfig>) =>
+                          patchConfig("conversation", patch)
+                        }
+                        errorFor={errorLookup(fieldErrors, "config.conversation")}
+                        languageTag={languageTag}
+                      />
+                    ) : (
+                      <AdvancedHint onShow={() => setAdvanced(true)}>
+                        Interruptions, silence and how a call ends are tuned for phone calls.
+                      </AdvancedHint>
+                    )}
+                  </SectionCard>
+
+                  <SectionCard
+                    id="tools"
+                    title="Tools and apps"
+                    description="What the agent can do during a call, beyond talking."
+                    aside={editedMark(editedCards.has("tools"))}
+                  >
+                    <ToolsTab
+                      calendar={{
+                        value: draft.config.calendar,
+                        onChange: (next) => setConfigField("calendar", next),
+                        connected: calendarProviders
+                          .filter((provider) => connected.has(provider.id))
+                          .map((provider) => ({ id: provider.id, name: provider.name })),
+                        // The viewer's zone, read when a calendar is first chosen.
+                        defaultTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                        errorFor: (field) => errorFor(`config.calendar.${field}`),
+                      }}
+                      webSearch={draft.config.webSearch}
+                      onWebSearchChange={(next) => setConfigField("webSearch", next)}
+                      searchProviderName={
+                        searchProviders.find((provider) => connected.has(provider.id))?.name ??
+                        null
+                      }
+                      mcpServers={mcpServers}
+                      selectedMcpServerIds={draft.config.mcpServerIds}
+                      onMcpServersChange={(next) => setConfigField("mcpServerIds", [...next])}
+                      mcpToolChoices={draft.config.mcpToolChoices}
+                      onMcpToolChoicesChange={(next) =>
+                        setConfigField("mcpToolChoices", [...next])
+                      }
+                      connectApp={
+                        <AddMcpServerDialog
+                          redirectUri={appRedirectUri}
+                          popup
+                          triggerVariant="secondary"
+                          onConnected={setPendingApp}
+                        />
+                      }
+                      mcpServersError={errorFor("config.mcpServerIds")}
+                      tools={tools}
+                      knowledgeBases={knowledgeBases}
+                      selectedToolIds={draft.config.toolIds}
+                      selectedKnowledgeBaseIds={draft.config.knowledgeBaseIds}
+                      onToolsChange={(next) => setConfigField("toolIds", [...next])}
+                      onKnowledgeBasesChange={(next) =>
+                        setConfigField("knowledgeBaseIds", [...next])
+                      }
+                      toolsError={errorFor("config.toolIds")}
+                      knowledgeBasesError={errorFor("config.knowledgeBaseIds")}
+                    />
+                  </SectionCard>
+
+                  <SectionCard
+                    id="phone"
+                    title="Phone"
+                    description="Which number rings this agent, who it hands over to, and the limits on a call."
+                    aside={editedMark(editedCards.has("phone"))}
+                  >
+                    <PhoneTab
+                      agentId={agentId}
+                      telephonyProvider={draft.config.telephonyProvider}
+                      onTelephonyProviderChange={(next) =>
+                        setConfigField("telephonyProvider", next)
+                      }
+                      conversation={draft.config.conversation}
+                      onConversationChange={(patch: Partial<ConversationConfig>) =>
+                        patchConfig("conversation", patch)
+                      }
+                      transfer={{
+                        value: draft.config.conversation.transfer,
+                        onChange: (next) => patchConfig("conversation", { transfer: next }),
+                        carrierSupportsTransfer: carrierSupportsTransfer(
+                          draft.config.telephonyProvider,
+                        ),
+                        carrierName:
+                          findProvider("telephony", draft.config.telephonyProvider)?.name ??
+                          draft.config.telephonyProvider,
+                        errorFor: (field) => errorFor(`config.conversation.transfer.${field}`),
+                      }}
+                      guardrails={draft.config.guardrails}
+                      onGuardrailsChange={(next: CallGuardrails | undefined) =>
+                        setConfigField("guardrails", next)
+                      }
+                      numbers={numbers}
+                      inboundPhoneNumberId={inboundNumberId}
+                      onInboundNumberChange={handleInboundNumberChange}
+                      isAdvanced={isAdvanced}
+                      onShowAdvanced={() => setAdvanced(true)}
+                      errorFor={errorLookup(fieldErrors, "config")}
+                    />
+                  </SectionCard>
+
+                  <SectionCard
+                    id="history"
+                    title="History"
+                    description="Every save is kept. Restoring earlier settings saves them again as the current ones."
+                  >
+                    {versions.length === 0 ? (
+                      <EmptyState
+                        compact
+                        title="Nothing saved yet"
+                        description="Each time you save, the settings are kept here so you can go back to them."
+                      />
+                    ) : (
+                      <Stack gap="sm">
+                        <Table caption="Version history">
+                          <TableHead>
+                            <TableRow>
+                              <TableHeaderCell>Version</TableHeaderCell>
+                              <TableHeaderCell>Saved</TableHeaderCell>
+                              <TableHeaderCell>Note</TableHeaderCell>
+                              <TableHeaderCell align="end">Action</TableHeaderCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {versions.map((version) => {
+                              const isCurrent = version.version === liveVersion;
+                              return (
+                                <TableRow key={version.version}>
+                                  <TableCell nowrap>
+                                    <Text as="span" size="data" mono>
+                                      v{version.version}
+                                    </Text>
+                                  </TableCell>
+                                  <TableCell nowrap>
+                                    <Text as="span" size="data" mono>
+                                      {isClient
+                                        ? version.createdAt.toLocaleString(undefined, {
+                                            day: "numeric",
+                                            month: "short",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                          })
+                                        : ""}
+                                    </Text>
+                                  </TableCell>
+                                  <TableCell>
+                                    <Text as="span" size="sm" tone={version.changeNote === null ? "subtle" : "default"}>
+                                      {version.changeNote ?? "No note"}
+                                    </Text>
+                                  </TableCell>
+                                  <TableCell align="end" nowrap>
+                                    {isCurrent ? (
+                                      <Badge size="sm" tone="success">
+                                        Current
+                                      </Badge>
+                                    ) : (
+                                      /*
+                                        Disabled while the draft is dirty, because a restore
+                                        replaces the draft and would discard those edits
+                                        without asking.
+                                      */
+                                      <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        aria-label={`Restore version ${version.version}`}
+                                        disabled={dirty}
+                                        loading={isRestoring && restoringVersion === version.version}
+                                        onClick={() => handleRestore(version.version)}
+                                      >
+                                        Restore
+                                      </Button>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
+                          </TableBody>
+                        </Table>
+                        {dirty ? (
+                          <Text size="xs" tone="subtle">
+                            Restore is off while you have unsaved changes, because it would replace
+                            them.
+                          </Text>
+                        ) : null}
+                      </Stack>
+                    )}
+                  </SectionCard>
                 </Stack>
-              ) : null}
+              </Box>
 
-              {activeSection === "tools" ? (
-                <ToolsTab
-                  transfer={{
-                    value: draft.config.conversation.transfer,
-                    onChange: (next) => patchConfig("conversation", { transfer: next }),
-                    carrierSupportsTransfer: carrierSupportsTransfer(
-                      draft.config.telephonyProvider,
-                    ),
-                    carrierName:
-                      findProvider("telephony", draft.config.telephonyProvider)?.name ??
-                      draft.config.telephonyProvider,
-                    errorFor: (field) => errorFor(`config.conversation.transfer.${field}`),
-                  }}
-                  calendar={{
-                    value: draft.config.calendar,
-                    onChange: (next) => setConfigField("calendar", next),
-                    connected: calendarProviders
-                      .filter((provider) => connected.has(provider.id))
-                      .map((provider) => ({ id: provider.id, name: provider.name })),
-                    // The viewer's zone, read when a calendar is first chosen.
-                    defaultTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                    errorFor: (field) => errorFor(`config.calendar.${field}`),
-                  }}
-                  webSearch={draft.config.webSearch}
-                  onWebSearchChange={(next) => setConfigField("webSearch", next)}
-                  searchProviderName={
-                    searchProviders.find((provider) => connected.has(provider.id))?.name ?? null
-                  }
-                  mcpServers={mcpServers}
-                  selectedMcpServerIds={draft.config.mcpServerIds}
-                  onMcpServersChange={(next) => setConfigField("mcpServerIds", [...next])}
-                  mcpToolChoices={draft.config.mcpToolChoices}
-                  onMcpToolChoicesChange={(next) => setConfigField("mcpToolChoices", [...next])}
-                  connectApp={
-                    <AddMcpServerDialog
-                      redirectUri={appRedirectUri}
-                      popup
-                      triggerVariant="secondary"
-                      onConnected={setPendingApp}
-                    />
-                  }
-                  mcpServersError={errorFor("config.mcpServerIds")}
-                  tools={tools}
-                  knowledgeBases={knowledgeBases}
-                  selectedToolIds={draft.config.toolIds}
-                  selectedKnowledgeBaseIds={draft.config.knowledgeBaseIds}
-                  onToolsChange={(next) => setConfigField("toolIds", [...next])}
-                  onKnowledgeBasesChange={(next) => setConfigField("knowledgeBaseIds", [...next])}
-                  toolsError={errorFor("config.toolIds")}
-                  knowledgeBasesError={errorFor("config.knowledgeBaseIds")}
-                />
-              ) : null}
+              {isInCall ? saveBar : null}
+            </Stack>
 
-              {activeSection === "phone" ? (
-                <TelephonyTab
-                  agentId={agentId}
-                  telephonyProvider={draft.config.telephonyProvider}
-                  onTelephonyProviderChange={(next) => setConfigField("telephonyProvider", next)}
-                  primaryLanguage={draft.config.primaryLanguage}
-                  onPrimaryLanguageChange={(next) => setConfigField("primaryLanguage", next)}
-                  additionalLanguages={draft.config.additionalLanguages}
-                  onAdditionalLanguagesChange={(next) =>
-                    setConfigField("additionalLanguages", [...next])
-                  }
-                  guardrails={draft.config.guardrails}
-                  onGuardrailsChange={(next: CallGuardrails | undefined) =>
-                    setConfigField("guardrails", next)
-                  }
-                  numbers={numbers}
-                  inboundPhoneNumberId={inboundNumberId}
-                  onInboundNumberChange={handleInboundNumberChange}
-                  errorFor={errorLookup(fieldErrors, "config")}
-                />
-              ) : null}
-
-              {activeSection === "history" ? (
-                <Fieldset
-                  legend="History"
-                  hint="Every save is kept here. Restoring earlier settings saves them again as the current ones."
-                >
-                  {versions.length === 0 ? (
-                    <EmptyState
-                      compact
-                      title="Nothing saved yet"
-                      description="Each time you save, the settings are kept here so you can go back to them."
-                    />
-                  ) : (
-                    <Stack gap="sm">
-                      {versions.map((version) => (
-                        <Row key={version.version} gap="sm" justify="between" align="center">
-                          <Row gap="sm" align="center" className="min-w-0">
-                            {version.version === liveVersion ? (
-                              <Badge size="sm" tone="success">
-                                Current
-                              </Badge>
-                            ) : null}
-                            <Text size="sm" weight="medium" className="shrink-0">
-                              {isClient
-                                ? version.createdAt.toLocaleString(undefined, {
-                                    dateStyle: "medium",
-                                    timeStyle: "short",
-                                  })
-                                : null}
-                            </Text>
-                            <Text size="sm" tone="muted" truncate>
-                              {version.changeNote ?? "No note"}
-                            </Text>
-                          </Row>
-                          <Row gap="sm" align="center" className="shrink-0">
-                            {version.version === liveVersion ? null : (
-                              /*
-                                Disabled while the draft is dirty, because a restore
-                                replaces the draft and would discard those edits
-                                without asking.
-                              */
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                disabled={dirty}
-                                loading={isRestoring && restoringVersion === version.version}
-                                onClick={() => handleRestore(version.version)}
-                              >
-                                Restore these settings
-                              </Button>
-                            )}
-                          </Row>
-                        </Row>
-                      ))}
-                    </Stack>
-                  )}
-                </Fieldset>
-              ) : null}
-            </Card>
-
-            <Stack gap="md" className="xl:sticky xl:top-6">
+            <Stack gap="sm" as="aside" aria-label="Test call" className="xl:sticky xl:top-6 xl:self-start">
               <TalkToAgentPanel
                 agentName={agentName}
                 session={testCall}
                 liveVersion={liveVersion}
-                hasUnsavedChanges={changes.length > 0}
+                unsavedChangeCount={changes.length}
                 isMissingVoice={savedDraft.config.synthesizer.voiceId === ""}
+                savedAtLabel={savedAtLabel}
+                voiceLabel={voiceLabel}
               />
+              {/*
+                The id, shown rather than hidden. It is what an API call and a support
+                conversation both need, and a builder that keeps it secret makes the user
+                dig it out of the URL bar.
+              */}
+              <Text size="xs" tone="subtle" mono>
+                Agent id {agentId}
+              </Text>
             </Stack>
-          </Row>
+          </Box>
 
-          {showsSaveBar ? (
-            <SaveBar
-              changeCount={changes.length}
-              isFirstSave={liveVersion === null}
-              changeNote={draft.changeNote}
-              onChangeNote={(next) => setDraft((current) => ({ ...current, changeNote: next }))}
-              onSave={() => void handleSave()}
-              onDiscard={handleDiscard}
-              isSaving={isSaving}
-              errorMessage={standing.message}
-            />
-          ) : null}
+          {isInCall ? null : saveBar}
         </Stack>
 
         <Dialog

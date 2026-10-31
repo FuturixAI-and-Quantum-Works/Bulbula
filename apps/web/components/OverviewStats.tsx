@@ -1,5 +1,5 @@
 import { Card, DeltaChip, Row, StatTile } from "@voxai/ui";
-import { formatCount, formatDuration, formatLatency, formatPercent } from "../lib/format";
+import { formatCount, formatDuration, splitLatency } from "../lib/format";
 import {
   computeDelta,
   type DeltaKind,
@@ -21,48 +21,66 @@ export type OverviewStatsProps = {
   stats: OverviewStatsData;
 };
 
+/** A figure split into its digits and its unit, so the unit can be set small beside it. */
+type Figure = { readonly value: string; readonly unit?: string };
+
 type Tile = {
   readonly key: keyof OverviewStatsData;
   readonly label: string;
   readonly kind: DeltaKind;
-  readonly format: (value: number) => string;
+  readonly format: (value: number) => Figure;
   /** What the figure counts, shown when there is one. */
-  readonly detail: string;
+  readonly detail: (stats: OverviewStatsData) => string;
   /** Shown in place of `detail` when there is no figure. */
   readonly emptyDetail: string;
+  /** Draws the figure as a share of a whole, under the number, in place of a trend. */
+  readonly isShare?: true;
 };
+
+/** Talk time in minutes, or in hours once the minutes stop being a figure anyone reads. */
+function talkTime(seconds: number): Figure {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 6000) return { value: formatCount(minutes), unit: "min" };
+  return { value: formatCount(Math.round(minutes / 60)), unit: "hr" };
+}
 
 const TILES = [
   {
     key: "calls",
-    label: "Calls",
+    label: "Calls, 24 hours",
     kind: "volume",
-    format: formatCount,
-    detail: "Placed and received, last 24 hours",
+    format: (value): Figure => ({ value: formatCount(value) }),
+    detail: () => "Placed and received",
     emptyDetail: "No calls in the last 24 hours",
+  },
+  {
+    key: "talkTimeSec",
+    label: "Talk time",
+    kind: "duration",
+    format: talkTime,
+    detail: (stats) =>
+      stats.averageDurationSec.value === null
+        ? "Answered calls only"
+        : `${formatDuration(stats.averageDurationSec.value)} average per answered call`,
+    emptyDetail: "No answered calls yet",
   },
   {
     key: "answerRate",
     label: "Answer rate",
     kind: "rate",
-    format: formatPercent,
-    detail: "Answered over finished calls",
+    // One decimal, because a rate that moves a tenth of a point between looks is what
+    // the delta chip beside it is measuring.
+    format: (value): Figure => ({ value: `${Math.round(value * 1000) / 10}%` }),
+    detail: () => "Answered over finished calls",
     emptyDetail: "No finished calls yet",
-  },
-  {
-    key: "averageDurationSec",
-    label: "Average duration",
-    kind: "duration",
-    format: formatDuration,
-    detail: "Answered calls only",
-    emptyDetail: "No answered calls yet",
+    isShare: true,
   },
   {
     key: "p50LatencyMs",
-    label: "Response time, p50",
+    label: "Median response",
     kind: "latency",
-    format: formatLatency,
-    detail: "Caller stops to agent speaks",
+    format: splitLatency,
+    detail: () => "Caller stops to agent speaks",
     emptyDetail: "No measured turns yet",
   },
 ] as const satisfies readonly Tile[];
@@ -90,16 +108,21 @@ export function OverviewStats({ stats }: OverviewStatsProps) {
     <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
       {TILES.map((tile) => {
         const metric = stats[tile.key];
-        const hasValue = metric.value !== null;
         const chip = deltaChip(tile.kind, metric);
+        const figure = metric.value === null ? null : tile.format(metric.value);
+        const isShare = "isShare" in tile;
         return (
-          <Card key={tile.key} className="min-w-0">
+          <Card key={tile.key} padding="md" className="min-w-0">
             <StatTile
               label={tile.label}
-              value={metric.value === null ? "—" : tile.format(metric.value)}
-              detail={hasValue ? tile.detail : tile.emptyDetail}
+              value={figure === null ? "—" : figure.value}
+              detail={figure === null ? tile.emptyDetail : tile.detail(stats)}
+              {...(figure?.unit === undefined ? {} : { unit: figure.unit })}
               {...(chip === undefined ? {} : { delta: chip })}
-              {...(hasTrend(metric) ? { trend: metric.series } : {})}
+              {...(isShare && metric.value !== null
+                ? { meter: { fraction: metric.value, label: tile.label } }
+                : {})}
+              {...(!isShare && hasTrend(metric) ? { trend: metric.series } : {})}
             />
           </Card>
         );

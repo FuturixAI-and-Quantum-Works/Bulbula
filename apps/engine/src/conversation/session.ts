@@ -1,6 +1,7 @@
 import {
   appError,
   err,
+  fillVariables,
   type AgentConfig,
   type AppError,
   type CallUsage,
@@ -50,7 +51,6 @@ import {
   agentTimeZone,
   buildMessages,
   currentDateLine,
-  fillVariables,
   spokenPrefix,
   spokenStyleRules,
   systemPrompt,

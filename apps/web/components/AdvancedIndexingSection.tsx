@@ -1,8 +1,4 @@
-"use client";
-
-import { useState } from "react";
-import { ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import { Button, Card, Icon, Stack } from "@voxai/ui";
+import { Card, Disclosure, Stack, Text } from "@voxai/ui";
 
 export type AdvancedIndexingSectionProps = {
   children: React.ReactNode;
@@ -10,23 +6,16 @@ export type AdvancedIndexingSectionProps = {
 
 /** A collapsed card for settings most people never change. */
 export function AdvancedIndexingSection({ children }: AdvancedIndexingSectionProps) {
-  const [isOpen, setIsOpen] = useState(false);
-
   return (
-    <Card variant="sunken">
-      <Stack gap="md">
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={isOpen}
-          startIcon={<Icon icon={isOpen ? ArrowDown01Icon : ArrowRight01Icon} />}
-          onClick={() => setIsOpen((open) => !open)}
-          className="self-start"
-        >
-          Advanced: indexing service
-        </Button>
-        {isOpen ? children : null}
-      </Stack>
+    <Card padding="md">
+      <Disclosure label="Advanced indexing" meta="Embedding service">
+        <Stack gap="lg">
+          <Text size="sm" tone="muted">
+            The embedding service that turns this base&apos;s text into searchable passages.
+          </Text>
+          {children}
+        </Stack>
+      </Disclosure>
     </Card>
   );
 }

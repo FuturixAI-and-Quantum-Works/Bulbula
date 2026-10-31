@@ -86,6 +86,8 @@ export type OverviewStats = {
   readonly calls: StatMetric;
   readonly answerRate: StatMetric;
   readonly averageDurationSec: StatMetric;
+  /** Seconds of conversation across answered calls, the sum behind the average. */
+  readonly talkTimeSec: StatMetric;
   readonly p50LatencyMs: StatMetric;
 };
 
@@ -140,11 +142,15 @@ export function summariseHourlyCalls(
   const callSeries: number[] = [];
   const rateSeries: number[] = [];
   const durationSeries: number[] = [];
+  const talkTimeSeries: number[] = [];
   const latencySeries: number[] = [];
 
   for (let hoursAgo = WINDOW_HOURS - 1; hoursAgo >= 0; hoursAgo -= 1) {
     const bucket = byHour.get(hoursAgo);
     callSeries.push(bucket?.calls ?? 0);
+    // Zero-filled like the call count: talk time is a sum, and an hour with nobody on
+    // the phone is a true zero rather than a missing reading.
+    talkTimeSeries.push(bucket?.answeredDurationSec ?? 0);
     if (bucket === undefined) continue;
     const rate = rateOf({ settled: bucket.settled, answered: bucket.answered });
     if (rate !== null) rateSeries.push(rate);
@@ -169,6 +175,13 @@ export function summariseHourlyCalls(
       value: averageDurationOf(current),
       previous: averageDurationOf(previous),
       series: durationSeries,
+    },
+    talkTimeSec: {
+      // Null with no answered call, so the tile shows a dash beside its "no answered
+      // calls yet" line rather than a "0 min" that reads as a measurement.
+      value: current.answered === 0 ? null : current.durationSec,
+      previous: previous.answered === 0 ? null : previous.durationSec,
+      series: talkTimeSeries,
     },
     p50LatencyMs: {
       value: latency.current,

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, notInArray, sql, type SQL } from "drizzle-orm";
 import { findProvider, type CallDirection, type CallStatus, type ProviderKind } from "@voxai/core";
 import { getDb, listCredentials, schema } from "@voxai/db";
 import {
@@ -21,6 +21,7 @@ import {
   type SetupStep,
   type WindowLatency,
 } from "../overview-metrics";
+import { isUnfinishedCall, LIVE_CALL_STATUSES, liveCallCutoff } from "../live-call";
 
 /**
  * What the Overview page reads.
@@ -36,15 +37,6 @@ import {
  * Every function takes `workspaceId` first and puts it in the SQL, for the reason the
  * header of `queries/calls.ts` gives.
  */
-
-/**
- * How old an unfinished call may be and still count as live.
- *
- * A call row can be stranded in `in_progress` if the engine dies mid-call. Without a
- * ceiling it would sit on the Overview as a live call for ever, with a timer counting
- * up past a day. Six hours is far beyond any call the engine allows.
- */
-export const LIVE_CALL_MAX_AGE_HOURS = 6;
 
 /** How many live calls are drawn before the panel says "and N more". */
 export const LIVE_CALLS_SHOWN = 8;
@@ -75,15 +67,22 @@ export type LiveCalls = {
 };
 
 /**
- * Which rows are live, in one place so the Overview panel and the sidebar's count can
- * never disagree: ringing or connected, and young enough not to be a stranded row.
+ * Which call rows are live, as SQL: the rule in `lib/live-call.ts`, so the Overview
+ * panel, the sidebar's count, the call log, the agent list's "On a call" marker and the
+ * campaign pages can never disagree with each other or with `isLiveCall`. It says
+ * nothing about whose the call is, so a caller adds its own workspace scope.
  */
+export function liveCallCondition(now: Date): SQL {
+  // A `sql` template rather than `and(...)`, which is typed as possibly undefined (it
+  // drops absent conditions) and so cannot be negated with `not` in the call log.
+  return sql`(${inArray(schema.call.status, [...LIVE_CALL_STATUSES])} and ${gte(
+    schema.call.createdAt,
+    liveCallCutoff(now),
+  )})`;
+}
+
 function liveCallsWhere(workspaceId: string, now: Date) {
-  return and(
-    eq(schema.call.workspaceId, workspaceId),
-    inArray(schema.call.status, ["ringing", "in_progress"]),
-    gte(schema.call.createdAt, new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS)),
-  );
+  return and(eq(schema.call.workspaceId, workspaceId), liveCallCondition(now));
 }
 
 /**
@@ -141,6 +140,70 @@ export async function getLiveCalls(workspaceId: string, now = new Date()): Promi
   }
 
   return { calls, total: rows[0]?.total ?? 0 };
+}
+
+// ----------------------------------------------------------------------- recent
+
+/** How many recent calls the home page lists before pointing at the full history. */
+export const RECENT_CALLS_SHOWN = 6;
+
+export type RecentCall = {
+  readonly id: string;
+  readonly status: CallStatus;
+  /** Stranded in `ringing` or `in_progress` past the live ceiling, so shown as Unfinished. */
+  readonly isUnfinished: boolean;
+  readonly direction: CallDirection;
+  readonly agentId: string;
+  readonly agentName: string;
+  readonly fromNumber: string | null;
+  readonly toNumber: string | null;
+  readonly durationSec: number;
+  /** The analysis's one-line summary, once the call has been analysed. */
+  readonly summary: string | null;
+  readonly createdAt: Date;
+};
+
+/**
+ * The newest calls that are over or still going, for the "Recent calls" list.
+ *
+ * Calls that have not been attempted (scheduled, queued, canceled) are left out for the
+ * reason `NOT_ATTEMPTED_STATUSES` gives: they are not something that happened yet. Live
+ * calls stay in, since a call that has just started belongs at the top of "recent", and
+ * the live panel above is where it is watched. A row stranded in `ringing` or
+ * `in_progress` is marked unfinished, by the rule that decides what the live panel
+ * shows, so it is not drawn as live. A bare `LIMIT` on the workspace's `created_at` index, so it
+ * costs the same however long the history is.
+ */
+export async function getRecentCalls(
+  workspaceId: string,
+  now = new Date(),
+  limit = RECENT_CALLS_SHOWN,
+): Promise<readonly RecentCall[]> {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: schema.call.id,
+      status: schema.call.status,
+      direction: schema.call.direction,
+      agentId: schema.call.agentId,
+      agentName: schema.agent.name,
+      fromNumber: schema.call.fromNumber,
+      toNumber: schema.call.toNumber,
+      durationSec: schema.call.durationSec,
+      summary: schema.call.summary,
+      createdAt: schema.call.createdAt,
+    })
+    .from(schema.call)
+    .innerJoin(schema.agent, eq(schema.agent.id, schema.call.agentId))
+    .where(
+      and(
+        eq(schema.call.workspaceId, workspaceId),
+        notInArray(schema.call.status, [...NOT_ATTEMPTED_STATUSES]),
+      ),
+    )
+    .orderBy(desc(schema.call.createdAt), desc(schema.call.id))
+    .limit(limit);
+  return rows.map((row) => ({ ...row, isUnfinished: isUnfinishedCall(row, now) }));
 }
 
 // ------------------------------------------------------------------------ stats

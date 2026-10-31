@@ -33,6 +33,7 @@ export default function NumbersLoading() {
               <TableHeaderCell>Number</TableHeaderCell>
               <TableHeaderCell>Carrier</TableHeaderCell>
               <TableHeaderCell>Answered by</TableHeaderCell>
+              <TableHeaderCell>Capabilities</TableHeaderCell>
               <TableHeaderCell>Status</TableHeaderCell>
               <TableHeaderCell labelHidden align="end">
                 Actions
@@ -53,6 +54,9 @@ export default function NumbersLoading() {
                 </TableCell>
                 <TableCell>
                   <Skeleton width="12rem" height="2rem" />
+                </TableCell>
+                <TableCell>
+                  <Skeleton variant="text" width="7rem" />
                 </TableCell>
                 <TableCell>
                   <Skeleton variant="text" width="6rem" />

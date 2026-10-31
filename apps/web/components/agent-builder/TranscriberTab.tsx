@@ -1,7 +1,17 @@
 "use client";
 
 import { findProvider, type TranscriberConfig } from "@voxai/core";
-import { Field, Fieldset, HelpText, Input, Slider, Stack, Switch, TagInput } from "@voxai/ui";
+import {
+  Field,
+  Fieldset,
+  HelpText,
+  Input,
+  SegmentStrip,
+  Slider,
+  Stack,
+  Switch,
+  TagInput,
+} from "@voxai/ui";
 import { formatFraction, guided, TRANSCRIBER_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
 
@@ -16,7 +26,19 @@ import type { SectionProps } from "./draft";
  * works.
  */
 
-export type TranscriberTabProps = SectionProps<TranscriberConfig>;
+export type TranscriberTabProps = SectionProps<TranscriberConfig> & {
+  /**
+   * The mid-sentence pause allowance, from the conversation settings. It is not a
+   * transcriber setting, but it is added to endpointing before the agent replies, and the
+   * timeline above the sliders is only honest if it counts both.
+   */
+  pauseAllowanceMs: number;
+};
+
+/** Milliseconds as seconds to one decimal place, such as "0.5 s". */
+function formatSeconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
+}
 
 /**
  * The band that sounds natural, from the schema's own note: below ~150ms normal
@@ -26,7 +48,12 @@ export type TranscriberTabProps = SectionProps<TranscriberConfig>;
 const ENDPOINTING_MIN_NATURAL = 150;
 const ENDPOINTING_MAX_NATURAL = 400;
 
-export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProps) {
+export function TranscriberTab({
+  value,
+  onChange,
+  errorFor,
+  pauseAllowanceMs,
+}: TranscriberTabProps) {
   const provider = findProvider("stt", value.provider);
 
   /**
@@ -37,12 +64,9 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
     provider !== undefined && "autoDetectLanguage" in provider && provider.autoDetectLanguage;
 
   return (
-    <Stack gap="xxl">
+    <Stack gap="xl">
       {/* The provider and model are chosen in `ProviderStack`, at the top of the section. */}
-      <Fieldset
-        legend="Speech recognition language"
-        hint="Region matters as much as language: en-IN and en-US sound different."
-      >
+      <Fieldset legend="Speech recognition language" legendHidden>
         <Field
           {...guided(
             TRANSCRIBER_GUIDANCE.language,
@@ -95,6 +119,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
 
       <Fieldset
         legend="Recognition"
+        legendHidden
         hint="Bias the transcriber toward the words this agent actually hears."
       >
         <Field {...guided(TRANSCRIBER_GUIDANCE.keywords)} error={errorFor("keywords")}>
@@ -126,9 +151,30 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
       </Fieldset>
 
       <Fieldset
+        variant="group"
         legend="Turn taking"
         hint="When the agent decides the caller has finished; wrong values talk over people or lag."
       >
+        <Stack gap="xs">
+          <SegmentStrip
+            label={`After the caller stops, the agent waits ${value.endpointingMs} milliseconds for endpointing and ${pauseAllowanceMs} milliseconds for a mid-sentence pause, then starts replying, about ${formatSeconds(value.endpointingMs + pauseAllowanceMs)} after the caller stopped`}
+            segments={[
+              { label: "Caller speaks", detail: "until stop", tone: "caller" },
+              { label: "Endpointing", detail: `${value.endpointingMs} ms`, tone: "wait" },
+              { label: "Pause allowance", detail: `${pauseAllowanceMs} ms`, tone: "allow" },
+              {
+                label: "Agent replies",
+                detail: `about ${formatSeconds(value.endpointingMs + pauseAllowanceMs)} later`,
+                tone: "agent",
+              },
+            ]}
+          />
+          <HelpText>
+            Schematic, not to scale. Model and voice time come after this. The pause allowance is
+            set under Conversation.
+          </HelpText>
+        </Stack>
+
         <Field {...guided(TRANSCRIBER_GUIDANCE.endpointingMs)} error={errorFor("endpointingMs")}>
           {(control) => (
             <Stack gap="xs">
@@ -195,6 +241,7 @@ export function TranscriberTab({ value, onChange, errorFor }: TranscriberTabProp
       </Fieldset>
 
       <Fieldset
+        variant="group"
         legend="Provider end-of-turn detection"
         hint="Let the provider judge whether a sentence sounds finished, if its model supports it."
       >

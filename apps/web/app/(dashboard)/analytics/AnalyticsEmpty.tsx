@@ -26,6 +26,7 @@ export function AnalyticsEmpty(
     return (
       <Card padding="none">
         <EmptyState
+          compact
           icon={<Icon icon={Analytics01Icon} size="display" />}
           title="No calls to chart yet"
           description="Once an agent takes or places a call, this page shows volume, how calls ended, answer rate, talk time and response time."
@@ -45,6 +46,7 @@ export function AnalyticsEmpty(
     return (
       <Card padding="none">
         <EmptyState
+          compact
           icon={<Icon icon={Analytics01Icon} size="display" />}
           title="No calls in this range"
           description={`Nothing was placed or received between ${range.fromDay} and ${range.toDay}. Widen the range to see earlier activity.`}
@@ -69,6 +71,7 @@ export function AnalyticsEmpty(
   return (
     <Card padding="none">
       <EmptyState
+        compact
         variant="processing"
         title="Calls are in, but not processed yet"
         description={`This range has ${calls}, and the worker has not rolled them up. It does that every ${ROLLUP_INTERVAL_MINUTES} minutes, so they should appear by about ${next}. If this is still showing in ten minutes, check that the worker service is running.`}

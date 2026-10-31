@@ -4,6 +4,7 @@ import { getCredential, getDb, listCredentials, schema } from "@voxai/db";
 import { telephonyFor, telephonyWebhookUrl, type TelephonyWebhookKind } from "@voxai/providers";
 import { serverEnv } from "./env";
 import { classifyRoutes, type CarrierCheck } from "./number-route-check";
+import { withProviderName } from "./provider-message";
 import type { ImportableCarrier, InboundRoute, NumberRow } from "./number-routing";
 
 /**
@@ -50,7 +51,15 @@ async function checkCarrier(params: {
     signal: AbortSignal.timeout(carrierCheckTimeoutMs),
   });
   if (!listed.ok) {
-    return { kind: "unchecked", reason: "unreachable", message: listed.error.message };
+    return {
+      kind: "unchecked",
+      reason: "unreachable",
+      message: withProviderName(
+        listed.error.message,
+        params.provider,
+        providerName(params.provider),
+      ),
+    };
   }
   return {
     kind: "listed",

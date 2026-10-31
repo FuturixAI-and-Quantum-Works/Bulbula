@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, not, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
 import {
   callDirectionSchema,
@@ -22,6 +22,7 @@ import {
 } from "@voxai/core";
 import { z } from "zod";
 import { callRanges, rangeStart } from "../date-range";
+import { liveCallCondition } from "./overview";
 
 /**
  * Reading calls.
@@ -149,6 +150,12 @@ export const callFiltersSchema = z.object({
   to: z.coerce.date().optional().catch(undefined),
   /** Matches a phone number, a summary, or an agent name. */
   search: z.string().trim().min(1).max(200).optional().catch(undefined),
+  /**
+   * The "Live now" view: only the calls the live rule counts, ringing ones included, so
+   * the view lists exactly the calls its count beside the label says. The log reads it
+   * by leaving out the history, not as a condition of its own.
+   */
+  live: z.literal("now").optional().catch(undefined),
 });
 
 export type CallFilters = z.infer<typeof callFiltersSchema>;
@@ -209,11 +216,27 @@ export type CallListRow = {
   readonly toNumber: string | null;
   readonly agentId: string;
   readonly agentName: string;
+  /**
+   * The line under the agent's name: the campaign the call belongs to, or the label of
+   * the workspace's number it came in on or went out from. Null when there is neither.
+   */
+  readonly context: string | null;
   readonly durationSec: number;
   readonly hangupReason: HangupReason | null;
   readonly hasRecording: boolean;
+  /** When it connected, or was created if it has not connected yet: a live clock's start. */
+  readonly since: Date;
   readonly createdAt: Date;
 };
+
+/**
+ * Which part of the log a query reads.
+ *
+ * `live` is the calls in progress, by the same rule as the sidebar's count; `history`
+ * is everything else. The log pins the first above the second, and a call is in one or
+ * the other, never both, so a filter or a page boundary cannot show it twice.
+ */
+export type CallLogScope = "live" | "history";
 
 export type CallListPage = {
   readonly rows: readonly CallListRow[];
@@ -230,10 +253,20 @@ export type CallListPage = {
  * they are counting — a total computed under different conditions than the rows is
  * how "1 of 340" appears above a single-row table.
  */
-function buildConditions(workspaceId: string, filters: CallFilters) {
+function buildConditions(
+  workspaceId: string,
+  filters: CallFilters,
+  scope: CallLogScope,
+  now: Date,
+) {
   // The workspace filter is first and unconditional. Everything else is optional;
   // this is not.
   const conditions = [eq(schema.call.workspaceId, workspaceId)];
+
+  // Live calls and the rest are separate lists, so each query takes its own side of
+  // the one rule the sidebar's count uses. A stranded `in_progress` row older than the
+  // rule's ceiling lands in the history, where it is no longer pretending to be live.
+  conditions.push(scope === "live" ? liveCallCondition(now) : not(liveCallCondition(now)));
 
   if (filters.status !== undefined) {
     conditions.push(eq(schema.call.status, filters.status));
@@ -293,9 +326,24 @@ export async function listCalls(
   workspaceId: string,
   filters: CallFilters,
   cursor: CallsCursor | null,
+  scope: CallLogScope,
+  now: Date,
 ): Promise<CallListPage> {
   const db = getDb();
-  const conditions = buildConditions(workspaceId, filters);
+  const conditions = buildConditions(workspaceId, filters, scope, now);
+
+  // The label of our own number on this call, as a subquery rather than a join: a
+  // workspace that listed one number twice would otherwise return the call twice.
+  const ourNumberLabel = sql<string | null>`(
+    select ${schema.phoneNumber.label} from ${schema.phoneNumber}
+    where ${schema.phoneNumber.workspaceId} = ${workspaceId}
+      and ${schema.phoneNumber.releasedAt} is null
+      and ${schema.phoneNumber.e164} = case
+        when ${schema.call.direction} = 'inbound' then ${schema.call.toNumber}
+        else ${schema.call.fromNumber}
+      end
+    limit 1
+  )`;
 
   const keyset =
     cursor === null
@@ -325,16 +373,28 @@ export async function listCalls(
       toNumber: schema.call.toNumber,
       agentId: schema.call.agentId,
       agentName: schema.agent.name,
+      campaignName: schema.campaign.name,
+      ourNumberLabel,
       durationSec: schema.call.durationSec,
       hangupReason: schema.call.hangupReason,
       recordingUrl: schema.call.recordingUrl,
       recordingStorageKey: schema.call.recordingStorageKey,
+      startedAt: schema.call.startedAt,
       createdAt: schema.call.createdAt,
     })
     .from(schema.call)
     // An inner join: every call has an agent, enforced by a non-null foreign key,
     // and the join is what lets the search match an agent's name.
     .innerJoin(schema.agent, eq(schema.agent.id, schema.call.agentId))
+    // A left join, scoped to the workspace in the condition: most calls belong to no
+    // campaign, and a forged `batchId` must not surface another workspace's name.
+    .leftJoin(
+      schema.campaign,
+      and(
+        eq(schema.campaign.id, schema.call.batchId),
+        eq(schema.campaign.workspaceId, workspaceId),
+      ),
+    )
     .where(where)
     .orderBy(desc(schema.call.createdAt), desc(schema.call.id))
     .limit(CALLS_PAGE_SIZE + 1);
@@ -361,12 +421,15 @@ export async function listCalls(
       toNumber: row.toNumber,
       agentId: row.agentId,
       agentName: row.agentName,
+      context:
+        row.direction === "web" ? "Test call" : (row.campaignName ?? row.ourNumberLabel ?? null),
       durationSec: row.durationSec,
       hangupReason: row.hangupReason,
       // Either the provider's URL or our stored copy means there is audio to
       // reach for. The detail page distinguishes them; a list only needs to know
       // whether the icon belongs in the row.
       hasRecording: row.recordingUrl !== null || row.recordingStorageKey !== null,
+      since: row.startedAt ?? row.createdAt,
       createdAt: row.createdAt,
     })),
     nextCursor:
@@ -393,21 +456,6 @@ export async function listAgentOptions(
     .from(schema.agent)
     .where(eq(schema.agent.workspaceId, workspaceId))
     .orderBy(asc(schema.agent.name));
-}
-
-/**
- * How many calls are connected right now, for the live indicator on the list header.
- *
- * Its own count rather than a tally of the visible rows: the page shows one filtered
- * page, and a live call outside the current filter is still live.
- */
-export async function countLiveCalls(workspaceId: string): Promise<number> {
-  const db = getDb();
-  const rows = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(schema.call)
-    .where(and(eq(schema.call.workspaceId, workspaceId), eq(schema.call.status, "in_progress")));
-  return rows[0]?.total ?? 0;
 }
 
 // --------------------------------------------------------------------- detail

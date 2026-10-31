@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { tallyAgentUsage, tallyKnowledgeBaseUsage, usageKey } from "./provider-usage";
+import {
+  tallyAgentNames,
+  tallyAgentUsage,
+  tallyKnowledgeBaseUsage,
+  usageKey,
+} from "./provider-usage";
 
 const config = (llm: string, stt: string, tts: string, carrier: string) =>
   ({
@@ -33,6 +38,21 @@ describe("tallyAgentUsage", () => {
 
   it("returns nothing for no agents", () => {
     assert.equal(tallyAgentUsage([]).size, 0);
+  });
+});
+
+describe("tallyAgentNames", () => {
+  it("lists agent names under each provider in the order given, matching the counts", () => {
+    const agents = [
+      { name: "Clinic reception", config: config("openai", "deepgram", "elevenlabs", "twilio") },
+      { name: "Lead qualifier", config: config("openai", "deepgram", "sarvam", "plivo") },
+    ];
+    const names = tallyAgentNames(agents);
+    const counts = tallyAgentUsage(agents.map((agent) => agent.config));
+
+    assert.deepEqual(names.get(usageKey("llm", "openai")), ["Clinic reception", "Lead qualifier"]);
+    assert.deepEqual(names.get(usageKey("tts", "sarvam")), ["Lead qualifier"]);
+    for (const [key, count] of counts) assert.equal(names.get(key)?.length, count);
   });
 });
 

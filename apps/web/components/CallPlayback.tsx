@@ -96,6 +96,10 @@ export function useCallPlayback(): PlaybackStore | null {
  *
  * The snapshot is a boolean, so the component re-renders only when the playhead
  * enters or leaves the range, not on every frame between.
+ *
+ * A playhead at zero is a recording that has not been played, and nothing is being heard
+ * there. Without that exception the turn that starts at 0:00 (usually the system line that
+ * the call connected) is ringed the moment the page loads.
  */
 export function useIsPlayheadWithin(
   store: PlaybackStore | null,
@@ -106,7 +110,7 @@ export function useIsPlayheadWithin(
   const getSnapshot = useCallback(() => {
     if (store === null) return false;
     const ms = store.getTime() * 1000;
-    return ms >= startMs && ms < endMs;
+    return ms > 0 && ms >= startMs && ms < endMs;
   }, [store, startMs, endMs]);
 
   return useSyncExternalStore(subscribe, getSnapshot, () => false);

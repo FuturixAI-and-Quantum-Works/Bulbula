@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Text, TextLink } from "@voxai/ui";
+import { TextLink } from "@voxai/ui";
 import { AuthCard } from "../../components/AuthCard";
+import { AuthSampleCall } from "../../components/AuthSampleCall";
 import { SignInForm } from "../../components/SignInForm";
 import { enabledSocialProviders } from "../../lib/env";
 import { prefillEmail, safeNextPath } from "../../lib/next-path";
@@ -47,8 +48,10 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
     <AuthCard
       title="Sign in"
       description="Pick up where you left off with your agents and calls."
+      aside={<AuthSampleCall sample="clinic" />}
+      asideLabel="A sample call"
       footer={
-        <Text size="sm" tone="muted">
+        <>
           New here?{" "}
           {/*
             The destination carries `next` on, so signing up instead of in does not
@@ -64,7 +67,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           >
             Create an account
           </TextLink>
-        </Text>
+        </>
       }
     >
       <SignInForm

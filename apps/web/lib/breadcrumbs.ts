@@ -75,7 +75,7 @@ export function buildBreadcrumbTrail(pathname: string): readonly Crumb[] {
   if (first === "settings") {
     // `/settings` itself has no page, so the only crumb is the page that exists.
     if (second === "workspace") return [{ kind: "static", label: "Workspace" }];
-    return second === "costs" ? [{ kind: "static", label: "Costs" }] : [];
+    return second === "usage" ? [{ kind: "static", label: "Usage" }] : [];
   }
 
   if (first === "workspaces") {

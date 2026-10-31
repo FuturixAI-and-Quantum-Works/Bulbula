@@ -40,6 +40,13 @@ describe("buildBreadcrumbTrail", () => {
     ]);
   });
 
+  it("shows only Usage under the usage page, and nothing for the old costs address", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/settings/usage"), [
+      { kind: "static", label: "Usage" },
+    ]);
+    assert.deepEqual(buildBreadcrumbTrail("/settings/costs"), []);
+  });
+
   it("shows only New workspace when creating another", () => {
     assert.deepEqual(buildBreadcrumbTrail("/workspaces/new"), [
       { kind: "static", label: "New workspace" },

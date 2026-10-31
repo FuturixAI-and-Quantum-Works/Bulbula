@@ -14,10 +14,12 @@ const label = cva(
   [
     // Baseline-ish alignment for the required marker without a magic offset.
     "inline-flex items-center gap-1",
-    "text-foreground",
+    // Muted rather than full ink: the label names the control and the value inside
+    // it is the thing to read.
+    "text-muted-foreground",
     // Medium rather than regular so a label is distinguishable from the help
     // text below it at a glance, without shouting like semibold does.
-    "font-medium leading-snug",
+    "font-medium",
     // A label sits directly above its control, so it should not stretch the row
     // it is in.
     "self-start",
@@ -25,9 +27,9 @@ const label = cva(
   {
     variants: {
       size: {
-        sm: "text-xs",
-        md: "text-sm",
-        lg: "text-base",
+        sm: "text-caption",
+        md: "text-body-dense",
+        lg: "text-body",
       },
     },
     defaultVariants: { size: "md" },

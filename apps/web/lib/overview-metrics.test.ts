@@ -84,6 +84,34 @@ describe("summariseHourlyCalls", () => {
     assert.deepEqual(stats.averageDurationSec.series, [60, 30]);
   });
 
+  it("totals talk time over answered calls and zero-fills its trend", () => {
+    const stats = summariseHourlyCalls(
+      [
+        bucket(0, { calls: 2, settled: 2, answered: 2, answeredDurationSec: 400 }),
+        bucket(3, { calls: 1, settled: 1, answered: 1, answeredDurationSec: 200 }),
+        bucket(30, { calls: 1, settled: 1, answered: 1, answeredDurationSec: 90 }),
+      ],
+      { current: null, previous: null },
+    );
+
+    assert.equal(stats.talkTimeSec.value, 600);
+    assert.equal(stats.talkTimeSec.previous, 90);
+    assert.equal(stats.talkTimeSec.series.length, 24);
+    assert.equal(stats.talkTimeSec.series[23], 400);
+    assert.equal(stats.talkTimeSec.series[20], 200);
+    assert.equal(stats.talkTimeSec.series[10], 0);
+  });
+
+  it("has no talk time to show when no call was answered", () => {
+    const stats = summariseHourlyCalls([bucket(2, { calls: 3, settled: 3, answered: 0 })], {
+      current: null,
+      previous: null,
+    });
+
+    assert.equal(stats.talkTimeSec.value, null);
+    assert.equal(stats.talkTimeSec.previous, null);
+  });
+
   it("ignores buckets outside the 48-hour range", () => {
     const stats = summariseHourlyCalls([bucket(-1, { calls: 5 }), bucket(48, { calls: 5 })], {
       current: null,

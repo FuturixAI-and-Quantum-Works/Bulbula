@@ -19,18 +19,15 @@ function normalise(raw: string): string {
 export type ManualNumberFormProps = {
   carrier: ImportableCarrier;
   agents: readonly { readonly id: string; readonly name: string }[];
-  onBack: (() => void) | undefined;
-  onClose: () => void;
   onAdded: (formattedNumber: string) => void;
 };
 
-export function ManualNumberForm({
-  carrier,
-  agents,
-  onBack,
-  onClose,
-  onAdded,
-}: ManualNumberFormProps) {
+/**
+ * Adds a number to a carrier Bulbula cannot list (Exotel, Vonage): the carrier's setup
+ * steps first, then the number typed in. Lives inline in the "Connect a carrier number"
+ * section, so it clears itself after a number is added instead of closing.
+ */
+export function ManualNumberForm({ carrier, agents, onAdded }: ManualNumberFormProps) {
   const [number, setNumber] = useState("");
   const [label, setLabel] = useState("");
   const [agentId, setAgentId] = useState<string | null>(null);
@@ -55,6 +52,9 @@ export function ManualNumberForm({
         setFailure(result.message);
         return;
       }
+      setNumber("");
+      setLabel("");
+      setAgentId(null);
       onAdded(formatPhoneNumber(e164) ?? e164);
     });
   }
@@ -105,20 +105,12 @@ export function ManualNumberForm({
       </Stack>
 
       {failure === null ? null : (
-        <Callout tone="danger" title="Couldn't add the number">
+        <Callout tone="danger" title="Couldn't add the number" live>
           {failure}
         </Callout>
       )}
 
-      <Row justify="end" gap="sm">
-        {onBack === undefined ? null : (
-          <Button variant="ghost" onClick={onBack} disabled={isPending}>
-            Back
-          </Button>
-        )}
-        <Button variant="secondary" onClick={onClose} disabled={isPending}>
-          Cancel
-        </Button>
+      <Row>
         <Button type="submit" variant="primary" loading={isPending}>
           Add number
         </Button>

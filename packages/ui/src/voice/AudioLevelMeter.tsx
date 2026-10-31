@@ -197,10 +197,13 @@ export function AudioLevelMeter({
             className={cn(
               // Every segment takes an equal share, so the scale stays linear
               // whatever the count.
-              "grow basis-0 rounded-xs bg-meter-track",
-              // Only the fill changes, so this is one property rather than
-              // `all`.
-              "transition-[background-color] duration-instant ease-out motion-reduce:transition-none",
+              "grow basis-0 rounded-xs border bg-meter-track",
+              // An unlit segment is a track cell with a hairline edge. A lit one
+              // drops the edge so its fill runs to the corner.
+              isLit ? "border-transparent" : "border-border-default",
+              // Only the fill and its edge change, so these are two properties
+              // rather than `all`.
+              "transition-[background-color,border-color] duration-instant ease-out motion-reduce:transition-none",
               isLit && bandClass(fractionOfScale),
               // The held peak. An outline rather than a fill, so it is
               // distinguishable from a lit segment even when it lands on one,

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { getAttentionItems, getCallStats, getLiveCalls, getSetupSteps } from "./overview";
+import {
+  getAttentionItems,
+  getCallStats,
+  getLiveCalls,
+  getRecentCalls,
+  getSetupSteps,
+} from "./overview";
 
 /**
  * The Overview queries against a stand-in for the `pg` pool, the way
@@ -113,6 +119,56 @@ describe("getLiveCalls", () => {
   it("is empty with a zero total when nothing is live", async () => {
     installPool(() => []);
     assert.deepEqual(await getLiveCalls(WORKSPACE, NOW), { calls: [], total: 0 });
+  });
+});
+
+describe("getRecentCalls", () => {
+  // id, status, direction, agentId, agentName, fromNumber, toNumber, durationSec, summary,
+  // createdAt
+  const row = (id: string, status: string, createdAt: string, durationSec = 0): Cell[] => [
+    text(id),
+    text(status),
+    text("inbound"),
+    text("agent-1"),
+    text("Sales"),
+    text("+14155550177"),
+    text("+14155550142"),
+    int(durationSec),
+    { oid: builtins.TEXT, text: null },
+    at(createdAt),
+  ];
+
+  it("scopes to the workspace and keeps a call that is genuinely live as live", async () => {
+    const seen = installPool(() => [
+      row("call-live", "in_progress", "2026-10-14 11:50:00+00"),
+      row("call-done", "completed", "2026-10-14 11:00:00+00", 95),
+    ]);
+
+    const calls = await getRecentCalls(WORKSPACE, NOW);
+
+    assertScopedToWorkspace(seen);
+    assert.deepEqual(
+      calls.map((call) => [call.id, call.status, call.isUnfinished]),
+      [
+        ["call-live", "in_progress", false],
+        ["call-done", "completed", false],
+      ],
+    );
+    assert.equal(calls[1]?.durationSec, 95);
+  });
+
+  it("marks a call stuck in progress or ringing for two months as unfinished", async () => {
+    installPool(() => [
+      row("call-stuck", "in_progress", "2026-08-14 12:00:00+00"),
+      row("call-ringing", "ringing", "2026-08-14 12:00:00+00"),
+    ]);
+
+    const calls = await getRecentCalls(WORKSPACE, NOW);
+
+    assert.deepEqual(
+      calls.map((call) => call.isUnfinished),
+      [true, true],
+    );
   });
 });
 

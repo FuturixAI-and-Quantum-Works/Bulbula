@@ -9,8 +9,8 @@ import { Text } from "./Text";
  * Distinct from `Toast`, and the distinction matters: a toast disappears on a timer
  * and can be missed entirely, so it is only ever right for confirming something that
  * worked. A callout is for a fact the user needs while they are looking at the screen
- * — a legal constraint on when calls may be placed, a provider that cannot provision
- * numbers, a file type the ingester refuses. None of those is transient, and none
+ * (a legal constraint on when calls may be placed, a provider that cannot provision
+ * numbers, a file type the ingester refuses). None of those is transient, and none
  * belongs in a tooltip either, since a fact nobody hovers is a fact nobody reads.
  *
  * ## Why the tone does not carry the meaning alone
@@ -21,7 +21,7 @@ import { Text } from "./Text";
  * different. `AGENTS.md` §8.
  */
 
-const callout = cva("rounded-md border p-3", {
+const callout = cva("rounded-md border px-4 py-3", {
   variants: {
     tone: {
       /** Neutral context: how something works, what a field affects. */
@@ -40,7 +40,7 @@ const callout = cva("rounded-md border p-3", {
 export type CalloutTone = NonNullable<VariantProps<typeof callout>["tone"]>;
 
 /**
- * Title ink per tone.
+ * Title and icon ink per tone.
  *
  * A separate map rather than a `cva` variant because it pairs with the surface above
  * and is written out in full: `` `text-${tone}-foreground` `` would never appear
@@ -99,21 +99,21 @@ export function Callout({
         title that wraps to two lines keeps its glyph beside the first line instead of
         pushing it to the middle. `Row` would centre it.
       */}
-      <div className="flex items-start gap-2 min-w-0">
+      <div className="flex items-start gap-3 min-w-0">
         {icon === undefined ? null : (
           <span aria-hidden="true" className={cn("inline-flex shrink-0 mt-px", titleTone[tone])}>
             {icon}
           </span>
         )}
         <Stack gap="xs" className="grow">
-          <Text size="sm" weight="semibold" tone="inherit" className={titleTone[tone]}>
+          <Text size="sm" weight="medium" tone="inherit" className={titleTone[tone]}>
             {title}
           </Text>
           {children === undefined ? null : (
-            // `muted` rather than the tone's own ink: a whole paragraph in danger red
-            // is harder to read than the same paragraph in body color, and the title
+            // Body ink rather than the tone's: a whole paragraph in danger red is
+            // harder to read than the same paragraph in body color, and the title
             // above has already established the severity.
-            <Text as="div" size="sm" tone="muted">
+            <Text as="div" size="sm">
               {children}
             </Text>
           )}

@@ -77,27 +77,30 @@ function toDtmfKey(character: string): DtmfKey | null {
  * The full touch minimum on both axes as a real box rather than an extended hit
  * area: a keypad is pressed repeatedly and in a hurry, so the visible key should be
  * the whole target. Slightly wider than tall keeps a four-row column compact on a
- * phone.
+ * phone, and at that ratio the pill reads as the oval of a telephone key. Shaded like
+ * a secondary button, and pressing it moves it down 1px.
  */
 const KEY = [
   "inline-flex flex-col items-center justify-center gap-0 p-0",
   "min-w-touch min-h-touch aspect-[1.2]",
-  "rounded-md border border-border-default bg-surface text-foreground",
+  "rounded-pill bg-accent-subtle text-accent-foreground shadow-button-secondary",
   "cursor-pointer select-none [-webkit-tap-highlight-color:transparent]",
-  "not-disabled:hover:border-border-strong not-disabled:hover:bg-surface-hover",
-  "not-disabled:active:bg-surface-active",
-  "disabled:cursor-not-allowed disabled:border-border-subtle disabled:bg-background-sunken disabled:text-disabled-foreground",
-  "transition-[background-color,border-color,transform] duration-instant ease-out",
+  "not-disabled:hover:bg-accent-subtle-hover",
+  "not-disabled:active:translate-y-px not-disabled:active:bg-surface-active",
+  "disabled:cursor-not-allowed disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
+  // `translate`, not `transform`: Tailwind 4 writes `translate-y-px` as the separate
+  // `translate` property, which a `transform` transition does not cover.
+  "transition-[background-color,translate] duration-fast ease-out",
   "motion-reduce:transition-none",
   "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
 ];
 
 /**
  * The flash shown for a keyboard press, matching what `:active` does for a pointer
- * press. Reduced motion keeps the color change and drops the scale, so the feedback
- * survives without the movement.
+ * press. Reduced motion keeps the color change and drops the 1px move, so the
+ * feedback survives without the movement.
  */
-const KEY_PRESSED = "bg-accent-subtle border-accent scale-[0.96] motion-reduce:scale-100";
+const KEY_PRESSED = "bg-surface-active translate-y-px motion-reduce:translate-y-0";
 
 export type DtmfKeypadProps = {
   /** Called with the key that was pressed, by pointer or by keyboard. */

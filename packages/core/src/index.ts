@@ -260,18 +260,13 @@ export {
 } from "./campaign";
 
 /**
- * What a call used and what it cost at the workspace's rates. Shared because the engine
- * measures the usage and the dashboard prices it.
+ * What a call used. Shared because the engine measures the usage and the dashboard shows
+ * it, as quantities.
  */
 export {
-  type CallCost,
   type CallUsage,
-  type CostLine,
-  type ProviderRate,
   type RateKind,
   callUsageSchema,
-  costOfCall,
-  providerRateSchema,
   rateKinds,
   rateKindUnits,
 } from "./call-cost";
@@ -281,6 +276,12 @@ export {
  * schedules calls in the workspace's zone and a calendar lays out a clinic's hours in its own.
  */
 export { utcToZonedLocal, zonedLocalToUtc } from "./zoned-time";
+
+/**
+ * Filling `{name}` placeholders in a welcome message or prompt. Shared because the engine
+ * fills the line when a call connects and the dashboard previews it before the call is placed.
+ */
+export { fillVariables } from "./variables";
 
 /**
  * Checking a model's reading of a finished campaign call against the campaign's brief.

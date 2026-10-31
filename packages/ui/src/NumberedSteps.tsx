@@ -33,7 +33,7 @@ export function NumberedSteps({ steps, className }: NumberedStepsProps) {
         <li key={step.title} className="flex gap-3 items-start min-w-0">
           <span
             aria-hidden="true"
-            className="inline-flex shrink-0 items-center justify-center size-7 rounded-full bg-accent-subtle text-accent-foreground text-sm font-medium"
+            className="inline-flex shrink-0 items-center justify-center size-7 rounded-full bg-accent-subtle text-accent-foreground font-mono text-xs font-medium"
           >
             {index + 1}
           </span>

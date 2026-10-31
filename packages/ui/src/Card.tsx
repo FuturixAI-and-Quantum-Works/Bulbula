@@ -2,25 +2,30 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "./cn";
 
 /**
- * A raised surface holding related content.
+ * A flat container for one group of related content: a surface and a 1px hairline.
  *
- * Hairline-first: a card is a surface plus a 1px border, and depth is carried by
- * the surface step (a card is lighter than the canvas in light and in dark), not
- * by a shadow stacked on the border. There is no shadow variant; something that
- * must float above the page is a menu or a dialog, not a card.
+ * There is no shadow and no shadow variant. A shadow stacked on a border is two depth
+ * cues for one plane, so depth comes from the surface step alone (a card is lighter
+ * than the canvas in light and in dark). Something that has to float above the page is
+ * a menu or a dialog, not a card.
  *
- * Padding and radius are chosen so nested corners stay concentric: a `md`
- * padded card at `rounded-lg` (18px) holds a control at `rounded-md` (10px),
- * which reads as one family.
+ * Padding and radius move together so nested corners stay concentric. The roomy card
+ * (24px padding, 24px radius) is the default. The dense card (16px padding, 16px
+ * radius) is for stat tiles and list containers, where a 24px radius would eat the
+ * corners of what it holds.
  */
 
-const card = cva("bg-surface rounded-lg min-w-0 border border-border-default", {
+const card = cva("bg-surface min-w-0 border border-border-default", {
   variants: {
     padding: {
-      none: "p-0",
-      sm: "p-3",
-      md: "p-4",
-      lg: "p-6",
+      none: "p-0 rounded-xl",
+      sm: "p-3 rounded-lg",
+      /** The dense card. */
+      md: "p-4 rounded-lg",
+      /** The roomy card, and the default. */
+      lg: "p-6 rounded-xl",
+      /** The standalone message card: a page that is one thing to read and act on. */
+      xl: "p-10 rounded-2xl",
     },
     // Two surfaces, and only two: a hairline card and a sunken well. A third
     // "raised" step is how a page ends up with five competing depths.
@@ -36,6 +41,14 @@ const card = cva("bg-surface rounded-lg min-w-0 border border-border-default", {
       success: "bg-success-subtle border-success-border",
       warning: "bg-warning-subtle border-warning-border",
       danger: "bg-danger-subtle border-danger-border",
+      /** A panel of calls in progress: the surface stays, only the hairline turns teal. */
+      live: "border-live-border",
+      /**
+       * A card on the ordinary surface with only its edge in the warning colour: the one
+       * card in a set that needs action, where the others are fine. `warning` tints the
+       * whole card, which is too loud for a card that holds a list of working rows.
+       */
+      attention: "border-warning-border",
     },
     /**
      * Hover feedback for a card that is itself a link or button. Only the border
@@ -53,7 +66,7 @@ const card = cva("bg-surface rounded-lg min-w-0 border border-border-default", {
     },
   },
   defaultVariants: {
-    padding: "md",
+    padding: "lg",
     variant: "default",
     tone: "default",
     interactive: false,

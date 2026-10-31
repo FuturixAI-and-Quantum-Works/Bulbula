@@ -1,24 +1,35 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Noto_Sans_Devanagari } from "next/font/google";
+import { Figtree, Fraunces, Geist_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import { THEME_CANVAS, THEME_INIT_SCRIPT } from "../lib/theme";
 import "./globals.css";
 
-// The variable names are the ones `theme.css` reads (`--font-geist-sans`), which is
-// what lets its `--font-sans` and `--font-mono` tokens resolve. Naming them
-// `--font-sans` here instead made the `font-mono` utility fall back to the sans
+// The variable names are the ones `theme.css` reads (`--font-figtree`), which is what
+// lets its `--font-sans`, `--font-display` and `--font-mono` tokens resolve. Naming
+// them `--font-sans` here instead made the `font-mono` utility fall back to the sans
 // face without any error.
-const sans = Geist({
+const sans = Figtree({
   subsets: ["latin"],
-  variable: "--font-geist-sans",
+  variable: "--font-figtree",
   display: "swap",
 });
 
-// Geist has no Devanagari, so Hindi and Marathi text fell back to whatever the device
-// had, and rendered as empty boxes where it had none. Listed after Geist in
-// `--font-sans`, so Latin text keeps Geist and only Devanagari uses this face.
+// The display serif carries two axes the theme sets by name: optical size 9 and SOFT
+// 100 (`--font-display--font-variation-settings`). A variation setting for an axis the
+// loaded file lacks is ignored without a warning, so the axes are loaded here.
+const display = Fraunces({
+  subsets: ["latin"],
+  axes: ["opsz", "SOFT"],
+  variable: "--font-fraunces",
+  display: "swap",
+});
+
+// Neither Figtree nor Fraunces has Devanagari, so Hindi and Marathi text fell back to
+// whatever the device had, and rendered as empty boxes where it had none. Listed after
+// each in the theme's font stacks, so Latin text keeps its own face and only Devanagari
+// uses this one. No `weight`: the variable file covers 400 to 700, which is what lets
+// it match Figtree's 425 and 525.
 const devanagari = Noto_Sans_Devanagari({
   subsets: ["devanagari"],
-  weight: ["400", "500", "600"],
   variable: "--font-devanagari",
   display: "swap",
 });
@@ -51,9 +62,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // The two font classes are the entire job here. They declare `--font-sans`
-    // and `--font-mono`, which the theme's base layer reads; losing them makes
-    // `font-family: var(--font-sans)` invalid and drops the whole page to the
+    // The font classes are the entire job here. They declare the four font variables
+    // the theme's `--font-sans`, `--font-display` and `--font-mono` read; losing them
+    // makes `font-family: var(--font-sans)` invalid and drops the whole page to the
     // browser's default serif. That was a real bug once, and it was invisible
     // until someone looked at a screenshot.
     //
@@ -65,7 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // this element before React hydrates, so the server's `className` never matches.
     <html
       lang="en"
-      className={`${sans.variable} ${devanagari.variable} ${mono.variable}`}
+      className={`${sans.variable} ${display.variable} ${devanagari.variable} ${mono.variable}`}
       suppressHydrationWarning
     >
       <head>

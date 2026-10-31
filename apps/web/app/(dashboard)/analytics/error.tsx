@@ -28,6 +28,7 @@ export default function AnalyticsError({
       <PageHeader title="Analytics" />
       <Card padding="none">
         <EmptyState
+          compact
           variant="error"
           icon={<Icon icon={AlertCircleIcon} size="display" />}
           title="Analytics could not load"

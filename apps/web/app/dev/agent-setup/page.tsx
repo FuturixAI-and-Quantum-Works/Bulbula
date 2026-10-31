@@ -1,5 +1,6 @@
-import { PageBody, PageHeader } from "@voxai/ui";
+import { PageBody } from "@voxai/ui";
 import { AgentSetup } from "../../../components/agent-setup/AgentSetup";
+import { SETUP_STEPS } from "../../../components/agent-setup/setup-state";
 
 /**
  * Development only: the agent setup flow with sample data, so its steps can be
@@ -13,14 +14,9 @@ export default async function AgentSetupPreviewPage({
   readonly searchParams: Promise<{ readonly step?: string }>;
 }) {
   const { step } = await searchParams;
-  const initialStep = Math.min(Math.max(Number(step ?? "0") || 0, 0), 3);
+  const initialStep = Math.min(Math.max(Number(step ?? "0") || 0, 0), SETUP_STEPS.length - 1);
   return (
     <PageBody>
-      <PageHeader
-        eyebrow="Development only"
-        title="Set up your agent"
-        description="Four short steps. You can change everything afterwards."
-      />
       <AgentSetup
         connectedProviders={["sarvam", "vobiz", "twilio", "exa", "cal-com"]}
         numbers={[
@@ -29,6 +25,7 @@ export default async function AgentSetupPreviewPage({
             e164: "+918065354620",
             label: "Main line",
             inboundAgentId: null,
+            inboundAgentName: null,
           },
         ]}
         mcpServers={[

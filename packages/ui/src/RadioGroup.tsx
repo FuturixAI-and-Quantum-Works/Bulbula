@@ -29,7 +29,7 @@ const fieldset = "border-0 m-0 p-0 min-w-0 flex flex-col gap-2";
  * A legend is not a flex item of its fieldset, so its spacing has to come from
  * its own margin rather than the fieldset's gap.
  */
-const legendClass = "p-0 mb-1 text-foreground text-sm font-medium leading-snug";
+const legendClass = "p-0 mb-1 text-muted-foreground text-body-dense font-medium";
 
 /**
  * Like `Checkbox`, the input paints itself. The inner dot is a scaled
@@ -37,21 +37,23 @@ const legendClass = "p-0 mb-1 text-foreground text-sm font-medium leading-snug";
  * full size on selection.
  */
 const dot = [
-  "appearance-none m-0 mt-1 shrink-0 aspect-square size-5 relative inline-block",
+  "appearance-none m-0 mt-0.5 shrink-0 aspect-square size-4.5 relative inline-block",
   // Circular, which is the only reliable way a user tells a radio from a checkbox
-  // before reading anything.
-  "rounded-full border border-border-strong",
-  "checked:border-accent-solid not-disabled:hover:border-accent-border disabled:border-border-default",
-  "bg-surface checked:bg-accent-solid disabled:bg-background-sunken",
+  // before reading anything. Sized and edged like `Checkbox`, so the two sit
+  // together in one form.
+  "rounded-pill border border-border-strong",
+  "checked:border-accent-solid not-checked:not-disabled:hover:border-muted-foreground",
+  "bg-surface checked:bg-accent-solid",
+  "disabled:opacity-45",
   "[cursor:inherit]",
   "transition-[background-color,border-color] duration-instant ease-out",
   "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
   "after:content-[''] after:absolute after:top-1/2 after:left-1/2",
   "after:-translate-x-1/2 after:-translate-y-1/2",
-  "after:size-1 after:rounded-full",
+  "after:size-1.5 after:rounded-pill",
   // The inner dot, paired with the fill it sits on: white in light mode, dark ink
   // in dark mode where the fill is light.
-  "after:bg-on-accent disabled:after:bg-disabled-foreground",
+  "after:bg-on-accent",
   "after:scale-0 checked:after:scale-100",
   "after:transition-transform after:duration-fast after:ease-out",
 ].join(" ");
@@ -152,7 +154,7 @@ export function RadioGroup({
             <label
               key={option.value}
               className={cn(
-                "inline-flex items-start gap-2 min-h-touch py-2",
+                "inline-flex items-start gap-3 min-h-touch py-2",
                 isDisabled ? "cursor-not-allowed" : "cursor-pointer",
               )}
             >
@@ -180,7 +182,7 @@ export function RadioGroup({
               <span className="flex flex-col gap-1 min-w-0">
                 <span
                   className={cn(
-                    "text-base leading-normal select-none",
+                    "text-body select-none",
                     isDisabled ? "text-disabled-foreground" : "text-foreground",
                   )}
                 >

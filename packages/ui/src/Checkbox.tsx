@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "./cn";
 import { VisuallyHidden } from "./VisuallyHidden";
@@ -44,11 +44,11 @@ const box = cva(
     // Square regardless of the surrounding line height.
     "aspect-square",
     "rounded-xs border border-border-strong",
-    // Matches the fill below, so the box has no rim of a different teal.
+    // Matches the fill below, so the box has no rim of a different color.
     "checked:border-accent-solid indeterminate:border-accent-solid",
-    "not-disabled:hover:border-accent-border",
-    "disabled:border-border-default",
-    "bg-surface checked:bg-accent-solid indeterminate:bg-accent-solid disabled:bg-background-sunken",
+    "not-checked:not-indeterminate:not-disabled:hover:border-muted-foreground",
+    "bg-surface checked:bg-accent-solid indeterminate:bg-accent-solid",
+    "disabled:opacity-45",
     // The glyph inherits this, so one declaration colors both states. Paired with
     // the fill above: `on-accent` is white in light mode and dark ink in dark mode,
     // where the fill is light.
@@ -59,7 +59,7 @@ const box = cva(
     "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
     // Centers the box on the first line of the label rather than on the whole
     // block, so a wrapping label still lines up.
-    "mt-1",
+    "mt-0.5",
     // The glyph. Hidden until checked by opacity rather than display, so it can
     // fade instead of appearing instantly.
     "after:content-[''] after:absolute after:inset-0",
@@ -74,12 +74,12 @@ const box = cva(
     variants: {
       size: {
         sm: "size-4",
-        md: "size-5",
+        md: "size-4.5",
         lg: "size-6",
       },
       invalid: {
         // Thicker as well as red so the state is not carried by hue alone.
-        true: "border-2 border-danger-border",
+        true: "border-2 border-danger",
         false: "",
       },
     },
@@ -90,9 +90,9 @@ const box = cva(
 const labelText = cva("select-none", {
   variants: {
     size: {
-      sm: "text-sm",
-      md: "text-base",
-      lg: "text-base",
+      sm: "text-body-dense",
+      md: "text-body",
+      lg: "text-body",
     },
     disabled: {
       true: "text-disabled-foreground",
@@ -121,6 +121,11 @@ export type CheckboxProps = Omit<
   /** The visible text beside the box, and the control's accessible name. */
   label: React.ReactNode;
   /**
+   * A line of explanation under the label, for a choice whose consequence the label
+   * cannot carry. Wired to the input as its description, so it is read after the name.
+   */
+  description?: React.ReactNode;
+  /**
    * Keeps the label as the accessible name but removes it from view, for a
    * checkbox in a table row where the column header supplies the visible
    * context. The name is still announced.
@@ -143,6 +148,7 @@ export type CheckboxProps = Omit<
 
 export function Checkbox({
   label,
+  description,
   labelHidden = false,
   size,
   indeterminate = false,
@@ -153,6 +159,12 @@ export function Checkbox({
   ...rest
 }: CheckboxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const labelId = useId();
+  const descriptionId = useId();
+  // The description sits inside the `<label>` so a click on it toggles the box, and a
+  // label's whole content becomes the accessible name. Naming the input from the label
+  // text alone keeps the description out of the name, where it would be read twice.
+  const namesFromLabelText = description !== undefined && !labelHidden;
 
   // `indeterminate` exists only as a DOM property, so React cannot set it from
   // JSX and it has to be written after every render that changes it.
@@ -177,7 +189,7 @@ export function Checkbox({
         //
         // Top-aligned rather than centered: a label that wraps to two lines should
         // keep the box beside its first line, not floating in the middle.
-        "inline-flex items-start gap-2 min-h-touch py-2",
+        "inline-flex items-start gap-3 min-h-touch py-2",
         disabled ? "cursor-not-allowed" : "cursor-pointer",
         rowClassName,
       )}
@@ -188,14 +200,34 @@ export function Checkbox({
         type="checkbox"
         disabled={disabled}
         aria-invalid={invalid || undefined}
+        aria-labelledby={namesFromLabelText ? labelId : rest["aria-labelledby"]}
+        aria-describedby={
+          description === undefined
+            ? rest["aria-describedby"]
+            : [rest["aria-describedby"], descriptionId].filter(Boolean).join(" ")
+        }
         style={glyphStyle}
         className={cn(box({ size, invalid }), className)}
       />
-      {labelHidden ? (
-        <VisuallyHidden>{label}</VisuallyHidden>
-      ) : (
-        <span className={labelText({ size, disabled })}>{label}</span>
-      )}
+      <span className="flex min-w-0 flex-col">
+        {labelHidden ? (
+          <VisuallyHidden>{label}</VisuallyHidden>
+        ) : (
+          <span id={labelId} className={labelText({ size, disabled })}>
+            {label}
+          </span>
+        )}
+        {description === undefined ? null : (
+          <span
+            id={descriptionId}
+            // Muted even when the box is disabled: a disabled description is still
+            // the explanation of why, and greying it would hide that too.
+            className="text-body-dense text-muted-foreground"
+          >
+            {description}
+          </span>
+        )}
+      </span>
     </label>
   );
 }

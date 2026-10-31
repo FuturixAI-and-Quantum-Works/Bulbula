@@ -6,10 +6,15 @@ import { VisuallyHidden } from "./VisuallyHidden";
  *
  * The one place in the design system that renders `<table>` and its parts. A
  * campaign's contacts, a workspace's numbers, and a knowledge base's sources are all
- * genuinely tabular — a row means one record and a column means one field of it — and
+ * genuinely tabular (a row means one record and a column means one field of it), and
  * a list of `<div>`s carrying `role="row"` gives a screen reader user none of what a
  * real table does: no row and column counts announced on entry, no "column 3 of 5"
  * as they move, and no way to navigate by cell.
+ *
+ * The container is a flat hairline box with a 24px radius and no shadow. The header
+ * row sits on the sunken surface in small uppercase type, rows are at least 52px
+ * tall and divided by a faint rule, and a row's state (hover, selected, live) is a
+ * tint of the whole row.
  *
  * ## Why the parts share this file
  *
@@ -22,7 +27,7 @@ import { VisuallyHidden } from "./VisuallyHidden";
  *
  * The scroll container is inside this primitive rather than left to the page. A
  * five-column table cannot fit 390px, and the alternative to scrolling it here is a
- * horizontal scrollbar on the whole document — which reads as a page bug rather than
+ * horizontal scrollbar on the whole document, which reads as a page bug rather than
  * a table that is wider than the phone. `AGENTS.md` §3a is the general form of this:
  * do not leave overflow to the page.
  *
@@ -36,8 +41,8 @@ export type TableProps = {
    * visible `<caption>` only when `captionVisible` is set.
    *
    * Required because a table announced with no name leaves a screen reader user
-   * counting columns to work out what they are reading. Two tables on one page — a
-   * campaign's contacts and its numbers — are indistinguishable without it.
+   * counting columns to work out what they are reading. Two tables on one page, such
+   * as a campaign's contacts and its numbers, are indistinguishable without it.
    */
   caption: string;
   /** Shows the caption above the table rather than only announcing it. */
@@ -82,9 +87,15 @@ export function Table({
 }: TableProps) {
   return (
     <div
-      // Scrolls the table rather than the document. See the note above.
+      // Scrolls the table rather than the document. See the note above. The box owns
+      // the hairline and the radius, and `overflow-x-auto` clips the header's
+      // sunken fill to the rounded corners. `relative` so a visually hidden label in a
+      // far column ("Actions") is contained here: an absolutely positioned element with no
+      // positioned ancestor escapes every `overflow` clip and widens the whole document,
+      // which put a horizontal scrollbar on the Agents, Calls and Numbers pages on a phone.
       className={cn(
-        "w-full min-w-0 overflow-x-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        "relative w-full min-w-0 overflow-x-auto rounded-xl border border-border-default bg-surface",
+        "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         stickyHeader && "overflow-y-auto",
         stickyHeader && stickyHeight === "panel" && "max-h-panel-scroll",
         stickyHeader && stickyHeight === "viewport" && "max-h-table-viewport",
@@ -111,7 +122,7 @@ export function Table({
           className={cn(
             "text-start",
             captionVisible
-              ? "pb-2 text-sm font-medium text-muted-foreground"
+              ? "px-4 py-3 text-sm font-medium text-muted-foreground"
               : // The same treatment `VisuallyHidden` applies. Inlined rather than
                 // composed, because `<caption>` must be the table's first child and
                 // wrapping it in another element moves it out of that position.
@@ -157,11 +168,15 @@ export type TableRowProps = {
    */
   interactive?: boolean;
   /**
-   * Marks a row that needs attention: a tinted ground and a bar on its leading
-   * edge. The tint alone would be colour as the only channel, so the row's own
-   * content must still say what is wrong.
+   * Marks a row that needs attention. `warning` tints it amber, for a row that
+   * needs a fix. `live` tints it teal, for a call in progress; it holds its tint
+   * on hover because the row is already the loudest thing on the page. The tint
+   * alone would be colour as the only channel, so the row's own content must
+   * still say what is going on.
    */
-  tone?: "default" | "warning";
+  tone?: "default" | "warning" | "live";
+  /** The row the user has chosen, such as the call open in a side panel. */
+  selected?: boolean;
   className?: string;
 };
 
@@ -169,20 +184,28 @@ export function TableRow({
   children,
   interactive = false,
   tone = "default",
+  selected = false,
   className,
 }: TableRowProps) {
   return (
     <tr
       data-tone={tone === "default" ? undefined : tone}
+      data-selected={selected || undefined}
       className={cn(
         // A rule between rows rather than around them, and dropped on the last row so
         // the table does not end in a line that reads as a cut-off row.
         "border-b border-b-border-subtle last:border-b-0",
-        // The bar is a border on the first cell, since a border on `<tr>` does not
-        // draw in a collapsed-border table.
-        tone === "warning" &&
-          "bg-warning-subtle [&>:first-child]:border-s-3 [&>:first-child]:border-s-warning [&>:first-child]:ps-3.25",
-        interactive && "transition-colors duration-instant ease-out hover:bg-surface-hover",
+        // A floor rather than a fixed height: table rows grow to fit their content.
+        "h-13 group-data-[density=compact]/table:h-10",
+        selected && "bg-surface-selected",
+        tone === "warning" && "bg-warning-subtle",
+        tone === "live" && "bg-live-subtle",
+        // `relative` so a link in one cell can stretch over the whole row (`TextLink`'s
+        // `stretched` layer) and the row, not the page, is what it covers.
+        interactive && "relative transition-colors duration-instant ease-out",
+        // A selected row keeps its tint and a live row keeps its own, so hover only
+        // lifts a row that has no state of its own to show.
+        interactive && tone !== "live" && !selected && "hover:bg-surface-hover",
         className,
       )}
     >
@@ -226,11 +249,11 @@ export function TableHeaderCell({
       // governs, and guesses wrong on any table that is not perfectly rectangular.
       scope={scope}
       className={cn(
-        "py-2 px-3 first:ps-4 last:pe-4",
-        "border-b border-b-border-default bg-surface",
+        "h-10 py-2 px-3 first:ps-4 last:pe-4",
+        "border-b border-b-border-subtle bg-background-sunken",
         // Opaque, so rows scrolling underneath do not show through the pinned header.
         "group-data-[sticky-header]/table:sticky group-data-[sticky-header]/table:top-0 group-data-[sticky-header]/table:z-10",
-        "text-xs font-semibold text-muted-foreground",
+        "text-xs font-medium uppercase tracking-wider text-subtle-foreground",
         // Column headers do not wrap: a two-line header makes the whole header row
         // taller and the table's rhythm inconsistent between pages.
         "whitespace-nowrap align-middle",
@@ -260,9 +283,9 @@ export type TableCellProps = {
    * Tabular figures, for a column of numbers.
    *
    * A prop rather than something the caller adds, because a feature file writing
-   * `tabular-nums` onto a cell is restyling a primitive — the case AGENTS.md §2
+   * `tabular-nums` onto a cell is restyling a primitive, the case AGENTS.md §2
    * names as a missing variant. It belongs here: proportional digits are not the
-   * same width, so a column of costs or durations comes out ragged and two rows
+   * same width, so a column of durations comes out ragged and two rows
    * cannot be compared digit against digit, which is the entire reason the column
    * is a column.
    */

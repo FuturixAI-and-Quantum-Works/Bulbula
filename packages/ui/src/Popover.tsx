@@ -67,7 +67,7 @@ export function Popover({
             // inside a drawer must not render behind it.
             "z-600",
             "w-popover max-w-(--radix-popover-content-available-width)",
-            "bg-surface-raised text-foreground rounded-lg border border-border-default shadow-lg p-4",
+            "bg-surface-raised text-foreground rounded-md border border-border-default shadow-md p-4",
             "font-sans text-sm text-pretty",
             "outline-none",
             // Grows from the edge nearest the trigger, so the motion points back at the

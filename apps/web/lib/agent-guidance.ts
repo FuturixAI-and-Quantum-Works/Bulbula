@@ -340,6 +340,10 @@ export const CONVERSATION_GUIDANCE = {
     label: "Still-there message",
     hint: "What the agent says when it checks whether a silent caller is still on the line.",
   },
+  recordCalls: {
+    label: "Record outbound calls",
+    hint: "Asks the carrier to record the calls this agent places, and keeps the audio with the transcript. Inbound calls are not recorded. A call nobody can listen back to cannot be debugged. Recording law varies by country and some require every party's consent, which is yours to obtain. Tell callers in the greeting.",
+  },
 } as const satisfies Record<string, FieldGuidance>;
 
 // ------------------------------------------------------------------ telephony

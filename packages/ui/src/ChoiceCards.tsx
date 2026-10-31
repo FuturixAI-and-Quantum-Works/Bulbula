@@ -7,13 +7,13 @@ import { VisuallyHidden } from "./VisuallyHidden";
 
 /**
  * A set of mutually exclusive choices, each drawn as a card with an icon, a title
- * and a line of detail: a starting template, a plan, a kind of thing to create.
+ * and a line of detail: a starting template, a kind of thing to create.
  *
  * Built on native radios sharing a `name`, like `RadioGroup`, so arrow keys move
  * between cards and Tab leaves the group without any key handling here. The radio
  * itself is visually hidden and the whole card is its label, so the hit area is the
- * card. Selection shows as an accent border and a tinted fill, never color alone: a
- * check mark appears on the chosen card.
+ * card. Selection shows as a charcoal border and a grey fill, never color alone: a
+ * dot fills the mark on the chosen card.
  */
 
 export type ChoiceCardOption = {
@@ -38,9 +38,9 @@ export type ChoiceCardsProps = {
   hint?: React.ReactNode;
   /**
    * `grid` lays the cards out up to three across, icon above the title. `list` is
-   * the ElevenLabs template browser's card: two across at most, the icon inline
-   * before the title, the description clamped to two lines and the tags below, for
-   * a column beside a preview of the chosen option.
+   * the compact card: two across at most, the icon inline before the title, the
+   * description clamped to two lines and the tags below, for a column beside a
+   * preview of the chosen option.
    */
   layout?: "grid" | "list";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
@@ -59,11 +59,11 @@ const card = [
 ].join(" ");
 
 const mark = [
-  "absolute top-3 end-3 size-5 rounded-full border border-border-strong bg-surface",
+  "absolute top-3 end-3 size-4.5 rounded-pill border border-border-strong bg-surface",
   "flex items-center justify-center",
   "transition-[background-color,border-color] duration-fast ease-out",
   "group-has-[:checked]:border-accent-solid group-has-[:checked]:bg-accent-solid",
-  "after:content-[''] after:size-1 after:rounded-full after:bg-on-accent",
+  "after:content-[''] after:size-1.5 after:rounded-pill after:bg-on-accent",
   "after:scale-0 group-has-[:checked]:after:scale-100",
   "after:transition-transform after:duration-fast after:ease-out",
 ].join(" ");
@@ -91,7 +91,7 @@ export function ChoiceCards({
       {labelHidden ? (
         <VisuallyHidden as="legend">{label}</VisuallyHidden>
       ) : (
-        <legend className="p-0 mb-1 text-foreground text-sm font-medium leading-snug">
+        <legend className="p-0 mb-1 text-muted-foreground text-body-dense font-medium">
           {label}
         </legend>
       )}
@@ -119,13 +119,11 @@ export function ChoiceCards({
             {isList ? (
               <span className="flex items-center gap-2 pe-6">
                 {option.icon === undefined ? null : (
-                  <span aria-hidden="true" className="inline-flex shrink-0 text-voice-foreground">
+                  <span aria-hidden="true" className="inline-flex shrink-0 text-accent-foreground">
                     {option.icon}
                   </span>
                 )}
-                <span className="text-base font-medium text-foreground leading-snug truncate">
-                  {option.title}
-                </span>
+                <span className="text-body-strong text-foreground truncate">{option.title}</span>
               </span>
             ) : (
               <>
@@ -134,17 +132,12 @@ export function ChoiceCards({
                     {option.icon}
                   </span>
                 )}
-                <span className="pe-6 text-base font-medium text-foreground leading-snug">
-                  {option.title}
-                </span>
+                <span className="pe-6 text-body-strong text-foreground">{option.title}</span>
               </>
             )}
             {option.description === undefined ? null : (
               <span
-                className={cn(
-                  "text-sm text-muted-foreground leading-normal",
-                  isList && "line-clamp-2",
-                )}
+                className={cn("text-body-dense text-muted-foreground", isList && "line-clamp-2")}
               >
                 {option.description}
               </span>
@@ -154,7 +147,7 @@ export function ChoiceCards({
                 {option.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex items-center h-control-xs px-2 rounded-sm border border-border-default bg-surface text-xs text-muted-foreground"
+                    className="inline-flex items-center h-control-xs px-2 rounded-xs border border-border-default bg-surface text-caption text-muted-foreground"
                   >
                     {tag}
                   </span>

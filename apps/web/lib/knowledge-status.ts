@@ -1,4 +1,5 @@
 import type { StatusTone } from "@voxai/ui";
+import { pluralize } from "./pluralize";
 
 /**
  * How ingestion states are named in the dashboard.
@@ -123,15 +124,13 @@ export const knowledgeBasePresentation = {
   },
 } as const satisfies Record<KnowledgeBaseState, KnowledgeBasePresentation>;
 
-const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
-
 /** The one plain line under a base's name: what is in it, or what went wrong. */
 export function summarizeKnowledgeBase(counts: SourceCounts, passages: number): string {
   const total = counts.ready + counts.waiting + counts.failed;
   if (total === 0) return "No sources yet";
-  if (counts.failed > 0) return `${counts.failed} of ${plural(total, "source")} failed to index`;
-  if (passages === 0) return `${plural(total, "source")} · not indexed yet`;
-  return `${plural(total, "source")} · ${plural(passages, "passage")}`;
+  if (counts.failed > 0) return `${counts.failed} of ${pluralize(total, "source")} failed to index`;
+  if (passages === 0) return `${pluralize(total, "source")} · not indexed yet`;
+  return `${pluralize(total, "source")} · ${pluralize(passages, "passage")}`;
 }
 
 /**

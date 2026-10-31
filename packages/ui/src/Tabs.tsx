@@ -65,12 +65,11 @@ export function Tabs({
       <RadixTabs.List
         aria-label={label}
         className={cn(
-          // A segmented control, after ElevenLabs' "Workflow | Preview": the tabs sit
-          // in one tinted tray and the selected one is a white tile lifted out of it.
-          // It reads as a single control with a state, where an underline reads as
-          // page structure.
-          "flex w-fit max-w-full items-stretch gap-1 p-1",
-          "rounded-md bg-neutral-subtle",
+          // A hairline under the row with a 2px underline on the selected tab, which
+          // reads as page structure: these are sections of one page, where a
+          // `SegmentedControl` is a filter.
+          "flex w-full max-w-full items-stretch gap-6",
+          "border-b border-border-default",
           // A row of tabs must scroll rather than wrap: wrapping changes the
           // header's height and pushes the panel down as the window narrows.
           "overflow-x-auto overflow-y-hidden",
@@ -83,29 +82,31 @@ export function Tabs({
             value={tab.value}
             disabled={tab.disabled ?? false}
             className={cn(
-              "inline-flex items-center gap-2 shrink-0",
-              "min-h-control-xs py-1 px-3",
-              "font-sans text-sm font-medium leading-none whitespace-nowrap",
+              "relative inline-flex items-center gap-2 shrink-0",
+              "h-control-lg p-0 bg-transparent border-0",
+              "font-sans text-button whitespace-nowrap",
               "text-muted-foreground not-data-[state=active]:hover:text-foreground",
-              "rounded-sm cursor-pointer",
-              // A hairline on every tab, transparent until selected, so the selected
-              // tile never changes size.
-              "border border-transparent bg-transparent",
-              "transition-[color,background-color,border-color] duration-instant ease-out",
-              // The focus ring is inset, because an outset ring on a tab inside the
-              // capsule is clipped by the scroll container.
+              "rounded-xs cursor-pointer",
+              "transition-[color] duration-instant ease-out",
+              // The focus ring is inset, because an outset ring on a tab is clipped by
+              // the scroll container.
               "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-              // Radix sets this on the selected tab: a white tile with a hairline, and
-              // ink text. The fill and the border carry selection, so it survives
-              // without color vision.
-              "data-[state=active]:bg-surface data-[state=active]:border-border-default data-[state=active]:text-foreground",
-              "disabled:text-disabled-foreground disabled:cursor-not-allowed disabled:bg-transparent",
+              // Radix sets this on the selected tab. The underline sits on the bottom
+              // edge rather than over the hairline, since the list scrolls and so
+              // clips anything drawn outside its own box. The underline and the ink
+              // carry selection together, so it survives without color vision.
+              "data-[state=active]:text-foreground",
+              "after:content-[''] after:absolute after:inset-x-0 after:bottom-0",
+              "after:h-0.5 after:rounded-pill after:bg-accent",
+              "after:opacity-0 data-[state=active]:after:opacity-100",
+              "after:transition-[opacity] after:duration-fast after:ease-out",
+              "disabled:text-disabled-foreground disabled:cursor-not-allowed",
             )}
           >
             {tab.icon}
             {tab.label}
             {tab.count === undefined ? null : (
-              <span className="text-subtle-foreground tabular-nums">{tab.count}</span>
+              <span className="text-caption text-subtle-foreground tabular-nums">{tab.count}</span>
             )}
           </RadixTabs.Trigger>
         ))}

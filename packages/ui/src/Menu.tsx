@@ -79,7 +79,7 @@ export function Menu({
             // the sheet that opened it is unusable.
             "z-600",
             "flex flex-col gap-1 min-w-0",
-            "bg-surface-raised rounded-lg border border-border-default shadow-lg p-1",
+            "bg-surface-raised rounded-md border border-border-default shadow-lg p-1",
             "font-sans",
             // A long workspace list has to scroll rather than grow past the
             // window. The Radix variable is the space actually available after
@@ -116,9 +116,10 @@ export function Menu({
  */
 const menuItemClass = [
   "flex items-center gap-2 w-full",
-  // The same 44px floor as every other control. A menu row is a tap target.
-  "min-h-touch py-2 px-2 rounded-md",
-  "text-start text-base font-normal leading-snug no-underline",
+  // 32px for a pointer. Fingers get the 44px floor every other control has, since a
+  // menu row is a tap target.
+  "min-h-control-sm pointer-coarse:min-h-touch py-1 px-2 rounded-sm",
+  "text-start text-base font-normal leading-5 no-underline",
   "text-foreground",
   "cursor-pointer select-none",
   "transition-[background-color,color] duration-instant ease-out",
@@ -126,6 +127,9 @@ const menuItemClass = [
   // pointer, which is why hover is not styled separately: doing both would let a
   // stray pointer highlight one row while the keyboard highlights another.
   "data-highlighted:bg-surface-hover data-highlighted:text-foreground",
+  // The chosen row of a radio group: a stronger tint and a heavier weight, so the
+  // choice does not rest on the tint alone.
+  "data-[state=checked]:bg-surface-selected data-[state=checked]:font-medium",
   // Radix manages focus itself and moves it item to item, so the ring is
   // suppressed in favour of the highlight. This is the rare case where that is
   // correct: the highlight is always visible and always on the focused item.
@@ -136,7 +140,7 @@ const menuItemClass = [
 export type MenuItemProps = {
   children: React.ReactNode;
   /**
-   * The action. Omit it and pass `as`/`href` instead for a row that navigates —
+   * The action. Omit it and pass `as`/`href` instead for a row that navigates:
    * a menu row that goes somewhere should be a real link so it can be
    * middle-clicked and copied.
    */
@@ -304,7 +308,7 @@ export function MenuLabel({ children, className }: MenuLabelProps) {
     <RadixMenu.Label
       className={cn(
         "px-2 pt-2 pb-1",
-        "text-2xs font-semibold uppercase tracking-wider text-subtle-foreground",
+        "text-xs font-medium uppercase tracking-wider text-subtle-foreground",
         className,
       )}
     >

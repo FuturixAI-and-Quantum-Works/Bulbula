@@ -2,6 +2,7 @@ import {
   appError,
   audioProfileFor,
   err,
+  fillVariables,
   isTerminalStatus,
   ok,
   type engineCallRequestSchema,
@@ -21,7 +22,6 @@ import {
   type TelephonyAdapter,
 } from "@voxai/providers";
 import { prepareGreeting } from "../conversation/greeting-audio.js";
-import { fillVariables } from "../conversation/prompt.js";
 import { providersForCall } from "../conversation/providers.js";
 import type { Env } from "../env.js";
 import { log, logError, redactUrl } from "../log.js";

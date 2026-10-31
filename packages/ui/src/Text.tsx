@@ -21,16 +21,23 @@ const text = cva(
   {
     variants: {
       // Each `text-*` step carries its own line height from the theme, so the
-      // inverse relationship between size and leading comes for free: 11px
-      // caption text stays at 1.45 while 16px body text relaxes to 1.6.
+      // inverse relationship between size and leading comes for free: 12px
+      // caption text sits on 16px while 16px body text relaxes to 24px.
       size: {
         xxs: "text-2xs",
         xs: "text-xs",
         sm: "text-sm",
         md: "text-base",
         lg: "text-lg",
-        /** A headline figure: 32px, tight leading and tracking. For a number, not prose. */
-        figure: "text-3xl tracking-tight",
+        /** A headline figure: the display serif at 40px with lining figures. For a number, not prose. */
+        figure: "font-display text-stat",
+        /** A phone number, duration or id in a row: 13px on 20px. The default size for `mono`. */
+        data: "text-mono-data",
+        /**
+         * Devanagari body text: 14px on a 24px line, because the headline stroke and
+         * matras clip on the Latin 22px line. The default size when `lang` is Hindi.
+         */
+        hindi: "text-body-hi",
       },
       weight: {
         regular: "font-normal",
@@ -42,7 +49,14 @@ const text = cva(
         muted: "text-muted-foreground",
         subtle: "text-subtle-foreground",
         accent: "text-accent-foreground",
+        /** A line the agent will speak: a greeting, a sample. Saffron means voice. */
+        voice: "text-voice-foreground",
         success: "text-success-foreground",
+        /**
+         * A call in progress, such as its running time: the teal that `Status` and a live
+         * row share.
+         */
+        live: "text-live-foreground",
         warning: "text-warning-foreground",
         danger: "text-danger-foreground",
         /**
@@ -54,6 +68,8 @@ const text = cva(
         onAccent: "text-on-accent",
         /** Inherit from the parent, for text inside an already-colored surface. */
         inherit: "text-inherit",
+        /** Secondary text on the inverted surface, such as the save bar's list of what changed. */
+        onInverseMuted: "text-foreground-inverse/75",
       },
       /**
        * Long-form reading. Caps the measure so lines stay scannable.
@@ -67,7 +83,7 @@ const text = cva(
         false: "",
       },
       /**
-       * IDs, phone numbers, costs, durations, and code. Tabular figures matter
+       * IDs, phone numbers, durations, and code. Tabular figures matter
        * here: proportional digits make a column of numbers ragged and make a
        * live timer visibly jitter as it counts.
        */
@@ -82,7 +98,7 @@ const text = cva(
       },
       /** Uppercase eyebrow label above a section heading. */
       eyebrow: {
-        true: "uppercase tracking-wider font-semibold",
+        true: "uppercase tracking-wider font-medium",
         false: "",
       },
       /**
@@ -96,7 +112,6 @@ const text = cva(
       },
     },
     defaultVariants: {
-      size: "md",
       weight: "regular",
       tone: "default",
       prose: false,
@@ -148,13 +163,16 @@ export function Text({
   clamp,
   className,
   children,
+  lang,
   ...rest
 }: TextProps) {
+  const defaultSize: TextSize = lang?.startsWith("hi") ? "hindi" : mono ? "data" : "md";
   return (
     <Element
       {...rest}
+      lang={lang}
       className={cn(
-        text({ size, weight, tone, prose, mono, tabular, eyebrow, truncate }),
+        text({ size: size ?? defaultSize, weight, tone, prose, mono, tabular, eyebrow, truncate }),
         clamp === undefined ? undefined : clampClass[clamp],
         className,
       )}

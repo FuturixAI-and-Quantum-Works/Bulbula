@@ -4,7 +4,7 @@ import type { FieldErrors, FormActionResult } from "../../lib/action-result";
 import type { AgentDetail } from "../../lib/agent-queries";
 
 /**
- * The shape the builder edits, and the props every tab takes.
+ * The shape the builder edits, and the props every section takes.
  *
  * The draft is one object rather than a field per `useState`, for two reasons. It
  * makes "has anything changed" a single comparison against the snapshot the page
@@ -30,7 +30,7 @@ export type AgentDraft = {
  * The draft the builder opens with: the live version, or the defaults for an agent
  * that has never been saved.
  *
- * The defaults leave the voice id empty, so a first save fails on the Voice tab
+ * The defaults leave the voice id empty, so a first save fails on the Voice card
  * until one is chosen. That is deliberate: inventing a voice would make a draft
  * callable with a voice nobody picked.
  */
@@ -45,7 +45,7 @@ export function draftFromAgent(agent: AgentDetail): AgentDraft {
 }
 
 /**
- * The props each tab receives for its own slice of the config.
+ * The props each section receives for its own slice of the config.
  *
  * `onChange` takes a patch rather than a whole section, so a control writes the one
  * field it owns and cannot accidentally drop a sibling it never rendered. The
@@ -53,7 +53,7 @@ export function draftFromAgent(agent: AgentDetail): AgentDraft {
  *
  * `errorFor` is bound to the section's path by the builder, so a tab asks for
  * `endpointingMs` and gets the error the server reported at
- * `config.transcriber.endpointingMs`. Without that binding every tab would have to
+ * `config.transcriber.endpointingMs`. Without that binding every section would have to
  * know its own prefix, and a typo in one would silently show no errors at all.
  */
 export type SectionProps<TSection> = {
@@ -152,15 +152,20 @@ export function changedPaths(initial: AgentDraft, current: AgentDraft): string[]
 // ------------------------------------------------------------------ sections
 
 /**
- * The builder's sections, grouped by what someone wants to change rather than by the
- * services behind it: what the agent is and says, how it behaves, how it sounds (with
- * the speech and model providers under advanced settings), what it can do, and its
- * phone line.
+ * The builder's sections, in the order they run down the page and the rail: who the agent
+ * is and what it says, how it sounds, how it behaves, what it can do and its phone line.
+ *
+ * The rail names nine of them. The page has a few more cards than that (the greeting sits
+ * with Basics, and the three providers with Voice), so a card that has no rail item of
+ * its own belongs to the one it sits under; see `SECTION_FOR_CARD`.
  */
 export const SECTION_IDS = [
-  "essentials",
-  "behaviour",
+  "basics",
+  "prompt",
   "voice",
+  "transcriber",
+  "model",
+  "conversation",
   "tools",
   "phone",
   "history",
@@ -174,29 +179,79 @@ export function toSectionId(value: string): SectionId | undefined {
 }
 
 /**
+ * The rail item a card on the page belongs to, for marking the current one as the page
+ * scrolls and for a link to a card that has no item of its own, such as `#greeting`.
+ */
+export const SECTION_FOR_CARD = {
+  basics: "basics",
+  greeting: "basics",
+  prompt: "prompt",
+  providers: "voice",
+  voice: "voice",
+  transcriber: "transcriber",
+  model: "model",
+  conversation: "conversation",
+  tools: "tools",
+  phone: "phone",
+  history: "history",
+} as const satisfies Record<string, SectionId>;
+
+export type CardId = keyof typeof SECTION_FOR_CARD;
+
+/** The cards in the order they run down the page. */
+export const CARD_IDS = [
+  "basics",
+  "greeting",
+  "prompt",
+  "providers",
+  "voice",
+  "transcriber",
+  "model",
+  "conversation",
+  "tools",
+  "phone",
+  "history",
+] as const satisfies readonly CardId[];
+
+/**
  * Which section a dotted path belongs to. The first match wins, so the more specific
  * prefix is listed before the one it sits inside: the prompt suffix is stored under
- * `config.llm` and belongs on Behaviour, not with the model.
+ * `config.llm` and belongs on Prompt, not with the model, and the provider and model
+ * choices live in the Providers card at the top of Voice.
  *
- * The essentials map to Essentials, where a new agent is set up, even when another tab
- * also shows them: the voice and the greeting sit inside the Voice and Conversation
- * configs, and an error on either belongs where most people will look for it first.
+ * The voice itself is chosen under Voice, and its gender is set under Basics, where the
+ * agent's identity is. The greeting is spoken in the agent's language, so it sits under
+ * Basics too.
  */
 export const SECTION_FOR_PREFIX = [
-  { prefix: "name", section: "essentials" },
-  { prefix: "description", section: "essentials" },
-  { prefix: "systemPrompt", section: "essentials" },
-  { prefix: "config.primaryLanguage", section: "essentials" },
-  { prefix: "config.synthesizer.voiceId", section: "essentials" },
-  { prefix: "config.synthesizer.voiceName", section: "essentials" },
-  { prefix: "config.synthesizer.voiceGender", section: "essentials" },
-  { prefix: "config.conversation.welcomeMessage", section: "essentials" },
-  { prefix: "config.conversation.transfer", section: "tools" },
-  { prefix: "config.llm.systemPromptSuffix", section: "behaviour" },
-  { prefix: "config.llm", section: "voice" },
+  { prefix: "name", section: "basics" },
+  { prefix: "description", section: "basics" },
+  { prefix: "systemPrompt", section: "prompt" },
+  { prefix: "config.primaryLanguage", section: "basics" },
+  { prefix: "config.additionalLanguages", section: "basics" },
+  { prefix: "config.synthesizer.voiceId", section: "voice" },
+  { prefix: "config.synthesizer.voiceName", section: "voice" },
+  { prefix: "config.synthesizer.voiceGender", section: "basics" },
+  { prefix: "config.conversation.welcomeMessage", section: "basics" },
+  { prefix: "config.conversation.transfer", section: "phone" },
+  { prefix: "config.conversation.maxDurationSec", section: "phone" },
+  { prefix: "config.conversation.hangupAfterSilenceSec", section: "phone" },
+  { prefix: "config.conversation.recordCalls", section: "phone" },
+  { prefix: "config.conversation.dtmfEnabled", section: "phone" },
+  { prefix: "config.conversation.autoReschedule", section: "phone" },
+  { prefix: "config.conversation.voicemailDetection", section: "phone" },
+  { prefix: "config.conversation.voicemailDetectionWindowSec", section: "phone" },
+  { prefix: "config.conversation.voicemailCheckIntervalSec", section: "phone" },
+  { prefix: "config.conversation.voicemailMinWords", section: "phone" },
+  { prefix: "config.llm.systemPromptSuffix", section: "prompt" },
+  { prefix: "config.llm.provider", section: "voice" },
+  { prefix: "config.llm.model", section: "voice" },
+  { prefix: "config.llm", section: "model" },
   { prefix: "config.synthesizer", section: "voice" },
-  { prefix: "config.transcriber", section: "voice" },
-  { prefix: "config.conversation", section: "behaviour" },
+  { prefix: "config.transcriber.provider", section: "voice" },
+  { prefix: "config.transcriber.model", section: "voice" },
+  { prefix: "config.transcriber", section: "transcriber" },
+  { prefix: "config.conversation", section: "conversation" },
   { prefix: "config.toolIds", section: "tools" },
   { prefix: "config.knowledgeBaseIds", section: "tools" },
   { prefix: "config.webSearch", section: "tools" },
@@ -205,29 +260,38 @@ export const SECTION_FOR_PREFIX = [
   { prefix: "config.calendar", section: "tools" },
   { prefix: "config.telephonyProvider", section: "phone" },
   { prefix: "config.guardrails", section: "phone" },
-  { prefix: "config.additionalLanguages", section: "phone" },
 ] as const satisfies readonly { prefix: string; section: SectionId }[];
 
 /**
- * Whether a path is one of the provider settings hidden until advanced settings are
- * on, so a refused save on one of them can turn them on and show it.
+ * Whether a path is one of the settings hidden until advanced settings are on, so a
+ * refused save on one of them can turn them on and show it. Voicemail is advanced too: it
+ * only matters to outbound campaigns.
  */
 export function isAdvancedPath(path: string): boolean {
+  // The provider and model of each service are in the Providers card, which is always
+  // shown. Only the tuning under them is hidden.
+  const isProviderChoice = /^config\.(llm|transcriber|synthesizer)\.(provider|model)$/.test(path);
   return (
-    (path.startsWith("config.llm") && !path.startsWith("config.llm.systemPromptSuffix")) ||
-    path.startsWith("config.transcriber") ||
-    path === "config.synthesizer.provider" ||
-    path === "config.synthesizer.model" ||
-    (path.startsWith("config.conversation.") &&
-      !path.startsWith("config.conversation.welcomeMessage") &&
-      !path.startsWith("config.conversation.transfer"))
+    (isUnder(path, "config.llm") &&
+      !isUnder(path, "config.llm.systemPromptSuffix") &&
+      !isProviderChoice) ||
+    (isUnder(path, "config.transcriber") && !isProviderChoice) ||
+    // Whole segments, so `welcomeMessageDelayMs` is not mistaken for the greeting.
+    (isUnder(path, "config.conversation") &&
+      path !== "config.conversation" &&
+      !isUnder(path, "config.conversation.welcomeMessage") &&
+      !isUnder(path, "config.conversation.transfer") &&
+      !isUnder(path, "config.conversation.recordCalls"))
   );
 }
 
+/** Whether a path is the prefix itself or inside it, by whole segments. */
+function isUnder(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}.`);
+}
+
 export function sectionForPath(path: string): SectionId | undefined {
-  return SECTION_FOR_PREFIX.find(
-    (entry) => path === entry.prefix || path.startsWith(`${entry.prefix}.`),
-  )?.section;
+  return SECTION_FOR_PREFIX.find((entry) => isUnder(path, entry.prefix))?.section;
 }
 
 /** Counts paths per section. */
@@ -240,6 +304,70 @@ export function countBySection(paths: Iterable<string>): Map<SectionId, number> 
     }
   }
   return counts;
+}
+
+// --------------------------------------------------------------------- cards
+
+/** The cards in page order, with the name each goes by in the save bar and the error list. */
+export const CARD_LABELS = {
+  basics: "Basics",
+  greeting: "Greeting",
+  prompt: "Prompt",
+  providers: "Providers",
+  voice: "Voice",
+  transcriber: "Transcriber",
+  model: "Model",
+  conversation: "Conversation",
+  tools: "Tools and apps",
+  phone: "Phone",
+  history: "History",
+} as const satisfies Record<CardId, string>;
+
+/**
+ * The card a path is edited in. More exact than `sectionForPath`, which answers for the
+ * rail: the greeting and the three providers have a card each but share a rail item with
+ * the card above them.
+ */
+export function cardForPath(path: string): CardId | undefined {
+  if (path === "config.conversation.welcomeMessage") return "greeting";
+  if (/^config\.(llm|transcriber|synthesizer)\.(provider|model)$/.test(path)) return "providers";
+  return sectionForPath(path);
+}
+
+/** The cards that hold at least one of these paths, in the order they run down the page. */
+export function cardsForPaths(paths: Iterable<string>): CardId[] {
+  const found = new Set<CardId>();
+  for (const path of paths) {
+    const card = cardForPath(path);
+    if (card !== undefined) found.add(card);
+  }
+  return CARD_IDS.filter((card) => found.has(card));
+}
+
+/** Names a few fields that the generic spelling of their key would get wrong. */
+const FIELD_LABELS = new Map<string, string>([
+  ["systemPrompt", "System prompt"],
+  ["config.primaryLanguage", "Language"],
+  ["config.additionalLanguages", "Other languages"],
+  ["config.synthesizer.voiceId", "Voice"],
+  ["config.mcpServerIds", "Apps"],
+  ["config.toolIds", "Tools"],
+  ["config.knowledgeBaseIds", "Knowledge bases"],
+  ["config.llm.systemPromptSuffix", "Prompt suffix"],
+  ["config.conversation.transfer.destination", "Transfer number"],
+  ["config.calendar.eventTypeId", "Event type"],
+]);
+
+/**
+ * A path as a field name for the error list: "Transfer number", not
+ * `config.conversation.transfer.destination`.
+ */
+export function fieldLabel(path: string): string {
+  const known = FIELD_LABELS.get(path);
+  if (known !== undefined) return known;
+  const key = path.split(".").pop() ?? path;
+  const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 // -------------------------------------------------------------------- saving
@@ -295,12 +423,8 @@ export function standingErrors(failure: SaveFailure | null, draft: AgentDraft): 
 
 /** What the builder does with a save's result. */
 export type SaveOutcome =
-  /** Refused with field errors; `section` holds the first of them, when it maps to one. */
-  | {
-      readonly kind: "invalid";
-      readonly failure: SaveFailure;
-      readonly section: SectionId | undefined;
-    }
+  /** Refused with field errors. */
+  | { readonly kind: "invalid"; readonly failure: SaveFailure }
   /** Refused with only a message, such as an archived agent. */
   | { readonly kind: "error"; readonly failure: SaveFailure }
   /** Saved; `nextDraft` is both the new baseline and the draft to keep editing. */
@@ -311,18 +435,9 @@ export function interpretSaveResult(
   draft: AgentDraft,
 ): SaveOutcome {
   if (result.status === "invalid") {
-    /*
-      Move to the section holding the first error.
-
-      A user who presses Save and sees a message about a field in a section they are
-      not looking at has to hunt for it. The marks on the rail say where the rest
-      are.
-    */
-    const firstPath = Object.keys(result.fieldErrors)[0];
     return {
       kind: "invalid",
       failure: { draft, message: result.message, fieldErrors: result.fieldErrors },
-      section: firstPath === undefined ? undefined : sectionForPath(firstPath),
     };
   }
 

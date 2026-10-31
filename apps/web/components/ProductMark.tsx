@@ -1,46 +1,31 @@
 import Link from "next/link";
-import { AudioWave01Icon } from "@hugeicons/core-free-icons";
-import { Icon, Row, Text, TextLink } from "@voxai/ui";
+import { Logo, TextLink } from "@voxai/ui";
 
 /**
- * The product's name at the top of the sidebar, linking home.
+ * The product's logo at the top of the sidebar, linking home.
  *
- * Where the ElevenLabs app puts its wordmark: the first thing in the column, so the
- * sidebar reads as the product's own and the workspace below it as one of its
- * accounts. The glyph alone stands in on the collapsed rail.
+ * The first thing in the column, so the sidebar reads as the product's own and the
+ * workspace below it as one of its accounts. The b monogram alone stands in on the
+ * collapsed rail, where the lockup would not fit.
  */
 
 export type ProductMarkProps = {
-  /** The name beside the glyph. Off on the collapsed rail, where there is no room. */
+  /** The full lockup. Off on the collapsed rail, where there is no room. */
   showName: boolean;
+  /** Called when the link is followed, so the mobile drawer can close even on Home itself. */
+  onNavigate?: () => void;
 };
 
-export function ProductMark({ showName }: ProductMarkProps) {
+export function ProductMark({ showName, onNavigate }: ProductMarkProps) {
   return (
-    <TextLink as={Link} href="/overview" aria-label="Bulbula home">
-      <Row as="span" gap="sm" align="center" wrap={false} className="min-w-0">
-        <ProductGlyph />
-        {showName ? (
-          <Text as="span" size="lg" weight="semibold">
-            Bulbula
-          </Text>
-        ) : null}
-      </Row>
-    </TextLink>
-  );
-}
-
-function ProductGlyph() {
-  return (
-    <Row
-      as="span"
-      gap="none"
-      align="center"
-      justify="center"
-      wrap={false}
-      className="shrink-0 size-6 rounded-sm bg-accent-solid text-on-accent"
+    <TextLink
+      as={Link}
+      href="/overview"
+      aria-label="Bulbula home"
+      onClick={onNavigate}
+      className="inline-flex items-center"
     >
-      <Icon icon={AudioWave01Icon} size="sm" />
-    </Row>
+      <Logo variant={showName ? "lockup" : "mark"} size="md" decorative />
+    </TextLink>
   );
 }

@@ -1,23 +1,36 @@
 "use client";
 
-import { Field, Fieldset, HelpText, Input, Stack, Textarea } from "@voxai/ui";
-import { CONVERSATION_GUIDANCE, guided, LLM_GUIDANCE } from "../../lib/agent-guidance";
+import Link from "next/link";
+import { VolumeHighIcon } from "@hugeicons/core-free-icons";
+import { findProvider } from "@voxai/core";
+import {
+  ButtonLink,
+  Box,
+  Field,
+  HelpText,
+  Icon,
+  Input,
+  OptionRow,
+  Row,
+  Stack,
+  TagInput,
+  Textarea,
+} from "@voxai/ui";
+import { guided, TELEPHONY_GUIDANCE } from "../../lib/agent-guidance";
 import { withAgentLanguage } from "../../lib/agent-languages";
-import type { ChecklistItem } from "./checklist";
 import type { AgentDraft } from "./draft";
 import { LanguageField } from "./LanguageField";
-import { ReadinessChecklist } from "./ReadinessChecklist";
 import { VoiceGenderField } from "./VoiceGenderField";
-import { VoicePicker } from "./VoicePicker";
 
 /**
- * The essentials of an agent on one page: what it is called, what language it speaks,
- * how it sounds, how it opens, and what it is told.
+ * Who the agent is: its name, the language it speaks, what it is for, and a summary of
+ * the voice it uses.
  *
- * These used to sit on five tabs, the language alone on two, and a new agent was set up
- * by visiting each in turn. They are gathered here, under a checklist of what is still
- * missing, and the other tabs keep the same fields with their finer settings. Both edit
- * the same draft, so a change made in either place shows in the other.
+ * The voice is chosen in the Voice card, with a sample to hear first, and shown here as a
+ * summary with a link there. Choosing it in two places was one place too many: two lists of
+ * the same voices, kept in step by hand. The gender stays here because it decides the
+ * grammar the agent uses about itself in every sentence, which is a fact about who the
+ * agent is.
  */
 
 export type BasicsTabProps = {
@@ -26,18 +39,23 @@ export type BasicsTabProps = {
   onChange: (update: (current: AgentDraft) => AgentDraft) => void;
   /** Errors from the last refused save, by dotted path from the draft's root. */
   errorFor: (path: string) => string | undefined;
-  checklist: readonly ChecklistItem[];
 };
 
-export function BasicsTab({ draft, onChange, errorFor, checklist }: BasicsTabProps) {
-  const { synthesizer, conversation } = draft.config;
+export function BasicsTab({ draft, onChange, errorFor }: BasicsTabProps) {
+  const { synthesizer } = draft.config;
+  const providerName = findProvider("tts", synthesizer.provider)?.name ?? synthesizer.provider;
+  const hasVoice = synthesizer.voiceId.trim() !== "";
 
   return (
-    <Stack gap="xxl">
-      <ReadinessChecklist items={checklist} />
-
-      <Fieldset legend="Agent" hint="What it is called in this workspace.">
-        <Field label="Name" hint="Unique within the workspace." required error={errorFor("name")}>
+    <Stack gap="lg">
+      <Row gap="lg" align="start" stackOnMobile>
+        <Field
+          label="Name"
+          hint="Unique within the workspace."
+          required
+          error={errorFor("name")}
+          className="flex-1"
+        >
           {(control) => (
             <Input
               {...control}
@@ -51,51 +69,82 @@ export function BasicsTab({ draft, onChange, errorFor, checklist }: BasicsTabPro
           )}
         </Field>
 
-        <Field
-          label="Description"
-          hint="Shown in the agent list. Never spoken to a caller."
-          error={errorFor("description")}
-        >
-          {(control) => (
-            <Textarea
-              {...control}
-              rows={2}
-              maxLength={500}
-              value={draft.description}
-              onChange={(event) => {
-                const description = event.target.value;
-                onChange((current) => ({ ...current, description }));
-              }}
-            />
-          )}
-        </Field>
-      </Fieldset>
+        <Box className="flex-1">
+          <LanguageField
+            value={draft.config.primaryLanguage}
+            transcriberLanguage={draft.config.transcriber.language}
+            onChange={(tag) =>
+              onChange((current) => ({
+                ...current,
+                config: withAgentLanguage(current.config, tag),
+              }))
+            }
+            error={errorFor("config.primaryLanguage") ?? errorFor("config.transcriber.language")}
+          />
+        </Box>
+      </Row>
 
-      <Fieldset legend="Language and voice" hint="What the agent speaks, and how it sounds.">
-        <LanguageField
-          value={draft.config.primaryLanguage}
-          transcriberLanguage={draft.config.transcriber.language}
-          onChange={(tag) =>
-            onChange((current) => ({ ...current, config: withAgentLanguage(current.config, tag) }))
-          }
-          error={errorFor("config.primaryLanguage") ?? errorFor("config.transcriber.language")}
-        />
+      <Field
+        {...guided(TELEPHONY_GUIDANCE.additionalLanguages)}
+        error={errorFor("config.additionalLanguages")}
+      >
+        {(control) => (
+          <TagInput
+            {...control}
+            value={draft.config.additionalLanguages}
+            onChange={(next) =>
+              onChange((current) => ({
+                ...current,
+                config: { ...current.config, additionalLanguages: [...next] },
+              }))
+            }
+            placeholder="hi-IN"
+            maxTags={10}
+            itemNoun="language tag"
+            normalize={(raw) => (/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(raw) ? raw : null)}
+          />
+        )}
+      </Field>
 
-        <VoicePicker
-          provider={synthesizer.provider}
-          voiceId={synthesizer.voiceId}
-          voiceName={synthesizer.voiceName}
-          error={errorFor("config.synthesizer.voiceId")}
-          onSelect={(voice) =>
-            onChange((current) => ({
-              ...current,
-              config: {
-                ...current.config,
-                synthesizer: { ...current.config.synthesizer, ...voice },
-              },
-            }))
+      <Field
+        label="Description"
+        hint="Shown in the agent list. Never spoken to a caller."
+        error={errorFor("description")}
+      >
+        {(control) => (
+          <Textarea
+            {...control}
+            rows={2}
+            maxLength={500}
+            value={draft.description}
+            onChange={(event) => {
+              const description = event.target.value;
+              onChange((current) => ({ ...current, description }));
+            }}
+          />
+        )}
+      </Field>
+
+      <Stack gap="sm">
+        <OptionRow
+          icon={<Icon icon={VolumeHighIcon} size="sm" />}
+          title={hasVoice ? (synthesizer.voiceName ?? synthesizer.voiceId) : "No voice chosen"}
+          description={
+            hasVoice
+              ? `${providerName} · ${synthesizer.model}`
+              : "Without a voice the agent cannot speak, and this cannot be saved."
+          }
+          trailing={
+            <ButtonLink as={Link} href="#voice" variant="secondary" size="sm">
+              {hasVoice ? "Change voice" : "Choose a voice"}
+            </ButtonLink>
           }
         />
+        {errorFor("config.synthesizer.voiceId") === undefined ? null : (
+          <HelpText tone="error" role="alert">
+            {errorFor("config.synthesizer.voiceId")}
+          </HelpText>
+        )}
 
         <VoiceGenderField
           value={synthesizer.voiceGender}
@@ -110,64 +159,8 @@ export function BasicsTab({ draft, onChange, errorFor, checklist }: BasicsTabPro
           }
           error={errorFor("config.synthesizer.voiceGender")}
         />
-
-        <HelpText>The voice provider, speed and latency settings are on the Voice tab.</HelpText>
-      </Fieldset>
-
-      <Fieldset legend="Greeting" hint="The first thing the caller hears.">
-        <Field
-          {...guided(CONVERSATION_GUIDANCE.welcomeMessage)}
-          error={errorFor("config.conversation.welcomeMessage")}
-        >
-          {(control) => (
-            <Textarea
-              {...control}
-              rows={3}
-              maxLength={1000}
-              placeholder="Hello, this is Ada at Northwind Deliveries. How can I help?"
-              value={conversation.welcomeMessage}
-              onChange={(event) => {
-                const welcomeMessage = event.target.value;
-                onChange((current) => ({
-                  ...current,
-                  config: {
-                    ...current.config,
-                    conversation: { ...current.config.conversation, welcomeMessage },
-                  },
-                }));
-              }}
-            />
-          )}
-        </Field>
-        {conversation.welcomeMessage.trim() === "" ? (
-          <HelpText>
-            With no greeting the agent stays silent until the caller speaks. On an outbound call
-            that means silence the moment they pick up.
-          </HelpText>
-        ) : null}
-      </Fieldset>
-
-      <Fieldset legend="Prompt" hint="Who the agent is, what it knows, and what it must never do.">
-        <Field {...guided(LLM_GUIDANCE.systemPrompt)} required error={errorFor("systemPrompt")}>
-          {(control) => (
-            <Textarea
-              {...control}
-              rows={10}
-              placeholder={
-                "You are Ada, the support line for Northwind Deliveries.\n\nIf the caller asks for a refund, transfer to a person rather than promising one."
-              }
-              value={draft.systemPrompt}
-              onChange={(event) => {
-                const systemPrompt = event.target.value;
-                onChange((current) => ({ ...current, systemPrompt }));
-              }}
-            />
-          )}
-        </Field>
-        <HelpText>
-          The Prompt tab has more room, and a note you can add to the prompt for a single call.
-        </HelpText>
-      </Fieldset>
+        <HelpText>Speed, latency and the provider are under Voice.</HelpText>
+      </Stack>
     </Stack>
   );
 }

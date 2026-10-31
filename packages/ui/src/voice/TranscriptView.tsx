@@ -195,22 +195,21 @@ export function TranscriptView({
           "focus-visible:outline-ring",
         )}
       >
-        <div className="flex flex-col gap-4">{children}</div>
+        <div className="flex flex-col gap-3">{children}</div>
       </div>
 
       {attached ? null : (
         // Floated over the scroller rather than placed in the flow, so appearing
         // and disappearing never reflows the transcript under the user's eye. Only
         // the button itself is clickable; the strip must not swallow a click meant
-        // for the text behind it.
+        // for the text behind it. The secondary button's fill is opaque, so it stays
+        // readable over the text scrolling underneath.
         <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
           <Button
             size="sm"
             variant="secondary"
             onClick={() => scrollToBottom("smooth")}
-            // The transcript scrolls underneath, so the button needs its own opaque
-            // surface to stay readable over text.
-            className="pointer-events-auto rounded-full bg-surface-raised"
+            className="pointer-events-auto"
           >
             {jumpLabel}
           </Button>

@@ -1,8 +1,10 @@
 "use client";
 
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { cn } from "./cn";
 import { Heading } from "./Heading";
+import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { Text } from "./Text";
 
@@ -19,24 +21,6 @@ import { Text } from "./Text";
  * Requires a `title`. A dialog with no accessible name announces as an unlabelled
  * group, leaving a screen reader user inside a focus trap with no idea what for.
  */
-
-/** Close glyph. Inline so the package has no icon-set dependency. */
-function CloseIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M12 4 4 12M4 4l8 8" />
-    </svg>
-  );
-}
 
 /**
  * Cancels every gesture that would dismiss the dialog, for the non-dismissible
@@ -119,7 +103,7 @@ export function Dialog({
             // 1280px wide. The floor is the form measure and the ceiling is the page
             // column or the viewport less a margin, whichever is smaller.
             "w-fit min-w-(--container-form) max-w-(--container-dialog)",
-            "top-1/2 -translate-y-1/2 rounded-xl",
+            "top-1/2 -translate-y-1/2 rounded-2xl",
             // Below `sm` it docks to the bottom as a sheet, where a thumb can
             // reach it, and squares off its bottom corners against the viewport
             // edge.
@@ -140,7 +124,7 @@ export function Dialog({
             {/* Capped at the reading measure so a sentence does not stretch the dialog. */}
             <div className="flex flex-col gap-1 min-w-0 max-w-(--container-prose)">
               <RadixDialog.Title asChild>
-                <Heading level={2} size="md">
+                <Heading level={2} size="lg">
                   {title}
                 </Heading>
               </RadixDialog.Title>
@@ -154,7 +138,12 @@ export function Dialog({
             </div>
             {hideCloseButton ? null : (
               <RadixDialog.Close asChild>
-                <IconButton label="Close" icon={<CloseIcon />} size="sm" variant="ghost" />
+                <IconButton
+                  label="Close"
+                  icon={<Icon icon={Cancel01Icon} size="sm" />}
+                  size="sm"
+                  variant="ghost"
+                />
               </RadixDialog.Close>
             )}
           </div>

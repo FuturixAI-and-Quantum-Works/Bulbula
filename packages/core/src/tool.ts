@@ -149,7 +149,11 @@ export type TransferConfig = z.infer<typeof transferConfigSchema>;
 
 const toolBaseSchema = z.object({
   id: z.string().uuid(),
-  workspaceId: z.string().uuid(),
+  /**
+   * The session's workspace id, so a format check: `uuid()` also demands a version and a
+   * variant nibble, which the id of a seeded workspace does not carry.
+   */
+  workspaceId: z.guid(),
   /**
    * The function name the model sees. Constrained to what every provider accepts
    * as an identifier, since a name with a space or a dash is rejected by some and

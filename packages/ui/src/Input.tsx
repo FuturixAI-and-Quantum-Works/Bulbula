@@ -19,38 +19,52 @@ const wrapper = cva(
     "bg-surface",
     // `has-disabled` reads the state of the input inside, which is what lets the
     // wrapper paint a disabled field without the caller passing the flag twice.
-    "has-disabled:bg-background-sunken",
-    "border border-border-default",
+    // The edge drops to the hairline too: a 3:1 edge says "interact with me".
+    "has-disabled:bg-background-sunken has-disabled:border-border-default",
+    // `border-strong` is the 3:1 edge, so the field is findable without its fill.
+    "border border-border-strong",
     "transition-[border-color,box-shadow,background-color] duration-instant ease-out",
     // Lets a caller put the field in a flex row without it overflowing on a long
     // value.
     "min-w-0",
     // `focus-within` rather than `focus` because focus lands on the inner input
-    // while the ring belongs to the wrapper that draws the box.
-    //
-    // A ring drawn with `outline` on the wrapper would be clipped by an
-    // adornment's own background, so the emphasis is a border color change plus
-    // an outline offset outward from the box.
-    "focus-within:border-ring focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-1",
-    "hover:not-focus-within:border-border-strong",
+    // while the ring belongs to the wrapper that draws the box. The ring sits
+    // flush on the edge (no offset), so an adornment's own background cannot clip
+    // it and the border change and the ring read as one outline.
+    "focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-0",
   ],
   {
     variants: {
       // Height lives on the wrapper so the border is included in the control
       // height and a field lines up with a button of the same size.
       size: {
-        sm: "min-h-control-sm px-2 rounded-sm",
+        sm: "min-h-control-sm px-3 rounded-md",
         md: "min-h-control-md px-3 rounded-md",
         lg: "min-h-control-lg px-4 rounded-md",
       },
       invalid: {
         // Thicker as well as red, so the invalid state survives a red-green color
         // deficiency and a greyscale screenshot. Color is never the only channel.
-        true: "border-2 border-danger-border",
-        false: "",
+        // Red wins over hover and focus: the outline still shows where focus is.
+        true: "border-2 border-danger",
+        false:
+          "hover:not-focus-within:not-has-disabled:border-muted-foreground focus-within:border-ring",
+      },
+      // Last, so its border and fill replace the default ones above.
+      tone: {
+        default: "",
+        /**
+         * For a field sitting on `--surface-inverse`, such as the change note in the save
+         * bar: no fill of its own, and an edge and ink drawn from the inverted pair.
+         */
+        inverse: [
+          "bg-transparent border-foreground-inverse/40",
+          "hover:not-focus-within:not-has-disabled:border-foreground-inverse/70",
+          "focus-within:border-foreground-inverse focus-within:outline-foreground-inverse",
+        ],
       },
     },
-    defaultVariants: { size: "md", invalid: false },
+    defaultVariants: { size: "md", invalid: false, tone: "default" },
   },
 );
 
@@ -67,9 +81,11 @@ const field = cva(
     "min-w-0 w-full",
     // Stretches to the wrapper's height so the click target is the full box.
     "self-stretch",
-    // `leading-none` so the text sits exactly on the control's height rather than
-    // being pushed off-center by a multiplier.
-    "font-sans leading-none",
+    // Inherits the sans stack, so Hindi falls through to Devanagari with no extra class.
+    "font-sans",
+    // A field marked `lang="hi"` takes the taller Devanagari line, or the headline stroke
+    // and matras clip, as they do on `Text` and `Textarea`.
+    "[&:lang(hi)]:text-body-hi",
     "text-foreground",
     // Subtle rather than muted: placeholder text must be clearly lighter than a
     // real value, or an empty field looks filled in.
@@ -81,16 +97,27 @@ const field = cva(
   {
     variants: {
       size: {
-        sm: "text-sm",
-        md: "text-base",
-        lg: "text-base",
+        sm: "text-body-dense",
+        md: "text-body",
+        lg: "text-body",
+      },
+      tone: {
+        default: "",
+        inverse: "text-foreground-inverse placeholder:text-foreground-inverse/60",
+      },
+      // The mono face with tabular figures, for a value that is a token to match
+      // character by character: a phone number, a variable name, a URL, a header, an id.
+      mono: {
+        true: "font-mono tabular-nums tracking-normal",
+        false: "",
       },
     },
-    defaultVariants: { size: "md" },
+    defaultVariants: { size: "md", tone: "default", mono: false },
   },
 );
 
 export type InputSize = NonNullable<VariantProps<typeof wrapper>["size"]>;
+export type InputTone = NonNullable<VariantProps<typeof wrapper>["tone"]>;
 
 /**
  * Text-entry types only. `checkbox`, `radio`, and `range` have their own
@@ -123,6 +150,8 @@ export type InputProps = Omit<
    * reddening it. The message itself belongs to `Field`.
    */
   invalid?: boolean;
+  /** `inverse` for a field on the inverted surface of the save bar. Defaults to `default`. */
+  tone?: InputTone;
   /** Leading icon or unit, for example a search glyph or a currency symbol. */
   startAdornment?: React.ReactNode;
   /** Trailing icon or unit, for example "ms" on a duration field. */
@@ -133,6 +162,11 @@ export type InputProps = Omit<
    * carry its own accessible name.
    */
   endAction?: React.ReactNode;
+  /**
+   * Draws the value in the mono face, for a value that is an identifier: a phone number,
+   * a variable name, a URL, a header or an id.
+   */
+  mono?: boolean;
   /** Text-entry type. Defaults to `text`. */
   type?: InputType;
   /**
@@ -154,9 +188,11 @@ const adornment =
 export function Input({
   size,
   invalid = false,
+  tone,
   startAdornment,
   endAdornment,
   endAction,
+  mono = false,
   type = "text",
   disabled = false,
   className,
@@ -165,7 +201,11 @@ export function Input({
 }: InputProps) {
   return (
     <div
-      className={cn(wrapper({ size, invalid }), disabled && "cursor-not-allowed", wrapperClassName)}
+      className={cn(
+        wrapper({ size, invalid, tone }),
+        disabled && "cursor-not-allowed",
+        wrapperClassName,
+      )}
     >
       {startAdornment === undefined ? null : (
         <span aria-hidden="true" className={adornment}>
@@ -177,7 +217,7 @@ export function Input({
         type={type}
         disabled={disabled}
         aria-invalid={invalid || undefined}
-        className={cn(field({ size }), className)}
+        className={cn(field({ size, tone, mono }), className)}
       />
       {endAdornment === undefined ? null : (
         <span aria-hidden="true" className={adornment}>

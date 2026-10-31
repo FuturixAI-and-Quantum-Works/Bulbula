@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { getAuth } from "../../lib/auth";
+import { countLiveCallsNow } from "../../lib/queries/overview";
 import { canAdminister, requireWorkspace } from "../../lib/session";
 import { PATHNAME_HEADER } from "../../lib/request-headers";
 import { DashboardShell } from "../../components/DashboardShell";
@@ -53,7 +54,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
    * list workspaces the user cannot actually open.
    */
   const auth = getAuth();
-  const organizations = await auth.api.listOrganizations({ headers: await headers() });
+  const [organizations, liveCalls] = await Promise.all([
+    auth.api.listOrganizations({ headers: await headers() }),
+    // The first value of the count beside Calls in the sidebar. The shell polls from
+    // here on, because this layout does not render again on a client navigation.
+    countLiveCallsNow(workspace.id),
+  ]);
 
   /**
    * The organizations, mapped onto what the switcher shows.
@@ -92,6 +98,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       }}
       workspaces={workspaces}
       canAdminister={canAdminister(workspace.role)}
+      liveCalls={liveCalls}
     >
       {children}
     </DashboardShell>

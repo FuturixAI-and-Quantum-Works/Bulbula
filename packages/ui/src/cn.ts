@@ -8,12 +8,50 @@ import { extendTailwindMerge } from "tailwind-merge";
  * reads `text-title` as a text colour, and a `text-foreground` later in the same list
  * then "overrides" it and the size is dropped from the output. That bug shipped once:
  * every page title rendered at body size. Naming the sizes here puts them in the
- * font-size group, where they belong.
+ * font-size group, where they belong. Every `--text-*` role in `theme.css` that is not a
+ * Tailwind step must be listed, or a text color after it silently drops the size.
+ *
+ * The same goes for the theme's `rounded-pill` and its named shadows, which would
+ * otherwise be read as a shadow color and fail to merge with a caller's shadow.
  */
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
-      "font-size": [{ text: ["2xs", "caption", "body", "section", "title", "display"] }],
+      "font-size": [
+        {
+          text: [
+            "2xs",
+            "caption",
+            "body",
+            "body-strong",
+            "body-dense",
+            "body-hi",
+            "section",
+            "title",
+            "title-hi",
+            "display",
+            "stat",
+            "eyebrow",
+            "button",
+            "button-lg",
+            "mono-data",
+            "mono-index",
+          ],
+        },
+      ],
+      rounded: [{ rounded: ["pill"] }],
+      shadow: [
+        {
+          shadow: [
+            "button-primary",
+            "button-secondary",
+            "button-voice",
+            "button-danger",
+            "orb-volume",
+            "bar",
+          ],
+        },
+      ],
     },
   },
 });

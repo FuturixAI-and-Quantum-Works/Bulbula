@@ -9,7 +9,7 @@ import { cn } from "./cn";
  * **several segments in one track**, because a campaign is not one number: of 34
  * contacts, 11 are done, 3 are dialling, 4 failed and 16 are waiting, and four
  * separate bars make that harder to read than one divided track. The segments also
- * sum to a whole that means something — the total contact count — which is what makes
+ * sum to a whole that means something (the total contact count), which is what makes
  * a stacked bar honest here rather than decorative.
  *
  * ## Why color is never the only channel
@@ -59,7 +59,7 @@ export type ProgressTone = "accent" | "success" | "warning" | "danger" | "neutra
  * Written out in full rather than assembled from a prefix and the tone name.
  * `` `bg-${tone}-solid` `` never appears literally in the source, so Tailwind's
  * scanner would emit no CSS for any of them and every segment would render
- * transparent — the trap `AGENTS.md` §3 describes, which has already removed a
+ * transparent, the trap `AGENTS.md` §3 describes, which has already removed a
  * slider's entire fill in this repo.
  */
 const toneFill = {
@@ -68,7 +68,7 @@ const toneFill = {
   warning: "bg-warning-solid",
   danger: "bg-danger-solid",
   neutral: "bg-neutral-solid",
-  // Work in flight, the same blue as a live call and `Status`'s `live` dot.
+  // Work in flight, the same teal as a live call and `Status`'s `live` dot.
   live: "bg-live",
 } satisfies Record<ProgressTone, string>;
 
@@ -82,12 +82,15 @@ export type ProgressBarProps = {
   /** The whole the segments are parts of. A zero or negative total renders an empty track. */
   total: number;
   /**
-   * What the bar as a whole measures, for assistive technology — for example
+   * What the bar as a whole measures, for assistive technology, for example
    * "Campaign progress". Required for the same reason `Table` requires a caption.
    */
   label: string;
-  /** A thicker track, for a bar that is the main content of a panel rather than a row. */
-  size?: "sm" | "md";
+  /**
+   * A thicker track, for a bar that is the main content of a panel rather than a row.
+   * `lg` is for the one bar that is the point of a page, such as a campaign's progress.
+   */
+  size?: "sm" | "md" | "lg";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -95,6 +98,7 @@ export type ProgressBarProps = {
 const trackHeight = {
   sm: "h-1",
   md: "h-2",
+  lg: "h-3.5",
 } satisfies Record<NonNullable<ProgressBarProps["size"]>, string>;
 
 export function ProgressBar({ segments, total, label, size = "md", className }: ProgressBarProps) {
@@ -130,7 +134,9 @@ export function ProgressBar({ segments, total, label, size = "md", className }: 
       aria-valuenow={filled}
       aria-label={description}
       className={cn(
-        "w-full min-w-0 flex overflow-hidden rounded-full bg-meter-track",
+        // The track is one step off the card it sits on, so a hairline drawn inside it
+        // (an inset ring, which adds no size) keeps the empty part of the bar visible.
+        "w-full min-w-0 flex overflow-hidden rounded-pill bg-meter-track inset-ring inset-ring-border-default",
         trackHeight[size],
         className,
       )}
@@ -141,14 +147,18 @@ export function ProgressBar({ segments, total, label, size = "md", className }: 
           // than the index when a segment drops out at zero.
           key={segment.label}
           // A native tooltip, so a sighted pointer user can read a thin segment they
-          // cannot otherwise identify. Not the primary channel — the legend beside
-          // the bar is — but it costs nothing.
+          // cannot otherwise identify. Not the primary channel, which is the legend
+          // beside the bar, but it costs nothing.
           title={`${segment.value} ${segment.label}`}
           // Decorative: the parent's `aria-label` already states every segment, and
           // announcing each one again would read the breakdown twice.
           aria-hidden="true"
           className={cn(
             toneFill[segment.tone],
+            // A segment that exists never vanishes: three calls ringing out of twelve
+            // hundred contacts is a fraction of a pixel, and a bar that hides them reads
+            // as nobody being on the line.
+            "min-w-1",
             // A hairline between adjacent segments, so two similar tones do not merge
             // into one bar. On the fill rather than as a border, which would change
             // the segment's width and make the proportions wrong.

@@ -1,7 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Card, Dialog, Field, Input, Row, Stack, Text } from "@voxai/ui";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import {
+  Button,
+  Callout,
+  DangerZone,
+  Dialog,
+  Field,
+  Icon,
+  Input,
+  Row,
+  Stack,
+  Text,
+} from "@voxai/ui";
 import { deleteWorkspace } from "../app/(dashboard)/settings/workspace/actions";
 
 /**
@@ -65,27 +77,28 @@ export function DeleteWorkspaceDialog({ workspaceName }: DeleteWorkspaceDialogPr
   return (
     <>
       {/*
-        `danger` tone rather than a plain card. This is the one region on the page where
-        every control is irreversible, and the border is what separates it from the
-        ordinary settings above rather than leaving a delete button in the same visual
-        rhythm as "Save changes".
+        A danger zone rather than a plain card. This is the one region on the page where
+        every control is irreversible, and the red edge and the eyebrow are what separate it
+        from the ordinary settings above rather than leaving a delete button in the same
+        visual rhythm as "Save changes".
       */}
-      <Card tone="danger">
-        <Row gap="lg" justify="between" align="center" wrap={false} stackOnMobile>
-          <Stack gap="xs" className="min-w-0">
-            <Text size="sm" weight="semibold">
-              Delete this workspace
-            </Text>
-            <Text size="sm" tone="muted" prose>
-              Removes every agent, call, recording, phone number, knowledge base, and provider
-              credential in {workspaceName}. Nothing can be recovered afterwards, including the
-              encrypted provider keys.
-            </Text>
-          </Stack>
-
+      <DangerZone
+        title="Delete this workspace"
+        description={`Removes every agent, call, recording, phone number, knowledge base and provider credential in ${workspaceName}. Nothing can be recovered afterwards, including the encrypted provider keys.`}
+      >
+        <Callout
+          tone="danger"
+          title="This cannot be undone"
+          icon={<Icon icon={AlertCircleIcon} size="sm" />}
+        >
+          Members and anyone with a pending invitation lose access immediately.
+        </Callout>
+        <Row gap="md" justify="between" align="center">
+          <Text size="xs" tone="subtle">
+            Only the owner sees this.
+          </Text>
           <Button
             variant="danger"
-            className="shrink-0"
             onClick={() => {
               // Reset on open rather than on close, so a half-typed name from a
               // previous attempt is never sitting in the field with the button live.
@@ -97,7 +110,7 @@ export function DeleteWorkspaceDialog({ workspaceName }: DeleteWorkspaceDialogPr
             Delete workspace
           </Button>
         </Row>
-      </Card>
+      </DangerZone>
 
       <Dialog
         open={isOpen}

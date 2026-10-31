@@ -49,10 +49,10 @@ const range = [
   "outline-none",
 
   // Track.
-  "[&::-webkit-slider-runnable-track]:h-slider-track [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:[background-repeat:no-repeat]",
-  "[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--accent)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
-  "[&::-moz-range-track]:h-slider-track [&::-moz-range-track]:rounded-full [&::-moz-range-track]:[background-repeat:no-repeat]",
-  "[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--accent)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
+  "[&::-webkit-slider-runnable-track]:h-slider-track [&::-webkit-slider-runnable-track]:rounded-pill [&::-webkit-slider-runnable-track]:[background-repeat:no-repeat]",
+  "[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--accent)_var(--voxai-slider-progress),var(--surface-active)_var(--voxai-slider-progress))]",
+  "[&::-moz-range-track]:h-slider-track [&::-moz-range-track]:rounded-pill [&::-moz-range-track]:[background-repeat:no-repeat]",
+  "[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--accent)_var(--voxai-slider-progress),var(--surface-active)_var(--voxai-slider-progress))]",
 
   // Thumb. WebKit aligns it to the top of the track rather than centering it, so
   // it is pulled back by half the difference between the two heights: the track
@@ -61,14 +61,14 @@ const range = [
   // but `--spacing-slider-*` is not declared at runtime for the same
   // `@theme inline` reason as the colors above.
   "[&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-slider-thumb",
-  "[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-surface",
+  "[&::-webkit-slider-thumb]:rounded-pill [&::-webkit-slider-thumb]:bg-surface [&::-webkit-slider-thumb]:shadow-sm",
   "[&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-accent",
   "[&::-webkit-slider-thumb]:-mt-1.75",
   "[&::-webkit-slider-thumb]:transition-[border-color,box-shadow]",
   "[&::-webkit-slider-thumb]:duration-instant [&::-webkit-slider-thumb]:ease-out",
   // Gecko centers the thumb itself, so it needs no offset.
   "[&::-moz-range-thumb]:size-slider-thumb",
-  "[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-surface",
+  "[&::-moz-range-thumb]:rounded-pill [&::-moz-range-thumb]:bg-surface [&::-moz-range-thumb]:shadow-sm",
   "[&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-accent",
   "[&::-moz-range-thumb]:transition-[border-color,box-shadow]",
   "[&::-moz-range-thumb]:duration-instant [&::-moz-range-thumb]:ease-out",
@@ -79,8 +79,8 @@ const range = [
   "focus-visible:[&::-webkit-slider-thumb]:ring-2 focus-visible:[&::-webkit-slider-thumb]:ring-ring",
   "focus-visible:[&::-moz-range-thumb]:ring-2 focus-visible:[&::-moz-range-thumb]:ring-ring",
 
-  "disabled:[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--border-strong)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
-  "disabled:[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--border-strong)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
+  "disabled:[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--border-strong)_var(--voxai-slider-progress),var(--surface-active)_var(--voxai-slider-progress))]",
+  "disabled:[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--border-strong)_var(--voxai-slider-progress),var(--surface-active)_var(--voxai-slider-progress))]",
   "disabled:[&::-webkit-slider-thumb]:border-border-strong",
   "disabled:[&::-webkit-slider-thumb]:bg-background-sunken",
   "disabled:[&::-moz-range-thumb]:border-border-strong",
@@ -100,8 +100,8 @@ const range = [
  * fill once. See AGENTS.md §3.
  */
 const rangeInvalid = [
-  "[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--danger)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
-  "[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--danger)_var(--voxai-slider-progress),var(--meter-track)_var(--voxai-slider-progress))]",
+  "[&::-webkit-slider-runnable-track]:[background-image:linear-gradient(to_right,var(--danger)_var(--voxai-slider-progress),var(--surface-active)_var(--voxai-slider-progress))]",
+  "[&::-moz-range-track]:[background-image:linear-gradient(to_right,var(--danger)_var(--voxai-slider-progress),var(--surface-active)_var(--voxai-slider-progress))]",
   "[&::-webkit-slider-thumb]:border-danger",
   "[&::-moz-range-thumb]:border-danger",
 ].join(" ");

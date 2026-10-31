@@ -49,7 +49,7 @@ export function CampaignOutcomesEditor({ value, onChange }: CampaignOutcomesEdit
       ) : null}
 
       {value.map((outcome, index) => (
-        <Card key={index} padding="md" variant="sunken">
+        <Card key={index} padding="md">
           <Stack gap="md">
             <Row gap="md" align="start" wrap={false}>
               <Field

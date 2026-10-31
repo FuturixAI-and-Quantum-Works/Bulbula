@@ -77,14 +77,19 @@ function playheadVars(fraction: number): React.CSSProperties {
 type ScrubberPalette = {
   readonly played: string;
   readonly unplayed: string;
+  /** The second lane, for a bar that belongs to the other speaker. */
+  readonly otherPlayed: string;
+  readonly otherUnplayed: string;
 };
 
 function readPalette(element: HTMLCanvasElement): ScrubberPalette | null {
   const computed = getComputedStyle(element);
   const played = computed.getPropertyValue("--voxai-scrub-played").trim();
   const unplayed = computed.getPropertyValue("--voxai-scrub-unplayed").trim();
-  if (played === "" || unplayed === "") return null;
-  return { played, unplayed };
+  const otherPlayed = computed.getPropertyValue("--voxai-scrub-other-played").trim();
+  const otherUnplayed = computed.getPropertyValue("--voxai-scrub-other-unplayed").trim();
+  if (played === "" || unplayed === "" || otherPlayed === "" || otherUnplayed === "") return null;
+  return { played, unplayed, otherPlayed, otherUnplayed };
 }
 
 /**
@@ -121,6 +126,12 @@ export type WaveformScrubberProps = Omit<
    * resolution: more peaks than the strip has room for are averaged down.
    */
   peaks: readonly number[];
+  /**
+   * Which of two speakers each peak belongs to, `0` for the first (drawn in the voice
+   * color) and `1` for the second (drawn in grey), in step with `peaks`. Omit it for a
+   * single-color strip. The caller says what the two lanes mean, in a legend beside it.
+   */
+  lanes?: readonly (0 | 1)[];
   /** Total length of the recording in seconds. */
   duration: number;
   /** Playback position in seconds. */
@@ -142,6 +153,7 @@ export type WaveformScrubberProps = Omit<
 
 export function WaveformScrubber({
   peaks,
+  lanes,
   duration: totalDuration,
   currentTime,
   onSeek,
@@ -255,12 +267,20 @@ export function WaveformScrubber({
         const to = Math.max(Math.floor((index + 1) * peaksPerBar), from + 1);
         let total = 0;
         let counted = 0;
+        // The speaker of the loudest peak in the bar, so a bar that straddles a
+        // change of speaker takes the colour of whoever was louder.
+        let loudest = -1;
+        let lane: 0 | 1 = 0;
         for (let peakIndex = from; peakIndex < to; peakIndex += 1) {
           // `noUncheckedIndexedAccess`: the last bucket can round past the end.
           const peak = peaks[peakIndex];
           if (peak === undefined) continue;
           total += peak;
           counted += 1;
+          if (peak > loudest) {
+            loudest = peak;
+            lane = lanes?.[peakIndex] ?? 0;
+          }
         }
         const level = counted === 0 ? 0 : Math.min(Math.max(total / counted, 0), 1);
         const halfHeight = Math.max((level * cssHeight) / 2, MIN_BAR_HEIGHT / 2);
@@ -268,7 +288,15 @@ export function WaveformScrubber({
         const left = index * slotWidth;
         // A bar is played once its own left edge is behind the playhead, so the
         // boundary lands on a bar edge rather than cutting one in half.
-        context.fillStyle = left < playedUpTo ? palette.played : palette.unplayed;
+        const isPlayed = left < playedUpTo;
+        context.fillStyle =
+          lane === 1
+            ? isPlayed
+              ? palette.otherPlayed
+              : palette.otherUnplayed
+            : isPlayed
+              ? palette.played
+              : palette.unplayed;
         context.beginPath();
         context.roundRect(
           left,
@@ -285,7 +313,7 @@ export function WaveformScrubber({
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [peaks, shownFraction]);
+  }, [peaks, lanes, shownFraction]);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (safeDuration === 0) return;
@@ -358,7 +386,9 @@ export function WaveformScrubber({
           onSeek(fraction * safeDuration);
         }}
         className={cn(
-          "relative block w-full rounded-sm",
+          // A track: the meter fill inside a hairline edge, so the strip reads as one
+          // control even where the recording is quiet and the bars are short.
+          "relative block w-full rounded-md border border-border-default bg-meter-track",
           // The whole strip is the drag target, so it needs the full touch
           // height even though the waveform itself is drawn thinner.
           "min-h-touch",
@@ -370,7 +400,7 @@ export function WaveformScrubber({
           // as anything wrong with the scrubber. Measured at 89px of overflow on
           // a 1422px viewport before this line existed.
           "overflow-hidden",
-          "p-0 border-0 bg-transparent cursor-pointer touch-none",
+          "p-0 cursor-pointer touch-none",
           "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         )}
       >
@@ -385,8 +415,16 @@ export function WaveformScrubber({
             "block w-full h-control-lg",
             // Read back by the drawing code. See the note at the top of the file
             // for why these are the `:root` names rather than the `--color-*`
-            // ones.
-            "[--voxai-scrub-played:var(--accent)] [--voxai-scrub-unplayed:var(--meter-track)]",
+            // ones. Played is saffron, the voice color; unplayed is the control
+            // border, the lightest step that still shows against the track.
+            "[--voxai-scrub-played:var(--voice)] [--voxai-scrub-unplayed:var(--border-strong)]",
+            // The second lane: the person on the line. Heard is the control border,
+            // not yet heard is the hairline.
+            "[--voxai-scrub-other-played:var(--muted-foreground)] [--voxai-scrub-other-unplayed:var(--border)]",
+            // With two lanes the first one is still the agent before it is heard, so it
+            // carries a tint of its own colour: a legend that says "saffron" has to be true
+            // of the bars before the playhead reaches them, not only after.
+            lanes !== undefined && "[--voxai-scrub-unplayed:var(--voice-border)]",
           )}
         />
         <span
@@ -410,7 +448,7 @@ export function WaveformScrubber({
           style={playheadVars(shownFraction)}
         >
           {/* The visible line, pinned to its carrier's left edge. */}
-          <span className="absolute top-0 bottom-0 left-0 w-0.5 rounded-full bg-accent" />
+          <span className="absolute top-0 bottom-0 left-0 w-0.5 rounded-full bg-voice" />
         </span>
       </div>
 
@@ -419,10 +457,10 @@ export function WaveformScrubber({
         // already announces both numbers, and a screen reader user does not
         // need to hear the position twice per keypress.
         <Row aria-hidden="true" gap="sm" justify="between" wrap={false} className="pt-1">
-          <Text as="span" size="xs" tone="muted" tabular>
+          <Text as="span" size="xs" tone="subtle" mono>
             {clockDuration(positionSeconds)}
           </Text>
-          <Text as="span" size="xs" tone="muted" tabular>
+          <Text as="span" size="xs" tone="subtle" mono>
             {clockDuration(safeDuration)}
           </Text>
         </Row>

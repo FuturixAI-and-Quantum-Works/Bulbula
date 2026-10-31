@@ -7,7 +7,7 @@ import { VisuallyHidden } from "./VisuallyHidden";
  *
  * No charting library, deliberately. Every one of them ships its own colors,
  * fonts, and pixel dimensions, which is exactly the token bypass AGENTS.md §3
- * forbids — and the ones that accept a theme accept it as hex strings, which is
+ * forbids, and the ones that accept a theme accept it as hex strings, which is
  * the same problem one level down. A bar is a box with a height; the interesting
  * part of a chart at this size is the labelling and the accessible fallback, and
  * a library does not help with either.
@@ -22,7 +22,7 @@ import { VisuallyHidden } from "./VisuallyHidden";
  *
  * ## How a bar gets its height without an off-scale value
  *
- * The height is data, not design, so it cannot be a token — but it also must not
+ * The height is data, not design, so it cannot be a token, but it also must not
  * be a literal length in a class string, which the lint rules reject and which
  * would emit a new Tailwind rule per percentage anyway. So each bar carries one
  * CSS custom property, set from the value, and the class reads it. The property
@@ -34,7 +34,7 @@ import { VisuallyHidden } from "./VisuallyHidden";
  * A bar chart is a picture, and a picture of thirty numbers is nothing to a
  * screen reader. `aria-hidden` on the bars plus a visually hidden table of the
  * same data means a sighted user gets the shape and everyone else gets the
- * figures — rather than a `role="img"` with a summary that throws away all but
+ * figures, rather than a `role="img"` with a summary that throws away all but
  * the total. Same reason `WaveformScrubber` spells out `aria-valuetext`.
  */
 
@@ -104,7 +104,7 @@ export type BarChartProps = {
   subValueLabel?: string;
   /**
    * Formats a value for the y axis, the tooltip and the accessible table. Defaults
-   * to the number as written, which is wrong for money and durations.
+   * to the number as written, which is wrong for durations and rates.
    */
   formatValue?: (value: number) => string;
   /**
@@ -152,7 +152,7 @@ export function BarChart({
             </Text>
           </span>
           <span className="inline-flex items-center gap-2">
-            <span className="size-2 rounded-xs bg-accent" />
+            <span className="size-2 rounded-xs bg-series-1" />
             <Text as="span" size="xs" tone="muted">
               {subValueLabel ?? "Subset"}
             </Text>
@@ -170,14 +170,14 @@ export function BarChart({
           The y axis. Each label sits in a zero-height row, so its centre lands on
           its gridline, while the text still gives the column its width: an
           absolutely positioned label would leave the column zero wide and let long
-          labels such as "$0.5000" spill out over the card edge.
+          labels such as "12,500" spill out over the card edge.
         */}
         <div className="flex h-40 shrink-0 flex-col justify-between">
           {ticks.map((tick) => (
             <div key={tick} className="flex h-0 items-center justify-end">
               <Text
                 as="span"
-                size="xxs"
+                size="xs"
                 tone="subtle"
                 tabular
                 className="shrink-0 whitespace-nowrap"
@@ -197,7 +197,7 @@ export function BarChart({
                   className={cn(
                     "h-0 border-t",
                     // The baseline is a real rule; the rest are quiet guides.
-                    index === ticks.length - 1 ? "border-border-strong" : "border-border-subtle",
+                    index === ticks.length - 1 ? "border-border-default" : "border-border-subtle",
                   )}
                 />
               ))}
@@ -235,7 +235,7 @@ export function BarChart({
                         "relative w-full rounded-t-xs",
                         // With a second series the full bar is the quiet total and
                         // the inner part is ink; alone, the bar is ink.
-                        hasSubValues ? "bg-border-strong" : "bg-accent",
+                        hasSubValues ? "bg-border-strong" : "bg-series-1",
                         // The bar grows from the baseline on first paint. Height rather
                         // than transform so the top edge stays crisp, and it is one
                         // property so the transition costs a single layout pass.
@@ -251,7 +251,7 @@ export function BarChart({
                           to the axis, since it is positioned inside it.
                         */
                         <div
-                          className="absolute inset-x-0 bottom-0 rounded-t-xs bg-accent h-(--voxai-bar-height)"
+                          className="absolute inset-x-0 bottom-0 rounded-t-xs bg-series-1 h-(--voxai-bar-height)"
                           style={barVars(drawn === 0 ? 0 : Math.min(subFraction / drawn, 1))}
                         />
                       )}
@@ -260,7 +260,7 @@ export function BarChart({
                     <div
                       className={cn(
                         "pointer-events-none absolute bottom-full z-10 mb-1 min-w-max",
-                        "rounded-sm border border-border-default bg-surface-raised px-2 py-1.5 shadow-md",
+                        "rounded-md border border-border-default bg-surface-raised px-3 py-2 shadow-md",
                         "invisible opacity-0 transition-opacity duration-instant ease-out",
                         "group-hover/bar:visible group-hover/bar:opacity-100",
                         tooltipPlacement,
@@ -269,7 +269,7 @@ export function BarChart({
                       <Text as="div" size="xs" tone="muted">
                         {datum.label}
                       </Text>
-                      <Text as="div" size="sm" weight="semibold" tabular>
+                      <Text as="div" size="sm" weight="medium" tabular>
                         {formatValue(datum.value)} {valueLabel.toLowerCase()}
                       </Text>
                       {datum.subValue === undefined ? null : (
@@ -296,7 +296,7 @@ export function BarChart({
                 {index % every === 0 ? (
                   <Text
                     as="span"
-                    size="xxs"
+                    size="xs"
                     tone="subtle"
                     className="absolute start-1/2 top-0 -translate-x-1/2 whitespace-nowrap"
                   >
@@ -330,7 +330,7 @@ export function BarChart({
                 <th scope="row">{datum.label}</th>
                 <td>{formatValue(datum.value)}</td>
                 {hasSubValues ? (
-                  <td>{datum.subValue === undefined ? "—" : formatValue(datum.subValue)}</td>
+                  <td>{datum.subValue === undefined ? "–" : formatValue(datum.subValue)}</td>
                 ) : null}
               </tr>
             ))}

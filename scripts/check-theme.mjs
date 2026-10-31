@@ -30,14 +30,31 @@ const EXPECTED_CLASSES = [
   "w-orb-md",
   "w-orb-lg",
   "shadow-orb-volume",
-  "animate-orb-drift",
+  // The orb's painted layers and its per-state motion. A name missing from the theme
+  // emits nothing: no body gradient leaves a transparent orb, and no ring animation
+  // leaves the state ring at its resting opacity of zero.
+  "bg-orb-body",
+  "bg-orb-swirl-periwinkle",
+  "bg-orb-swirl-gold",
+  "bg-orb-shine",
+  "animate-orb-breathe",
+  "animate-orb-breathe-slow",
+  "animate-orb-think",
+  "animate-orb-talk",
+  "animate-orb-swirl-a",
+  "animate-orb-swirl-b",
+  "animate-orb-swirl-a-fast",
+  "animate-orb-swirl-b-fast",
+  "animate-orb-ring-spin",
+  "animate-orb-listen",
+  "animate-orb-listen-late",
+  "animate-orb-talk-ring",
+  "animate-orb-talk-ring-late",
   // The shimmering text's sweep and its band; a missing name here emits no CSS and
   // leaves the text transparent, which is invisible text.
   "animate-text-shimmer",
   "bg-text-shimmer",
   "ease-spring",
-  "animate-orb-counter-drift",
-  "animate-orb-breathe",
   "duration-instant",
   "duration-fast",
   "duration-normal",
@@ -137,6 +154,37 @@ const EXPECTED_CLASSES = [
   // declaration is dropped and phone numbers render in the sans face.
   "font-mono",
   "font-sans",
+  // The display serif and the roles that carry its weight and tracking. `font-display`
+  // also sets the optical-size and SOFT axes; without them Fraunces renders in its
+  // quirky default cut.
+  "font-display",
+  "text-stat",
+  "text-button",
+  "text-button-lg",
+  "text-body-dense",
+  "text-body-strong",
+  "text-eyebrow",
+  // The tactile pill edges and the pill radius. A missing name leaves a flat, square
+  // button with no error.
+  "rounded-pill",
+  "shadow-button-primary",
+  "shadow-button-secondary",
+  "shadow-button-voice",
+  "shadow-button-danger",
+  // Brand ink, the logo's two fills and the aura's three pieces.
+  "text-link",
+  "text-link-hover",
+  "fill-logo-ink",
+  "fill-logo-bubble",
+  "bg-aura",
+  "blur-aura",
+  "bg-aura-ground",
+  "opacity-(--aura-opacity)",
+  // The responsive grid's minimum column widths, read through `min(100%, var(...))`. A
+  // namespace slip emits the class with an invalid `minmax()`, and the grid collapses
+  // to one column with no error.
+  "grid-cols-[repeat(auto-fit,minmax(min(100%,var(--spacing-column-xs)),1fr))]",
+  "grid-cols-[repeat(auto-fit,minmax(min(100%,var(--spacing-column-lg)),1fr))]",
 ];
 
 /**
@@ -155,14 +203,28 @@ const EXPECTED_VARS = [
   "--meter-track",
   "--speaker-user",
   "--spacing-header",
+  "--spacing-column-lg",
   "--live",
   "--voice",
   "--surface-inverse",
-  "--shadow-ink",
+  // The brand-ink and logo tokens, read by arbitrary values and by the Logo and
+  // Aura primitives. A `:root` name missing here leaves their fill transparent.
+  "--link",
+  "--logo-ink",
+  "--logo-bubble",
+  "--aura-opacity",
+  // The tactile pill edges are whole `box-shadow` values per theme, declared on
+  // `:root` and `.dark` and read by `shadow-button-*` through `var()`. Absent, the
+  // utility emits `box-shadow: var(--shadow-button-primary)` and the pill is flat.
+  "--shadow-button-primary",
+  "--shadow-button-secondary",
+  "--shadow-button-voice",
+  "--shadow-button-danger",
   // Declared by `@theme`, which only emits a variable something references. These
   // are what `font-sans` and `font-mono` resolve through; absent, both utilities
   // lose their family and inherit whatever is above them.
   "--font-sans",
+  "--font-display",
   "--font-mono",
 ];
 
@@ -229,7 +291,11 @@ for (const match of themeSource.matchAll(/var\((--[\w-]+)/g)) {
   const name = match[1];
   // The `next/font` variables are declared on `<html>` at runtime, not by the theme.
   // Anything else under `--font-` must be declared here.
-  if (["--font-geist-sans", "--font-geist-mono", "--font-devanagari"].includes(name)) continue;
+  if (
+    ["--font-figtree", "--font-fraunces", "--font-geist-mono", "--font-devanagari"].includes(name)
+  ) {
+    continue;
+  }
   if (!declared.has(name)) {
     console.log(`\nDANGLING VAR   ${name} referenced in theme.css, declared nowhere`);
     failures += 1;
@@ -265,8 +331,8 @@ if (!focusRingRule) {
 
 const orbKeyframes = [...out.matchAll(/@keyframes\s+(orb-[\w-]+)/g)].map((m) => m[1]);
 console.log("\norb keyframes:", orbKeyframes.toSorted());
-if (orbKeyframes.length !== 3) {
-  console.log(`MISSING KEYFRAMES  expected 3, got ${orbKeyframes.length}`);
+if (orbKeyframes.length !== 6) {
+  console.log(`MISSING KEYFRAMES  expected 6, got ${orbKeyframes.length}`);
   failures += 1;
 }
 

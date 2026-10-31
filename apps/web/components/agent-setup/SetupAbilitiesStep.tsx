@@ -224,23 +224,38 @@ export function SetupAbilitiesStep({
                     })
                   }
                   label={
-                    <Row gap="sm" align="center">
-                      <Text as="span" size="sm" weight="medium">
-                        {base.name}
-                      </Text>
-                      <Badge
-                        size="sm"
-                        tone={
-                          base.status === "ready"
-                            ? "success"
-                            : base.status === "failed"
-                              ? "danger"
-                              : "neutral"
-                        }
-                      >
-                        {base.status}
-                      </Badge>
-                    </Row>
+                    <Stack gap="xs">
+                      <Row gap="sm" align="center">
+                        <Text as="span" size="sm" weight="medium">
+                          {base.name}
+                        </Text>
+                        <Badge
+                          size="sm"
+                          tone={
+                            base.status === "ready"
+                              ? "success"
+                              : base.status === "failed"
+                                ? "danger"
+                                : "neutral"
+                          }
+                        >
+                          {base.status}
+                        </Badge>
+                      </Row>
+                      {base.description === null ? null : (
+                        <Text size="xs" tone="muted">
+                          {base.description}
+                        </Text>
+                      )}
+                      {/* Attaching one that is not ready is allowed, so say what it will do. */}
+                      {base.status === "ready" ? null : (
+                        <Text size="xs" tone={base.status === "failed" ? "danger" : "muted"}>
+                          {base.status === "failed"
+                            ? "Ingest failed, so there is nothing to retrieve. Re-upload it from the Knowledge page."
+                            : "Still processing. The agent will find nothing in it until that finishes."}
+                        </Text>
+                      )}
+                    </Stack>
                   }
                 />
               ))}
@@ -336,16 +351,22 @@ export function SetupAbilitiesStep({
                     onChange({ toolIds: toggled(state.toolIds, tool.id, event.target.checked) })
                   }
                   label={
-                    <Row gap="sm" align="center">
-                      <Text as="span" size="sm" weight="medium" mono>
-                        {tool.name}
+                    <Stack gap="xs">
+                      <Row gap="sm" align="center">
+                        <Text as="span" size="sm" weight="medium" mono>
+                          {tool.name}
+                        </Text>
+                        {/* Attached but switched off in the workspace: it will not fire. */}
+                        {tool.enabled ? null : (
+                          <Badge size="sm" tone="warning">
+                            Disabled
+                          </Badge>
+                        )}
+                      </Row>
+                      <Text size="xs" tone="muted">
+                        {tool.description}
                       </Text>
-                      {tool.enabled ? null : (
-                        <Badge size="sm" tone="warning">
-                          Disabled
-                        </Badge>
-                      )}
-                    </Row>
+                    </Stack>
                   }
                 />
               ))}

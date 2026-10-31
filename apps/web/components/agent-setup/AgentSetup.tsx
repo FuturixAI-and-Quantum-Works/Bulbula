@@ -20,7 +20,6 @@ import {
 } from "@voxai/ui";
 import { createAgentFromSetup } from "../../app/(dashboard)/agents/setup-actions";
 import type { FieldErrors } from "../../lib/action-result";
-import { languageLabel } from "../../lib/agent-languages";
 import type {
   KnowledgeBaseOption,
   McpServerOption,
@@ -153,7 +152,7 @@ function stepCopy(step: number, state: SetupState): StepCopy {
     case STEP_VOICE:
       return {
         title: "How should it sound?",
-        description: `Play a few voices for ${languageLabel(state.language)}, then choose one. You can change it later.`,
+        description: "Play a few voices, then choose one. You can change it later.",
       };
     case STEP_SCRIPT:
       return {
@@ -304,7 +303,7 @@ export function AgentSetup({
       }
       if (result.numberWarning !== null) toast.error(result.numberWarning);
       toast.success(`${state.name} is ready`, {
-        description: "Press Start call in the Talk to agent panel to try it.",
+        description: "Press Talk to agent to try it.",
       });
       router.push(`/agents/${result.agentId}`);
     });
@@ -319,7 +318,8 @@ export function AgentSetup({
 
   return (
     <Stack gap="xl">
-      <Stack gap="xs">
+      {/* Polite, so a screen reader hears the new step's title when Next or Back changes it. */}
+      <Stack gap="xs" aria-live="polite">
         <Text eyebrow size="xs" tone="subtle">
           {`New agent · Step ${step + 1} of ${SETUP_STEPS.length}`}
         </Text>

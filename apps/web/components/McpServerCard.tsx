@@ -137,7 +137,7 @@ export function McpServerCard(props: McpServerCardProps) {
         )}
 
         <DescriptionList
-          layout="aligned"
+          layout="rows"
           items={[
             ...(props.summary === null ? [] : [{ term: "Lets an agent", value: props.summary }]),
             { term: "Used by", value: <AgentLinks agents={props.usedBy} /> },

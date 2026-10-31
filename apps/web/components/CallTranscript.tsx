@@ -3,14 +3,16 @@ import {
   Card,
   EmptyState,
   Icon,
+  PartsBar,
   Row,
   Stack,
   Text,
   TranscriptList,
   VisuallyHidden,
+  type IconSvgElement,
   type TranscriptTurnProps,
 } from "@voxai/ui";
-import { Message01Icon } from "@hugeicons/core-free-icons";
+import { CallEnd01Icon, Call02Icon, Message01Icon } from "@hugeicons/core-free-icons";
 import type { TurnRole } from "@voxai/core";
 import type { CallTurn } from "../lib/queries/calls";
 import { PlaybackTurn } from "./PlaybackTurn";
@@ -72,9 +74,34 @@ export type CallTranscriptProps = {
   isLive: boolean;
   /** Shown when the transcript is empty, explaining why for this call's status. */
   emptyReason: string;
+  /** The line before the first turn: "Call connected, 14:05". Null when it never connected. */
+  connectedNote: string | null;
+  /** The line after the last turn: "Call ended, 1:12. Agent finished." Null while it runs. */
+  endedNote: string | null;
 };
 
-export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTranscriptProps) {
+/** A line in the transcript that is neither speaker: the call connecting or ending. */
+function TranscriptNote({ icon, children }: { icon: IconSvgElement; children: string }) {
+  return (
+    <Row gap="sm" align="center" justify="center" wrap={false}>
+      <Text as="span" tone="subtle">
+        <Icon icon={icon} size="xs" />
+      </Text>
+      <Text as="span" size="xs" tone="muted">
+        {children}
+      </Text>
+    </Row>
+  );
+}
+
+export function CallTranscript({
+  turns,
+  agentName,
+  isLive,
+  emptyReason,
+  connectedNote,
+  endedNote,
+}: CallTranscriptProps) {
   if (turns.length === 0) {
     return (
       <EmptyState
@@ -92,6 +119,9 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
     // the call is running, because on a finished transcript a live region is
     // re-announced on every re-render.
     <TranscriptList label="Call transcript" live={isLive}>
+      {connectedNote === null ? null : (
+        <TranscriptNote icon={Call02Icon}>{connectedNote}</TranscriptNote>
+      )}
       {turns.map((turn) => {
         const bottleneck = turn.latency === null ? null : slowestStage(turn.latency);
         const isSlow = turn.latency !== null && turn.latency.totalMs >= SLOW_RESPONSE_MS;
@@ -145,15 +175,28 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
                       would hide the shape of a turn where the time is spread evenly,
                       which is a different diagnosis.
                     */}
-                    <Text as="span" size="xxs" tone="subtle" tabular>
-                      {`heard ${formatLatency(turn.latency.transcriberMs)}`}
-                    </Text>
-                    <Text as="span" size="xxs" tone="subtle" tabular>
-                      {`thought ${formatLatency(turn.latency.llmMs)}`}
-                    </Text>
-                    <Text as="span" size="xxs" tone="subtle" tabular>
-                      {`spoke ${formatLatency(turn.latency.synthesizerMs)}`}
-                    </Text>
+                    <PartsBar
+                      parts={[
+                        {
+                          label: "heard",
+                          detail: formatLatency(turn.latency.transcriberMs),
+                          value: turn.latency.transcriberMs,
+                          tone: "series1",
+                        },
+                        {
+                          label: "thought",
+                          detail: formatLatency(turn.latency.llmMs),
+                          value: turn.latency.llmMs,
+                          tone: "series2",
+                        },
+                        {
+                          label: "spoke",
+                          detail: formatLatency(turn.latency.synthesizerMs),
+                          value: turn.latency.synthesizerMs,
+                          tone: "series5",
+                        },
+                      ]}
+                    />
                     {bottleneck === null ? null : (
                       // Named, and toned by whether the turn was actually slow. A
                       // dominant stage on a 400ms turn is a fact rather than a
@@ -248,6 +291,9 @@ export function CallTranscript({ turns, agentName, isLive, emptyReason }: CallTr
           </PlaybackTurn>
         );
       })}
+      {endedNote === null ? null : (
+        <TranscriptNote icon={CallEnd01Icon}>{endedNote}</TranscriptNote>
+      )}
     </TranscriptList>
   );
 }

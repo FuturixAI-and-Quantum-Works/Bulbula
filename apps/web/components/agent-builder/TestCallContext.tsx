@@ -98,7 +98,7 @@ export function TestCallContext({
     {
       term: "Greeting",
       value: (
-        <Text as="span" size="hindi" lang="hi">
+        <Text as="span" lang={saved.primaryLanguage}>
           {greeting === "" ? "None" : greeting}
         </Text>
       ),

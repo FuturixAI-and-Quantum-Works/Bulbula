@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PauseIcon, PlayIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { findProvider } from "@voxai/core";
 import type { Voice } from "@voxai/providers";
 import {
   Badge,
@@ -72,6 +73,17 @@ function describeVoice(voice: Voice): string {
     parts.push(voice.languages.slice(0, 2).join(", "));
   }
   return parts.join(" · ");
+}
+
+/**
+ * A provider's own error opens with its registry id, as in "elevenlabs rejected the
+ * credentials". The name a person knows it by is the registry's.
+ */
+function withProviderName(message: string, providerId: string): string {
+  const name = findProvider("tts", providerId)?.name;
+  return name !== undefined && message.startsWith(providerId)
+    ? `${name}${message.slice(providerId.length)}`
+    : message;
 }
 
 function matches(voice: Voice, query: string): boolean {
@@ -228,7 +240,7 @@ export function VoicePicker({ provider, voiceId, voiceName, onSelect, error }: V
 
           {list.status === "error" ? (
             <Callout tone="danger" title="Could not load voices">
-              {list.message} You can still type a voice id below.{" "}
+              {withProviderName(list.message, provider)} You can still type a voice id below.{" "}
               <TextLink as={Link} href={CONNECT_PROVIDER_HREF} tone="accent" variant="inline">
                 Check the connection
               </TextLink>

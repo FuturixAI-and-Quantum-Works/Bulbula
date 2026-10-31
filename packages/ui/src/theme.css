@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 /**
- * The Bulbula theme: "Signal".
+ * The Bulbula theme.
  *
  * This file is the design system. Every color, spacing step, radius, duration,
  * and easing in the product is declared here and nowhere else, and the
@@ -11,17 +11,20 @@
  * stops you typing `p-[13px]` except a lint error, so the lint error has to be
  * real.
  *
- * Signal is a voice platform's look: a cool, quiet neutral canvas and one
- * signature color, an electric violet, that carries everything that is the
- * product's own — the agent's voice, the orb, the primary action, selection and
- * focus. Status keeps its own colors so meaning never borrows the brand. Live is
- * teal, never red and never the violet, so a call in progress reads as neither a
- * failure nor a button. Cards are flat hairlines: a border, no shadow stacked on
- * top of it.
+ * The look is warm paper with a hint of India: a near-white canvas, white cards
+ * edged by a hairline, charcoal pills for the primary action, and a soft display
+ * serif for titles. Three colors carry meaning and do not trade jobs. Ink (charcoal)
+ * acts: the primary button and the selection. Saffron speaks: the voice orb, the
+ * talking state, the agent's lines in a transcript and the aura behind a voice
+ * moment. Indigo is the brand's own ink: links, the focus ring, info and taglines.
+ * Status keeps its own colors so meaning never borrows the brand, and live is teal,
+ * never red, never green and never an action. Cards are flat hairlines; only
+ * pills, floating layers and the switch thumb carry a shadow.
  *
- * Adding a value is a deliberate edit here. If a design needs a step the scale
- * lacks, extend the scale rather than reaching for an arbitrary value, and the
- * next person gets a named token instead of a magic number.
+ * The values come from the approved design system's tokens.json, converted to
+ * OKLCH. Adding a value is a deliberate edit here: if a design needs a step the
+ * scale lacks, extend the scale rather than reaching for an arbitrary value, and
+ * the next person gets a named token instead of a magic number.
  *
  * `scripts/check-contrast.mjs` resolves every text and ink pair named in this
  * file for each theme and fails the build under WCAG AA. Change a color here and
@@ -36,285 +39,283 @@
  * lets a theme change every surface without touching a component.
  *
  * OKLCH because a step number means the same perceived lightness in every hue:
- * `--neutral-700` and `--violet-700` read as equally dark, which is not true of
- * the equivalent hex ramps.
+ * `--indigo-700` and `--saffron-700` read as equally dark, which is not true of the
+ * equivalent hex ramps.
  */
 @theme {
-  /* Warm neutral, after ElevenLabs: a stone cast at very low chroma, so the canvas
-   * reads as near-white paper and the muted panels as warm grey (their 235,232,228)
-   * rather than as cold grey. Pure white is kept for cards. The dark end keeps the
-   * hue so the two themes feel like one material under two lights.
-   *
-   * Dark surfaces are 975 (canvas), 950 (card) and 900 (raised), now much deeper
-   * than before: ElevenLabs UI's canvas is near-black, and cards separate from it
-   * by a hairline as much as by lightness. */
+  /* Neutral grey. The page canvas is 25 and cards are pure white (0), so a card is
+   * told apart from the page by its hairline and a whisper of lightness. 850 is
+   * body text in light and the raised surface in dark. */
   --color-neutral-0: oklch(100% 0 0);
-  --color-neutral-25: oklch(99% 0.002 70);
-  --color-neutral-50: oklch(97.4% 0.003 70);
-  --color-neutral-100: oklch(95.4% 0.004 70);
-  --color-neutral-150: oklch(93.4% 0.006 70);
-  --color-neutral-200: oklch(91.2% 0.006 70);
-  --color-neutral-300: oklch(85.5% 0.008 70);
-  --color-neutral-400: oklch(72.5% 0.01 70);
-  --color-neutral-450: oklch(66.5% 0.011 70);
-  --color-neutral-500: oklch(60.5% 0.012 70);
-  --color-neutral-600: oklch(52% 0.013 70);
-  --color-neutral-700: oklch(45% 0.013 70);
-  --color-neutral-800: oklch(34.5% 0.011 70);
-  --color-neutral-850: oklch(26% 0.008 70);
-  --color-neutral-900: oklch(20% 0.006 70);
-  --color-neutral-950: oklch(15% 0.004 70);
-  --color-neutral-975: oklch(11% 0.003 70);
-  --color-neutral-1000: oklch(8% 0.002 70);
+  --color-neutral-25: oklch(99.11% 0 0);
+  --color-neutral-50: oklch(97.02% 0 0);
+  --color-neutral-100: oklch(95.51% 0 0);
+  --color-neutral-200: oklch(92.49% 0 0);
+  --color-neutral-300: oklch(86.38% 0 0);
+  --color-neutral-400: oklch(72.52% 0 0);
+  --color-neutral-500: oklch(61.67% 0 0);
+  --color-neutral-600: oklch(51.03% 0 0);
+  --color-neutral-700: oklch(36% 0 0);
+  --color-neutral-800: oklch(29.4% 0.013 272.9);
+  --color-neutral-850: oklch(23.93% 0 0);
+  --color-neutral-900: oklch(21.03% 0.0059 285.9);
+  --color-neutral-950: oklch(18.31% 0.004 286);
+  --color-neutral-1000: oklch(15% 0.0021 286.1);
 
-  /* Violet. The signature: the agent's voice, the orb, the primary action,
-   * selection and focus. One hue for everything that is the product's own, so a
-   * screen has a single color that means "this is Bulbula" and status colors that
-   * mean something else. */
-  --color-violet-50: oklch(97.2% 0.016 293);
-  --color-violet-100: oklch(94.3% 0.033 294);
-  --color-violet-200: oklch(89% 0.065 294);
-  --color-violet-300: oklch(81% 0.11 293);
-  --color-violet-400: oklch(71.5% 0.16 292);
-  --color-violet-500: oklch(62.5% 0.205 291);
-  --color-violet-600: oklch(55.5% 0.235 290);
-  --color-violet-700: oklch(48.5% 0.22 290);
-  --color-violet-800: oklch(40% 0.18 290);
-  --color-violet-900: oklch(31% 0.13 290);
-  --color-violet-950: oklch(22% 0.08 290);
+  /* Two warm inks. `paper` is the inverse text in dark and the fill of the primary
+   * pill there; `warm-ink` is the logo's letters in light and the ink on every
+   * saffron fill in both themes. */
+  --color-paper: oklch(97.98% 0.0045 78.3);
+  --color-warm-ink: oklch(25.56% 0.0144 48.1);
 
-  /* Teal. A live call and the person listening: distinct from the violet so a
-   * call in progress never reads as a button, and from green so it never reads as
-   * "done". */
-  --color-teal-50: oklch(97.5% 0.02 190);
-  --color-teal-100: oklch(94.5% 0.045 190);
-  --color-teal-200: oklch(89% 0.08 190);
-  --color-teal-300: oklch(82% 0.11 190);
-  --color-teal-400: oklch(74% 0.125 190);
-  --color-teal-500: oklch(67% 0.125 190);
-  --color-teal-600: oklch(58% 0.11 191);
-  --color-teal-700: oklch(49% 0.095 192);
-  --color-teal-800: oklch(40% 0.078 193);
-  --color-teal-900: oklch(31% 0.06 194);
-  --color-teal-950: oklch(22% 0.04 195);
+  /* Indigo: the brand's ink. Links, the focus ring, info, taglines. */
+  --color-indigo-50: oklch(99.04% 0.0045 258.3);
+  --color-indigo-100: oklch(95.07% 0.0191 263);
+  --color-indigo-200: oklch(90.19% 0.0384 264.4);
+  --color-indigo-300: oklch(80.63% 0.0749 263.7);
+  --color-indigo-400: oklch(71.2% 0.1128 266);
+  --color-indigo-500: oklch(64.48% 0.1392 268.4);
+  --color-indigo-600: oklch(56.86% 0.1746 271.9);
+  --color-indigo-700: oklch(50.42% 0.2021 272.2);
+  --color-indigo-800: oklch(44.19% 0.2256 272.3);
+  --color-indigo-900: oklch(34.25% 0.1758 272.2);
+  --color-indigo-950: oklch(24.57% 0.1262 272.2);
 
-  /* Blue. A live call, and informational accents. */
-  --color-blue-50: oklch(97% 0.015 250);
-  --color-blue-100: oklch(94% 0.035 252);
-  --color-blue-200: oklch(88% 0.07 253);
-  --color-blue-300: oklch(81% 0.11 253);
-  --color-blue-400: oklch(72.2% 0.148 252);
-  --color-blue-500: oklch(66% 0.17 254);
-  --color-blue-600: oklch(59.9% 0.194 257);
-  --color-blue-700: oklch(50% 0.18 259);
-  --color-blue-800: oklch(41% 0.15 260);
-  --color-blue-900: oklch(32% 0.11 261);
-  --color-blue-950: oklch(23% 0.07 262);
+  /* Saffron: voice. The orb, the talking state, the agent's transcript lines, the
+   * aura. 700 is the fill and carries warm ink, never white (white on it is 3.2:1).
+   * 600 and 500 are for illustration only. */
+  --color-saffron-50: oklch(99.09% 0.0045 34.3);
+  --color-saffron-100: oklch(95.77% 0.0208 43.9);
+  --color-saffron-200: oklch(91.82% 0.0414 44.4);
+  --color-saffron-300: oklch(84.17% 0.0822 46.2);
+  --color-saffron-400: oklch(76.83% 0.1239 44.5);
+  --color-saffron-500: oklch(73.41% 0.1451 44.1);
+  --color-saffron-600: oklch(70.14% 0.1592 43.6);
+  --color-saffron-700: oklch(67.31% 0.171 43.7);
+  --color-saffron-800: oklch(65.75% 0.1781 44.8);
+  --color-saffron-900: oklch(51.26% 0.1395 44.8);
+  --color-saffron-950: oklch(36.67% 0.1003 44.4);
+
+  /* Teal: a live call. Not indigo, which is for links; not green, which is for
+   * success; not red, which is for failure. */
+  --color-teal-50: oklch(97.63% 0.0119 184.1);
+  --color-teal-100: oklch(93.98% 0.034 185.2);
+  --color-teal-200: oklch(88.02% 0.0642 183.8);
+  --color-teal-300: oklch(79.7% 0.0953 183.5);
+  --color-teal-400: oklch(71.66% 0.1111 182.2);
+  --color-teal-500: oklch(64.45% 0.11 180.8);
+  --color-teal-600: oklch(55.44% 0.0968 179.1);
+  --color-teal-700: oklch(47.5% 0.082 180.1);
+  --color-teal-800: oklch(40.24% 0.0674 182);
+  --color-teal-900: oklch(33.31% 0.0535 183.6);
+  --color-teal-950: oklch(23.26% 0.0362 182.8);
 
   /* Success, and the healthy end of a level meter. */
-  --color-green-50: oklch(97.5% 0.02 150);
-  --color-green-100: oklch(94% 0.05 150);
-  --color-green-200: oklch(88% 0.09 150);
-  --color-green-300: oklch(80% 0.13 150);
-  --color-green-400: oklch(72% 0.15 150);
-  --color-green-500: oklch(64% 0.16 150);
-  --color-green-600: oklch(56% 0.15 151);
-  --color-green-700: oklch(47% 0.125 152);
-  --color-green-800: oklch(38% 0.1 153);
-  --color-green-900: oklch(30% 0.075 154);
-  --color-green-950: oklch(21% 0.05 155);
+  --color-green-50: oklch(97.53% 0.0154 126.8);
+  --color-green-100: oklch(93.85% 0.0371 128.9);
+  --color-green-200: oklch(88.51% 0.0725 128.3);
+  --color-green-300: oklch(82.02% 0.1035 130);
+  --color-green-400: oklch(73.05% 0.1346 131.3);
+  --color-green-500: oklch(64.04% 0.1359 132.2);
+  --color-green-600: oklch(55.23% 0.1258 132.3);
+  --color-green-700: oklch(46.09% 0.1044 132.4);
+  --color-green-800: oklch(38.67% 0.082 132.2);
+  --color-green-900: oklch(32.42% 0.0594 131);
+  --color-green-950: oklch(22.79% 0.0372 131.5);
 
-  /* Warning, and the loud-but-not-clipping band of a level meter. */
-  --color-amber-50: oklch(98% 0.022 85);
-  --color-amber-100: oklch(95.5% 0.055 85);
-  --color-amber-200: oklch(91% 0.1 82);
-  --color-amber-300: oklch(85% 0.14 78);
-  --color-amber-400: oklch(79% 0.16 72);
-  --color-amber-500: oklch(72% 0.165 65);
-  --color-amber-600: oklch(63% 0.16 58);
-  --color-amber-700: oklch(53% 0.135 52);
-  --color-amber-800: oklch(43% 0.11 50);
-  --color-amber-900: oklch(34% 0.085 50);
-  --color-amber-950: oklch(24% 0.06 50);
+  /* Warning, and the loud-but-not-clipping band of a level meter. Amber is bright
+   * by nature, so a warning fill carries dark ink and always a word. */
+  --color-amber-50: oklch(98.56% 0.0278 98.1);
+  --color-amber-100: oklch(96.1% 0.0679 96.6);
+  --color-amber-200: oklch(92.46% 0.1254 95.9);
+  --color-amber-300: oklch(88.61% 0.1697 93.6);
+  --color-amber-400: oklch(83.18% 0.17 88.5);
+  --color-amber-500: oklch(76.31% 0.1565 84.4);
+  --color-amber-600: oklch(64.98% 0.1341 81.4);
+  --color-amber-700: oklch(52.63% 0.1086 81.5);
+  --color-amber-800: oklch(42.57% 0.0876 82.4);
+  --color-amber-900: oklch(34.36% 0.0705 84);
+  --color-amber-950: oklch(24.44% 0.0501 85.4);
 
-  /* Danger and failed calls. Hue 16, a crimson, well away from the violet so a
-   * primary action is never mistaken for a destructive one. */
-  --color-red-50: oklch(97.5% 0.015 15);
-  --color-red-100: oklch(94.5% 0.035 15);
-  --color-red-200: oklch(89% 0.07 15);
-  --color-red-300: oklch(81% 0.115 16);
-  --color-red-400: oklch(72% 0.16 18);
-  --color-red-500: oklch(64% 0.19 18);
-  --color-red-600: oklch(55% 0.2 17);
-  --color-red-700: oklch(47% 0.18 16);
-  --color-red-800: oklch(38% 0.145 16);
-  --color-red-900: oklch(30% 0.11 16);
-  --color-red-950: oklch(21% 0.075 16);
+  /* Danger and failed calls: a crimson, well away from saffron so a voice action is
+   * never mistaken for a destructive one. */
+  --color-red-50: oklch(96.94% 0.0152 12.4);
+  --color-red-100: oklch(93.3% 0.0344 11.1);
+  --color-red-200: oklch(87.08% 0.0705 11);
+  --color-red-300: oklch(78.06% 0.1303 12.8);
+  --color-red-400: oklch(68.17% 0.1849 16.4);
+  --color-red-500: oklch(60.96% 0.204 18.9);
+  --color-red-600: oklch(53.99% 0.1986 20.3);
+  --color-red-700: oklch(46.68% 0.1736 19.6);
+  --color-red-800: oklch(39.74% 0.1445 17.2);
+  --color-red-900: oklch(32.06% 0.1116 14.9);
+  --color-red-950: oklch(22.69% 0.0761 16.7);
+
+  /* Chart series 3 and nothing else. */
+  --color-pink-50: oklch(96.83% 0.0174 355.1);
+  --color-pink-100: oklch(92.69% 0.0416 355.3);
+  --color-pink-200: oklch(85.97% 0.0785 356.5);
+  --color-pink-300: oklch(80.24% 0.1109 358.8);
+  --color-pink-400: oklch(74.24% 0.1463 1);
+  --color-pink-500: oklch(64.86% 0.1676 1.3);
+  --color-pink-600: oklch(56.76% 0.1746 2.8);
+  --color-pink-700: oklch(48.16% 0.157 2.6);
+  --color-pink-800: oklch(42.48% 0.1489 2);
+  --color-pink-900: oklch(37.68% 0.1365 1.1);
+  --color-pink-950: oklch(27.5% 0.0963 0.8);
 }
 
 /* ── Semantic tokens ────────────────────────────────────────────────────────
  *
  * What components actually use. Each answers "what is this for", never "what
  * color is it": a component asks for `text-muted-foreground` and never learns
- * that muted text is neutral-700 in light and neutral-400 in dark.
+ * that muted text is neutral-700 in light and neutral-300 in dark.
  *
  * Declared on `:root` rather than inside `@theme` because they change per theme,
  * and `@theme` values are static. The `@theme inline` block below is what turns
  * them into Tailwind utilities.
  */
 :root {
-  /* White, as the ElevenLabs app is: cards are told apart from the page by a
-   * hairline rather than by a tint, and the sunken step is the faint grey of an
-   * empty-state box. */
-  --background: var(--color-neutral-0);
-  --background-sunken: var(--color-neutral-25);
+  /* The canvas is a faint off-white and cards are white on it. The sunken step is
+   * the grey of an empty-state box or a segmented-control track. */
+  --background: var(--color-neutral-25);
+  --background-sunken: var(--color-neutral-50);
   --surface: var(--color-neutral-0);
   --surface-raised: var(--color-neutral-0);
-  --surface-hover: var(--color-neutral-100);
-  --surface-active: var(--color-neutral-150);
-  --surface-selected: var(--color-neutral-150);
-  /* The inverted plane: a solid ink pill on paper (the save bar), paper on
-   * espresso. It is the one place the page's polarity flips on purpose. */
-  --surface-inverse: var(--color-neutral-950);
-  --foreground-inverse: var(--color-neutral-50);
-  /* Pure black at a fixed alpha, never a tinted neutral: a tinted scrim picks up
-   * the page color and reads as a wash rather than a dimming. */
+  --surface-hover: var(--color-neutral-50);
+  --surface-active: var(--color-neutral-200);
+  --surface-selected: var(--color-neutral-100);
+  --surface-inverse: var(--color-neutral-800);
+  --foreground-inverse: var(--color-paper);
   --overlay: oklch(0% 0 0 / 0.4);
 
-  --foreground: var(--color-neutral-950);
+  /* ── Text ──
+   * `link` and `brand-foreground` are indigo. `accent-text` is saffron-brown and
+   * only for text of 24px and up, since it is 3.5:1 on the canvas: a display
+   * numeral, never a label. Use `voice-foreground` for small saffron text. */
+  --foreground: var(--color-neutral-850);
   --muted-foreground: var(--color-neutral-700);
   --subtle-foreground: var(--color-neutral-600);
   --disabled-foreground: var(--color-neutral-500);
+  --brand-foreground: var(--color-indigo-900);
+  --link: var(--color-indigo-700);
+  --link-hover: var(--color-indigo-900);
+  --accent-text: oklch(63.45% 0.1231 52.3);
+
+  /* The logo's letters and bubbles. Only the Logo primitive reads these. */
+  --logo-ink: var(--color-warm-ink);
+  --logo-bubble: var(--color-saffron-700);
 
   /* ── Solid fills, and the ink that goes on them ──
    *
    * A single `--on-solid` cannot be correct: dark mode lightens every fill, so a
-   * fixed white ink fails there, and amber is intrinsically bright so white fails
-   * on it in both themes. Each tone therefore names its own fill and its own ink,
-   * and the pair is chosen together to clear 4.5:1 for a 14px label while the fill
-   * still clears 3:1 against the surface behind it.
+   * fixed white ink fails there, and amber and saffron are bright enough that white
+   * fails on them in both themes. Each tone therefore names its own fill and its own
+   * ink, and the pair is chosen together to clear 4.5:1 for a 14px label.
    *
    * The fill is a separate token from the tone's plain color on purpose. `--danger`
    * colors borders and icons, where a mid step is right; a solid control needs a
    * darker step to carry white text, and forcing one value to do both jobs is what
    * produced failures here before.
    *
-   * `scripts/check-contrast.mjs` measures every pair below.
-   *
-   * Light mode: dark fills, white ink, except amber. */
-  --accent-solid: var(--color-neutral-950); /* ink, after ElevenLabs: a black primary */
-  --accent-solid-hover: var(--color-neutral-800);
-  --voice-solid: var(--color-violet-600);
-  --voice-solid-hover: var(--color-violet-700);
+   * `scripts/check-contrast.mjs` measures every pair below. */
+  --accent-solid: var(--color-neutral-800);
+  --accent-solid-hover: var(--color-neutral-700);
+  --voice-solid: var(--color-saffron-700);
+  --voice-solid-hover: var(--color-saffron-800);
+  --success-solid: var(--color-green-700);
+  --warning-solid: var(--color-amber-400);
   --danger-solid: var(--color-red-600);
   --danger-solid-hover: var(--color-red-700);
-  --success-solid: var(--color-green-700);
-  --warning-solid: var(--color-amber-500);
-  --info-solid: var(--color-blue-700);
+  --info-solid: var(--color-indigo-700);
   --neutral-solid: var(--color-neutral-700);
 
+  /* Warm ink on saffron, dark ink on amber, white on everything else in light. */
   --on-accent: var(--color-neutral-0);
-  --on-voice: var(--color-neutral-0);
-  --on-danger: var(--color-neutral-0);
+  --on-voice: var(--color-warm-ink);
   --on-success: var(--color-neutral-0);
-  /* Amber is the exception in both themes. White on it is 2.57:1, and darkening
-   * the fill enough to fix that stops it reading as amber at all. */
-  --on-warning: var(--color-neutral-950);
+  --on-warning: var(--color-neutral-850);
+  --on-danger: var(--color-neutral-0);
   --on-info: var(--color-neutral-0);
   --on-neutral: var(--color-neutral-0);
 
+  /* `border` is a hairline for cards and rows and is decorative: never the only edge
+   * of an input. Controls use `border-strong`, which holds 3:1. The ring is indigo,
+   * visible on the canvas and on a charcoal fill, since it sits two pixels off the
+   * control. */
   --border: var(--color-neutral-200);
-  --border-strong: var(--color-neutral-300);
+  --border-strong: var(--color-neutral-500);
   --border-subtle: var(--color-neutral-100);
+  --ring: var(--color-indigo-700);
+  --media-outline: oklch(0% 0 0 / 0.12);
+  --specular: oklch(100% 0 0);
 
-  /* The product accent is ink, as on ElevenLabs: selection, focus, links and the
-   * primary control are black and grey, and colour is for meaning (status) and for
-   * voice. Violet lives in `--voice-*` alone, so the only coloured thing on a screen
-   * is something the agent is doing. */
-  --accent: var(--color-neutral-950);
-  --accent-hover: var(--color-neutral-800);
-  --accent-active: var(--color-neutral-800);
+  /* The product accent is ink, not a hue: selection, the active tab underline and
+   * the primary control are charcoal and grey. Color is for meaning (status) and for
+   * voice. */
+  --accent: var(--color-neutral-800);
+  --accent-hover: var(--color-neutral-700);
+  --accent-active: var(--color-neutral-850);
   --accent-subtle: var(--color-neutral-100);
-  --accent-subtle-hover: var(--color-neutral-150);
+  --accent-subtle-hover: var(--color-neutral-200);
   --accent-border: var(--color-neutral-300);
-  --accent-foreground: var(--color-neutral-950);
+  --accent-foreground: var(--color-neutral-850);
 
-  --voice: var(--color-violet-600);
-  --voice-hover: var(--color-violet-500);
-  --voice-subtle: var(--color-violet-50);
-  --voice-border: var(--color-violet-300);
-  --voice-foreground: var(--color-violet-700);
+  /* Voice is saffron, as a mark (`voice`), a wash and its border, and as text
+   * (`voice-foreground`). `voice` as a mark is 3.2:1 and only on the canvas or a
+   * card, so an icon on `voice-subtle` uses `voice-foreground`. */
+  --voice: var(--color-saffron-700);
+  --voice-hover: var(--color-saffron-800);
+  --voice-subtle: var(--color-saffron-100);
+  --voice-border: var(--color-saffron-300);
+  --voice-foreground: var(--color-saffron-900);
 
   --success: var(--color-green-600);
   --success-subtle: var(--color-green-50);
   --success-border: var(--color-green-300);
   --success-foreground: var(--color-green-700);
-
-  --warning: var(--color-amber-500);
+  --warning: var(--color-amber-600);
   --warning-subtle: var(--color-amber-50);
   --warning-border: var(--color-amber-300);
-  --warning-foreground: var(--color-amber-700);
-
+  --warning-foreground: var(--color-amber-800);
   --danger: var(--color-red-600);
   --danger-hover: var(--color-red-700);
   --danger-subtle: var(--color-red-50);
   --danger-border: var(--color-red-300);
   --danger-foreground: var(--color-red-700);
-
-  --info: var(--color-blue-600);
-  --info-subtle: var(--color-blue-50);
-  --info-border: var(--color-blue-300);
-  --info-foreground: var(--color-blue-700);
-
-  /* Neutral status, for "draft" and "idle" that must not read as a warning. */
+  --info: var(--color-indigo-600);
+  --info-subtle: var(--color-indigo-100);
+  --info-border: var(--color-indigo-300);
+  --info-foreground: var(--color-indigo-800);
   --neutral-subtle: var(--color-neutral-100);
   --neutral-border: var(--color-neutral-300);
   --neutral-foreground: var(--color-neutral-700);
 
-  /* Ink, like the rest of the interface. Visible against the canvas and against an
-   * ink fill, because the ring sits two pixels off the control. */
-  --ring: var(--color-neutral-950);
-
-  /* Image and media outlines. Pure black or white by design: a tinted outline
-   * picks up the surface behind it and reads as dirt on the image edge. */
-  --media-outline: oklch(0% 0 0 / 0.12);
-
-  /* A light source, for the specular highlight that turns a flat disc into a
-   * sphere. Pure white in both themes, because a light is white regardless of the
-   * surface it falls on, and its strength comes from the layer's own opacity
-   * rather than an alpha baked in here. */
-  --specular: oklch(100% 0 0);
-
-  /* The shadow's own color, a cool ink that matches the canvas instead of
-   * greying it, and pure black in dark where a tinted shadow vanishes. */
-  --shadow-ink: oklch(22% 0.03 270);
-
-  /* ── Voice roles ──
-   * A call UI needs a stable vocabulary for who is speaking and what the agent
-   * is doing, and it must not borrow the status colors, which mean something
-   * else on the same screen. The agent is violet; the person on the line is ink. */
-  --speaker-agent: var(--color-violet-700);
-  --speaker-agent-subtle: var(--color-violet-50);
-  --speaker-user: var(--color-neutral-700);
-  --speaker-user-subtle: var(--color-neutral-25);
-  --speaker-system: var(--color-neutral-600);
-
-  /* A live call, and the recording dot. Teal: not red, which is for failure, and
-   * not the violet, which is for actions. */
+  /* A live call, and what the agent is doing. Listening is indigo (the caller's
+   * side), thinking is grey so it never borrows warning or voice, talking is saffron. */
   --live: var(--color-teal-600);
   --live-subtle: var(--color-teal-50);
   --live-border: var(--color-teal-300);
   --live-foreground: var(--color-teal-700);
-  --listening: var(--color-teal-600);
-  --thinking: var(--color-amber-600);
-  --talking: var(--color-violet-600);
+  --listening: var(--color-indigo-600);
+  --thinking: var(--color-neutral-500);
+  --talking: var(--color-saffron-700);
+
+  /* A call UI needs a stable vocabulary for who is speaking, and it must not borrow
+   * the status colors, which mean something else on the same screen. The agent is
+   * saffron; the person on the line is grey. */
+  --speaker-agent: var(--color-saffron-900);
+  --speaker-agent-subtle: var(--voice-subtle);
+  --speaker-user: var(--color-neutral-700);
+  --speaker-user-subtle: var(--color-neutral-50);
+  --speaker-system: var(--color-neutral-600);
 
   /* Level meter bands, quiet to clipping. Named by meaning so a meter never
    * hardcodes the ramp. */
-  --meter-low: var(--color-green-500);
-  --meter-mid: var(--color-amber-400);
-  --meter-high: var(--color-red-500);
-  --meter-track: var(--color-neutral-200);
+  --meter-low: var(--color-green-600);
+  --meter-mid: var(--color-amber-600);
+  --meter-high: var(--color-red-600);
+  --meter-track: var(--color-neutral-50);
 
   /* ── Categorical series ──
    *
@@ -328,141 +329,182 @@
    * legend in their head and the answer is a table, not more hues. So there is no
    * `--series-6`, and a sixth category has to be an explicit "other".
    *
-   * Ordered by how far apart the hues are, not by ramp position: 1 and 2 are the
-   * pair most often compared, so they are violet and teal rather than violet and
-   * blue. Every one of these carries a text label wherever it is used, since a
-   * hue is never the only channel.
+   * Every one of these carries a text label wherever it is used, since a hue is
+   * never the only channel.
    */
-  --series-1: var(--color-violet-600);
-  --series-2: var(--color-teal-600);
-  --series-3: var(--color-amber-500);
-  --series-4: var(--color-blue-600);
-  /* Grey, and last: it reads as "the remainder" next to four chromatic steps. */
+  --series-1: var(--color-indigo-600);
+  --series-2: var(--color-saffron-700);
+  --series-3: var(--color-pink-600);
+  --series-4: var(--color-green-600);
   --series-5: var(--color-neutral-500);
+
+  /* ── Aura ──
+   * The blurred saffron and gold glow behind a voice moment: the voice orb, the
+   * test-call panel, sign-in and empty states. Never behind a list, a table, a form
+   * or a card that holds data. `aura-ground` is what it fades into, so put text only
+   * there or on a surface above it. */
+  --aura-saffron: var(--color-saffron-500);
+  --aura-gold: oklch(78.8% 0.1566 83.1);
+  --aura-deep: oklch(63.19% 0.1636 49.5);
+  --aura-periwinkle: var(--color-indigo-300);
+  --aura-ground: var(--color-neutral-0);
+  --aura-opacity: 0.8;
+
+  /* ── Shadows ──
+   * Hairline-first: a card is a surface plus a 1px border and nothing else, because
+   * a shadow stacked on a border is two depth cues for one plane. Shadows belong to
+   * the tactile pills (a lit top edge and a dark bottom edge), to things that float
+   * (menus, dialogs, toasts) and to the switch thumb.
+   *
+   * Whole values per theme rather than one ink color, because the dark theme's pill
+   * edges differ in geometry as well as alpha. `@theme inline` below turns them into
+   * the `shadow-*` utilities without snapshotting the light values. */
+  --shadow-button-primary: inset 0 1px 0 oklch(100% 0 0 / 0.4), inset 0 -2px 0 oklch(0% 0 0 / 0.2);
+  --shadow-button-secondary: inset 0 2px 0 oklch(83.28% 0 0 / 0.1), inset 0 -1px 0 oklch(0% 0 0 / 0.05);
+  --shadow-button-voice: inset 0 1px 0 oklch(100% 0 0 / 0.35), inset 0 -2px 0 oklch(36.67% 0.1003 44.4 / 0.35);
+  --shadow-button-danger: inset 0 1px 0 oklch(100% 0 0 / 0.3), inset 0 -2px 0 oklch(0% 0 0 / 0.22);
+  --shadow-sm: 0 1px 2px oklch(23.93% 0 0 / 0.1);
+  --shadow-md: 0 4px 12px -4px oklch(23.93% 0 0 / 0.14);
+  --shadow-lg: 0 2px 4px oklch(23.93% 0 0 / 0.05), 0 12px 32px -12px oklch(23.93% 0 0 / 0.24);
+  --shadow-xl: 0 2px 6px oklch(23.93% 0 0 / 0.06), 0 28px 60px -18px oklch(23.93% 0 0 / 0.34);
+  --shadow-orb-volume: inset 0 -16px 24px oklch(36.67% 0.1003 44.4 / 0.16);
+  /* The inverted save bar, which has to lift off a page it shares a color with. */
+  --shadow-bar: 0 14px 30px -12px oklch(25% 0 0 / 0.5);
 }
 
 /**
  * Dark, via the class Tailwind's `dark:` variant looks for.
  *
- * Surfaces get lighter as they rise, the inverse of light mode, which is what
- * makes elevation legible without a shadow doing all the work: canvas 975, card
- * 950, raised 900. Semi-transparent paper for hairlines and hover states rather
+ * Only what differs from light is declared. Surfaces get lighter as they rise, the
+ * inverse of light mode, which is what makes elevation legible without a shadow
+ * doing all the work. Semi-transparent white for hairlines and hover states rather
  * than a fixed step, so a control tints correctly whatever it sits on.
  */
 .dark {
-  --background: var(--color-neutral-975);
+  --background: var(--color-neutral-950);
   --background-sunken: var(--color-neutral-1000);
-  --surface: var(--color-neutral-950);
-  --surface-raised: var(--color-neutral-900);
-  --surface-hover: oklch(95% 0.014 85 / 0.07);
-  --surface-active: oklch(95% 0.014 85 / 0.11);
-  --surface-selected: oklch(95% 0.014 85 / 0.1);
-  --surface-inverse: var(--color-neutral-50);
-  --foreground-inverse: var(--color-neutral-975);
-  --overlay: oklch(0% 0 0 / 0.64);
+  --surface: var(--color-neutral-900);
+  --surface-raised: var(--color-neutral-850);
+  --surface-hover: oklch(100% 0 0 / 0.07);
+  --surface-active: oklch(100% 0 0 / 0.12);
+  --surface-selected: oklch(100% 0 0 / 0.1);
+  --surface-inverse: var(--color-paper);
+  --foreground-inverse: var(--color-neutral-850);
+  --overlay: oklch(0% 0 0 / 0.66);
 
-  --foreground: var(--color-neutral-50);
-  --muted-foreground: var(--color-neutral-400);
-  --subtle-foreground: var(--color-neutral-450);
-  --disabled-foreground: var(--color-neutral-500);
+  --foreground: var(--color-paper);
+  --muted-foreground: var(--color-neutral-300);
+  --subtle-foreground: var(--color-neutral-400);
+  --disabled-foreground: var(--color-neutral-600);
+  --brand-foreground: var(--color-indigo-200);
+  --link: var(--color-indigo-300);
+  --link-hover: var(--color-indigo-200);
+  --accent-text: var(--color-saffron-400);
 
-  /* Dark mode inverts the relationship. The fills here are the light 400-500
-   * steps, so the ink has to be dark. */
-  --accent-solid: var(--color-neutral-50);
-  --accent-solid-hover: var(--color-neutral-100);
-  --voice-solid: var(--color-violet-400);
-  --voice-solid-hover: var(--color-violet-300);
-  --danger-solid: var(--danger);
-  --danger-solid-hover: var(--danger-hover);
-  --success-solid: var(--success);
-  --warning-solid: var(--warning);
-  --info-solid: var(--color-blue-400);
-  /* The neutral solid stays light-on-dark here: a grey badge is the one solid that
-   * is still darker than the page in dark mode. */
+  --logo-ink: var(--color-paper);
+  --logo-bubble: var(--color-saffron-400);
+
+  /* Dark mode inverts the relationship. The fills here are the light 300-400 steps
+   * and the primary pill is paper, so the ink is dark. */
+  --accent-solid: var(--color-paper);
+  --accent-solid-hover: var(--color-neutral-0);
+  --voice-solid: var(--color-saffron-400);
+  --voice-solid-hover: var(--color-saffron-300);
+  --success-solid: var(--color-green-400);
+  --danger-solid: var(--color-red-400);
+  --danger-solid-hover: var(--color-red-300);
+  --info-solid: var(--color-indigo-400);
   --neutral-solid: var(--color-neutral-600);
 
-  --on-accent: var(--color-neutral-975);
-  --on-voice: var(--color-neutral-950);
-  --on-danger: var(--color-neutral-950);
+  --on-accent: var(--color-neutral-850);
   --on-success: var(--color-neutral-950);
   --on-warning: var(--color-neutral-950);
+  --on-danger: var(--color-neutral-950);
   --on-info: var(--color-neutral-950);
-  --on-neutral: var(--color-neutral-0);
 
-  --border: oklch(95% 0.014 85 / 0.11);
-  --border-strong: oklch(95% 0.014 85 / 0.2);
-  --border-subtle: oklch(95% 0.014 85 / 0.07);
+  --border: oklch(100% 0 0 / 0.12);
+  --border-subtle: oklch(100% 0 0 / 0.06);
+  --ring: var(--color-indigo-400);
+  --media-outline: oklch(100% 0 0 / 0.16);
 
-  --accent: var(--color-neutral-50);
-  --accent-hover: var(--color-neutral-100);
+  --accent: var(--color-paper);
+  --accent-hover: var(--color-neutral-0);
   --accent-active: var(--color-neutral-200);
-  --accent-subtle: var(--color-neutral-900);
-  --accent-subtle-hover: var(--color-neutral-850);
-  --accent-border: var(--color-neutral-800);
-  --accent-foreground: var(--color-neutral-50);
+  --accent-subtle: var(--color-neutral-800);
+  --accent-subtle-hover: var(--color-neutral-700);
+  --accent-border: var(--color-neutral-700);
+  --accent-foreground: var(--color-paper);
 
-  --voice: var(--color-violet-400);
-  --voice-hover: var(--color-violet-300);
-  --voice-subtle: var(--color-violet-950);
-  --voice-border: var(--color-violet-800);
-  --voice-foreground: var(--color-violet-300);
+  --voice: var(--color-saffron-400);
+  --voice-hover: var(--color-saffron-300);
+  --voice-subtle: oklch(23.89% 0.0332 47.2);
+  --voice-border: oklch(43.53% 0.0948 48.8);
+  --voice-foreground: var(--color-saffron-300);
 
-  --success: var(--color-green-500);
+  --success: var(--color-green-400);
   --success-subtle: var(--color-green-950);
   --success-border: var(--color-green-800);
   --success-foreground: var(--color-green-300);
-
-  --warning: var(--color-amber-500);
+  --warning: var(--color-amber-400);
   --warning-subtle: var(--color-amber-950);
   --warning-border: var(--color-amber-800);
   --warning-foreground: var(--color-amber-300);
-
-  --danger: var(--color-red-500);
-  --danger-hover: var(--color-red-400);
+  --danger: var(--color-red-400);
+  --danger-hover: var(--color-red-300);
   --danger-subtle: var(--color-red-950);
   --danger-border: var(--color-red-800);
   --danger-foreground: var(--color-red-300);
-
-  --info: var(--color-blue-500);
-  --info-subtle: var(--color-blue-950);
-  --info-border: var(--color-blue-800);
-  --info-foreground: var(--color-blue-300);
-
-  --neutral-subtle: var(--color-neutral-900);
-  --neutral-border: var(--color-neutral-800);
-  --neutral-foreground: var(--color-neutral-400);
-
-  --ring: var(--color-neutral-50);
-  --media-outline: oklch(100% 0 0 / 0.16);
-  --shadow-ink: oklch(0% 0 0);
-
-  --speaker-agent: var(--color-violet-300);
-  --speaker-agent-subtle: var(--color-violet-950);
-  --speaker-user: var(--color-neutral-400);
-  --speaker-user-subtle: var(--color-neutral-900);
-  --speaker-system: var(--color-neutral-450);
+  --info: var(--color-indigo-400);
+  --info-subtle: var(--color-indigo-950);
+  --info-border: var(--color-indigo-800);
+  --info-foreground: var(--color-indigo-300);
+  --neutral-subtle: var(--color-neutral-850);
+  --neutral-border: var(--color-neutral-700);
+  --neutral-foreground: var(--color-neutral-300);
 
   --live: var(--color-teal-400);
   --live-subtle: var(--color-teal-950);
   --live-border: var(--color-teal-800);
   --live-foreground: var(--color-teal-300);
-  --listening: var(--color-teal-400);
-  --thinking: var(--color-amber-400);
-  --talking: var(--color-violet-400);
+  --listening: var(--color-indigo-400);
+  --thinking: var(--color-neutral-400);
+  --talking: var(--color-saffron-400);
+
+  --speaker-agent: var(--color-saffron-300);
+  --speaker-user: var(--color-neutral-300);
+  --speaker-user-subtle: var(--color-neutral-850);
+  --speaker-system: var(--color-neutral-400);
 
   --meter-low: var(--color-green-400);
   --meter-mid: var(--color-amber-400);
-  --meter-high: var(--color-red-500);
-  --meter-track: var(--color-neutral-850);
+  --meter-high: var(--color-red-400);
+  --meter-track: var(--color-neutral-800);
 
   /* Lighter steps, because these are fills on a dark canvas and the light theme's
-   * 500-600 steps read as muddy against it. Same hue order, so a chart does not
+   * 600-700 steps read as muddy against it. Same hue order, so a chart does not
    * change which category is which between themes. */
-  --series-1: var(--color-violet-400);
-  --series-2: var(--color-teal-400);
-  --series-3: var(--color-amber-400);
-  --series-4: var(--color-blue-400);
-  --series-5: var(--color-neutral-450);
+  --series-1: var(--color-indigo-400);
+  --series-2: var(--color-saffron-400);
+  --series-3: var(--color-pink-400);
+  --series-4: var(--color-green-400);
+  --series-5: var(--color-neutral-400);
+
+  /* The aura is dimmer on a dark canvas, which keeps paper text above 7:1 over it. */
+  --aura-saffron: var(--color-saffron-600);
+  --aura-periwinkle: var(--color-indigo-700);
+  --aura-ground: var(--color-neutral-950);
+  --aura-opacity: 0.5;
+
+  --shadow-button-primary: inset 0 1px 0 oklch(100% 0 0 / 0.7), inset 0 -2px 0 oklch(0% 0 0 / 0.14);
+  --shadow-button-secondary: inset 0 1px 0 oklch(100% 0 0 / 0.08), inset 0 -1px 0 oklch(0% 0 0 / 0.4);
+  --shadow-button-voice: inset 0 1px 0 oklch(100% 0 0 / 0.4), inset 0 -2px 0 oklch(36.67% 0.1003 44.4 / 0.45);
+  --shadow-button-danger: inset 0 1px 0 oklch(100% 0 0 / 0.35), inset 0 -2px 0 oklch(0% 0 0 / 0.25);
+  --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.5);
+  --shadow-md: 0 4px 12px -4px oklch(0% 0 0 / 0.6);
+  --shadow-lg: 0 2px 4px oklch(0% 0 0 / 0.4), 0 12px 32px -12px oklch(0% 0 0 / 0.7);
+  --shadow-xl: 0 2px 6px oklch(0% 0 0 / 0.4), 0 28px 60px -18px oklch(0% 0 0 / 0.8);
+  --shadow-orb-volume: inset 0 -16px 24px oklch(0% 0 0 / 0.3);
+  --shadow-bar: 0 14px 30px -12px oklch(0% 0 0 / 0.7);
 }
 
 /**
@@ -487,6 +529,10 @@
   --muted-foreground: var(--color-neutral-800);
   --subtle-foreground: var(--color-neutral-700);
   --disabled-foreground: var(--color-neutral-500);
+  --brand-foreground: var(--color-indigo-950);
+  --link: var(--color-indigo-900);
+  --link-hover: var(--color-indigo-950);
+  --accent-text: var(--color-saffron-900);
 
   --border: var(--color-neutral-700);
   --border-strong: var(--color-neutral-900);
@@ -499,11 +545,11 @@
   --accent-border: var(--color-neutral-700);
   --accent-foreground: oklch(0% 0 0);
 
-  --voice: var(--color-violet-800);
-  --voice-hover: var(--color-violet-900);
-  --voice-subtle: var(--color-violet-100);
-  --voice-border: var(--color-violet-700);
-  --voice-foreground: var(--color-violet-900);
+  --voice: var(--color-saffron-900);
+  --voice-hover: var(--color-saffron-950);
+  --voice-subtle: var(--color-saffron-100);
+  --voice-border: var(--color-saffron-900);
+  --voice-foreground: var(--color-saffron-950);
 
   --success: var(--color-green-800);
   --success-subtle: var(--color-green-100);
@@ -520,29 +566,38 @@
   --danger-border: var(--color-red-700);
   --danger-foreground: var(--color-red-900);
 
+  --info: var(--color-indigo-800);
+  --info-subtle: var(--color-indigo-100);
+  --info-border: var(--color-indigo-800);
+  --info-foreground: var(--color-indigo-950);
+
   --live: var(--color-teal-800);
   --live-subtle: var(--color-teal-100);
   --live-border: var(--color-teal-700);
   --live-foreground: var(--color-teal-900);
+  --listening: var(--color-indigo-800);
+  --thinking: var(--color-neutral-700);
+  --talking: var(--color-saffron-900);
 
-  /* Every fill here is an 800 step, which is darker than the light theme's, so
-   * white ink is right on all of them, including amber, which at 800 is dark
-   * enough to carry it. These are set explicitly rather than inherited: this block
-   * overrides `--accent`, and the `:root` solid tokens name lighter steps that
-   * would undercut the whole point of a high-contrast theme. */
+  /* Every fill here is an 800 step except saffron, which is darker than the light
+   * theme's, so white ink is right on all of them, including amber, which at 800 is
+   * dark enough to carry it. Saffron goes the other way: a light fill under warm ink
+   * reads as saffron and holds contrast, where a dark one would read as brown. These
+   * are set explicitly rather than inherited: this block overrides `--accent`, and
+   * the `:root` solid tokens name lighter steps that would undercut the point of a
+   * high-contrast theme. */
   --accent-solid: oklch(0% 0 0);
   --accent-solid-hover: var(--color-neutral-800);
-  --voice-solid: var(--color-violet-800);
-  --voice-solid-hover: var(--color-violet-900);
+  --voice-solid: var(--color-saffron-400);
+  --voice-solid-hover: var(--color-saffron-300);
   --danger-solid: var(--color-red-800);
   --danger-solid-hover: var(--color-red-900);
   --success-solid: var(--color-green-800);
   --warning-solid: var(--color-amber-800);
-  --info-solid: var(--color-blue-800);
+  --info-solid: var(--color-indigo-800);
   --neutral-solid: var(--color-neutral-900);
 
   --on-accent: var(--color-neutral-0);
-  --on-voice: var(--color-neutral-0);
   --on-danger: var(--color-neutral-0);
   --on-success: var(--color-neutral-0);
   --on-warning: var(--color-neutral-0);
@@ -552,16 +607,16 @@
   --ring: oklch(0% 0 0);
   --media-outline: oklch(0% 0 0 / 0.24);
 
-  --speaker-agent: var(--color-violet-900);
+  --speaker-agent: var(--color-saffron-950);
   --speaker-user: var(--color-neutral-900);
 
-  /* 700-800 steps, matching the rest of this theme: a chart fill here has to
-   * carry the same weight as the solid fills, and the `:root` 500-600 steps would
+  /* 800-900 steps, matching the rest of this theme: a chart fill here has to
+   * carry the same weight as the solid fills, and the `:root` 600-700 steps would
    * undercut the point of a high-contrast theme. */
-  --series-1: var(--color-violet-800);
-  --series-2: var(--color-teal-800);
-  --series-3: var(--color-amber-800);
-  --series-4: var(--color-blue-800);
+  --series-1: var(--color-indigo-800);
+  --series-2: var(--color-saffron-900);
+  --series-3: var(--color-pink-800);
+  --series-4: var(--color-green-800);
   --series-5: var(--color-neutral-700);
 }
 
@@ -589,6 +644,13 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-subtle-foreground: var(--subtle-foreground);
   --color-disabled-foreground: var(--disabled-foreground);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-accent-text: var(--accent-text);
+
+  --color-logo-ink: var(--logo-ink);
+  --color-logo-bubble: var(--logo-bubble);
 
   /* Solid fills and their ink. Paired: use `bg-accent-solid` with
    * `text-on-accent`, never one with the other tone's ink. */
@@ -596,24 +658,27 @@
   --color-accent-solid-hover: var(--accent-solid-hover);
   --color-voice-solid: var(--voice-solid);
   --color-voice-solid-hover: var(--voice-solid-hover);
-  --color-danger-solid: var(--danger-solid);
-  --color-danger-solid-hover: var(--danger-solid-hover);
   --color-success-solid: var(--success-solid);
   --color-warning-solid: var(--warning-solid);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
   --color-info-solid: var(--info-solid);
   --color-neutral-solid: var(--neutral-solid);
 
   --color-on-accent: var(--on-accent);
   --color-on-voice: var(--on-voice);
-  --color-on-danger: var(--on-danger);
   --color-on-success: var(--on-success);
   --color-on-warning: var(--on-warning);
+  --color-on-danger: var(--on-danger);
   --color-on-info: var(--on-info);
   --color-on-neutral: var(--on-neutral);
 
   --color-border-default: var(--border);
   --color-border-strong: var(--border-strong);
   --color-border-subtle: var(--border-subtle);
+  --color-ring: var(--ring);
+  --color-media-outline: var(--media-outline);
+  --color-specular: var(--specular);
 
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
@@ -633,36 +698,22 @@
   --color-success-subtle: var(--success-subtle);
   --color-success-border: var(--success-border);
   --color-success-foreground: var(--success-foreground);
-
   --color-warning: var(--warning);
   --color-warning-subtle: var(--warning-subtle);
   --color-warning-border: var(--warning-border);
   --color-warning-foreground: var(--warning-foreground);
-
   --color-danger: var(--danger);
   --color-danger-hover: var(--danger-hover);
   --color-danger-subtle: var(--danger-subtle);
   --color-danger-border: var(--danger-border);
   --color-danger-foreground: var(--danger-foreground);
-
   --color-info: var(--info);
   --color-info-subtle: var(--info-subtle);
   --color-info-border: var(--info-border);
   --color-info-foreground: var(--info-foreground);
-
   --color-neutral-subtle: var(--neutral-subtle);
   --color-neutral-border: var(--neutral-border);
   --color-neutral-foreground: var(--neutral-foreground);
-
-  --color-ring: var(--ring);
-  --color-media-outline: var(--media-outline);
-  --color-specular: var(--specular);
-
-  --color-speaker-agent: var(--speaker-agent);
-  --color-speaker-agent-subtle: var(--speaker-agent-subtle);
-  --color-speaker-user: var(--speaker-user);
-  --color-speaker-user-subtle: var(--speaker-user-subtle);
-  --color-speaker-system: var(--speaker-system);
 
   --color-live: var(--live);
   --color-live-subtle: var(--live-subtle);
@@ -671,6 +722,12 @@
   --color-listening: var(--listening);
   --color-thinking: var(--thinking);
   --color-talking: var(--talking);
+
+  --color-speaker-agent: var(--speaker-agent);
+  --color-speaker-agent-subtle: var(--speaker-agent-subtle);
+  --color-speaker-user: var(--speaker-user);
+  --color-speaker-user-subtle: var(--speaker-user-subtle);
+  --color-speaker-system: var(--speaker-system);
 
   --color-meter-low: var(--meter-low);
   --color-meter-mid: var(--meter-mid);
@@ -683,52 +740,113 @@
   --color-series-4: var(--series-4);
   --color-series-5: var(--series-5);
 
-  /* ── Typography ──
-   * The scale has a real hierarchy: five named roles over a numeric ladder.
-   *
-   *   display   a hero number or a one-line statement; light, large
-   *   title     the page title, editorial and light
-   *   section   a card or section heading
-   *   body      default reading and control text
-   *   caption   labels, table meta, badges
-   *
-   * Sizes are a modular scale so headings relate to body text rather than merely
-   * being bigger. Line heights tighten as text grows: a 48px title at 1.5 reads
-   * as two unrelated lines, and 13px caption text at 1.2 is hard to read. The
-   * numeric steps stay for the primitives that already use them. */
-  --text-2xs: 0.6875rem; /* 11px. Legal text, table meta. Never for anything actionable. */
-  --text-2xs--line-height: 1.45;
-  --text-xs: 0.75rem; /* 12px. Captions, labels, badges. */
-  --text-xs--line-height: 1.45;
-  --text-sm: 0.8125rem; /* 13px. Secondary body, table cells, dense UI. */
-  --text-sm--line-height: 1.45;
-  --text-base: 0.875rem; /* 14px. Default body and control text, as in the ElevenLabs app. */
-  --text-base--line-height: 1.5;
-  --text-lg: 1rem; /* 16px. Emphasized body, card titles. */
-  --text-lg--line-height: 1.5;
-  --text-xl: 1.25rem; /* 20px. Subsection headings. */
-  --text-xl--line-height: 1.3;
-  --text-2xl: 1.5rem; /* 24px. */
-  --text-2xl--line-height: 1.25;
-  --text-3xl: 2rem; /* 32px. A title on a narrow screen. */
-  --text-3xl--line-height: 1.12;
-  --text-4xl: 2.5rem; /* 40px. */
-  --text-4xl--line-height: 1.08;
-  --text-5xl: 3.5rem; /* 56px. Hero metric. */
-  --text-5xl--line-height: 1;
+  --color-aura-saffron: var(--aura-saffron);
+  --color-aura-gold: var(--aura-gold);
+  --color-aura-deep: var(--aura-deep);
+  --color-aura-periwinkle: var(--aura-periwinkle);
+  --color-aura-ground: var(--aura-ground);
 
-  --text-caption: 0.75rem;
-  --text-caption--line-height: 1.45;
+  --shadow-button-primary: var(--shadow-button-primary);
+  --shadow-button-secondary: var(--shadow-button-secondary);
+  --shadow-button-voice: var(--shadow-button-voice);
+  --shadow-button-danger: var(--shadow-button-danger);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-orb-volume: var(--shadow-orb-volume);
+  --shadow-bar: var(--shadow-bar);
+
+  /* ── Typography ──
+   * A display serif for titles, a geometric sans for the interface, a mono face for
+   * data. The named roles below carry size, line height, weight and tracking
+   * together, so `text-title` is the whole style and a primitive adds only the
+   * family (`font-display`, `font-mono`).
+   *
+   *   display, title, section, stat   Fraunces: a hero line, the page title, a
+   *                                   card heading, the number in a stat tile
+   *   body, body-strong, body-dense   Figtree: reading and control text; 13px
+   *                                   where the screen is dense
+   *   caption, eyebrow                labels, timestamps, small uppercase tags
+   *   button, button-lg               control labels
+   *   mono-data, mono-index           phone numbers and durations; step numerals
+   *   body-hi, title-hi               Hindi, with the taller line Devanagari needs
+   *
+   * Line heights are absolute and tighten as text grows: a 56px title at 1.5 reads
+   * as two unrelated lines, and 13px text at 1.2 is hard to read. The numeric steps
+   * stay for the primitives that already use them, on the same line heights. */
+  --text-2xs: 0.6875rem; /* 11px. Legal text, table meta. Never for anything actionable. */
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem; /* 12px. Captions, labels, badges. */
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem; /* 13px. Secondary body, table cells, dense UI. */
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem; /* 14px. Default body and control text. */
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem; /* 16px. Emphasized body, card titles. */
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem; /* 20px. Subsection headings. */
+  --text-xl--line-height: 1.625rem;
+  --text-2xl: 1.5rem; /* 24px. */
+  --text-2xl--line-height: 1.875rem;
+  --text-3xl: 2rem; /* 32px. A title on a narrow screen. */
+  --text-3xl--line-height: 2.375rem;
+  --text-4xl: 2.5rem; /* 40px. */
+  --text-4xl--line-height: 2.625rem;
+  --text-5xl: 3.5rem; /* 56px. Hero metric. */
+  --text-5xl--line-height: 3.625rem;
+
+  --text-display: 3.5rem;
+  --text-display--line-height: 3.625rem;
+  --text-display--font-weight: 340;
+  --text-display--letter-spacing: -0.025em;
+  --text-title: 2rem;
+  --text-title--line-height: 2.375rem;
+  --text-title--font-weight: 380;
+  --text-title--letter-spacing: -0.02em;
+  --text-section: 1.25rem;
+  --text-section--line-height: 1.625rem;
+  --text-section--font-weight: 450;
+  --text-section--letter-spacing: -0.01em;
+  --text-stat: 2.5rem;
+  --text-stat--line-height: 2.625rem;
+  --text-stat--font-weight: 380;
+  --text-stat--letter-spacing: -0.02em;
+
   --text-body: 0.875rem;
-  --text-body--line-height: 1.5;
-  /* A working tool's scale, after the ElevenLabs app: a page title is 24px, not a
-   * 48px banner, so the content starts near the top of the screen. */
-  --text-section: 1.125rem;
-  --text-section--line-height: 1.3;
-  --text-title: 1.5rem;
-  --text-title--line-height: 1.25;
-  --text-display: 2rem;
-  --text-display--line-height: 1.15;
+  --text-body--line-height: 1.375rem;
+  --text-body-strong: 0.875rem;
+  --text-body-strong--line-height: 1.375rem;
+  --text-body-strong--font-weight: 525;
+  --text-body-dense: 0.8125rem;
+  --text-body-dense--line-height: 1.25rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-caption--font-weight: 450;
+  --text-eyebrow: 0.75rem;
+  --text-eyebrow--line-height: 1rem;
+  --text-eyebrow--font-weight: 525;
+  --text-eyebrow--letter-spacing: 0.08em;
+  --text-button: 0.875rem;
+  --text-button--line-height: 1.25rem;
+  --text-button--font-weight: 525;
+  --text-button-lg: 0.9375rem;
+  --text-button-lg--line-height: 1.5rem;
+  --text-button-lg--font-weight: 525;
+
+  --text-mono-data: 0.8125rem;
+  --text-mono-data--line-height: 1.25rem;
+  --text-mono-data--font-weight: 450;
+  --text-mono-index: 0.75rem;
+  --text-mono-index--line-height: 1rem;
+  --text-mono-index--font-weight: 450;
+  --text-mono-index--letter-spacing: 0.04em;
+
+  --text-body-hi: 0.875rem;
+  --text-body-hi--line-height: 1.5rem;
+  --text-title-hi: 1.75rem;
+  --text-title-hi--line-height: 2.5rem;
+  --text-title-hi--font-weight: 500;
 
   /* Line heights as a named scale.
    *
@@ -751,27 +869,31 @@
   --tracking-tight: -0.015em;
   --tracking-normal: 0em;
   --tracking-wide: 0.01em;
-  --tracking-wider: 0.06em; /* Uppercase eyebrow labels only. */
+  --tracking-wider: 0.08em; /* Uppercase eyebrow labels only. */
 
-  /* Weight does the hierarchy at large sizes: a title is light, which is what
-   * reads as editorial rather than as a dashboard heading. */
+  /* Figtree is a variable face, so 425 and 525 are real weights, a half step
+   * either side of regular and medium that reads closer to the display type
+   * beside it. Normal and medium are those two, so `font-medium` is the same
+   * weight as a button label. */
   --font-weight-light: 300;
-  --font-weight-normal: 400;
-  --font-weight-medium: 500;
+  --font-weight-normal: 425;
+  --font-weight-medium: 525;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
   /* ── Radii ──
    * Nested corners must be concentric: inner radius plus the padding between two
-   * surfaces equals the outer radius, or the inner surface looks pinched. The
-   * scale is built so the common pairings work out: an 18px card at 16px padding
-   * holds a 10px control. */
-  --radius-xs: 0.25rem; /* 4px. Tags, inputs inside a tight control. */
-  --radius-sm: 0.5rem; /* 8px. Small buttons, chips. */
-  --radius-md: 0.625rem; /* 10px. Default control radius. */
-  --radius-lg: 0.875rem; /* 14px. Cards and panels, as ElevenLabs' are. */
-  --radius-xl: 1rem; /* 16px. Dialogs, popovers. */
-  --radius-2xl: 1.75rem; /* 28px. Sheets, full-bleed containers. */
+   * surfaces equals the outer radius, or the inner surface looks pinched. A 24px
+   * card with 12px padding holds a 12px control. Cards are 24, dense cards (a stat
+   * tile, a list container) 16, inputs and callouts 12, and buttons and badges are
+   * pills. */
+  --radius-xs: 0.375rem; /* 6px. Checkbox, tags, the shortcut chip. */
+  --radius-sm: 0.5rem; /* 8px. Menu items, nav items. */
+  --radius-md: 0.75rem; /* 12px. Inputs, selects, callouts, toasts. */
+  --radius-lg: 1rem; /* 16px. Dense cards: stat tiles, list containers. */
+  --radius-xl: 1.5rem; /* 24px. Cards and panels. */
+  --radius-2xl: 2rem; /* 32px. Dialogs, the test-call panel, large frames. */
+  --radius-pill: 9999px; /* Buttons, badges, segmented control, switch. */
 
   /* ── Border widths ──
    * Three is all that is ever needed. `marker` is the rail on the active edge of
@@ -781,34 +903,16 @@
   --border-width-thick: 2px;
   --border-width-marker: 3px;
 
-  /* ── Elevation ──
-   * Hairline-first. A card is a surface plus a 1px border and nothing else: a
-   * shadow stacked on a border is two depth cues for one plane. These shadows are
-   * for things that float above the page (menus, dialogs, the save bar) and for a
-   * switch thumb, where the shadow is what separates thumb from track.
-   *
-   * Built on `--shadow-ink`, so each theme tints its own: warm over paper, pure
-   * black over espresso. A negative spread keeps the shadow under the object
-   * instead of haloing it. */
-  --shadow-sm: 0 1px 2px color-mix(in oklab, var(--shadow-ink) 14%, transparent);
-  --shadow-md: 0 2px 8px -2px color-mix(in oklab, var(--shadow-ink) 14%, transparent);
-  --shadow-lg:
-    0 1px 2px color-mix(in oklab, var(--shadow-ink) 8%, transparent),
-    0 12px 28px -10px color-mix(in oklab, var(--shadow-ink) 28%, transparent);
-  --shadow-xl:
-    0 2px 4px color-mix(in oklab, var(--shadow-ink) 8%, transparent),
-    0 28px 60px -18px color-mix(in oklab, var(--shadow-ink) 40%, transparent);
-  /* The inverted save bar, which has to lift off a page it shares a color with. */
-  --shadow-bar: 0 14px 30px -12px color-mix(in oklab, var(--shadow-ink) 55%, transparent);
+  /* The aura's blur. Heavy enough that three gradients merge into one glow. */
+  --blur-aura: 2rem;
 
-  /* The lower-edge shading that turns the voice orb's flat disc into a sphere.
-   * Lives here rather than as an arbitrary value in the component, both because
-   * the token rules reject a literal length and because the pairing of this
-   * offset with `--specular`'s position is a single lighting decision: move one
-   * and the other has to move with it. An inset shadow rather than a gradient
-   * layer, so it hugs the circular edge exactly. Uses `--overlay`, so it deepens
-   * in dark mode along with every other scrim. */
-  --shadow-orb-volume: inset 0 -1.5rem 2rem var(--overlay);
+  /* The aura itself: a gold crown, saffron to one side and periwinkle to the other,
+   * each fading to nothing. Gradient stops are design values, so they live here and
+   * not in a class string. Drawn at `--aura-opacity` by the Aura primitive. */
+  --background-image-aura:
+    radial-gradient(44% 58% at 50% 0%, var(--aura-gold), transparent 100%),
+    radial-gradient(58% 68% at 26% 6%, var(--aura-saffron), transparent 100%),
+    radial-gradient(62% 80% at 80% 14%, var(--aura-periwinkle), transparent 100%);
 
   /* ── Motion ──
    * Short on purpose: anything triggered many times an hour has to feel instant,
@@ -864,8 +968,8 @@
   /* A light sweeping across text, for a state that is in progress and has no
    * measurable end: "Connecting", "Thinking". Linear, because a sweep that eases
    * speeds up and slows down across the word and reads as a flicker. Two seconds
-   * with a half-second rest between sweeps, after ElevenLabs UI's shimmering
-   * text. Background-position only, so there is no layout work. */
+   * with a half-second rest between sweeps. Background-position only, so there is
+   * no layout work. */
   --animate-text-shimmer: text-shimmer 2500ms linear infinite;
 
   /* The band itself: the foreground in the middle, falling to the muted base at both
@@ -935,17 +1039,16 @@
    * by compiling both. */
   --spacing-control-xs: 1.5rem; /* 24px. An inline text action beside a hint. */
   --spacing-control-sm: 2rem; /* 32px. Table row actions, dense toolbars. */
-  --spacing-control-md: 2.25rem; /* 36px. Default, as ElevenLabs' buttons are. */
+  --spacing-control-md: 2.25rem; /* 36px. Default input, select and button. */
   --spacing-control-lg: 2.5rem; /* 40px. Primary page action, search. */
   --spacing-touch: 2.75rem; /* 44px. Minimum touch target. Never ship smaller. */
 
-  /* The ElevenLabs app's frame: a 208px sidebar, a 48px icon rail and a 44px
-   * header, so the chrome takes as little of the screen as it can. */
-  --spacing-sidebar: 13rem; /* 208px */
+  /* The app's frame: a 232px sidebar, a 48px icon rail and a 56px header. */
+  --spacing-sidebar: 14.5rem; /* 232px */
   --spacing-sidebar-collapsed: 3rem; /* 48px */
-  --spacing-header: 2.75rem; /* 44px */
+  --spacing-header: 3.5rem; /* 56px */
   /* One row of the sidebar's nav. */
-  --spacing-nav-item: 1.875rem; /* 30px */
+  --spacing-nav-item: 2.25rem; /* 36px */
 
   /* Switch and slider get their own steps rather than borrowing icon sizes. A
    * switch is a distinct control shape whose proportion is the ratio of these two
@@ -983,9 +1086,9 @@
 
   /* The voice orb, at the three places it appears: beside a status line, on a
    * call panel, and as the hero of a web-call screen. */
-  --spacing-orb-sm: 10rem;
-  --spacing-orb-md: 17.5rem;
-  --spacing-orb-lg: 26.25rem;
+  --spacing-orb-sm: 6rem; /* 96px */
+  --spacing-orb-md: 14rem; /* 224px */
+  --spacing-orb-lg: 22.5rem; /* 360px */
 
   /* The height a scrolling panel gets when it holds a list too long to show whole:
    * a call's transcript, a campaign's contacts. Tall enough to show several items
@@ -1020,7 +1123,7 @@
   /* Reading measures. */
   --container-prose: 68ch; /* Long-form text, ~70 characters. */
   --container-form: 30rem; /* Centered form or dialog body. */
-  --container-page: 74rem; /* Page content column, about the ElevenLabs app's 1160px. */
+  --container-page: 74rem; /* Page content column. */
   /* The ceiling for a dialog that sizes to its content: the page column, or the
    * viewport less a one-rem margin each side where that is narrower. */
   --container-dialog: min(80rem, calc(100vw - 2rem));
@@ -1038,21 +1141,25 @@
 
 /* ── Fonts ──────────────────────────────────────────────────────────────────
  *
- * A plain `@theme`, not `@theme inline`. `next/font` declares `--font-geist-sans`
- * and `--font-geist-mono` on `<html>`, and these tokens read them. Under `inline`
- * the utility was emitted with the `var()` pasted in, and a `var()` of a name that
- * is declared nowhere invalidates the whole `font-family` declaration, so `font-mono`
- * silently rendered in the sans face. Declared here, `font-sans` and `font-mono`
- * resolve through a real custom property on `:root`.
+ * A plain `@theme`, not `@theme inline`. `next/font` declares `--font-figtree`,
+ * `--font-fraunces`, `--font-geist-mono` and `--font-devanagari` on `<html>`, and
+ * these tokens read them. Under `inline` the utility was emitted with the `var()`
+ * pasted in, and a `var()` of a name that is declared nowhere invalidates the whole
+ * `font-family` declaration, so `font-mono` silently rendered in the sans face.
+ * Declared here, each utility resolves through a real custom property on `:root`.
  *
- * Sans for the interface, mono for data: phone numbers, durations, ids, call
- * timers. Tabular figures on the mono face are set in the base layer. */
+ * Sans for the interface, display for titles, mono for data: phone numbers,
+ * durations, ids, call timers. Noto Sans Devanagari follows each of the first two:
+ * neither Figtree nor Fraunces has Devanagari, so Hindi falls through to it and
+ * Latin keeps its own face. */
 @theme {
-  /* Devanagari after Geist: Geist has none, so Hindi falls through to it. Declared
-   * on `<html>` by `next/font`; the system faces follow for anything else. */
   --font-sans:
-    var(--font-geist-sans), var(--font-devanagari), -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, sans-serif;
+    var(--font-figtree), var(--font-devanagari), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-fraunces), var(--font-devanagari), Georgia, serif;
+  /* Fraunces at its sturdiest optical size and softest setting has the low
+   * contrast and round terminals the display type needs; its default setting looks
+   * too quirky. WONK off keeps the leaning n, m and h of the high-contrast cut out. */
+  --font-display--font-variation-settings: "opsz" 9, "SOFT" 100, "WONK" 0;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -1089,7 +1196,8 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     font-size: var(--text-base);
-    line-height: var(--leading-normal);
+    line-height: var(--text-base--line-height);
+    font-weight: var(--font-weight-normal);
     /* Grayscale antialiasing keeps light text on dark surfaces from looking
      * bolder than the same text on light surfaces. */
     -webkit-font-smoothing: antialiased;
@@ -1120,6 +1228,12 @@
    * written in mono and still jitter. */
   .font-mono {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Lining figures in the display face, so a stat's digits sit on the baseline at
+   * one height instead of rising and falling like old-style text figures. */
+  .font-display {
+    font-variant-numeric: lining-nums;
   }
 }
 

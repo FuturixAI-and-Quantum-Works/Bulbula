@@ -25,11 +25,11 @@ export const THEME_CHANGE_EVENT = "voxai-theme-change";
 /**
  * The canvas color per theme, for the browser's own chrome (`theme-color`).
  *
- * These mirror `--background` in `theme.css` (`neutral-50` and `neutral-975`).
+ * These mirror `--background` in `theme.css` (`neutral-25` and `neutral-950`).
  * They are literals because a `<meta>` cannot read a custom property. Change a
  * canvas there and change it here.
  */
-export const THEME_CANVAS = { light: "#f4f0e8", dark: "#0f0e0b" } as const;
+export const THEME_CANVAS = { light: "#fcfcfc", dark: "#121214" } as const;
 
 /** Narrows a stored string to a preference. Anything unrecognised is "system". */
 export function parseThemePreference(stored: string | null): ThemePreference {

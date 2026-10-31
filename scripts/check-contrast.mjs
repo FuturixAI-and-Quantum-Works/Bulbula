@@ -121,10 +121,29 @@ function pairs() {
     list.push(["speaker-agent", surface, TEXT]);
     list.push(["speaker-user", surface, TEXT]);
     list.push(["speaker-system", surface, TEXT]);
+    list.push(["link", surface, TEXT]);
+    list.push(["link-hover", surface, TEXT]);
+    list.push(["brand-foreground", surface, TEXT]);
     list.push(["ring", surface, NON_TEXT]);
     list.push(["live", surface, NON_TEXT]);
     list.push(["danger", surface, NON_TEXT]);
     list.push(["success", surface, NON_TEXT]);
+  }
+  // Marks that are bright by nature (saffron, amber) clear 3:1 on the canvas and on a
+  // card, which is where the design system places them, and not on the grey wells.
+  // The logo, the voice marks and the control border are held to those two grounds.
+  for (const surface of ["background", "surface"]) {
+    list.push(["logo-ink", surface, TEXT]);
+    list.push(["logo-bubble", surface, NON_TEXT]);
+    list.push(["voice", surface, NON_TEXT]);
+    list.push(["talking", surface, NON_TEXT]);
+    list.push(["listening", surface, NON_TEXT]);
+    list.push(["thinking", surface, NON_TEXT]);
+    list.push(["info", surface, NON_TEXT]);
+    list.push(["warning", surface, NON_TEXT]);
+    list.push(["border-strong", surface, NON_TEXT]);
+    // Display numerals only, 24px and up, where WCAG asks 3:1 rather than 4.5:1.
+    list.push(["accent-text", surface, NON_TEXT]);
   }
   for (const state of ["surface-hover", "surface-active", "surface-selected"]) {
     for (const base of ["background", "surface"]) {

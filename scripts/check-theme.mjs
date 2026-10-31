@@ -158,7 +158,19 @@ const EXPECTED_VARS = [
   "--live",
   "--voice",
   "--surface-inverse",
-  "--shadow-ink",
+  // The brand-ink and logo tokens, read by arbitrary values and by the Logo and
+  // Aura primitives. A `:root` name missing here leaves their fill transparent.
+  "--link",
+  "--logo-ink",
+  "--logo-bubble",
+  "--aura-opacity",
+  // The tactile pill edges are whole `box-shadow` values per theme, declared on
+  // `:root` and `.dark` and read by `shadow-button-*` through `var()`. Absent, the
+  // utility emits `box-shadow: var(--shadow-button-primary)` and the pill is flat.
+  "--shadow-button-primary",
+  "--shadow-button-secondary",
+  "--shadow-button-voice",
+  "--shadow-button-danger",
   // Declared by `@theme`, which only emits a variable something references. These
   // are what `font-sans` and `font-mono` resolve through; absent, both utilities
   // lose their family and inherit whatever is above them.
@@ -229,7 +241,11 @@ for (const match of themeSource.matchAll(/var\((--[\w-]+)/g)) {
   const name = match[1];
   // The `next/font` variables are declared on `<html>` at runtime, not by the theme.
   // Anything else under `--font-` must be declared here.
-  if (["--font-geist-sans", "--font-geist-mono", "--font-devanagari"].includes(name)) continue;
+  if (
+    ["--font-figtree", "--font-fraunces", "--font-geist-mono", "--font-devanagari"].includes(name)
+  ) {
+    continue;
+  }
   if (!declared.has(name)) {
     console.log(`\nDANGLING VAR   ${name} referenced in theme.css, declared nowhere`);
     failures += 1;

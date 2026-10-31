@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Add01Icon, AlertCircleIcon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
-import { and, asc, eq, isNull } from "drizzle-orm";
-import { agentConfigSchema, mcpDirectory, searchProviders } from "@voxai/core";
-import { getDb, listCredentials, listHttpTools, listMcpServers, schema } from "@voxai/db";
+import { mcpDirectory, searchProviders } from "@voxai/core";
+import { listCredentials, listHttpTools, listMcpServers } from "@voxai/db";
 import { ButtonLink, Callout, Icon, PageBody, PageHeader, Row } from "@voxai/ui";
 import { McpServerCard } from "../../../components/McpServerCard";
 import { ToolsTable, type UsedBy } from "../../../components/ToolsTable";
 import { relativeTime } from "../../../lib/format-time";
 import { MCP_SIGN_IN_COOKIE, parseMcpSignInOutcome } from "../../../lib/mcp-sign-in-outcome";
+import { agentsUsing, listAgentsWithConfig } from "../../../lib/queries/agent-uses";
 import { normalizeSearchParams } from "../../../lib/queries/calls";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 
@@ -52,32 +52,15 @@ export default async function ToolsPage({ searchParams }: PageProps<"/tools">) {
   const canManage = canAdminister(workspace.role);
   const params = normalizeSearchParams(await searchParams);
 
-  const [customTools, servers, credentials, liveAgents] = await Promise.all([
+  const [customTools, servers, credentials, agents] = await Promise.all([
     listHttpTools({ workspaceId: workspace.id }),
     listMcpServers({ workspaceId: workspace.id }),
     listCredentials({ workspaceId: workspace.id }),
     // Every live agent's name and config, to say which use web search, each tool and each app.
-    getDb()
-      .select({ id: schema.agent.id, name: schema.agent.name, config: schema.agentVersion.config })
-      .from(schema.agent)
-      .innerJoin(
-        schema.agentVersion,
-        and(
-          eq(schema.agentVersion.agentId, schema.agent.id),
-          eq(schema.agentVersion.version, schema.agent.currentVersion),
-        ),
-      )
-      .where(and(eq(schema.agent.workspaceId, workspace.id), isNull(schema.agent.archivedAt)))
-      .orderBy(asc(schema.agent.name)),
+    listAgentsWithConfig(workspace.id),
   ]);
 
-  // Parsed, so a version saved before these fields existed reads as using none of them.
-  const agents = liveAgents.flatMap((row) => {
-    const parsed = agentConfigSchema.safeParse(row.config);
-    return parsed.success ? [{ id: row.id, name: row.name, config: parsed.data }] : [];
-  });
-  const usersOf = (uses: (config: (typeof agents)[number]["config"]) => boolean): UsedBy[] =>
-    agents.filter((agent) => uses(agent.config)).map(({ id, name }) => ({ id, name }));
+  const usersOf = (uses: Parameters<typeof agentsUsing>[1]): UsedBy[] => agentsUsing(agents, uses);
 
   const connectedSearch = searchProviders.find((provider) =>
     credentials.some((credential) => credential.provider === provider.id),

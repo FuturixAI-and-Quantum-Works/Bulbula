@@ -1,7 +1,6 @@
 "use client";
 
-import { Fragment, useState, useTransition } from "react";
-import Link from "next/link";
+import { useState, useTransition } from "react";
 import { AlertCircleIcon, CheckmarkCircle02Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 import type { McpTool } from "@voxai/core";
 import {
@@ -17,7 +16,6 @@ import {
   Row,
   Stack,
   Text,
-  TextLink,
   toast,
 } from "@voxai/ui";
 import {
@@ -25,6 +23,7 @@ import {
   removeMcpServer,
   signInToMcpServerAgain,
 } from "../app/(dashboard)/tools/actions";
+import { AgentLinks } from "./AgentLinks";
 import type { UsedBy } from "./ToolsTable";
 
 /**
@@ -54,19 +53,6 @@ export type McpServerCardProps = {
   usedBy: readonly UsedBy[];
   canManage: boolean;
 };
-
-/** "A", "A and B", "A, B and C": agent names as links, since each is a page to go to. */
-function AgentLinks({ agents }: { agents: readonly UsedBy[] }) {
-  if (agents.length === 0) return "No agent yet";
-  return agents.map((agent, index) => (
-    <Fragment key={agent.id}>
-      {index === 0 ? "" : index === agents.length - 1 ? " and " : ", "}
-      <TextLink as={Link} href={`/agents/${agent.id}`} tone="accent">
-        {agent.name}
-      </TextLink>
-    </Fragment>
-  ));
-}
 
 export function McpServerCard(props: McpServerCardProps) {
   const [isConfirming, setIsConfirming] = useState(false);

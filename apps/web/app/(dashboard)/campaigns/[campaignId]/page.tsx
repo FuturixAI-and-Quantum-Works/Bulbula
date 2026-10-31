@@ -20,12 +20,15 @@ import {
 import { getDb, readCampaignProgress, schema } from "@voxai/db";
 import {
   BarChart,
+  Badge,
   BreakdownList,
+  Box,
   Button,
   ButtonLink,
   Callout,
   Card,
   DescriptionList,
+  Disclosure,
   EmptyState,
   Heading,
   Icon,
@@ -34,13 +37,12 @@ import {
   Row,
   Stack,
   StatTile,
-  Status,
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeaderCell,
   TableRow,
+  Tag,
   Text,
   TextLink,
   type BarChartDatum,
@@ -48,10 +50,9 @@ import {
   type DescriptionItem,
 } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
-import { callStatusLabel } from "../../../../lib/call-display";
 import { campaignStatusPresentation } from "../../../../lib/campaign-status";
-import { campaignCost, formatMoney, loadRates } from "../../../../lib/call-costs";
-import { formatCollectedValue, tallyOutcomes } from "../../../../lib/campaign-brief";
+import { tallyOutcomes } from "../../../../lib/campaign-brief";
+import { calledCount } from "../../../../lib/campaign-progress";
 import { formatRetryGap } from "../../../../lib/campaign-plan";
 import {
   CONTACT_PAGE_SIZE,
@@ -67,10 +68,10 @@ import {
 import {
   formatCount,
   formatDateTime,
-  formatDuration,
   formatPercent,
   formatPhoneNumber,
 } from "../../../../lib/format";
+import { likePattern } from "../../../../lib/like-pattern";
 import {
   ACTIVITY_SPAN,
   chooseActivityUnit,
@@ -78,12 +79,16 @@ import {
   readCampaignActivity,
 } from "../../../../lib/queries/campaign-activity";
 import {
-  CampaignProgressSummary,
-  ContactStatusMark,
-} from "../../../../components/CampaignProgressSummary";
-import { CampaignContactFilters } from "../../../../components/CampaignContactFilters";
-import { CampaignStatusControls } from "../../../../components/CampaignStatusControls";
+  readCampaignCallSeconds,
+  readCampaignLiveCalls,
+} from "../../../../lib/queries/campaign-live";
 import { CallingWindowNotice } from "../../../../components/CallingWindowNotice";
+import { CampaignContactFilters } from "../../../../components/CampaignContactFilters";
+import { CampaignContactRow } from "../../../../components/CampaignContactRow";
+import { CampaignLiveCard } from "../../../../components/CampaignLiveCard";
+import { CampaignProgressSummary } from "../../../../components/CampaignProgressSummary";
+import { CampaignStatusBadge } from "../../../../components/CampaignStatusBadge";
+import { CampaignStatusControls } from "../../../../components/CampaignStatusControls";
 
 export const metadata: Metadata = { title: "Campaign" };
 
@@ -106,18 +111,23 @@ export const metadata: Metadata = { title: "Campaign" };
  * so the filter, the count and the page all run in the database and only one page of
  * rows ever reaches the server component. The state filter and the page live in the
  * address bar, so a view of "everything not reached" can be linked to.
+ *
+ * ## Layout
+ *
+ * Progress and the contacts on the left; what is on the phone, the results, the hourly
+ * chart and the settings on the right. Below the large breakpoint the columns dissolve
+ * into one stack and each card takes its own place in it, so the calls on the line sit
+ * right under the progress rather than below fifty rows of contacts.
+ *
+ * Nothing here is priced. The product shows no money, so what a campaign has used is
+ * given as call minutes.
  */
 
 /** How many waiting contacts are sampled to say what the campaign is waiting on. */
 const WAIT_SAMPLE = 500;
 
-/** Collected fields shown as table columns. More would push the table off the page. */
-const TABLE_FIELD_COLUMNS = 4;
-
-/** Escapes `LIKE` wildcards so a search for "50%" is a search for "50%". */
-function likePattern(search: string): string {
-  return `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-}
+/** Collected fields named under a contact's call. More would push the row off the page. */
+const ROW_FIELDS = 4;
 
 /** A link back to this page with the contact view changed. */
 function contactsHref(campaignId: string, query: ContactListQuery, page: number): string {
@@ -204,7 +214,11 @@ export default async function CampaignDetailPage({
   const brief = briefParsed.success ? briefParsed.data : emptyCampaignBrief;
   const hasBrief = briefNeedsAnalysis(brief);
 
-  const progress = await readCampaignProgress({ workspaceId: workspace.id, campaignId });
+  const [progress, live, callSeconds] = await Promise.all([
+    readCampaignProgress({ workspaceId: workspace.id, campaignId }),
+    readCampaignLiveCalls({ workspaceId: workspace.id, campaignId, now }),
+    readCampaignCallSeconds({ workspaceId: workspace.id, campaignId }),
+  ]);
 
   /*
     How each contact's latest call ended, counted by outcome. Grouped by whether the
@@ -226,15 +240,6 @@ export default async function CampaignDetailPage({
         )
         .groupBy(schema.call.outcome, analyzedExpression);
   const tally = tallyOutcomes(brief.outcomes, outcomeCounts);
-
-  // What the campaign's calls have cost so far, retries included, at the workspace's rates.
-  const cost = await campaignCost(db, {
-    workspaceId: workspace.id,
-    campaignId,
-    rates: await loadRates(db, workspace.id),
-  });
-  const successes = tally.rows.filter((row) => row.isSuccess).reduce((sum, row) => sum + row.total, 0);
-  const hasAnyRate = cost !== null && cost.lines.some((line) => line.cost !== 0);
 
   const unit = chooseActivityUnit({ startedAt: campaign.startedAt, now });
   const activity = fillActivityGaps(
@@ -264,8 +269,10 @@ export default async function CampaignDetailPage({
       ? undefined
       : or(
           ilike(schema.campaignContact.toNumber, likePattern(contactQuery.search)),
-          // The variables as text, so a search for "Priya" finds her by name.
-          sql`${schema.campaignContact.variables}::text ilike ${likePattern(contactQuery.search)}`,
+          // The values of the contact's columns, so a search for "Priya" finds her by name.
+          // Values only: the object as text would match its keys, and "name" would then
+          // match every row.
+          sql`exists (select 1 from jsonb_each_text(${schema.campaignContact.variables}) as cell where cell.value ilike ${likePattern(contactQuery.search)})`,
         ),
     contactQuery.outcome === undefined
       ? undefined
@@ -412,6 +419,14 @@ export default async function CampaignDetailPage({
       : { label: day, value: bucket.attempted, subValue: bucket.answered };
   });
 
+  const retryText =
+    retryConfig.maxRetries === 0
+      ? "None, one attempt each"
+      : `Up to ${retryConfig.maxRetries}, at ${retryConfig.intervalsMinutes
+          .slice(0, retryConfig.maxRetries)
+          .map(formatRetryGap)
+          .join(", ")}`;
+
   const details: readonly DescriptionItem[] = [
     {
       term: "Agent",
@@ -422,16 +437,7 @@ export default async function CampaignDetailPage({
       ),
     },
     { term: "Calls at once", value: String(campaign.concurrency) },
-    {
-      term: "Retries",
-      value:
-        retryConfig.maxRetries === 0
-          ? "None, one attempt each"
-          : `Up to ${retryConfig.maxRetries}, at ${retryConfig.intervalsMinutes
-              .slice(0, retryConfig.maxRetries)
-              .map(formatRetryGap)
-              .join(", ")}`,
-    },
+    { term: "Retries", value: retryText },
     {
       term: "Dials from",
       value:
@@ -445,10 +451,11 @@ export default async function CampaignDetailPage({
           </Text>
         ),
     },
-    {
-      term: "Created",
-      value: formatDateTime(campaign.createdAt, workspace.timezone),
-    },
+    ...(brief.goal === "" ? [] : [{ term: "Goal", value: brief.goal }]),
+    ...(brief.fields.length === 0
+      ? []
+      : [{ term: "Collecting", value: brief.fields.map((field) => field.label).join(", ") }]),
+    { term: "Created", value: formatDateTime(campaign.createdAt, workspace.timezone) },
     {
       term: campaign.completedAt === null ? "Started" : "Ended",
       value:
@@ -464,11 +471,10 @@ export default async function CampaignDetailPage({
     contactQuery.state !== undefined ||
     contactQuery.search !== "" ||
     contactQuery.outcome !== undefined;
-  // The first few fields as table columns; every one of them is in the CSV.
-  const tableFields = brief.fields.slice(0, TABLE_FIELD_COLUMNS);
-  const outcomeLabel = new Map(brief.outcomes.map((outcome) => [outcome.key, outcome.label]));
+  const rowFields = brief.fields.slice(0, ROW_FIELDS);
+  const outcomeLabels = new Map(brief.outcomes.map((outcome) => [outcome.key, outcome.label]));
   const filteredOutcome =
-    contactQuery.outcome === undefined ? undefined : outcomeLabel.get(contactQuery.outcome);
+    contactQuery.outcome === undefined ? undefined : outcomeLabels.get(contactQuery.outcome);
 
   const outcomeRows: readonly BreakdownRow[] = tally.rows.map((row) => ({
     key: row.key,
@@ -480,6 +486,11 @@ export default async function CampaignDetailPage({
     hrefLabel: `Show contacts whose call ended: ${row.label}`,
   }));
   const isFinished = campaign.status === "completed" || campaign.status === "aborted";
+  const called = calledCount(progress);
+  const retryTag =
+    retryConfig.maxRetries === 0
+      ? "No retries"
+      : `${retryConfig.maxRetries} ${retryConfig.maxRetries === 1 ? "retry" : "retries"}`;
 
   return (
     <PageBody>
@@ -514,13 +525,16 @@ export default async function CampaignDetailPage({
         />
 
         <Row gap="md" align="center">
-          <Status tone={presentation.tone}>{presentation.label}</Status>
+          <CampaignStatusBadge status={campaign.status} />
           <Text size="sm" tone="muted">
             {formatCount(progress.total)} {progress.total === 1 ? "contact" : "contacts"}
             {" · "}
             <TextLink as={Link} href={`/agents/${campaign.agentId}`} tone="muted">
               {campaign.agentName}
             </TextLink>
+            {campaign.startedAt === null
+              ? ""
+              : ` · started ${formatDateTime(campaign.startedAt, workspace.timezone)}`}
           </Text>
         </Row>
       </Stack>
@@ -542,402 +556,334 @@ export default async function CampaignDetailPage({
         <CallingWindowNotice guardrails={guardrails} agentName={campaign.agentName} />
       )}
 
-      <Card padding="lg">
-        <Stack gap="lg">
-          <Heading level={2} size="sm">
-            Progress
-          </Heading>
+      <Box className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start">
+        {/*
+          The columns are `contents` below the large breakpoint, so each card is a child of
+          the grid and takes its own `order`. From `lg` up they are two flex columns and
+          the order classes are cleared.
+        */}
+        <Box className="contents lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+          <Box className="order-1 min-w-0 lg:order-none">
+            <Card padding="lg" as="section" aria-labelledby="campaign-progress">
+              <Stack gap="lg">
+                <Heading level={2} size="sm" id="campaign-progress">
+                  Progress
+                </Heading>
 
-          {progress.total === 0 ? (
-            <Text size="sm" tone="subtle">
-              No contacts on this campaign, so there is nothing to dial.
-            </Text>
-          ) : (
-            <>
-              <CampaignProgressSummary progress={progress} status={campaign.status} />
-
-              {/*
-                The wait summary. This is the sentence that separates a healthy campaign
-                whose contacts are all outside their window from one that is stuck.
-              */}
-              {waitSummary === null ? null : (
-                <Text size="sm" tone="muted">
-                  {progress.pending > WAIT_SAMPLE
-                    ? `Of the next ${WAIT_SAMPLE} in line: ${waitSummary}`
-                    : waitSummary}
-                </Text>
-              )}
-
-              <Row
-                gap="lg"
-                align="stretch"
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
-              >
-                <StatTile
-                  label="Finished"
-                  value={formatCount(progress.done + progress.failed)}
-                  detail="Contacts that reached a final state"
-                />
-                <StatTile
-                  label="Answered"
-                  value={formatPercent(progress.connectRate)}
-                  detail="Of every call placed, retries included"
-                />
-                <StatTile
-                  label="Cost so far"
-                  value={
-                    cost === null || !hasAnyRate
-                      ? "–"
-                      : `${formatMoney(cost.total, workspace.currency)}${cost.isComplete ? "" : "+"}`
-                  }
-                  detail={
-                    cost === null
-                      ? "Appears once calls are made"
-                      : !hasAnyRate
-                        ? "Set your provider rates under Settings, Costs"
-                        : successes > 0
-                          ? `${formatMoney(cost.total / successes, workspace.currency)} per success, ${formatCount(cost.calls)} calls`
-                          : `Across ${formatCount(cost.calls)} calls`
-                  }
-                />
-                <StatTile
-                  label={campaign.status === "aborted" ? "Never called" : "Still to call"}
-                  value={formatCount(progress.pending)}
-                  detail={
-                    campaign.status === "aborted"
-                      ? "Will not be called"
-                      : "Waiting on a window, a retry, or a slot"
-                  }
-                />
-              </Row>
-            </>
-          )}
-        </Stack>
-      </Card>
-
-      {hasBrief ? (
-        <Card padding="lg">
-          <Stack gap="lg">
-            <Row gap="sm" align="center" justify="between">
-              <Heading level={2} size="sm">
-                Results
-              </Heading>
-              <ButtonLink
-                href={`/campaigns/${campaignId}/results.csv`}
-                variant="secondary"
-                size="sm"
-                startIcon={<Icon icon={Download01Icon} />}
-                download
-              >
-                Download CSV
-              </ButtonLink>
-            </Row>
-
-            {brief.outcomes.length === 0 ? null : (
-              <Row gap="lg" align="stretch" className="grid grid-cols-1 sm:grid-cols-3">
-                <StatTile
-                  label="Success rate"
-                  value={tally.successRate === null ? "–" : formatPercent(tally.successRate)}
-                  detail="Calls that ended in an outcome marked a success"
-                />
-                <StatTile
-                  label="Calls read"
-                  value={formatCount(tally.analyzed)}
-                  detail="Each contact's latest call, analysed after it ended"
-                />
-                <StatTile
-                  label="Being read"
-                  value={formatCount(tally.pending)}
-                  detail="Ended calls whose results arrive in a minute or so"
-                />
-              </Row>
-            )}
-
-            {brief.outcomes.length === 0 ? (
-              <Text size="sm" tone="muted">
-                {tally.analyzed === 0
-                  ? "Each call's answers appear in the table below a minute or so after it ends."
-                  : `${formatCount(tally.analyzed)} ${tally.analyzed === 1 ? "call has" : "calls have"} been read so far. Their answers are in the table below and in the CSV.`}
-              </Text>
-            ) : (
-              <BreakdownList
-                as={Link}
-                rows={outcomeRows}
-                label="How the calls ended"
-                unit="contacts"
-                formatValue={formatCount}
-              />
-            )}
-            {tally.unsorted === 0 ? null : (
-              <Text size="sm" tone="muted">
-                {formatCount(tally.unsorted)} {tally.unsorted === 1 ? "call" : "calls"} fitted no
-                outcome, usually because the conversation ended before it got anywhere.
-              </Text>
-            )}
-
-            <DescriptionList
-              layout="columns"
-              items={[
-                ...(brief.goal === "" ? [] : [{ term: "Goal", value: brief.goal }]),
-                ...(brief.fields.length === 0
-                  ? []
-                  : [
-                      {
-                        term: "Collecting",
-                        value: brief.fields.map((field) => field.label).join(", "),
-                      },
-                    ]),
-              ]}
-            />
-          </Stack>
-        </Card>
-      ) : null}
-
-      {chartData.length === 0 ? null : (
-        <Card padding="lg">
-          <Stack gap="md">
-            <Row gap="sm" align="baseline" justify="between">
-              <Heading level={2} size="sm">
-                Calls over time
-              </Heading>
-              <Text size="xs" tone="muted">
-                {unit === "hour"
-                  ? `Per hour, last ${ACTIVITY_SPAN.hour} hours`
-                  : `Per day, last ${ACTIVITY_SPAN.day} days`}
-                {` · ${workspace.timezone}`}
-              </Text>
-            </Row>
-            <BarChart
-              data={chartData}
-              label="Calls placed by this campaign over time"
-              valueLabel="Calls placed"
-              subValueLabel="Answered"
-            />
-          </Stack>
-        </Card>
-      )}
-
-      <Card padding="lg">
-        <Stack gap="md">
-          <Heading level={2} size="sm">
-            Settings
-          </Heading>
-          <DescriptionList items={details} layout="columns" />
-        </Stack>
-      </Card>
-
-      <Card padding="none">
-        <Stack gap="md">
-          <Stack gap="md" className="p-4 pb-0">
-            <Row gap="sm" align="baseline" justify="between">
-              <Heading level={2} size="sm">
-                Contacts
-              </Heading>
-              <Text size="xs" tone="muted">
-                {matchedTotal === 0
-                  ? "0 contacts"
-                  : `${formatCount(window.from)}–${formatCount(window.to)} of ${formatCount(matchedTotal)}${isFiltered ? " matching" : ""}`}
-              </Text>
-            </Row>
-            {filteredOutcome === undefined ? null : (
-              <Row gap="sm" align="center">
-                <Text size="sm">Showing contacts whose call ended: {filteredOutcome}.</Text>
-                <TextLink as={Link} href={`/campaigns/${campaignId}`} tone="accent" variant="inline">
-                  Show all
-                </TextLink>
-              </Row>
-            )}
-            {progress.total === 0 ? null : (
-              <CampaignContactFilters progress={progress} hasFilters={isFiltered} />
-            )}
-          </Stack>
-
-          {contacts.length === 0 ? (
-            isFiltered ? (
-              <EmptyState
-                compact
-                icon={<Icon icon={FilterHorizontalIcon} size="lg" />}
-                title="No contacts match"
-                description="Nothing in this campaign fits that search and state."
-                action={
-                  <ButtonLink as={Link} href={`/campaigns/${campaignId}`} variant="secondary">
-                    Clear filters
-                  </ButtonLink>
-                }
-              />
-            ) : (
-              <EmptyState
-                compact
-                icon={<Icon icon={UserGroupIcon} size="lg" />}
-                title="No contacts"
-                description="This campaign has no one to call. Contacts are added when a campaign is created, so create a new campaign with a list."
-              />
-            )
-          ) : (
-            <Table caption="Contacts in this campaign, most recently updated first">
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>Contact</TableHeaderCell>
-                  <TableHeaderCell>State</TableHeaderCell>
-                  <TableHeaderCell align="end">Attempts</TableHeaderCell>
-                  <TableHeaderCell>What is happening</TableHeaderCell>
-                  <TableHeaderCell>Last call</TableHeaderCell>
-                  {brief.outcomes.length === 0 ? null : <TableHeaderCell>Outcome</TableHeaderCell>}
-                  {tableFields.map((field) => (
-                    <TableHeaderCell key={field.key}>{field.label}</TableHeaderCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {contacts.map((contact) => {
-                  const wait = waitByContact.get(contact.id);
-                  const name = contact.variables.name ?? contact.variables.first_name;
-
-                  return (
-                    <TableRow key={contact.id}>
-                      <TableCell nowrap>
-                        <Stack gap="none">
-                          <Text size="sm" mono>
-                            {formatPhoneNumber(contact.toNumber) ?? contact.toNumber}
-                          </Text>
-                          {name === undefined ? null : (
-                            <Text size="xs" tone="muted">
-                              {name}
-                            </Text>
-                          )}
-                        </Stack>
-                      </TableCell>
-
-                      <TableCell nowrap>
-                        <ContactStatusMark status={contact.status} />
-                      </TableCell>
-
-                      <TableCell align="end" nowrap tabular>
-                        {contact.attempts}
-                      </TableCell>
-
-                      <TableCell>
-                        {/*
-                          The reason, not the state. `wait` is only set for pending
-                          contacts; everything else describes itself from its status.
-                        */}
-                        {wait === undefined ? (
-                          <Text size="sm" tone={contact.status === "skipped" ? "warning" : "muted"}>
-                            {contact.status === "dialing"
-                              ? "On the phone now."
-                              : contact.status === "done"
-                                ? "Connected."
-                                : contact.status === "failed"
-                                  ? "Every attempt was used without connecting."
-                                  : "Never dialled: an unusable number, or the campaign was stopped."}
-                          </Text>
-                        ) : (
-                          <Text
-                            size="sm"
-                            // An unresolvable window is the one wait that is a problem
-                            // rather than normal operation, so it is the one that is
-                            // coloured.
-                            tone={wait.kind === "unresolvable" ? "danger" : "muted"}
-                          >
-                            {wait.detail}
-                          </Text>
-                        )}
-                      </TableCell>
-
-                      <TableCell nowrap>
-                        {contact.callId === null || contact.callStatus === null ? (
-                          <Text as="span" size="sm" tone="subtle">
-                            No call yet
-                          </Text>
-                        ) : (
-                          <TextLink
-                            as={Link}
-                            href={`/calls/${contact.callId}`}
-                            tone="accent"
-                            variant="quiet"
-                          >
-                            {callStatusLabel(contact.callStatus)}
-                            {contact.callDurationSec === null || contact.callDurationSec === 0
-                              ? ""
-                              : ` · ${formatDuration(contact.callDurationSec)}`}
-                          </TextLink>
-                        )}
-                      </TableCell>
-
-                      {brief.outcomes.length === 0 ? null : (
-                        <TableCell>
-                          {contact.callAnalyzedAt === null ? null : (
-                            <Stack gap="none">
-                              <Text size="sm" weight="medium">
-                                {contact.callOutcome === null
-                                  ? "No outcome"
-                                  : (outcomeLabel.get(contact.callOutcome) ?? contact.callOutcome)}
-                              </Text>
-                              {contact.callSummary === null ? null : (
-                                <Text size="xs" tone="muted" clamp={2}>
-                                  {contact.callSummary}
-                                </Text>
-                              )}
-                            </Stack>
-                          )}
-                        </TableCell>
+                {progress.total === 0 ? (
+                  <Text size="sm" tone="subtle">
+                    No contacts on this campaign, so there is nothing to dial.
+                  </Text>
+                ) : (
+                  <>
+                    <Row gap="md" align="end" justify="between">
+                      <StatTile
+                        label="Contacts called"
+                        value={formatCount(called)}
+                        detail={`of ${formatCount(progress.total)} contacts`}
+                      />
+                      {called === 0 ? null : (
+                        <Badge tone="success">{`${formatPercent(progress.connectRate)} answered`}</Badge>
                       )}
+                    </Row>
 
-                      {tableFields.map((field) => (
-                        <TableCell key={field.key}>
-                          <Text size="sm">
-                            {formatCollectedValue(field, contact.callData?.[field.key])}
-                          </Text>
-                        </TableCell>
+                    <CampaignProgressSummary progress={progress} status={campaign.status} />
+
+                    {/*
+                      The wait summary. This is the sentence that separates a healthy
+                      campaign whose contacts are all outside their window from one that is
+                      stuck.
+                    */}
+                    {waitSummary === null ? null : (
+                      <Text size="sm" tone="muted">
+                        {progress.pending > WAIT_SAMPLE
+                          ? `Of the next ${WAIT_SAMPLE} in line: ${waitSummary}`
+                          : waitSummary}
+                      </Text>
+                    )}
+
+                    <Box className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                      <Card variant="sunken" padding="md">
+                        <StatTile
+                          label="Finished"
+                          value={formatCount(progress.done + progress.failed)}
+                          detail="Reached a final state"
+                        />
+                      </Card>
+                      <Card variant="sunken" padding="md">
+                        <StatTile
+                          label="Answered"
+                          value={formatPercent(progress.connectRate)}
+                          detail="Of every call placed, retries included"
+                        />
+                      </Card>
+                      <Card variant="sunken" padding="md">
+                        <StatTile
+                          label="Call minutes"
+                          value={`${formatCount(Math.round(callSeconds / 60))} min`}
+                          detail="Talk time so far, retries included"
+                        />
+                      </Card>
+                      <Card variant="sunken" padding="md">
+                        <StatTile
+                          label={campaign.status === "aborted" ? "Never called" : "Still to call"}
+                          value={formatCount(progress.pending)}
+                          detail={
+                            campaign.status === "aborted"
+                              ? "Will not be called"
+                              : "Waiting on a window, a retry or a slot"
+                          }
+                        />
+                      </Card>
+                    </Box>
+                  </>
+                )}
+              </Stack>
+            </Card>
+          </Box>
+
+          <Box className="order-3 min-w-0 lg:order-none">
+            <Card padding="none" as="section" aria-labelledby="campaign-contacts">
+              <Stack gap="md">
+                <Stack gap="md" className="p-6 pb-0">
+                  <Row gap="sm" align="baseline" justify="between">
+                    <Heading level={2} size="sm" id="campaign-contacts">
+                      Contacts
+                    </Heading>
+                    <Text size="xs" tone="subtle">
+                      {matchedTotal === 0
+                        ? "0 contacts"
+                        : `${formatCount(window.from)}–${formatCount(window.to)} of ${formatCount(matchedTotal)}${isFiltered ? " matching" : ", most recently updated first"}`}
+                    </Text>
+                  </Row>
+                  {filteredOutcome === undefined ? null : (
+                    <Row gap="sm" align="center">
+                      <Text size="sm">Showing contacts whose call ended: {filteredOutcome}.</Text>
+                      <TextLink
+                        as={Link}
+                        href={`/campaigns/${campaignId}`}
+                        tone="accent"
+                        variant="inline"
+                      >
+                        Show all
+                      </TextLink>
+                    </Row>
+                  )}
+                  {progress.total === 0 ? null : (
+                    <CampaignContactFilters progress={progress} hasFilters={isFiltered} />
+                  )}
+                </Stack>
+
+                {contacts.length === 0 ? (
+                  isFiltered ? (
+                    <EmptyState
+                      compact
+                      icon={<Icon icon={FilterHorizontalIcon} size="lg" />}
+                      title="No contacts match"
+                      description="Nothing in this campaign fits that search and state."
+                      action={
+                        <ButtonLink
+                          as={Link}
+                          href={`/campaigns/${campaignId}`}
+                          variant="secondary"
+                        >
+                          Clear filters
+                        </ButtonLink>
+                      }
+                    />
+                  ) : (
+                    <EmptyState
+                      compact
+                      icon={<Icon icon={UserGroupIcon} size="lg" />}
+                      title="No contacts"
+                      description="This campaign has no one to call. Contacts are added when a campaign is created, so create a new campaign with a list."
+                    />
+                  )
+                ) : (
+                  <Table
+                    caption="Contacts in this campaign, most recently updated first"
+                    className="min-w-2xl"
+                  >
+                    <TableHead>
+                      <TableRow>
+                        <TableHeaderCell>Contact</TableHeaderCell>
+                        <TableHeaderCell>State</TableHeaderCell>
+                        <TableHeaderCell>What is happening</TableHeaderCell>
+                        <TableHeaderCell>Last call and outcome</TableHeaderCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {contacts.map((contact) => (
+                        <CampaignContactRow
+                          key={contact.id}
+                          contact={contact}
+                          wait={waitByContact.get(contact.id)}
+                          outcomeLabels={outcomeLabels}
+                          fields={rowFields}
+                        />
                       ))}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                    </TableBody>
+                  </Table>
+                )}
+
+                {window.pageCount > 1 ? (
+                  <Row gap="sm" align="center" justify="between" className="px-6 pb-4">
+                    <Text size="xs" tone="subtle">
+                      Page {window.page} of {formatCount(window.pageCount)}
+                    </Text>
+                    <Row gap="sm" align="center">
+                      {window.page > 1 ? (
+                        <ButtonLink
+                          as={Link}
+                          href={contactsHref(campaignId, contactQuery, window.page - 1)}
+                          variant="secondary"
+                          size="sm"
+                          startIcon={<Icon icon={ArrowLeft01Icon} />}
+                        >
+                          Previous
+                        </ButtonLink>
+                      ) : (
+                        <Button variant="secondary" size="sm" disabled>
+                          Previous
+                        </Button>
+                      )}
+                      {window.page < window.pageCount ? (
+                        <ButtonLink
+                          as={Link}
+                          href={contactsHref(campaignId, contactQuery, window.page + 1)}
+                          variant="secondary"
+                          size="sm"
+                          endIcon={<Icon icon={ArrowRight01Icon} />}
+                        >
+                          Next
+                        </ButtonLink>
+                      ) : (
+                        <Button variant="secondary" size="sm" disabled>
+                          Next
+                        </Button>
+                      )}
+                    </Row>
+                  </Row>
+                ) : null}
+              </Stack>
+            </Card>
+          </Box>
+        </Box>
+
+        <Box className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+          {live.total === 0 ? null : (
+            <Box className="order-2 min-w-0 lg:order-none">
+              <CampaignLiveCard live={live} asOf={now.toISOString()} />
+            </Box>
           )}
 
-          {window.pageCount > 1 ? (
-            <Row gap="sm" align="center" justify="between" className="px-4 pb-4">
-              <Text size="xs" tone="muted">
-                Page {window.page} of {formatCount(window.pageCount)}
-              </Text>
-              <Row gap="sm" align="center">
-                {window.page > 1 ? (
-                  <ButtonLink
-                    as={Link}
-                    href={contactsHref(campaignId, contactQuery, window.page - 1)}
-                    variant="secondary"
-                    size="sm"
-                    startIcon={<Icon icon={ArrowLeft01Icon} />}
-                  >
-                    Previous
-                  </ButtonLink>
-                ) : (
-                  <Button variant="secondary" size="sm" disabled>
-                    Previous
-                  </Button>
-                )}
-                {window.page < window.pageCount ? (
-                  <ButtonLink
-                    as={Link}
-                    href={contactsHref(campaignId, contactQuery, window.page + 1)}
-                    variant="secondary"
-                    size="sm"
-                    endIcon={<Icon icon={ArrowRight01Icon} />}
-                  >
-                    Next
-                  </ButtonLink>
-                ) : (
-                  <Button variant="secondary" size="sm" disabled>
-                    Next
-                  </Button>
-                )}
-              </Row>
-            </Row>
+          {hasBrief ? (
+            <Box className="order-4 min-w-0 lg:order-none">
+              <Card padding="lg" as="section" aria-labelledby="campaign-results">
+                <Stack gap="lg">
+                  <Row gap="sm" align="center" justify="between">
+                    <Heading level={2} size="sm" id="campaign-results">
+                      Results
+                    </Heading>
+                    <ButtonLink
+                      href={`/campaigns/${campaignId}/results.csv`}
+                      variant="secondary"
+                      size="sm"
+                      startIcon={<Icon icon={Download01Icon} />}
+                      download
+                    >
+                      Download CSV
+                    </ButtonLink>
+                  </Row>
+
+                  {brief.outcomes.length === 0 ? null : (
+                    <Box className="grid grid-cols-3 gap-3">
+                      <StatTile
+                        label="Success rate"
+                        value={tally.successRate === null ? "–" : formatPercent(tally.successRate)}
+                        detail="Ended in a success"
+                      />
+                      <StatTile
+                        label="Calls read"
+                        value={formatCount(tally.analyzed)}
+                        detail="Latest call per contact"
+                      />
+                      <StatTile
+                        label="Being read"
+                        value={formatCount(tally.pending)}
+                        detail="Results in a minute or so"
+                      />
+                    </Box>
+                  )}
+
+                  {brief.outcomes.length === 0 ? (
+                    <Text size="sm" tone="muted">
+                      {tally.analyzed === 0
+                        ? "Each call's answers appear in the table a minute or so after it ends."
+                        : `${formatCount(tally.analyzed)} ${tally.analyzed === 1 ? "call has" : "calls have"} been read so far. Their answers are in the table and in the CSV.`}
+                    </Text>
+                  ) : (
+                    <BreakdownList
+                      as={Link}
+                      rows={outcomeRows}
+                      label="How the calls ended"
+                      unit="contacts"
+                      formatValue={formatCount}
+                    />
+                  )}
+                  {tally.unsorted === 0 ? null : (
+                    <Text size="xs" tone="muted">
+                      {formatCount(tally.unsorted)} {tally.unsorted === 1 ? "call" : "calls"} fitted
+                      no outcome, usually because the conversation ended before it got anywhere.
+                    </Text>
+                  )}
+                </Stack>
+              </Card>
+            </Box>
           ) : null}
-        </Stack>
-      </Card>
+
+          {chartData.length === 0 ? null : (
+            <Box className="order-5 min-w-0 lg:order-none">
+              <Card padding="lg" as="section" aria-labelledby="campaign-activity">
+                <Stack gap="md">
+                  <Row gap="sm" align="baseline" justify="between">
+                    <Heading level={2} size="sm" id="campaign-activity">
+                      {unit === "hour" ? "Calls per hour" : "Calls per day"}
+                    </Heading>
+                    <Text size="xs" tone="subtle">
+                      {unit === "hour"
+                        ? `Last ${ACTIVITY_SPAN.hour} hours`
+                        : `Last ${ACTIVITY_SPAN.day} days`}
+                      {` · ${workspace.timezone}`}
+                    </Text>
+                  </Row>
+                  <BarChart
+                    data={chartData}
+                    label="Calls placed by this campaign over time"
+                    valueLabel="Calls placed"
+                    subValueLabel="Answered"
+                  />
+                </Stack>
+              </Card>
+            </Box>
+          )}
+
+          <Box className="order-6 min-w-0 lg:order-none">
+            <Disclosure
+              variant="panel"
+              label="Settings"
+              adornment={
+                <>
+                  <Tag>{`${campaign.concurrency} at once`}</Tag>
+                  <Tag>{retryTag}</Tag>
+                </>
+              }
+            >
+              <DescriptionList items={details} layout="stacked" />
+            </Disclosure>
+          </Box>
+        </Box>
+      </Box>
     </PageBody>
   );
 }

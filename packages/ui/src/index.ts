@@ -298,7 +298,8 @@ export { Input, type InputProps, type InputSize, type InputTone } from "./Input"
 // A password `Input` with a show/hide toggle. Separate from `Input` because the
 // visibility state and the toggle's name belong to this one field type.
 export { PasswordInput, type PasswordInputProps } from "./PasswordInput";
-export { Textarea, type TextareaProps, type TextareaSize } from "./Textarea";// A textarea that marks the `{variables}` a call fills in, for a prompt or a greeting.
+export { Textarea, type TextareaProps, type TextareaSize } from "./Textarea";
+// A textarea that marks the `{variables}` a call fills in, for a prompt or a greeting.
 export { HighlightedTextarea, type HighlightedTextareaProps } from "./HighlightedTextarea";
 export { Select, type SelectProps, type SelectSize } from "./Select";
 // Several values from a short list, in one field. For a long, searchable list a

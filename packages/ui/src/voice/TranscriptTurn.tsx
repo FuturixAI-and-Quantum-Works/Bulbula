@@ -91,6 +91,11 @@ export type TranscriptTurnProps = Omit<
   /** What was said, or what the system or tool event was. */
   text: string;
   /**
+   * The same words in another language, in a smaller muted line under the turn, for a
+   * sample call whose speech the reader may not follow. Real transcripts do not carry it.
+   */
+  translation?: string | undefined;
+  /**
    * When the turn started. Pre-formatted by the caller, because only the caller
    * knows whether this transcript is timestamped from the call's start or from the
    * wall clock.
@@ -127,6 +132,7 @@ export type TranscriptTurnProps = Omit<
 export function TranscriptTurn({
   role,
   text,
+  translation,
   timestamp,
   latencyMs,
   latencyDetail,
@@ -232,6 +238,12 @@ export function TranscriptTurn({
           {text}
           {streaming ? <span aria-hidden="true" className={CARET} /> : null}
         </p>
+
+        {translation === undefined ? null : (
+          <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+            {translation}
+          </p>
+        )}
       </div>
     </article>
   );

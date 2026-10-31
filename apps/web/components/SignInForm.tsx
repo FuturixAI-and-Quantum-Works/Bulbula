@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { CancelCircleIcon } from "@hugeicons/core-free-icons";
 import { Button, Callout, Field, Form, Icon, Input, PasswordInput, Stack } from "@voxai/ui";
 import { signIn } from "../lib/auth-client";
 import { emailProblem, signInPasswordProblem } from "../lib/auth-validation";
@@ -43,7 +43,7 @@ export function SignInForm({ nextPath, social, defaultEmail }: SignInFormProps) 
   const [emailError, setEmailError] = useState<string | undefined>(undefined);
   const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<{ title: string; detail?: string } | null>(null);
 
   async function handleSubmit(): Promise<void> {
     const emailMessage = emailProblem(email);
@@ -67,14 +67,22 @@ export function SignInForm({ nextPath, social, defaultEmail }: SignInFormProps) 
     if (result.error !== null) {
       setIsSubmitting(false);
       /*
-        The message comes from Better Auth rather than being written here, and
-        deliberately does not distinguish "no such account" from "wrong password".
-        Telling them apart lets anyone test which email addresses have accounts on
-        the platform, which for a product holding call recordings is worth more to
-        an attacker than it is convenient to the user.
+        Better Auth reports one code for both "no such account" and "wrong password",
+        and the wording here deliberately keeps them together. Telling them apart
+        lets anyone test which email addresses have accounts on the platform, which
+        for a product holding call recordings is worth more to an attacker than it
+        is convenient to the user. Any other failure, such as a rate limit, shows
+        Better Auth's own message.
       */
       setServerError(
-        result.error.message ?? "Could not sign in. Check your details and try again.",
+        result.error.code === "INVALID_EMAIL_OR_PASSWORD"
+          ? {
+              title: "That email and password do not match",
+              detail: "Check both, then try again.",
+            }
+          : {
+              title: result.error.message ?? "Could not sign in. Check your details and try again.",
+            },
       );
       // Back in the password field with the old value selected, so the retry is one
       // keystroke instead of a select-all first.
@@ -90,10 +98,8 @@ export function SignInForm({ nextPath, social, defaultEmail }: SignInFormProps) 
   }
 
   return (
-    <Stack gap="lg">
-      <SocialSignInButtons social={social} callbackURL={nextPath} disabled={isSubmitting} />
-
-      <Form noValidate onSubmit={() => void handleSubmit()}>
+    <Stack gap="xxl">
+      <Form noValidate aria-label="Sign in" onSubmit={() => void handleSubmit()}>
         <Field label="Email" required error={emailError}>
           {(control) => (
             <Input
@@ -136,15 +142,19 @@ export function SignInForm({ nextPath, social, defaultEmail }: SignInFormProps) 
           <Callout
             tone="danger"
             live
-            icon={<Icon icon={AlertCircleIcon} size="sm" />}
-            title={serverError}
-          />
+            icon={<Icon icon={CancelCircleIcon} size="sm" />}
+            title={serverError.title}
+          >
+            {serverError.detail}
+          </Callout>
         )}
 
         <Button type="submit" variant="primary" size="lg" fullWidth loading={isSubmitting}>
           Sign in
         </Button>
       </Form>
+
+      <SocialSignInButtons social={social} callbackURL={nextPath} disabled={isSubmitting} />
     </Stack>
   );
 }

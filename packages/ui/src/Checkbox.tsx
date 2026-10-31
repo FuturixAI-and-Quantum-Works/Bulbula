@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "./cn";
 import { VisuallyHidden } from "./VisuallyHidden";
@@ -121,6 +121,11 @@ export type CheckboxProps = Omit<
   /** The visible text beside the box, and the control's accessible name. */
   label: React.ReactNode;
   /**
+   * A line of explanation under the label, for a choice whose consequence the label
+   * cannot carry. Wired to the input as its description, so it is read after the name.
+   */
+  description?: React.ReactNode;
+  /**
    * Keeps the label as the accessible name but removes it from view, for a
    * checkbox in a table row where the column header supplies the visible
    * context. The name is still announced.
@@ -143,6 +148,7 @@ export type CheckboxProps = Omit<
 
 export function Checkbox({
   label,
+  description,
   labelHidden = false,
   size,
   indeterminate = false,
@@ -153,6 +159,12 @@ export function Checkbox({
   ...rest
 }: CheckboxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const labelId = useId();
+  const descriptionId = useId();
+  // The description sits inside the `<label>` so a click on it toggles the box, and a
+  // label's whole content becomes the accessible name. Naming the input from the label
+  // text alone keeps the description out of the name, where it would be read twice.
+  const namesFromLabelText = description !== undefined && !labelHidden;
 
   // `indeterminate` exists only as a DOM property, so React cannot set it from
   // JSX and it has to be written after every render that changes it.
@@ -188,14 +200,34 @@ export function Checkbox({
         type="checkbox"
         disabled={disabled}
         aria-invalid={invalid || undefined}
+        aria-labelledby={namesFromLabelText ? labelId : rest["aria-labelledby"]}
+        aria-describedby={
+          description === undefined
+            ? rest["aria-describedby"]
+            : [rest["aria-describedby"], descriptionId].filter(Boolean).join(" ")
+        }
         style={glyphStyle}
         className={cn(box({ size, invalid }), className)}
       />
-      {labelHidden ? (
-        <VisuallyHidden>{label}</VisuallyHidden>
-      ) : (
-        <span className={labelText({ size, disabled })}>{label}</span>
-      )}
+      <span className="flex min-w-0 flex-col">
+        {labelHidden ? (
+          <VisuallyHidden>{label}</VisuallyHidden>
+        ) : (
+          <span id={labelId} className={labelText({ size, disabled })}>
+            {label}
+          </span>
+        )}
+        {description === undefined ? null : (
+          <span
+            id={descriptionId}
+            // Muted even when the box is disabled: a disabled description is still
+            // the explanation of why, and greying it would hide that too.
+            className="text-body-dense text-muted-foreground"
+          >
+            {description}
+          </span>
+        )}
+      </span>
     </label>
   );
 }

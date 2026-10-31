@@ -23,6 +23,7 @@ import {
   toast,
 } from "@voxai/ui";
 import { removeMember, updateMemberRole } from "../app/(dashboard)/settings/workspace/actions";
+import { ROLE_CONSEQUENCE } from "../lib/role-consequence";
 
 /**
  * Who has access to the workspace, and the controls that change it.
@@ -65,13 +66,6 @@ const ASSIGNABLE_ROLES = [
   { value: "member", label: "Member" },
   { value: "admin", label: "Admin" },
 ] as const;
-
-/** What each role can do, said where the choice is confirmed. */
-const ROLE_CONSEQUENCE = {
-  admin: "Admins can change workspace settings, invite people, and remove members.",
-  member:
-    "Members can work with agents, calls and numbers, but cannot change settings or manage people.",
-} as const;
 
 /**
  * A role's badge tone. Owner is accent because it is singular and consequential; admin is

@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
-import { AuthCard } from "../../components/AuthCard";
-import { OnboardingForm } from "../../components/OnboardingForm";
+import { OnboardingScreen } from "../../components/OnboardingScreen";
 import { getAuth } from "../../lib/auth";
 import { restoreDefaultWorkspace } from "../../lib/default-workspace";
 import { safeNextPath } from "../../lib/next-path";
@@ -75,12 +74,5 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/onboa
   */
   const timezones = timezoneOptions();
 
-  return (
-    <AuthCard
-      title="Create your workspace"
-      description="A workspace holds your agents, numbers and calls. Everything here can be changed later in settings."
-    >
-      <OnboardingForm nextPath={nextPath} timezones={timezones} />
-    </AuthCard>
-  );
+  return <OnboardingScreen nextPath={nextPath} timezones={timezones} />;
 }

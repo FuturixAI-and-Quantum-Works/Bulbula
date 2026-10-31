@@ -6,6 +6,7 @@ import {
   type ProviderKind,
   type RunnableProviderIds,
 } from "@voxai/core";
+import { pluralize } from "./pluralize";
 
 /**
  * What the Connections page knows about each provider, as plain data.
@@ -285,11 +286,6 @@ export function matchesQuery(
     .join(" ")
     .toLowerCase();
   return needle.split(/\s+/).every((word) => haystack.includes(word));
-}
-
-/** "1 agent", "3 agents". */
-export function pluralize(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 /**

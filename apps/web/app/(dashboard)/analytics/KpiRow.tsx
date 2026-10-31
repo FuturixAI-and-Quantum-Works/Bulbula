@@ -42,13 +42,20 @@ function carryForward(values: readonly (number | null)[]): number[] {
   return filled.map((value) => value ?? first);
 }
 
+/** `formatLatency` gives "780ms" or "1.7s"; the digits and the unit are set apart in the tile. */
+function latencyFigure(milliseconds: number) {
+  const text = formatLatency(milliseconds);
+  const unit = text.endsWith("ms") ? "ms" : "s";
+  return { value: text.slice(0, text.length - unit.length), unit };
+}
+
 export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsRange }) {
   const { summary, previous, days } = data;
   const window = `previous ${range.days} ${range.days === 1 ? "day" : "days"}`;
 
   return (
     <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-      <Card>
+      <Card padding="md">
         <StatTile
           label="Calls"
           value={formatCount(summary.callCount)}
@@ -57,7 +64,7 @@ export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsR
           detail={`${formatCount(previous.callCount)} in the ${window}`}
         />
       </Card>
-      <Card>
+      <Card padding="md">
         <StatTile
           label="Answer rate"
           value={summary.answerRate === null ? "—" : formatPercent(summary.answerRate)}
@@ -68,7 +75,7 @@ export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsR
           detail={`${formatCount(summary.answeredCount)} of ${formatCount(summary.callCount)} calls completed`}
         />
       </Card>
-      <Card>
+      <Card padding="md">
         <StatTile
           label="Talk time"
           value={formatTotalTime(summary.totalDurationSec)}
@@ -84,10 +91,13 @@ export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsR
           }
         />
       </Card>
-      <Card>
+      <Card padding="md">
         <StatTile
           label="Median response"
-          value={summary.medianResponseMs === null ? "—" : formatLatency(summary.medianResponseMs)}
+          value={summary.medianResponseMs === null ? "—" : latencyFigure(summary.medianResponseMs).value}
+          {...(summary.medianResponseMs === null
+            ? {}
+            : { unit: latencyFigure(summary.medianResponseMs).unit })}
           delta={
             summary.medianResponseMs === null || previous.medianResponseMs === null
               ? undefined

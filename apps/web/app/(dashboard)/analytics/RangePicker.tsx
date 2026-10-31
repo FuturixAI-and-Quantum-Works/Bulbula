@@ -1,18 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, ButtonLink, Form, Input, Label, Row, Stack } from "@voxai/ui";
+import { Button, Form, Input, Label, Row, SegmentedControl, Stack } from "@voxai/ui";
 import { RANGE_PRESETS, type RangePresetId } from "../../../lib/analytics-range";
 
 /**
  * The range controls: three presets and a custom window.
  *
  * Everything lives in the address (`?range=7d` or `?from=...&to=...`), so the server
- * re-queries and every panel follows, and a view can be bookmarked or shared. The
- * presets are plain links, so they work without JavaScript and open in a new tab. The
- * custom form is the only part that needs the client, to turn two dates into a URL.
+ * re-queries and every panel follows, and a view can be bookmarked or shared. Both
+ * controls turn their choice into that URL, which is why this is a client component.
  */
 export function RangePicker({
   preset,
@@ -28,21 +26,16 @@ export function RangePicker({
   const [to, setTo] = useState(toDay);
 
   return (
-    <Row gap="md" align="end" wrap>
-      <Row gap="xs" align="center" wrap={false} role="group" aria-label="Date range presets">
-        {RANGE_PRESETS.map((option) => (
-          <ButtonLink
-            key={option.id}
-            as={Link}
-            href={`/analytics?range=${option.id}`}
-            size="sm"
-            variant={preset === option.id ? "primary" : "secondary"}
-            aria-current={preset === option.id ? "true" : undefined}
-          >
-            {option.label}
-          </ButtonLink>
-        ))}
-      </Row>
+    <Row gap="lg" align="end" justify="end" wrap>
+      <SegmentedControl<RangePresetId | "custom">
+        label="Date range presets"
+        options={RANGE_PRESETS.map((option) => ({ value: option.id, label: option.label }))}
+        // A custom window matches no preset, so nothing is pressed.
+        value={preset ?? "custom"}
+        onChange={(value) => {
+          if (value !== "custom") router.push(`/analytics?range=${value}`);
+        }}
+      />
 
       <Form
         aria-label="Custom date range"
@@ -74,7 +67,7 @@ export function RangePicker({
             onChange={(event) => setTo(event.currentTarget.value)}
           />
         </Stack>
-        <Button type="submit" size="sm" variant={preset === null ? "primary" : "secondary"}>
+        <Button type="submit" size="sm" variant="secondary">
           Apply
         </Button>
       </Form>

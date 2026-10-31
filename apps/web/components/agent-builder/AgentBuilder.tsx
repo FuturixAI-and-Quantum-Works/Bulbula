@@ -436,15 +436,27 @@ export function AgentBuilder({
       if (element !== null) observer.observe(element);
     }
     // The last card is shorter than the band, so at the very bottom of the page it never
-    // reaches the top of it. Past that point it is the one being read.
+    // reaches the top of it. Past that point it is the one being read. The page scrolls
+    // inside the shell's content region, not the window, so that is what is listened to,
+    // and a state update is made only when the scroller reaches the bottom, not on every
+    // scroll event.
+    const scroller = document.getElementById("basics")?.closest("main") ?? null;
+    let isAtBottom = false;
     const onScroll = () => {
-      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-      if (atBottom && document.getElementById("history") !== null) setActiveSection("history");
+      if (scroller === null) return;
+      const next = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      if (next === isAtBottom) return;
+      isAtBottom = next;
+      const history = document.getElementById("history");
+      // A card hidden during a call has no boxes, and is not the one being read.
+      if (next && history !== null && history.getClientRects().length > 0) {
+        setActiveSection("history");
+      }
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
+    scroller?.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       observer.disconnect();
-      window.removeEventListener("scroll", onScroll);
+      scroller?.removeEventListener("scroll", onScroll);
     };
   }, []);
 

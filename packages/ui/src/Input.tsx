@@ -70,6 +70,9 @@ const field = cva(
     "self-stretch",
     // Inherits the sans stack, so Hindi falls through to Devanagari with no extra class.
     "font-sans",
+    // A field marked `lang="hi"` takes the taller Devanagari line, or the headline stroke
+    // and matras clip, as they do on `Text` and `Textarea`.
+    "[&:lang(hi)]:text-body-hi",
     "text-foreground",
     // Subtle rather than muted: placeholder text must be clearly lighter than a
     // real value, or an empty field looks filled in.
@@ -85,8 +88,14 @@ const field = cva(
         md: "text-body",
         lg: "text-body",
       },
+      // The mono face with tabular figures, for a value that is a token to match
+      // character by character: a variable name, a URL, a header.
+      identifier: {
+        true: "font-mono tabular-nums tracking-normal",
+        false: "",
+      },
     },
-    defaultVariants: { size: "md" },
+    defaultVariants: { size: "md", identifier: false },
   },
 );
 
@@ -123,6 +132,8 @@ export type InputProps = Omit<
    * reddening it. The message itself belongs to `Field`.
    */
   invalid?: boolean;
+  /** Draws the value in the mono face, for a name, an address or a header that is an identifier. */
+  identifier?: boolean;
   /** Leading icon or unit, for example a search glyph or a currency symbol. */
   startAdornment?: React.ReactNode;
   /** Trailing icon or unit, for example "ms" on a duration field. */
@@ -154,6 +165,7 @@ const adornment =
 export function Input({
   size,
   invalid = false,
+  identifier = false,
   startAdornment,
   endAdornment,
   endAction,
@@ -177,7 +189,7 @@ export function Input({
         type={type}
         disabled={disabled}
         aria-invalid={invalid || undefined}
-        className={cn(field({ size }), className)}
+        className={cn(field({ size, identifier }), className)}
       />
       {endAdornment === undefined ? null : (
         <span aria-hidden="true" className={adornment}>

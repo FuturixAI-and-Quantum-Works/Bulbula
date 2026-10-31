@@ -1,4 +1,15 @@
-import { and, desc, eq, gte, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  notInArray,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { findProvider, type CallDirection, type CallStatus, type ProviderKind } from "@voxai/core";
 import { getDb, listCredentials, schema } from "@voxai/db";
 import {
@@ -79,11 +90,21 @@ export type LiveCalls = {
  * never disagree: ringing or connected, and young enough not to be a stranded row.
  */
 function liveCallsWhere(workspaceId: string, now: Date) {
-  return and(
-    eq(schema.call.workspaceId, workspaceId),
-    inArray(schema.call.status, ["ringing", "in_progress"]),
-    gte(schema.call.createdAt, new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS)),
-  );
+  return and(eq(schema.call.workspaceId, workspaceId), liveCallPredicate(now));
+}
+
+/**
+ * The live rule on its own, without the workspace scope, for a query that already
+ * has one and needs to split its rows into live and the rest: the call log pins the
+ * first above the history and keeps them out of it.
+ */
+export function liveCallPredicate(now: Date): SQL {
+  // A `sql` template rather than `and(...)`, which is typed as possibly undefined (it
+  // drops absent conditions) and so cannot be negated with `not` in the call log.
+  return sql`(${inArray(schema.call.status, ["ringing", "in_progress"])} and ${gte(
+    schema.call.createdAt,
+    new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS),
+  )})`;
 }
 
 /**

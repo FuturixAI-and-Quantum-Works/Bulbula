@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ButtonLink, Row } from "@voxai/ui";
+import { Badge, ButtonLink, Row } from "@voxai/ui";
 import type { Route } from "next";
+import { formatCount } from "../lib/format";
 
 /**
- * One-click views of the call history: the questions people open this page to ask,
+ * One-click views of the call log: the questions people open this page to ask,
  * as links, above the full filter bar. Each is a URL, so it can be bookmarked and the
  * browser's back button works, and the one matching the current filters is marked.
  */
@@ -30,13 +31,18 @@ function isCurrent(view: QuickView, params: Readonly<Record<string, string>>): b
   return VIEW_KEYS.every((key) => (params[key] ?? "") === (view.params[key] ?? ""));
 }
 
-export type CallQuickViewsProps = { params: Readonly<Record<string, string>> };
+export type CallQuickViewsProps = {
+  params: Readonly<Record<string, string>>;
+  /** Calls in progress right now, shown beside "Live now" when there are any. */
+  liveCount: number;
+};
 
-export function CallQuickViews({ params }: CallQuickViewsProps) {
+export function CallQuickViews({ params, liveCount }: CallQuickViewsProps) {
   return (
     <Row as="nav" aria-label="Quick views" gap="xs" wrap>
       {VIEWS.map((view) => {
         const current = isCurrent(view, params);
+        const showCount = view.label === "Live now" && liveCount > 0;
         return (
           <ButtonLink
             key={view.label}
@@ -47,6 +53,11 @@ export function CallQuickViews({ params }: CallQuickViewsProps) {
             aria-current={current ? "page" : undefined}
           >
             {view.label}
+            {showCount ? (
+              <Badge tone="live" size="sm" className="ms-1">
+                {formatCount(liveCount)}
+              </Badge>
+            ) : null}
           </ButtonLink>
         );
       })}

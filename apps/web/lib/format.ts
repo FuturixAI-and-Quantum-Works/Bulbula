@@ -57,6 +57,17 @@ export function formatDateTimeParts(at: Date, timeZone: string) {
   return { time, date } as const;
 }
 
+/**
+ * A moment on one line without the year: "31 Oct, 14:27".
+ *
+ * For a table's "When" column, where every row is recent enough that the year is noise
+ * and the exact clock time is what someone matching a call to a complaint reads.
+ */
+export function formatShortDateTime(at: Date, timeZone: string): string {
+  const { date, time } = formatDateTimeParts(at, timeZone);
+  return `${date}, ${time}`;
+}
+
 /** A day, for a chart axis: "26 Aug". */
 export function formatDayLabel(at: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", {

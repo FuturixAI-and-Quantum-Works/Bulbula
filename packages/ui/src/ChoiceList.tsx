@@ -20,9 +20,6 @@ import { VisuallyHidden } from "./VisuallyHidden";
  * A row can carry a control of its own (`action`, such as a play button) that sits above
  * the stretched label and does not choose the row when pressed, and a line that only the
  * chosen row shows (`detail`, such as the greeting the template would open with).
- *
- * `ChoiceCards` is the other shape, for a few large cards with tags. This one is for
- * a list long enough that the rows should read as one object.
  */
 
 export type ChoiceListOption = {

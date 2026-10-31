@@ -3,7 +3,7 @@ import { joinWords } from "../../lib/agent-readiness";
 import type { AgentDraft } from "./draft";
 
 /**
- * What the Basics tab's checklist shows: the few things a new agent needs before it can
+ * What the builder's checklist shows: the few things a new agent needs before it can
  * take a call, ticked off from the draft being edited.
  *
  * Built from the draft rather than the saved settings, so it moves as the user works and
@@ -22,7 +22,7 @@ export type ChecklistItem = {
   readonly isRequired: boolean;
   /**
    * Done on the providers page rather than in the builder. Every other item is done on
-   * the Basics tab, where the checklist sits.
+   * the page below the checklist.
    */
   readonly isDoneElsewhere: boolean;
 };

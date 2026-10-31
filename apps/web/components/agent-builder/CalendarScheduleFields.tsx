@@ -4,7 +4,6 @@ import { Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import type { CalendarSchedule } from "@voxai/core";
 import {
   Button,
-  Checkbox,
   Field,
   Fieldset,
   HelpText,
@@ -15,6 +14,7 @@ import {
   Select,
   Stack,
   Text,
+  ToggleChip,
 } from "@voxai/ui";
 
 /**
@@ -96,22 +96,23 @@ export function CalendarScheduleFields({
         )}
       </Field>
 
-      <Fieldset legend="Open on" hint="The days the agent can book visits.">
-        <Row gap="md" wrap>
+      <Fieldset variant="field" legend="Open on" hint="The days the agent can book visits.">
+        <Row gap="sm" wrap>
           {WEEKDAYS.map(({ day, label }) => (
-            <Checkbox
+            <ToggleChip
               key={day}
-              label={label}
-              checked={value.days.includes(day)}
-              onChange={(event) =>
+              pressed={value.days.includes(day)}
+              onPressedChange={(isOpen) =>
                 onChange({
                   ...value,
-                  days: event.target.checked
+                  days: isOpen
                     ? [...value.days, day].toSorted((a, b) => a - b)
                     : value.days.filter((chosen) => chosen !== day),
                 })
               }
-            />
+            >
+              {label}
+            </ToggleChip>
           ))}
         </Row>
         {errorFor("schedule.days") === undefined ? null : (
@@ -120,6 +121,7 @@ export function CalendarScheduleFields({
       </Fieldset>
 
       <Fieldset
+        variant="field"
         legend="Opening hours"
         hint={`Each open day, in ${timeZone}. Add a second session for a break, such as lunch.`}
       >

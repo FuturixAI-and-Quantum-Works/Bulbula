@@ -1,4 +1,12 @@
-import { appError, audioProfileFor, err, isTerminalStatus, ok, type Result } from "@voxai/core";
+import {
+  appError,
+  audioProfileFor,
+  err,
+  fillVariables,
+  isTerminalStatus,
+  ok,
+  type Result,
+} from "@voxai/core";
 import { getCredential } from "@voxai/db";
 import {
   guardedMcpTransport,
@@ -7,7 +15,6 @@ import {
   type MediaSession,
 } from "@voxai/providers";
 import { prepareGreeting } from "../conversation/greeting-audio.js";
-import { fillVariables } from "../conversation/prompt.js";
 import { providersForCall } from "../conversation/providers.js";
 import { guardedToolFetch } from "../conversation/tool-fetch.js";
 import { loadToolSources } from "../conversation/tool-sources.js";

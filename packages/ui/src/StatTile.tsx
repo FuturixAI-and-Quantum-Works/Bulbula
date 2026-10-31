@@ -1,4 +1,5 @@
 import { cn } from "./cn";
+import { ProgressBar } from "./ProgressBar";
 import { Sparkline } from "./Sparkline";
 import { Stack } from "./Stack";
 import { Text } from "./Text";
@@ -31,6 +32,12 @@ export type StatTileProps = {
   /** The figure, already formatted. */
   value: string;
   /**
+   * The figure's unit, set small beside it: "min", "ms". Apart from `value` so the
+   * number keeps the display face and the unit does not compete with it, and so a
+   * reader's eye still lands on the digits first.
+   */
+  unit?: string;
+  /**
    * What the figure counts, when the label alone invites a question. "Calls placed"
    * does not say whether a retry counts, and the answer belongs here rather than in a
    * tooltip nobody opens.
@@ -53,6 +60,12 @@ export type StatTileProps = {
    * tile's right edge. Shape only; the figure carries the number.
    */
   trend?: readonly number[];
+  /**
+   * A share, from 0 to 1, drawn as a track under the figure. For a rate, where the
+   * fill says at a glance how much of the whole it is and a sparkline would only say
+   * which way it has moved.
+   */
+  meter?: { readonly fraction: number; readonly label: string };
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -60,10 +73,12 @@ export type StatTileProps = {
 export function StatTile({
   label,
   value,
+  unit,
   detail,
   adornment,
   delta,
   trend,
+  meter,
   className,
 }: StatTileProps) {
   return (
@@ -84,11 +99,24 @@ export function StatTile({
           */}
           <dd className="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0 text-foreground">
             <span className="font-display text-stat">{value}</span>
+            {unit === undefined ? null : (
+              <Text as="span" size="sm" tone="muted">
+                {unit}
+              </Text>
+            )}
             {delta}
             {adornment}
           </dd>
           {trend === undefined ? null : <Sparkline data={trend} className="shrink-0" />}
         </div>
+        {meter === undefined ? null : (
+          <ProgressBar
+            label={meter.label}
+            total={1}
+            size="sm"
+            segments={[{ value: meter.fraction, label: meter.label, tone: "success" }]}
+          />
+        )}
         {detail === undefined ? null : (
           <Text size="xs" tone="subtle">
             {detail}

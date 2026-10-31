@@ -3,11 +3,11 @@ import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { ButtonLink, Icon } from "@voxai/ui";
 
 /**
- * The "New agent" button, which opens the setup flow at `/agents/new`.
+ * The "Create agent" button, which opens the setup flow at `/agents/new`.
  *
- * A link rather than a dialog: setup is four steps with a template, a voice and the
- * agent's abilities, which is a page's worth of decisions, and a link can be opened in
- * a new tab or shared.
+ * A link rather than a dialog: setup is six steps, from the agent's purpose to a test
+ * call, which is a page's worth of decisions, and a link can be opened in a new tab or
+ * shared.
  */
 
 export type AgentListActionsProps = {
@@ -25,9 +25,10 @@ export function AgentListActions({ variant = "primary", children }: AgentListAct
       as={Link}
       href="/agents/new"
       variant={variant}
+      size="lg"
       startIcon={<Icon icon={PlusSignIcon} />}
     >
-      {children ?? "New agent"}
+      {children ?? "Create agent"}
     </ButtonLink>
   );
 }

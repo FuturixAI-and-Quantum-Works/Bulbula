@@ -58,13 +58,29 @@ const textLink = cva(
          */
         inline: "underline decoration-from-font",
       },
+      layer: {
+        /** Where the link sits in the flow. The default. */
+        flow: "",
+        /**
+         * Stretches the link's hit area over the nearest positioned ancestor, such as
+         * an interactive table row, so the whole row opens. The link text stays where
+         * it is; a pseudo-element does the covering.
+         */
+        stretched: "after:absolute after:inset-0 after:content-['']",
+        /**
+         * Lifts a link above a stretched one in the same row, so a second link in the
+         * row (the agent, beside the call) still takes its own click.
+         */
+        raised: "relative z-10",
+      },
     },
-    defaultVariants: { tone: "inherit", variant: "quiet" },
+    defaultVariants: { tone: "inherit", variant: "quiet", layer: "flow" },
   },
 );
 
 export type TextLinkTone = NonNullable<VariantProps<typeof textLink>["tone"]>;
 export type TextLinkVariant = NonNullable<VariantProps<typeof textLink>["variant"]>;
+export type TextLinkLayer = NonNullable<VariantProps<typeof textLink>["layer"]>;
 
 export type TextLinkProps = Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "className"> &
   VariantProps<typeof textLink> & {
@@ -84,12 +100,13 @@ export function TextLink({
   href,
   tone,
   variant,
+  layer,
   className,
   children,
   ...rest
 }: TextLinkProps) {
   return (
-    <Element {...rest} href={href} className={cn(textLink({ tone, variant }), className)}>
+    <Element {...rest} href={href} className={cn(textLink({ tone, variant, layer }), className)}>
       {children}
     </Element>
   );

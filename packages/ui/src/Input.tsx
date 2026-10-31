@@ -50,8 +50,21 @@ const wrapper = cva(
         false:
           "hover:not-focus-within:not-has-disabled:border-muted-foreground focus-within:border-ring",
       },
+      // Last, so its border and fill replace the default ones above.
+      tone: {
+        default: "",
+        /**
+         * For a field sitting on `--surface-inverse`, such as the change note in the save
+         * bar: no fill of its own, and an edge and ink drawn from the inverted pair.
+         */
+        inverse: [
+          "bg-transparent border-foreground-inverse/40",
+          "hover:not-focus-within:not-has-disabled:border-foreground-inverse/70",
+          "focus-within:border-foreground-inverse focus-within:outline-foreground-inverse",
+        ],
+      },
     },
-    defaultVariants: { size: "md", invalid: false },
+    defaultVariants: { size: "md", invalid: false, tone: "default" },
   },
 );
 
@@ -70,6 +83,9 @@ const field = cva(
     "self-stretch",
     // Inherits the sans stack, so Hindi falls through to Devanagari with no extra class.
     "font-sans",
+    // A field marked `lang="hi"` takes the taller Devanagari line, or the headline stroke
+    // and matras clip, as they do on `Text` and `Textarea`.
+    "[&:lang(hi)]:text-body-hi",
     "text-foreground",
     // Subtle rather than muted: placeholder text must be clearly lighter than a
     // real value, or an empty field looks filled in.
@@ -85,12 +101,23 @@ const field = cva(
         md: "text-body",
         lg: "text-body",
       },
+      tone: {
+        default: "",
+        inverse: "text-foreground-inverse placeholder:text-foreground-inverse/60",
+      },
+      // The mono face with tabular figures, for a value that is a token to match
+      // character by character: a phone number, a variable name, a URL, a header, an id.
+      mono: {
+        true: "font-mono tabular-nums tracking-normal",
+        false: "",
+      },
     },
-    defaultVariants: { size: "md" },
+    defaultVariants: { size: "md", tone: "default", mono: false },
   },
 );
 
 export type InputSize = NonNullable<VariantProps<typeof wrapper>["size"]>;
+export type InputTone = NonNullable<VariantProps<typeof wrapper>["tone"]>;
 
 /**
  * Text-entry types only. `checkbox`, `radio`, and `range` have their own
@@ -123,6 +150,8 @@ export type InputProps = Omit<
    * reddening it. The message itself belongs to `Field`.
    */
   invalid?: boolean;
+  /** `inverse` for a field on the inverted surface of the save bar. Defaults to `default`. */
+  tone?: InputTone;
   /** Leading icon or unit, for example a search glyph or a currency symbol. */
   startAdornment?: React.ReactNode;
   /** Trailing icon or unit, for example "ms" on a duration field. */
@@ -133,6 +162,11 @@ export type InputProps = Omit<
    * carry its own accessible name.
    */
   endAction?: React.ReactNode;
+  /**
+   * Draws the value in the mono face, for a value that is an identifier: a phone number,
+   * a variable name, a URL, a header or an id.
+   */
+  mono?: boolean;
   /** Text-entry type. Defaults to `text`. */
   type?: InputType;
   /**
@@ -154,9 +188,11 @@ const adornment =
 export function Input({
   size,
   invalid = false,
+  tone,
   startAdornment,
   endAdornment,
   endAction,
+  mono = false,
   type = "text",
   disabled = false,
   className,
@@ -165,7 +201,11 @@ export function Input({
 }: InputProps) {
   return (
     <div
-      className={cn(wrapper({ size, invalid }), disabled && "cursor-not-allowed", wrapperClassName)}
+      className={cn(
+        wrapper({ size, invalid, tone }),
+        disabled && "cursor-not-allowed",
+        wrapperClassName,
+      )}
     >
       {startAdornment === undefined ? null : (
         <span aria-hidden="true" className={adornment}>
@@ -177,7 +217,7 @@ export function Input({
         type={type}
         disabled={disabled}
         aria-invalid={invalid || undefined}
-        className={cn(field({ size }), className)}
+        className={cn(field({ size, tone, mono }), className)}
       />
       {endAdornment === undefined ? null : (
         <span aria-hidden="true" className={adornment}>

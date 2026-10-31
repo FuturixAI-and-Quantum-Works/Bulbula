@@ -31,11 +31,13 @@ export function SocialSignInButtons({
 
   return (
     <Stack gap="lg">
+      <Divider label="or continue with" subtle />
       {/* One column per provider, equal width: a lone button fills the row, two split it. */}
       <Box className="grid gap-2 sm:grid-flow-col sm:auto-cols-fr">
         {social.google ? (
           <Button
             variant="secondary"
+            size="lg"
             fullWidth
             disabled={disabled}
             startIcon={<Icon icon={GoogleIcon} />}
@@ -48,6 +50,7 @@ export function SocialSignInButtons({
         {social.github ? (
           <Button
             variant="secondary"
+            size="lg"
             fullWidth
             disabled={disabled}
             startIcon={<Icon icon={GithubIcon} />}
@@ -57,7 +60,6 @@ export function SocialSignInButtons({
           </Button>
         ) : null}
       </Box>
-      <Divider label="or use email" subtle />
     </Stack>
   );
 }

@@ -14,10 +14,12 @@ import {
   Icon,
   IconButton,
   Row,
+  SeriesKey,
   Stack,
   Text,
   WaveformScrubber,
 } from "@voxai/ui";
+import { formatDuration } from "../lib/format";
 import { useCallPlayback } from "./CallPlayback";
 
 /**
@@ -64,6 +66,11 @@ export type RecordingPlayerProps = {
    * hear silence. See `getRecordingPeaks`.
    */
   peaks: readonly number[];
+  /**
+   * Which speaker each peak belongs to, `0` the agent and `1` the caller, in step with
+   * `peaks`. When present the player draws the two in their own colours and a legend.
+   */
+  lanes?: readonly (0 | 1)[];
   /** The call's duration in seconds, for the scrubber before metadata loads. */
   durationSec: number;
 };
@@ -83,7 +90,7 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 /** How far the skip buttons jump, in seconds. */
 const SKIP_SECONDS = 10;
 
-export function RecordingPlayer({ src, peaks, durationSec }: RecordingPlayerProps) {
+export function RecordingPlayer({ src, peaks, lanes, durationSec }: RecordingPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playback = useCallPlayback();
   const [playing, setPlaying] = useState(false);
@@ -194,8 +201,8 @@ export function RecordingPlayer({ src, peaks, durationSec }: RecordingPlayerProp
   }
 
   return (
-    <Stack gap="xs">
-      <Row gap="sm" align="center" wrap={false}>
+    <Stack gap="sm">
+      <Row gap="sm" align="center" wrap>
         <IconButton
           icon={<Icon icon={playing ? PauseIcon : PlayIcon} size="sm" />}
           // The label changes with the state, because a button whose icon changes but
@@ -215,36 +222,56 @@ export function RecordingPlayer({ src, peaks, durationSec }: RecordingPlayerProp
           label={`Forward ${SKIP_SECONDS} seconds`}
           onClick={() => seek(Math.min(currentTime + SKIP_SECONDS, duration))}
         />
-        <WaveformScrubber
-          peaks={peaks.length === 0 ? FLAT_PEAKS : peaks}
-          duration={duration}
-          currentTime={currentTime}
-          onSeek={seek}
-          playing={playing}
-          label="Recording position"
-          className="min-w-0 grow"
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={cycleSpeed}
-          aria-label={`Playback speed ${speed} times. Press to change.`}
-        >
-          <Text as="span" size="sm" mono>
-            {`${speed}×`}
+        {/*
+          The position and the length, read out as one figure. The scrubber announces its
+          own position to a screen reader, so this one is visual only.
+        */}
+        <Text as="span" size="data" mono aria-hidden="true">
+          {formatDuration(Math.floor(currentTime))}
+          <Text as="span" size="data" mono tone="subtle">
+            {` / ${formatDuration(Math.round(duration))}`}
           </Text>
-        </Button>
-        <ButtonLink
-          href={src}
-          download
-          variant="ghost"
-          size="sm"
-          aria-label="Download recording"
-          startIcon={<Icon icon={Download01Icon} />}
-        >
-          Download
-        </ButtonLink>
+        </Text>
+        <Row gap="md" align="center" wrap={false} className="ms-auto">
+          {lanes === undefined ? null : (
+            <Row gap="md" align="center" wrap={false}>
+              <SeriesKey tone="voice">Agent</SeriesKey>
+              <SeriesKey tone="neutral">Caller</SeriesKey>
+            </Row>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={cycleSpeed}
+            aria-label={`Playback speed ${speed} times. Press to change.`}
+          >
+            <Text as="span" size="sm" mono>
+              {`${speed}×`}
+            </Text>
+          </Button>
+          <ButtonLink
+            href={src}
+            download
+            variant="ghost"
+            size="sm"
+            aria-label="Download recording"
+            startIcon={<Icon icon={Download01Icon} />}
+          >
+            Download
+          </ButtonLink>
+        </Row>
       </Row>
+
+      <WaveformScrubber
+        peaks={peaks.length === 0 ? FLAT_PEAKS : peaks}
+        {...(lanes === undefined ? {} : { lanes })}
+        duration={duration}
+        currentTime={currentTime}
+        onSeek={seek}
+        playing={playing}
+        label="Recording position"
+        className="min-w-0 grow"
+      />
 
       {peaks.length === 0 ? (
         // Said plainly rather than left as a mystery. A flat strip with no
@@ -252,7 +279,13 @@ export function RecordingPlayer({ src, peaks, durationSec }: RecordingPlayerProp
         <Text size="xxs" tone="subtle">
           The waveform is not available for this recording. Playback and seeking work.
         </Text>
-      ) : null}
+      ) : lanes === undefined ? null : (
+        // The strip is who was speaking, not how loud. Said once, under it, so nobody
+        // scrubs to a tall bar expecting the loudest moment of the call.
+        <Text size="xxs" tone="subtle">
+          The strip shows who was speaking from the transcript, not how loud the audio was.
+        </Text>
+      )}
 
       {/*
         No `controls`, so the browser's own bar never renders. `preload="metadata"`

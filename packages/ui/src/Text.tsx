@@ -49,7 +49,14 @@ const text = cva(
         muted: "text-muted-foreground",
         subtle: "text-subtle-foreground",
         accent: "text-accent-foreground",
+        /** A line the agent will speak: a greeting, a sample. Saffron means voice. */
+        voice: "text-voice-foreground",
         success: "text-success-foreground",
+        /**
+         * A call in progress, such as its running time: the teal that `Status` and a live
+         * row share.
+         */
+        live: "text-live-foreground",
         warning: "text-warning-foreground",
         danger: "text-danger-foreground",
         /**
@@ -61,6 +68,8 @@ const text = cva(
         onAccent: "text-on-accent",
         /** Inherit from the parent, for text inside an already-colored surface. */
         inherit: "text-inherit",
+        /** Secondary text on the inverted surface, such as the save bar's list of what changed. */
+        onInverseMuted: "text-foreground-inverse/75",
       },
       /**
        * Long-form reading. Caps the measure so lines stay scannable.

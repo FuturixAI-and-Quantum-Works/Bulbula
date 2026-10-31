@@ -35,6 +35,8 @@ import {
 export type StackedBarSeries = {
   readonly label: string;
   readonly tone: ChartTone;
+  /** The series' total for the range, shown beside its name in the legend. */
+  readonly summary?: string | undefined;
 };
 
 export type StackedBarDatum = {

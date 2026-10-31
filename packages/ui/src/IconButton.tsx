@@ -52,6 +52,13 @@ const iconButton = cva(
           "not-disabled:hover:bg-accent-solid-hover",
           "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
+        // The voice call-to-action in icon form: a "Test call" beside an agent in a
+        // list. Saffron, as on `Button`.
+        voice: [
+          "bg-voice-solid text-on-voice shadow-button-voice",
+          "not-disabled:hover:bg-voice-solid-hover",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
+        ],
         secondary: [
           "bg-accent-subtle text-accent-foreground shadow-button-secondary",
           "not-disabled:hover:bg-accent-subtle-hover",
@@ -93,6 +100,12 @@ const iconButton = cva(
     },
   },
 );
+
+/**
+ * The variant classes, shared with `IconLink`, for the same reason `ButtonLink` shares
+ * `Button`'s: a link drawn as an icon button has to match a real one to the pixel.
+ */
+export const iconButtonVariants = iconButton;
 
 export type IconButtonVariant = NonNullable<VariantProps<typeof iconButton>["variant"]>;
 export type IconButtonSize = NonNullable<VariantProps<typeof iconButton>["size"]>;

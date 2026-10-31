@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { callGuardrailsSchema } from "@voxai/core";
 import { getDb, schema } from "@voxai/db";
-import { ButtonLink, Icon, PageBody, PageHeader, Row, Stack } from "@voxai/ui";
+import { PageBody, PageHeader } from "@voxai/ui";
 import { canAdminister, requireWorkspace } from "../../../../lib/session";
 import {
   CampaignForm,
@@ -77,6 +75,7 @@ export default async function NewCampaignPage() {
       id: row.id,
       name: row.name,
       guardrails: parsed.success ? parsed.data : callGuardrailsSchema.parse({}),
+      version: row.currentVersion,
       isCallable: row.currentVersion !== null,
     };
   });
@@ -111,25 +110,10 @@ export default async function NewCampaignPage() {
 
   return (
     <PageBody>
-      <Stack gap="lg">
-        <Row gap="xs" align="center">
-          <ButtonLink
-            as={Link}
-            href="/campaigns"
-            variant="ghost"
-            size="sm"
-            startIcon={<Icon icon={ArrowLeft01Icon} />}
-          >
-            All campaigns
-          </ButtonLink>
-        </Row>
-
-        <PageHeader
-          eyebrow="Campaign"
-          title="New campaign"
-          description="Pick an agent, upload the list, and decide how hard to retry. Nothing is dialled until you start it."
-        />
-      </Stack>
+      <PageHeader
+        title="New campaign"
+        description="Pick an agent and a list, then decide how hard to retry. Nothing is dialled until you start it."
+      />
 
       <CampaignForm agents={agents} numbers={numbers} audiences={audiences} />
     </PageBody>

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Text, TextLink } from "@voxai/ui";
+import { TextLink } from "@voxai/ui";
 import { AuthCard } from "../../components/AuthCard";
+import { AuthSetupSteps } from "../../components/AuthSetupSteps";
 import { SignUpForm } from "../../components/SignUpForm";
 import { enabledSocialProviders } from "../../lib/env";
 import { prefillEmail, safeNextPath } from "../../lib/next-path";
@@ -35,8 +36,10 @@ export default async function SignUpPage({ searchParams }: PageProps<"/sign-up">
     <AuthCard
       title="Create an account"
       description="Next you will name a workspace. Then connect your own providers and place a first call."
+      aside={<AuthSetupSteps />}
+      asideLabel="What happens next"
       footer={
-        <Text size="sm" tone="muted">
+        <>
           Already have an account?{" "}
           <TextLink
             as={Link}
@@ -48,7 +51,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/sign-up">
           >
             Sign in
           </TextLink>
-        </Text>
+        </>
       }
     >
       <SignUpForm

@@ -15,12 +15,12 @@ import {
   Toaster,
   TooltipProvider,
 } from "@voxai/ui";
+import { useLiveCallCount } from "../lib/use-live-call-count";
 import { AppBreadcrumbs } from "./AppBreadcrumbs";
 import { AppCommandPalette } from "./AppCommandPalette";
-import { ProductMark } from "./ProductMark";
-import { SidebarNav } from "./SidebarNav";
-import { UserMenu } from "./UserMenu";
-import { WorkspaceSwitcher, type WorkspaceOption } from "./WorkspaceSwitcher";
+import { HelpPopover } from "./HelpPopover";
+import { SidebarPanel } from "./SidebarPanel";
+import { type WorkspaceOption } from "./WorkspaceSwitcher";
 
 /**
  * The dashboard's chrome, assembled.
@@ -42,6 +42,8 @@ export type DashboardShellProps = {
   workspaces: readonly WorkspaceOption[];
   /** Whether this user reaches owner-only settings. Resolved from their role. */
   canAdminister: boolean;
+  /** Calls connected when the layout rendered. The shell keeps it current from there. */
+  liveCalls: number;
   children: React.ReactNode;
 };
 
@@ -53,9 +55,11 @@ export function DashboardShell({
   workspace,
   workspaces,
   canAdminister,
+  liveCalls: initialLiveCalls,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
+  const liveCalls = useLiveCallCount(initialLiveCalls);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   /*
@@ -123,67 +127,22 @@ export function DashboardShell({
         collapsed={isCollapsed}
         contentId={CONTENT_ID}
         sidebar={
-          /*
-            Laid out after the ElevenLabs agents app: the product's name, then a
-            search box that also creates, then the nav, with the workspace at the
-            foot. Search sits where the eye starts, and the workspace, which changes
-            rarely, sits where it is out of the way but always visible.
-          */
-          <Stack gap="none" className="h-full overflow-y-auto overscroll-contain">
-            <Row
-              gap="sm"
-              align="center"
-              justify={isCollapsed ? "center" : "start"}
-              wrap={false}
-              className="shrink-0 h-header px-3"
-            >
-              <ProductMark showName={!isCollapsed} />
-            </Row>
-
-            <Row gap="none" justify="center" wrap={false} className="shrink-0 px-2 pt-1">
-              {isCollapsed ? (
-                <IconButton
-                  label="Search"
-                  icon={<Icon icon={Search01Icon} size="md" />}
-                  variant="ghost"
-                  size="sm"
-                  aria-haspopup="dialog"
-                  aria-keyshortcuts="Control+K Meta+K"
-                  onClick={() => setIsPaletteOpen(true)}
-                />
-              ) : (
-                <SearchTrigger
-                  label="Search"
-                  aria-keyshortcuts="Control+K Meta+K"
-                  {...(shortcutHint === null ? {} : { shortcut: shortcutHint })}
-                  onClick={() => setIsPaletteOpen(true)}
-                />
-              )}
-            </Row>
-
-            <SidebarNav collapsed={isCollapsed} />
-
-            {/*
-              The workspace, at the foot as ElevenLabs keeps its own. Which
-              workspace you are in frames everything above it, and it is changed
-              rarely, so it stays visible without taking the top of the column.
-            */}
-            <Row
-              gap="none"
-              wrap={false}
-              className="shrink-0 p-2 items-center border-t border-t-border-subtle"
-            >
-              <WorkspaceSwitcher active={workspace} options={workspaces} collapsed={isCollapsed} />
-            </Row>
-          </Stack>
+          <SidebarPanel
+            user={user}
+            workspace={workspace}
+            workspaces={workspaces}
+            canAdminister={canAdminister}
+            liveCalls={liveCalls}
+            collapsed={isCollapsed}
+          />
         }
         header={
           <Row
-            gap="sm"
+            gap="md"
             align="center"
             justify="between"
             wrap={false}
-            className="h-full px-3 md:px-4"
+            className="h-full px-4 md:px-8"
           >
             <Row gap="sm" align="center" wrap={false} className="min-w-0">
               {/*
@@ -234,8 +193,20 @@ export function DashboardShell({
               <AppBreadcrumbs />
             </Row>
 
-            <Row gap="sm" align="center" wrap={false} className="shrink-0">
-              {/* Search lives in the sidebar on a wide screen; this is the phone's way in. */}
+            <Row gap="md" align="center" wrap={false} className="shrink-0">
+              {/*
+                A field-shaped button that opens the command palette. A button, not an
+                input: typing happens in the palette's own field, and a real input here
+                would take the first keystroke and then have to hand it over.
+              */}
+              <SearchTrigger
+                label="Search agents, calls, numbers"
+                aria-keyshortcuts="Control+K Meta+K"
+                {...(shortcutHint === null ? {} : { shortcut: shortcutHint })}
+                onClick={() => setIsPaletteOpen(true)}
+                className="w-64 max-md:hidden"
+              />
+              {/* The phone has no room for the field, so it gets the icon. */}
               <IconButton
                 label="Search"
                 icon={<Icon icon={Search01Icon} size="md" />}
@@ -245,7 +216,7 @@ export function DashboardShell({
                 onClick={() => setIsPaletteOpen(true)}
                 className="md:hidden"
               />
-              <UserMenu name={user.name} email={user.email} canAdminister={canAdminister} />
+              <HelpPopover shortcut={shortcutHint} />
             </Row>
           </Row>
         }
@@ -273,23 +244,20 @@ export function DashboardShell({
         // viewport resize into the permanent sidebar.
         className="md:hidden"
       >
-        <Stack gap="none" id="mobile-nav-drawer">
-          <Row gap="sm" align="center" wrap={false} className="shrink-0 h-header px-3">
-            <ProductMark showName />
-          </Row>
-          <Row
-            gap="none"
-            wrap={false}
-            className="shrink-0 p-2 items-center border-b border-b-border-subtle"
-          >
-            <WorkspaceSwitcher active={workspace} options={workspaces} />
-          </Row>
-          {/*
-            `onNavigate` closes the drawer on tap. Without it the panel stays over
-            the page the user just asked for, and on a phone that reads as the tap
-            not having worked.
-          */}
-          <SidebarNav onNavigate={() => setIsDrawerOpen(false)} />
+        {/*
+          The same panel as the sidebar, so the two cannot drift. `onNavigate` closes
+          the drawer on tap: without it the panel stays over the page the user just
+          asked for, and on a phone that reads as the tap not having worked.
+        */}
+        <Stack gap="none" grow id="mobile-nav-drawer">
+          <SidebarPanel
+            user={user}
+            workspace={workspace}
+            workspaces={workspaces}
+            canAdminister={canAdminister}
+            liveCalls={liveCalls}
+            onNavigate={() => setIsDrawerOpen(false)}
+          />
         </Stack>
       </Drawer>
 

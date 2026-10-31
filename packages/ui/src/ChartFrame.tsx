@@ -36,6 +36,8 @@ export type ChartTable = {
 export type ChartLegendEntry = {
   readonly label: string;
   readonly tone: ChartTone;
+  /** The series' figure for the whole range, such as its total, shown after the name. */
+  readonly summary?: string | undefined;
 };
 
 export type ChartFrameProps = {
@@ -72,6 +74,11 @@ export function ChartFrame({
               <Text as="span" size="xs" tone="muted">
                 {entry.label}
               </Text>
+              {entry.summary === undefined ? null : (
+                <Text as="span" size="xs" weight="medium" tabular>
+                  {entry.summary}
+                </Text>
+              )}
             </li>
           ))}
         </ul>

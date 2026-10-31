@@ -1,34 +1,41 @@
 "use client";
 
+import { useState } from "react";
 import {
   Calendar03Icon,
   CustomerService01Icon,
   File01Icon,
   Notification03Icon,
+  PlusSignIcon,
   Target02Icon,
 } from "@hugeicons/core-free-icons";
 import {
-  ChoiceCards,
+  Button,
+  ChoiceList,
   Field,
   Icon,
   Input,
   Row,
   Select,
   Stack,
+  Text,
   type IconSvgElement,
 } from "@voxai/ui";
 import { AGENT_LANGUAGES } from "../../lib/agent-languages";
-import { AGENT_TEMPLATES, templateById, type AgentTemplateId } from "../../lib/agent-templates";
+import {
+  AGENT_TEMPLATES,
+  fillBusiness,
+  templateGreeting,
+  type AgentTemplateId,
+} from "../../lib/agent-templates";
 import type { SetupState } from "./setup-state";
-import { templateTags } from "./template-tags";
-import { TemplatePreview } from "./TemplatePreview";
 
 /**
  * Step one: what the agent is for, what it is called, and the language it speaks.
  *
- * The template is the biggest decision a business user makes here, so it leads, as
- * cards rather than a select, each saying what that agent does and what it turns on,
- * beside a preview of the one chosen.
+ * The template is the biggest decision a business user makes here, so it leads, as one
+ * list of rows. The chosen row shows the line the agent would open a call with, in the
+ * language and business name already typed, so the choice is heard before it is made.
  */
 
 const TEMPLATE_ICONS = {
@@ -46,56 +53,48 @@ export type SetupPurposeStepProps = {
 };
 
 export function SetupPurposeStep({ state, onChange, nameError }: SetupPurposeStepProps) {
-  const chosen = templateById(state.templateId);
-  return (
-    <Stack gap="xl">
-      {/*
-        A template browser, after the ElevenLabs one: the templates down the left,
-        and the chosen one previewed on the right, so a user sees how the agent will
-        open a call before they commit to it.
-      */}
-      <Row
-        gap="lg"
-        align="stretch"
-        wrap={false}
-        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_var(--spacing-side-panel)]"
-      >
-        <ChoiceCards
-          label="Start from a template"
-          layout="list"
-          options={AGENT_TEMPLATES.map((template) => ({
-            value: template.id,
-            title: template.title,
-            description: template.description,
-            icon: <Icon icon={TEMPLATE_ICONS[template.id]} size="sm" />,
-            tags: templateTags(template),
-          }))}
-          value={state.templateId}
-          onChange={(value) => {
-            const template = AGENT_TEMPLATES.find((candidate) => candidate.id === value);
-            if (template === undefined) return;
-            onChange(
-              state.nameEdited
-                ? { templateId: template.id }
-                : { templateId: template.id, name: template.defaultName },
-            );
-          }}
-        />
-        <TemplatePreview
-          template={chosen}
-          icon={TEMPLATE_ICONS[chosen.id]}
-          business={state.business}
-          language={state.language}
-        />
-      </Row>
+  const [isSecondOpen, setIsSecondOpen] = useState(state.secondLanguage !== null);
 
-      <Row gap="lg" align="start" className="grid grid-cols-1 md:grid-cols-2">
-        <Field
-          label="Agent name"
-          hint="Only you see this, in your agent list."
-          required
-          error={nameError}
-        >
+  return (
+    <Stack gap="lg">
+      <ChoiceList
+        label="What is this agent for?"
+        labelHidden
+        value={state.templateId}
+        onChange={(value) => {
+          const template = AGENT_TEMPLATES.find((candidate) => candidate.id === value);
+          if (template === undefined) return;
+          onChange(
+            state.nameEdited
+              ? { templateId: template.id }
+              : { templateId: template.id, name: template.defaultName },
+          );
+        }}
+        options={AGENT_TEMPLATES.map((template) => ({
+          value: template.id,
+          title: template.title,
+          description: template.description,
+          icon: <Icon icon={TEMPLATE_ICONS[template.id]} size="sm" />,
+          detail: (
+            <Text
+              as="span"
+              tone="voice"
+              truncate
+              lang={state.language.startsWith("hi") ? "hi" : state.language}
+              size={state.language.startsWith("hi") ? "hindi" : "sm"}
+              className="block"
+            >
+              {fillBusiness(
+                templateGreeting(template, state.language, state.voice.voiceGender),
+                state.business,
+              )}
+            </Text>
+          ),
+        }))}
+      />
+
+      <Row gap="md" align="start" className="grid grid-cols-1 md:grid-cols-3">
+        <Field label="Agent name" hint="Only you see this." required error={nameError}>
           {(control) => (
             <Input
               {...control}
@@ -105,10 +104,7 @@ export function SetupPurposeStep({ state, onChange, nameError }: SetupPurposeSte
             />
           )}
         </Field>
-        <Field
-          label="Your business name"
-          hint="Used in the greeting and instructions, such as “FuturixAI”."
-        >
+        <Field label="Your business name" hint="Used in the greeting.">
           {(control) => (
             <Input
               {...control}
@@ -119,10 +115,7 @@ export function SetupPurposeStep({ state, onChange, nameError }: SetupPurposeSte
             />
           )}
         </Field>
-      </Row>
-
-      <Row gap="lg" align="start" className="grid grid-cols-1 md:grid-cols-2">
-        <Field label="Language" hint="What the agent speaks and listens for first." required>
+        <Field label="Language" hint="What it speaks and listens for first." required>
           {(control) => (
             <Select
               {...control}
@@ -137,6 +130,9 @@ export function SetupPurposeStep({ state, onChange, nameError }: SetupPurposeSte
             </Select>
           )}
         </Field>
+      </Row>
+
+      {isSecondOpen ? (
         <Field
           label="Also understands"
           hint="Optional. The agent switches when a caller speaks it."
@@ -160,7 +156,18 @@ export function SetupPurposeStep({ state, onChange, nameError }: SetupPurposeSte
             </Select>
           )}
         </Field>
-      </Row>
+      ) : (
+        <Row>
+          <Button
+            variant="ghost"
+            size="sm"
+            startIcon={<Icon icon={PlusSignIcon} size="sm" />}
+            onClick={() => setIsSecondOpen(true)}
+          >
+            Add another language
+          </Button>
+        </Row>
+      )}
     </Stack>
   );
 }

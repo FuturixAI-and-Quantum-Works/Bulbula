@@ -1,58 +1,54 @@
 "use client";
 
 import type { ConversationConfig } from "@voxai/core";
-import { Field, Fieldset, HelpText, Slider, Stack, Switch, Textarea } from "@voxai/ui";
+import { Field, Fieldset, HelpText, Input, Slider, Stack, Switch } from "@voxai/ui";
 import { CONVERSATION_GUIDANCE, formatSec, guided } from "../../lib/agent-guidance";
+import { languageLabel } from "../../lib/agent-languages";
 import type { SectionProps } from "./draft";
 
 /**
- * How the conversation is conducted: the greeting, interruptions, silence, and the
- * limits that end a call.
+ * How the conversation is conducted: when the greeting starts, what counts as an
+ * interruption, how the agent ends a call, and the small touches that make it sound
+ * human.
  *
- * The largest section of the config, so it is grouped by moment rather than by data
- * type — the greeting, then turn-taking, then how the call ends, then the optional
- * behaviours. A flat list of twenty-odd fields in schema order would be technically
- * complete and unusable.
+ * Grouped by moment rather than by data type, because a flat list of twenty-odd fields in
+ * schema order would be technically complete and unusable. The greeting's words are on
+ * Basics, and the limits that end a call, recording and voicemail are on Phone, next to
+ * the carrier they depend on; both are the same settings in the same draft.
  *
  * The dependent settings are hidden until their parent is on. Backchanneling's two
  * timings mean nothing with backchanneling off, and showing them greyed out is four
- * more rows to read past on a tab that already has plenty.
+ * more rows to read past.
  */
 
-export type ConversationTabProps = SectionProps<ConversationConfig>;
+export type ConversationTabProps = SectionProps<ConversationConfig> & {
+  /** The agent's language, whose entry the two spoken messages edit. */
+  languageTag: string;
+};
 
-export function ConversationTab({ value, onChange, errorFor }: ConversationTabProps) {
+type LocalizedText = Readonly<Record<string, string>> | undefined;
+
+/** The text for one language, or empty when none is written for it. */
+function messageFor(text: LocalizedText, tag: string): string {
+  return text?.[tag] ?? "";
+}
+
+/**
+ * Sets the text for one language and leaves the others as they are. An emptied field drops
+ * its entry, and a map with nothing left is absent rather than `{}`, so clearing a message
+ * returns the agent to its built-in wording.
+ */
+function withMessage(text: LocalizedText, tag: string, next: string): LocalizedText {
+  const others = Object.fromEntries(Object.entries(text ?? {}).filter(([key]) => key !== tag));
+  const merged = next === "" ? others : { ...others, [tag]: next };
+  return Object.keys(merged).length === 0 ? undefined : merged;
+}
+
+export function ConversationTab({ value, onChange, errorFor, languageTag }: ConversationTabProps) {
+  const language = languageLabel(languageTag);
   return (
-    <Stack gap="xxl">
-      <Fieldset
-        legend="Greeting"
-        hint="The first thing the caller hears, and how the agent handles talk over it."
-      >
-        <Field {...guided(CONVERSATION_GUIDANCE.welcomeMessage)} error={errorFor("welcomeMessage")}>
-          {(control) => (
-            <Textarea
-              {...control}
-              rows={3}
-              maxLength={1000}
-              placeholder="Hello, this is Ada at Northwind Deliveries. How can I help?"
-              value={value.welcomeMessage}
-              onChange={(event) => onChange({ welcomeMessage: event.target.value })}
-            />
-          )}
-        </Field>
-
-        {/*
-          An empty greeting is legal and means the agent waits for the caller to
-          speak first. That is right for some inbound agents and wrong for every
-          outbound one, so it is stated rather than left to be discovered on a call.
-        */}
-        {value.welcomeMessage.trim() === "" ? (
-          <HelpText>
-            With no greeting the agent stays silent until the caller speaks. On an outbound call
-            that means dead air the moment they pick up.
-          </HelpText>
-        ) : null}
-
+    <Stack gap="xl">
+      <Fieldset variant="group" legend="Greeting timing">
         <Field
           {...guided(CONVERSATION_GUIDANCE.welcomeMessageDelayMs)}
           error={errorFor("welcomeMessageDelayMs")}
@@ -78,10 +74,7 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         />
       </Fieldset>
 
-      <Fieldset
-        legend="Interruptions"
-        hint="What counts as the caller cutting in. Tune with endpointing on the Transcriber tab."
-      >
+      <Fieldset variant="group" legend="Interruptions" hint="What counts as the caller cutting in.">
         <Field
           {...guided(CONVERSATION_GUIDANCE.interruptionWordCount)}
           error={errorFor("interruptionWordCount")}
@@ -148,40 +141,10 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
       </Fieldset>
 
       <Fieldset
+        variant="group"
         legend="Ending the call"
-        hint="When the agent hangs up, and the limits that end a call."
+        hint="When the agent hangs up, and what it says first. Call length and silence limits are under Phone."
       >
-        <Field {...guided(CONVERSATION_GUIDANCE.maxDurationSec)} error={errorFor("maxDurationSec")}>
-          {(control) => (
-            <Slider
-              {...control}
-              min={30}
-              max={3600}
-              step={30}
-              value={value.maxDurationSec}
-              onChange={(next) => onChange({ maxDurationSec: next })}
-              unit="s"
-            />
-          )}
-        </Field>
-
-        <Field
-          {...guided(CONVERSATION_GUIDANCE.hangupAfterSilenceSec)}
-          error={errorFor("hangupAfterSilenceSec")}
-        >
-          {(control) => (
-            <Slider
-              {...control}
-              min={5}
-              max={120}
-              step={1}
-              value={value.hangupAfterSilenceSec}
-              onChange={(next) => onChange({ hangupAfterSilenceSec: next })}
-              unit="s"
-            />
-          )}
-        </Field>
-
         <Switch
           {...guided(CONVERSATION_GUIDANCE.allowModelHangup)}
           labelFirst
@@ -197,39 +160,92 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
         />
 
         {value.checkIfUserOnline ? (
-          <Field
-            {...guided(CONVERSATION_GUIDANCE.userOnlineAfterSec)}
-            error={errorFor("userOnlineAfterSec")}
-          >
-            {(control) => (
-              <Stack gap="xs">
-                <Slider
+          <>
+            <Field
+              {...guided(CONVERSATION_GUIDANCE.userOnlineAfterSec)}
+              error={errorFor("userOnlineAfterSec")}
+            >
+              {(control) => (
+                <Stack gap="xs">
+                  <Slider
+                    {...control}
+                    min={3}
+                    max={60}
+                    step={1}
+                    value={value.userOnlineAfterSec}
+                    onChange={(next) => onChange({ userOnlineAfterSec: next })}
+                    unit="s"
+                  />
+                  {/*
+                    The two silence timers interact, and getting them backwards is the
+                    kind of mistake nothing else catches: if the hangup timer is the
+                    shorter of the two, the agent hangs up before it ever checks.
+                  */}
+                  {value.userOnlineAfterSec >= value.hangupAfterSilenceSec ? (
+                    <HelpText tone="error">
+                      This is not shorter than the {formatSec(value.hangupAfterSilenceSec)} silence
+                      hangup under Phone, so the call ends before the agent ever asks.
+                    </HelpText>
+                  ) : null}
+                </Stack>
+              )}
+            </Field>
+
+            <Field
+              label={`${CONVERSATION_GUIDANCE.userOnlineMessage.label}, ${language}`}
+              hint={CONVERSATION_GUIDANCE.userOnlineMessage.hint}
+              error={errorFor("userOnlineMessage")}
+            >
+              {(control) => (
+                <Input
                   {...control}
-                  min={3}
-                  max={60}
-                  step={1}
-                  value={value.userOnlineAfterSec}
-                  onChange={(next) => onChange({ userOnlineAfterSec: next })}
-                  unit="s"
+                  lang={languageTag}
+                  maxLength={1000}
+                  placeholder="Are you still there?"
+                  value={messageFor(value.userOnlineMessage, languageTag)}
+                  onChange={(event) =>
+                    onChange({
+                      userOnlineMessage: withMessage(
+                        value.userOnlineMessage,
+                        languageTag,
+                        event.target.value,
+                      ),
+                    })
+                  }
                 />
-                {/*
-                  The two silence timers interact, and getting them backwards is the
-                  kind of mistake nothing else catches: if the hangup timer is the
-                  shorter of the two, the agent hangs up before it ever checks.
-                */}
-                {value.userOnlineAfterSec >= value.hangupAfterSilenceSec ? (
-                  <HelpText tone="error">
-                    This is not shorter than the {formatSec(value.hangupAfterSilenceSec)} silence
-                    hangup above, so the call ends before the agent ever asks.
-                  </HelpText>
-                ) : null}
-              </Stack>
-            )}
-          </Field>
+              )}
+            </Field>
+          </>
         ) : null}
+
+        <Field
+          label={`${CONVERSATION_GUIDANCE.farewellMessage.label}, ${language}`}
+          hint={CONVERSATION_GUIDANCE.farewellMessage.hint}
+          error={errorFor("farewellMessage")}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              lang={languageTag}
+              maxLength={1000}
+              placeholder="Thank you for calling. Goodbye."
+              value={messageFor(value.farewellMessage, languageTag)}
+              onChange={(event) =>
+                onChange({
+                  farewellMessage: withMessage(
+                    value.farewellMessage,
+                    languageTag,
+                    event.target.value,
+                  ),
+                })
+              }
+            />
+          )}
+        </Field>
       </Fieldset>
 
       <Fieldset
+        variant="group"
         legend="Sounding human"
         hint="Off by default. Turn these on deliberately, not all at once."
       >
@@ -315,87 +331,6 @@ export function ConversationTab({ value, onChange, errorFor }: ConversationTabPr
             </Stack>
           )}
         </Field>
-      </Fieldset>
-
-      <Fieldset
-        legend="Voicemail and keypad"
-        hint="Mostly for outbound campaigns, where answering machines are common."
-      >
-        <Switch
-          {...guided(CONVERSATION_GUIDANCE.voicemailDetection)}
-          labelFirst
-          checked={value.voicemailDetection}
-          onChange={(event) => onChange({ voicemailDetection: event.target.checked })}
-        />
-
-        {value.voicemailDetection ? (
-          <>
-            <Field
-              {...guided(CONVERSATION_GUIDANCE.voicemailDetectionWindowSec)}
-              error={errorFor("voicemailDetectionWindowSec")}
-            >
-              {(control) => (
-                <Slider
-                  {...control}
-                  min={5}
-                  max={60}
-                  step={1}
-                  value={value.voicemailDetectionWindowSec}
-                  onChange={(next) => onChange({ voicemailDetectionWindowSec: next })}
-                  unit="s"
-                />
-              )}
-            </Field>
-
-            <Field
-              {...guided(CONVERSATION_GUIDANCE.voicemailCheckIntervalSec)}
-              error={errorFor("voicemailCheckIntervalSec")}
-            >
-              {(control) => (
-                <Slider
-                  {...control}
-                  min={1}
-                  max={30}
-                  step={1}
-                  value={value.voicemailCheckIntervalSec}
-                  onChange={(next) => onChange({ voicemailCheckIntervalSec: next })}
-                  unit="s"
-                />
-              )}
-            </Field>
-
-            <Field
-              {...guided(CONVERSATION_GUIDANCE.voicemailMinWords)}
-              error={errorFor("voicemailMinWords")}
-            >
-              {(control) => (
-                <Slider
-                  {...control}
-                  min={3}
-                  max={50}
-                  step={1}
-                  value={value.voicemailMinWords}
-                  onChange={(next) => onChange({ voicemailMinWords: next })}
-                  unit="words"
-                />
-              )}
-            </Field>
-          </>
-        ) : null}
-
-        <Switch
-          {...guided(CONVERSATION_GUIDANCE.dtmfEnabled)}
-          labelFirst
-          checked={value.dtmfEnabled}
-          onChange={(event) => onChange({ dtmfEnabled: event.target.checked })}
-        />
-
-        <Switch
-          {...guided(CONVERSATION_GUIDANCE.autoReschedule)}
-          labelFirst
-          checked={value.autoReschedule}
-          onChange={(event) => onChange({ autoReschedule: event.target.checked })}
-        />
       </Fieldset>
     </Stack>
   );

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import {
-  Box,
   Button,
   Callout,
   Divider,
@@ -12,11 +11,13 @@ import {
   Input,
   Row,
   Select,
+  Stack,
   Status,
   toast,
 } from "@voxai/ui";
 import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { updateWorkspaceDetails } from "../app/(dashboard)/settings/workspace/actions";
+import { ZoneClock } from "./ZoneClock";
 
 /**
  * The workspace's name, URL, and timezone.
@@ -111,13 +112,12 @@ export function WorkspaceDetailsForm({
 
   return (
     <Form noValidate onSubmit={() => void handleSubmit()}>
-      <Box className="grid gap-x-4 gap-y-6 md:grid-cols-2">
+      <Stack gap="lg">
         <Field
           label="Name"
           hint={fieldError("name") === undefined ? "Shown in the workspace switcher." : undefined}
           error={fieldError("name")}
           required
-          className="md:col-span-2"
         >
           {(control) => (
             <Input
@@ -179,7 +179,9 @@ export function WorkspaceDetailsForm({
             </Select>
           )}
         </Field>
-      </Box>
+
+        <ZoneClock timezone={timezone} />
+      </Stack>
 
       {error !== null && invalidField === null ? (
         <Callout
@@ -192,7 +194,7 @@ export function WorkspaceDetailsForm({
 
       <Divider subtle />
 
-      <Row gap="md" justify="between" wrap={false}>
+      <Row gap="md" justify="between">
         {isDirty ? (
           <Status tone="warning">Unsaved changes</Status>
         ) : (

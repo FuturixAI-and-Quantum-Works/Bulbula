@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
-import { Icon, NavItem, Row, Stack, Text, TextLink, VisuallyHidden } from "@voxai/ui";
+import { Badge, Icon, IconLink, NavItem, Row, Stack, Text, VisuallyHidden } from "@voxai/ui";
 import {
   FOOTER_ENTRIES,
   isEntryActive,
@@ -21,9 +21,9 @@ import {
  * mobile drawer, which is why the collapsed rail and the drawer are props rather
  * than two components.
  *
- * Laid out after the ElevenLabs agents app: plain sentence-case group headings in
- * muted ink rather than uppercase eyebrows, dense rows, and a "+" beside a group's
- * heading where that group has something to create.
+ * Quiet uppercase labels over each group, dense 36px rows, and a "+" beside a group's
+ * label where that group has something to create. The current page is the filled row
+ * `NavItem` draws, with no bar or second marker.
  */
 
 export type SidebarNavProps = {
@@ -38,15 +38,17 @@ export type SidebarNavProps = {
    * Nothing to do in the persistent sidebar, where the nav stays put.
    */
   onNavigate?: () => void;
+  /** Calls connected right now. Drawn beside the entry that asks for it, when above zero. */
+  liveCalls?: number;
 };
 
 /** Connections and settings, at the foot of the rail. */
 const FOOTER_SECTION: NavSection = { entries: FOOTER_ENTRIES };
 
-export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
+export function SidebarNav({ collapsed = false, onNavigate, liveCalls = 0 }: SidebarNavProps) {
   const pathname = usePathname();
 
-  const group = (section: NavSection, key: string, className: string) => {
+  const group = (section: NavSection, key: string, className = "") => {
     const headingId = `nav-section-${key}`;
     return (
       /*
@@ -56,7 +58,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
       */
       <Stack
         key={key}
-        gap="none"
+        gap="xs"
         {...(section.title === undefined ? {} : { role: "group", "aria-labelledby": headingId })}
         className={className}
       >
@@ -67,22 +69,32 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
             {section.title}
           </VisuallyHidden>
         ) : (
-          <Row gap="none" align="center" justify="between" wrap={false} className="px-2 pt-4 pb-1">
-            <Text as="span" id={headingId} size="sm" weight="medium" tone="subtle">
+          <Row
+            gap="none"
+            align="center"
+            justify="between"
+            wrap={false}
+            // The label sits a gutter below the group above.
+            className="px-2 pt-4"
+          >
+            <Text as="span" id={headingId} size="xs" eyebrow tone="subtle">
               {section.title}
             </Text>
             {section.create === undefined ? null : (
-              // The group's quick create, as ElevenLabs puts a "+" beside "Agents".
-              // A link, so it opens in a new tab like any other destination.
-              <TextLink
+              // The group's quick create. A link, so it opens in a new tab like any
+              // other destination.
+              <IconLink
                 as={Link}
                 href={section.create.href}
-                aria-label={section.create.label}
-                tone="muted"
+                label={section.create.label}
+                icon={<Icon icon={PlusSignIcon} size="sm" />}
+                size="sm"
+                round={false}
                 onClick={onNavigate}
-              >
-                <Icon icon={PlusSignIcon} size="sm" />
-              </TextLink>
+                // Taller than the label beside it. The negative margin keeps the row at
+                // the label's height, so a group is as tall with a create link as without.
+                className="-my-2"
+              />
             )}
           </Row>
         )}
@@ -98,6 +110,16 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
             active={isEntryActive(entry, pathname)}
             collapsed={collapsed}
             onClick={onNavigate}
+            {...(entry.showsLiveCount === true && liveCalls > 0
+              ? {
+                  // A word with the number, so the count is never only a colour.
+                  trailing: (
+                    <Badge tone="live" size="sm">
+                      {liveCalls} live
+                    </Badge>
+                  ),
+                }
+              : {})}
           />
         ))}
       </Stack>
@@ -109,15 +131,15 @@ export function SidebarNav({ collapsed = false, onNavigate }: SidebarNavProps) {
       A real `nav` with a name, so a screen reader listing navigation regions can
       tell this one apart. The name is hidden because its purpose is plain to see.
     */
-    <Stack as="nav" gap="none" aria-labelledby="sidebar-nav-heading" className="py-2 grow">
+    <Stack as="nav" gap="none" aria-labelledby="sidebar-nav-heading" className="grow">
       <VisuallyHidden as="span" id="sidebar-nav-heading">
         Dashboard
       </VisuallyHidden>
       {NAV_SECTIONS.map((section: NavSection, index) =>
-        group(section, section.title ?? `top-${index}`, "px-2"),
+        group(section, section.title ?? `top-${index}`),
       )}
       {/* `mt-auto` pushes the footer group down when the rail is taller than the list. */}
-      {group(FOOTER_SECTION, "footer", "px-2 pt-4 mt-auto")}
+      {group(FOOTER_SECTION, "footer", "pt-4 mt-auto")}
     </Stack>
   );
 }

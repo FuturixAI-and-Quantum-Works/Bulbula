@@ -89,9 +89,12 @@ export function Table({
     <div
       // Scrolls the table rather than the document. See the note above. The box owns
       // the hairline and the radius, and `overflow-x-auto` clips the header's
-      // sunken fill to the rounded corners.
+      // sunken fill to the rounded corners. `relative` so a visually hidden label in a
+      // far column ("Actions") is contained here: an absolutely positioned element with no
+      // positioned ancestor escapes every `overflow` clip and widens the whole document,
+      // which put a horizontal scrollbar on the Agents, Calls and Numbers pages on a phone.
       className={cn(
-        "w-full min-w-0 overflow-x-auto rounded-xl border border-border-default bg-surface",
+        "relative w-full min-w-0 overflow-x-auto rounded-xl border border-border-default bg-surface",
         "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         stickyHeader && "overflow-y-auto",
         stickyHeader && stickyHeight === "panel" && "max-h-panel-scroll",
@@ -197,7 +200,9 @@ export function TableRow({
         selected && "bg-surface-selected",
         tone === "warning" && "bg-warning-subtle",
         tone === "live" && "bg-live-subtle",
-        interactive && "transition-colors duration-instant ease-out",
+        // `relative` so a link in one cell can stretch over the whole row (`TextLink`'s
+        // `stretched` layer) and the row, not the page, is what it covers.
+        interactive && "relative transition-colors duration-instant ease-out",
         // A selected row keeps its tint and a live row keeps its own, so hover only
         // lifts a row that has no state of its own to show.
         interactive && tone !== "live" && !selected && "hover:bg-surface-hover",

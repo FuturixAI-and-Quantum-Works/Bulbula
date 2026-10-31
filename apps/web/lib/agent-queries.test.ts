@@ -42,14 +42,41 @@ function rowsFor(sqlText: string): Cell[][] {
     ]);
   }
   if (sqlText.includes(`from "call"`) && sqlText.includes("to_char")) {
-    // Two of the three calls fell on the day before `NOW`, one on the day itself.
+    // Two of the three calls fell on the day before `NOW`, one on the day itself. The
+    // last column is the seconds talked: 150 and 90 sum to four minutes. The query's
+    // window opens at noon seven days back, so it also returns that morning's calls, on
+    // an eighth day the list does not draw and must not count.
     return [
-      [text(AGENT_ID), text("2026-10-11"), { oid: builtins.INT4, text: "2" }],
-      [text(AGENT_ID), text("2026-10-12"), { oid: builtins.INT4, text: "1" }],
+      [
+        text(AGENT_ID),
+        text("2026-10-05"),
+        { oid: builtins.INT4, text: "1" },
+        { oid: builtins.INT4, text: "600" },
+      ],
+      [
+        text(AGENT_ID),
+        text("2026-10-11"),
+        { oid: builtins.INT4, text: "2" },
+        { oid: builtins.INT4, text: "150" },
+      ],
+      [
+        text(AGENT_ID),
+        text("2026-10-12"),
+        { oid: builtins.INT4, text: "1" },
+        { oid: builtins.INT4, text: "90" },
+      ],
     ];
   }
   if (sqlText.includes(`from "call"`)) {
-    return [[text(AGENT_ID), { oid: builtins.INT4, text: "3" }, timestamptz(LAST_CALL)]];
+    // The last column counts the calls ringing or connected now.
+    return [
+      [
+        text(AGENT_ID),
+        { oid: builtins.INT4, text: "3" },
+        timestamptz(LAST_CALL),
+        { oid: builtins.INT4, text: "1" },
+      ],
+    ];
   }
   return [];
 }
@@ -96,6 +123,19 @@ describe("listAgents", () => {
 
     assert.deepEqual(withCalls?.dailyCalls, [0, 0, 0, 0, 0, 2, 1]);
     assert.deepEqual(idle?.dailyCalls, [0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it("totals the minutes talked over the seven drawn days and flags an agent that is on a call", async () => {
+    globalWithPool.voxaiPool = fakePool;
+
+    const rows = await listAgents("workspace", { now: NOW });
+    const withCalls = rows.find((row) => row.id === AGENT_ID);
+    const idle = rows.find((row) => row.id === IDLE_AGENT_ID);
+
+    assert.equal(withCalls?.minutesLast7Days, 4);
+    assert.equal(withCalls?.isOnCall, true);
+    assert.equal(idle?.minutesLast7Days, 0);
+    assert.equal(idle?.isOnCall, false);
   });
 
   it("reports a draft as having no saved version and no numbers", async () => {

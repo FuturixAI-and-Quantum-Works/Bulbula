@@ -12,10 +12,21 @@
  * labels its series in a legend, its tooltip and its accessible table.
  *
  * `accent` is the plain first series and draws in `series-1`, the indigo of the design
- * system's categorical palette. The status tones keep their own colors, because a bar
- * for completed calls is green for the same reason a completed call's badge is.
+ * system's categorical palette; `series2` to `series5` are the next four steps of that
+ * palette, for a chart whose series are categories rather than states. The status tones
+ * keep their own colors, for a series that is a state.
  */
-export type ChartTone = "accent" | "success" | "warning" | "danger" | "neutral" | "subtle";
+export type ChartTone =
+  | "accent"
+  | "series2"
+  | "series3"
+  | "series4"
+  | "series5"
+  | "success"
+  | "warning"
+  | "danger"
+  | "neutral"
+  | "subtle";
 
 /*
  * Written out in full, never assembled from the tone name. `` `bg-${tone}-solid` ``
@@ -24,6 +35,10 @@ export type ChartTone = "accent" | "success" | "warning" | "danger" | "neutral" 
  */
 export const toneFill = {
   accent: "bg-series-1",
+  series2: "bg-series-2",
+  series3: "bg-series-3",
+  series4: "bg-series-4",
+  series5: "bg-series-5",
   success: "bg-success-solid",
   warning: "bg-warning-solid",
   danger: "bg-danger-solid",
@@ -33,6 +48,10 @@ export const toneFill = {
 
 export const toneStroke = {
   accent: "stroke-series-1",
+  series2: "stroke-series-2",
+  series3: "stroke-series-3",
+  series4: "stroke-series-4",
+  series5: "stroke-series-5",
   success: "stroke-success-solid",
   warning: "stroke-warning-solid",
   danger: "stroke-danger-solid",

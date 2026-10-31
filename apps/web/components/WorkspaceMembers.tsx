@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import {
+  Avatar,
   Badge,
   Button,
   Callout,
-  Card,
   Dialog,
   Heading,
   Icon,
@@ -23,6 +23,7 @@ import {
   toast,
 } from "@voxai/ui";
 import { removeMember, updateMemberRole } from "../app/(dashboard)/settings/workspace/actions";
+import { ROLE_CONSEQUENCE } from "../lib/role-consequence";
 
 /**
  * Who has access to the workspace, and the controls that change it.
@@ -66,13 +67,6 @@ const ASSIGNABLE_ROLES = [
   { value: "admin", label: "Admin" },
 ] as const;
 
-/** What each role can do, said where the choice is confirmed. */
-const ROLE_CONSEQUENCE = {
-  admin: "Admins can change workspace settings, invite people, and remove members.",
-  member:
-    "Members can work with agents, calls and numbers, but cannot change settings or manage people.",
-} as const;
-
 /**
  * A role's badge tone. Owner is accent because it is singular and consequential; admin is
  * marked; a plain member gets no emphasis. The label carries the meaning either way.
@@ -81,6 +75,11 @@ export function roleTone(role: string) {
   if (role === "owner") return "accent" as const;
   if (role === "admin") return "info" as const;
   return "neutral" as const;
+}
+
+/** A role as the person reads it: "Owner", "Admin", "Member". */
+export function roleLabel(role: string): string {
+  return role === "" ? role : `${role.charAt(0).toLocaleUpperCase()}${role.slice(1)}`;
 }
 
 /** The change waiting on a confirmation, or nothing. */
@@ -153,35 +152,48 @@ export function WorkspaceMembers({
 
   return (
     <Stack gap="md" as="section" aria-labelledby="workspace-members-heading">
-      <Heading level={2} size="sm" id="workspace-members-heading">
-        Members
-      </Heading>
+      <Stack gap="xs">
+        <Row gap="sm" align="baseline">
+          <Heading level={2} size="sm" id="workspace-members-heading">
+            Members
+          </Heading>
+          <Text as="span" size="sm" tone="subtle">
+            {members.length === 1 ? "1 person" : `${members.length} people`}
+          </Text>
+        </Row>
+        <Text size="sm" tone="muted" prose>
+          Admins can change workspace settings, invite people and remove members. Members can work
+          with agents, calls and numbers, but cannot change settings or manage people. Changing a
+          role asks you to confirm first.
+        </Text>
+      </Stack>
 
-      <Card padding="none">
-        <Table caption="People with access to this workspace">
-          <TableHead>
-            <TableRow>
-              <TableHeaderCell>Member</TableHeaderCell>
-              <TableHeaderCell>Role</TableHeaderCell>
-              {/*
-                Announced but not drawn. A visible "Actions" label over a column of ghost
-                buttons is noise for a sighted reader, while a column with no accessible
-                name leaves a screen reader user counting columns.
-              */}
-              <TableHeaderCell align="end" labelHidden>
-                Actions
-              </TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {members.map((member) => {
-              const isSelf = member.userId === currentUserId;
-              const isOwner = member.role === "owner";
+      <Table caption="People with access to this workspace">
+        <TableHead>
+          <TableRow>
+            <TableHeaderCell>Member</TableHeaderCell>
+            <TableHeaderCell>Role</TableHeaderCell>
+            {/*
+              Announced but not drawn. A visible "Actions" label over a column of ghost
+              buttons is noise for a sighted reader, while a column with no accessible
+              name leaves a screen reader user counting columns.
+            */}
+            <TableHeaderCell align="end" labelHidden>
+              Actions
+            </TableHeaderCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {members.map((member) => {
+            const isSelf = member.userId === currentUserId;
+            const isOwner = member.role === "owner";
 
-              return (
-                <TableRow key={member.id}>
-                  <TableCell>
-                    <Stack gap="none">
+            return (
+              <TableRow key={member.id}>
+                <TableCell>
+                  <Row gap="md" align="center" wrap={false}>
+                    <Avatar name={member.name} decorative size="md" />
+                    <Stack gap="none" className="min-w-0">
                       <Row gap="sm" align="center">
                         <Text size="sm" weight="medium">
                           {member.name}
@@ -194,60 +206,60 @@ export function WorkspaceMembers({
                       </Row>
                       {/* Only when the name is not itself the address. */}
                       {member.name === member.email ? null : (
-                        <Text size="xs" tone="muted">
+                        <Text size="xs" tone="subtle">
                           {member.email}
                         </Text>
                       )}
                     </Stack>
-                  </TableCell>
-                  <TableCell>
-                    {canManage && !isOwner ? (
-                      <Select
-                        size="sm"
-                        value={member.role}
-                        wrapperClassName="w-32"
-                        aria-label={`Role for ${member.name}`}
-                        onChange={(event) => {
-                          const nextRole = event.target.value;
-                          if (isAssignableRole(nextRole) && nextRole !== member.role) {
-                            propose({ kind: "role", member, role: nextRole });
-                          }
-                        }}
-                      >
-                        {ASSIGNABLE_ROLES.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <Badge tone={roleTone(member.role)} size="sm">
-                        {member.role}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell align="end">
-                    {/*
+                  </Row>
+                </TableCell>
+                <TableCell>
+                  {canManage && !isOwner ? (
+                    <Select
+                      size="sm"
+                      value={member.role}
+                      wrapperClassName="w-32"
+                      aria-label={`Role for ${member.name}`}
+                      onChange={(event) => {
+                        const nextRole = event.target.value;
+                        if (isAssignableRole(nextRole) && nextRole !== member.role) {
+                          propose({ kind: "role", member, role: nextRole });
+                        }
+                      }}
+                    >
+                      {ASSIGNABLE_ROLES.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <Badge tone={roleTone(member.role)} size="sm">
+                      {roleLabel(member.role)}
+                    </Badge>
+                  )}
+                </TableCell>
+                <TableCell align="end">
+                  {/*
                       No remove button for an owner or for yourself. The server refuses
                       both, and offering a control that always fails is worse than not
                       offering it: the reason is not visible until it does.
                     */}
-                    {canManage && !isOwner && !isSelf ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => propose({ kind: "remove", member })}
-                      >
-                        Remove
-                      </Button>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </Card>
+                  {canManage && !isOwner && !isSelf ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => propose({ kind: "remove", member })}
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
 
       <Dialog
         open={pending !== null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Button, Callout, Field, Input, Row, Select, Stack, Text, toast } from "@voxai/ui";
+import { Button, Callout, Field, Grid, Input, Row, Select, Stack, Text, toast } from "@voxai/ui";
 import { updateEmbeddingSettings } from "../app/(dashboard)/knowledge/actions";
 
 /**
@@ -90,7 +90,7 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
 
   return (
     <Stack gap="md">
-      <Row gap="md" align="start" className="grid grid-cols-1 md:grid-cols-2">
+      <Grid columns="md" gap="lg" align="start">
         <Field
           label="Service URL"
           hint="Any OpenAI-compatible service, such as http://localhost:11434/v1 for Ollama."
@@ -148,7 +148,7 @@ export function EmbeddingSettingsForm(props: EmbeddingSettingsFormProps) {
             </Select>
           )}
         </Field>
-      </Row>
+      </Grid>
 
       {error === null ? null : (
         <Callout tone="danger" title="The settings were not saved" live>

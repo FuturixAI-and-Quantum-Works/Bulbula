@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { agentConfigSchema, type AgentConfig } from "@voxai/core";
 import { getDb, listMcpServers, schema } from "@voxai/db";
+import { liveCallCondition } from "./queries/overview";
 
 /**
  * Reads for the agent screens.
@@ -32,6 +33,10 @@ export type AgentListRow = {
   lastCallAt: Date | null;
   /** Calls per day over the last seven days, oldest first, in the workspace's timezone. */
   dailyCalls: readonly number[];
+  /** Minutes talked over the same seven days, rounded to the nearest minute. */
+  minutesLast7Days: number;
+  /** Whether a call on this agent is ringing or connected right now. */
+  isOnCall: boolean;
   /** The live version's configuration, or null for a draft. What readiness is judged on. */
   saved: { config: AgentConfig; systemPrompt: string } | null;
 };
@@ -104,6 +109,9 @@ export async function listAgents(
       // a column's decoder turns it into a Date. A bare aggregate has no column, so
       // without it the list received a string and `/agents` crashed formatting it.
       lastCallAt: sql`max(${schema.call.createdAt})`.mapWith(schema.call.createdAt),
+      // The sidebar's own rule, so a row says "On a call" exactly when the count beside
+      // Calls includes it.
+      liveCalls: sql<number>`count(*) filter (where ${liveCallCondition(now)})::int`,
     })
     .from(schema.call)
     .where(eq(schema.call.workspaceId, workspaceId))
@@ -129,6 +137,7 @@ export async function listAgents(
       agentId: schema.call.agentId,
       day: sql<string>`to_char(${schema.call.createdAt} at time zone ${timeZone}, 'YYYY-MM-DD')`,
       calls: sql<number>`count(*)::int`,
+      seconds: sql<number>`coalesce(sum(${schema.call.durationSec}), 0)::int`,
     })
     .from(schema.call)
     .where(and(eq(schema.call.workspaceId, workspaceId), gte(schema.call.createdAt, windowStart)))
@@ -170,10 +179,18 @@ export async function listAgents(
     dayKey(new Date(now.getTime() - (LIST_WINDOW_DAYS - 1 - index) * DAY_MS), timeZone),
   );
   const dailyByAgent = new Map<string, Map<string, number>>();
+  const secondsByAgent = new Map<string, number>();
+  const windowDays = new Set(days);
   for (const row of dailyStats) {
     const byDay = dailyByAgent.get(row.agentId) ?? new Map<string, number>();
     byDay.set(row.day, row.calls);
     dailyByAgent.set(row.agentId, byDay);
+    // The query's window starts mid-day seven days back, which is an eighth local day the
+    // bars do not draw. Its minutes stay out too, so the minutes cover the same seven
+    // days as the calls beside them.
+    if (windowDays.has(row.day)) {
+      secondsByAgent.set(row.agentId, (secondsByAgent.get(row.agentId) ?? 0) + row.seconds);
+    }
   }
 
   return agents.map((agent) => {
@@ -188,6 +205,8 @@ export async function listAgents(
       callCount: stats?.callCount ?? 0,
       lastCallAt: stats?.lastCallAt ?? null,
       dailyCalls: days.map((day) => byDay?.get(day) ?? 0),
+      minutesLast7Days: Math.round((secondsByAgent.get(agent.id) ?? 0) / 60),
+      isOnCall: (stats?.liveCalls ?? 0) > 0,
       saved: live === undefined ? null : { config: live.config, systemPrompt: live.systemPrompt },
     };
   });
@@ -333,6 +352,8 @@ export type PhoneNumberOption = {
   label: string | null;
   /** The agent currently bound to it, so the picker can say it is taken. */
   inboundAgentId: string | null;
+  /** That agent's name, so the picker can say whose number it moves from. */
+  inboundAgentName: string | null;
 };
 
 /**
@@ -351,8 +372,16 @@ export async function listPhoneNumbers(workspaceId: string): Promise<readonly Ph
       e164: schema.phoneNumber.e164,
       label: schema.phoneNumber.label,
       inboundAgentId: schema.phoneNumber.inboundAgentId,
+      inboundAgentName: schema.agent.name,
     })
     .from(schema.phoneNumber)
+    .leftJoin(
+      schema.agent,
+      and(
+        eq(schema.agent.id, schema.phoneNumber.inboundAgentId),
+        eq(schema.agent.workspaceId, workspaceId),
+      ),
+    )
     .where(
       and(
         eq(schema.phoneNumber.workspaceId, workspaceId),

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { appError, err, ok } from "@voxai/core";
 import type { SynthesizerAdapter, Voice } from "@voxai/providers";
-import { loadVoices, type VoiceCatalogDependencies } from "./voice-catalog";
+import {
+  describeVoice,
+  loadVoices,
+  matchesVoice,
+  type VoiceCatalogDependencies,
+} from "./voice-catalog";
 
 /**
  * The voice list's outcomes, against a stand-in adapter.
@@ -87,5 +92,28 @@ describe("loadVoices", () => {
     );
 
     assert.deepEqual(result, { status: "error", message: "ElevenLabs said no." });
+  });
+});
+
+describe("describeVoice and matchesVoice", () => {
+  const ananya: Voice = {
+    id: "ananya-v1",
+    name: "Ananya",
+    gender: "female",
+    languages: ["Hindi", "English", "Tamil"],
+  };
+
+  it("names the gender and at most two languages, and nothing for a voice that says neither", () => {
+    assert.equal(describeVoice(ananya), "Female · Hindi, English");
+    assert.equal(describeVoice({ id: "x", name: "X" }), "");
+  });
+
+  it("matches a search on the name, id, gender or any language, ignoring case", () => {
+    assert.ok(matchesVoice(ananya, "  ANANYA "));
+    assert.ok(matchesVoice(ananya, "v1"));
+    assert.ok(matchesVoice(ananya, "female"));
+    assert.ok(matchesVoice(ananya, "tamil"));
+    assert.ok(matchesVoice(ananya, ""));
+    assert.ok(!matchesVoice(ananya, "kabir"));
   });
 });

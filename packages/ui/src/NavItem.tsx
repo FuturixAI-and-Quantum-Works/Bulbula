@@ -89,11 +89,10 @@ export function NavItem({
         "bg-transparent hover:bg-surface-hover active:bg-surface-active",
         "transition-[color,background-color] duration-instant ease-out",
         "outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-        // One indicator: a filled row in full ink. Not a fill plus a heavier weight
-        // plus a marker rail, which said "you are here" three times and moved the
-        // label sideways to make room for the third. `aria-current` carries the
-        // same statement for assistive technology.
-        active && "bg-surface-selected text-foreground hover:bg-surface-selected",
+        // A filled row in full ink and a step heavier (600 against the row's 525), with
+        // no marker rail: the rail moved the label sideways to make room for itself.
+        // `aria-current` carries the same statement for assistive technology.
+        active && "bg-surface-selected text-foreground font-semibold hover:bg-surface-selected",
         disabled && "text-disabled-foreground pointer-events-none",
         // Collapsed rail: icon only, centered, label hidden.
         collapsed && "justify-center px-0",

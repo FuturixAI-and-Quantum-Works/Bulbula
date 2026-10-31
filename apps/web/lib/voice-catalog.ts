@@ -21,6 +21,27 @@ export type VoiceListResult =
   | { readonly status: "unsupported" }
   | { readonly status: "error"; readonly message: string };
 
+const GENDER_LABEL = { female: "Female", male: "Male", neutral: "Neutral" } as const;
+
+/** "Female · Hindi, English": what a voice row says under the name, or "" if nothing is known. */
+export function describeVoice(voice: Voice): string {
+  const parts: string[] = [];
+  if (voice.gender !== undefined) parts.push(GENDER_LABEL[voice.gender]);
+  if (voice.languages !== undefined && voice.languages.length > 0) {
+    parts.push(voice.languages.slice(0, 2).join(", "));
+  }
+  return parts.join(" · ");
+}
+
+/** Whether a voice's name, id, gender or languages contain what was typed in the search. */
+export function matchesVoice(voice: Voice, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle === "") return true;
+  return [voice.name, voice.id, voice.gender ?? "", ...(voice.languages ?? [])].some((part) =>
+    part.toLowerCase().includes(needle),
+  );
+}
+
 export type VoiceCatalogDependencies = {
   /** The workspace's decrypted credentials for a provider, or why there are none. */
   readonly loadCredentials: (provider: string) => Promise<Result<Credentials>>;

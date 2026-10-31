@@ -1,8 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Cancel01Icon, File01Icon, Upload04Icon } from "@hugeicons/core-free-icons";
 import { cn } from "./cn";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
+import { IconButton } from "./IconButton";
+import { Row } from "./Row";
 import { Stack } from "./Stack";
 import { Text } from "./Text";
 
@@ -73,6 +77,18 @@ export type FileInputProps = {
    * call site to work around a prop that should simply accept the absence.
    */
   fileName?: string | undefined;
+  /**
+   * `stacked` is the centred box with the button under the hint. `row` is a single line
+   * for a file the caller is holding: an icon tile, the file's name and what was read
+   * from it, then a button to pick another and one to remove it. Use `row` where the
+   * file is the thing being checked, so the result of reading it can sit right below.
+   */
+  layout?: "stacked" | "row";
+  /**
+   * What the caller read from the current file, for `row`: "1,284 rows read, 212 KB".
+   * Shown under the name, so the user sees the file was understood.
+   */
+  detail?: string | undefined;
   disabled?: boolean;
   /** Failed validation. Thickens the border as well as reddening it. */
   invalid?: boolean;
@@ -89,6 +105,8 @@ export function FileInput({
   accept,
   hint,
   fileName,
+  layout = "stacked",
+  detail,
   disabled = false,
   invalid = false,
   id,
@@ -97,6 +115,7 @@ export function FileInput({
 }: FileInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const isRow = layout === "row";
 
   /** Takes the first file of a selection or a drop, or reports the clear. */
   function handleFiles(files: FileList | null): void {
@@ -104,13 +123,28 @@ export function FileInput({
     onFileChange(file);
   }
 
+  /**
+   * Removes the file, and empties the native input too. Left holding its value, the
+   * input would not fire `change` when the same file is chosen again, so removing a
+   * file and re-adding it after fixing it in a spreadsheet would do nothing.
+   */
+  function clear(): void {
+    if (inputRef.current !== null) inputRef.current.value = "";
+    onFileChange(null);
+  }
+
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-2 w-full min-w-0",
-        "rounded-lg border border-dashed p-6 text-center",
+        isRow
+          ? "flex flex-wrap items-center gap-4 w-full min-w-0 rounded-lg border border-dashed px-5 py-4"
+          : "flex flex-col items-center justify-center gap-2 w-full min-w-0 rounded-lg border border-dashed p-6 text-center",
         "transition-[border-color,background-color] duration-instant ease-out",
-        isDragging ? "border-accent bg-accent-subtle" : "border-border-strong bg-surface",
+        isDragging
+          ? "border-accent bg-accent-subtle"
+          : isRow
+            ? "border-border-strong bg-background-sunken"
+            : "border-border-strong bg-surface",
         // Thicker as well as red, so the state survives greyscale.
         invalid && "border-2 border-danger",
         disabled && "bg-background-sunken border-border-default",
@@ -150,33 +184,88 @@ export function FileInput({
         onChange={(event) => handleFiles(event.target.files)}
       />
 
-      <Stack gap="xs" align="center">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={disabled}
-          // Opens the native picker. The input is the control; this is its trigger.
-          onClick={() => inputRef.current?.click()}
-        >
-          Choose a file
-        </Button>
-        <Text size="xs" tone="subtle">
-          or drop it here
-        </Text>
-      </Stack>
+      {isRow ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="inline-flex shrink-0 items-center justify-center size-11 rounded-md border border-border-default bg-surface text-foreground"
+          >
+            <Icon icon={File01Icon} size="lg" />
+          </span>
 
-      {fileName === undefined ? null : (
-        // `aria-live` so replacing the file is announced. Without it a keyboard user
-        // who picks a second file gets no confirmation that anything changed.
-        <Text size="sm" weight="medium" aria-live="polite" className="wrap-anywhere">
-          {fileName}
-        </Text>
-      )}
+          <Stack gap="none" className="grow basis-48">
+            {fileName === undefined ? (
+              <Text size="sm" weight="medium">
+                Drop a file here, or choose one
+              </Text>
+            ) : (
+              // `aria-live` so replacing the file is announced. Without it a keyboard
+              // user who picks a second file gets no confirmation that anything changed.
+              <Text size="sm" weight="medium" mono aria-live="polite">
+                {fileName}
+              </Text>
+            )}
+            {detail === undefined && hint === undefined ? null : (
+              <Text size="sm" tone="muted">
+                {detail ?? hint}
+              </Text>
+            )}
+          </Stack>
 
-      {hint === undefined ? null : (
-        <Text size="xs" tone="muted">
-          {hint}
-        </Text>
+          <Row gap="sm" align="center">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={disabled}
+              startIcon={<Icon icon={Upload04Icon} />}
+              // Opens the native picker. The input is the control; this is its trigger.
+              onClick={() => inputRef.current?.click()}
+            >
+              {fileName === undefined ? "Choose a file" : "Choose another file"}
+            </Button>
+            {fileName === undefined ? null : (
+              <IconButton
+                label={`Remove ${fileName}`}
+                variant="ghost"
+                size="sm"
+                icon={<Icon icon={Cancel01Icon} size="sm" />}
+                disabled={disabled}
+                onClick={clear}
+              />
+            )}
+          </Row>
+        </>
+      ) : (
+        <>
+          <Stack gap="xs" align="center">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={disabled}
+              // Opens the native picker. The input is the control; this is its trigger.
+              onClick={() => inputRef.current?.click()}
+            >
+              Choose a file
+            </Button>
+            <Text size="xs" tone="subtle">
+              or drop it here
+            </Text>
+          </Stack>
+
+          {fileName === undefined ? null : (
+            // `aria-live` so replacing the file is announced. Without it a keyboard user
+            // who picks a second file gets no confirmation that anything changed.
+            <Text size="sm" weight="medium" aria-live="polite" className="wrap-anywhere">
+              {fileName}
+            </Text>
+          )}
+
+          {hint === undefined ? null : (
+            <Text size="xs" tone="muted">
+              {hint}
+            </Text>
+          )}
+        </>
       )}
     </div>
   );

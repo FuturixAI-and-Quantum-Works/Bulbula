@@ -31,3 +31,6 @@ export const searchResultsSchema = z.object({
 export type SearchResults = z.infer<typeof searchResultsSchema>;
 
 export const recordLabelSchema = z.object({ label: z.string() });
+
+/** How many calls are connected right now, for the count beside Calls in the nav. */
+export const liveCallsSchema = z.object({ count: z.number().int().nonnegative() });

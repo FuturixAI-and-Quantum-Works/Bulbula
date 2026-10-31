@@ -1,16 +1,27 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import {
+  AiBrain01Icon,
+  Globe02Icon,
+  Refresh01Icon,
+  SmartPhone01Icon,
+  UserGroupIcon,
+} from "@hugeicons/core-free-icons";
 import {
   Box,
   Button,
   Callout,
   Card,
+  ChoiceCards,
   Checkbox,
+  Disclosure,
+  FactList,
   Field,
-  Fieldset,
   Form,
+  FormSection,
+  Heading,
   HelpText,
   Input,
   MultiSelect,
@@ -19,18 +30,21 @@ import {
   Select,
   Stack,
   Status,
+  Tag,
   Text,
   Textarea,
   TextLink,
   toast,
+  type FactListItem,
   type MultiSelectOption,
 } from "@voxai/ui";
 import Link from "next/link";
-import type {
-  CallGuardrails,
-  CampaignOutcome,
-  CollectField,
-  ParsedContactList,
+import {
+  formatWindowHour,
+  type CallGuardrails,
+  type CampaignOutcome,
+  type CollectField,
+  type ParsedContactList,
 } from "@voxai/core";
 import { createCampaign } from "../app/(dashboard)/campaigns/actions";
 import { CampaignOutcomesEditor } from "./CampaignOutcomesEditor";
@@ -81,6 +95,8 @@ export type CampaignFormAgent = {
    * enforce, so the boundary parse belongs where the row is read.
    */
   readonly guardrails: CallGuardrails;
+  /** The saved version the campaign would run, or `null` when there is none. */
+  readonly version: number | null;
   /** False when the agent has no saved version and therefore cannot place calls. */
   readonly isCallable: boolean;
 };
@@ -108,6 +124,15 @@ export type CampaignFormProps = {
 
 /** Where the campaign's contacts come from. */
 type ContactSource = "upload" | "saved";
+
+/** Whether the campaign dials as soon as it is created. */
+type StartMode = "draft" | "now";
+
+/** The longest goal the server accepts. */
+const MAX_GOAL_LENGTH = 4_000;
+
+/** How many fields or outcomes the closed row of a disclosure names before "+N". */
+const SUMMARY_TAGS = 3;
 
 /**
  * Retry presets.
@@ -162,6 +187,17 @@ function missingSteps(params: {
   return missing;
 }
 
+/** "09:00–21:00 in each contact's time", or the fact that there is no window. */
+function describeWindow(guardrails: CallGuardrails | undefined): string {
+  if (guardrails === undefined) return "Set by the agent you choose";
+  if (!guardrails.enabled) return "Any hour. This agent has no calling window.";
+  return `${formatWindowHour(guardrails.callStartHour)}–${formatWindowHour(guardrails.callEndHour)} in each contact's time, ${guardrails.fallbackTimezone} when none is given`;
+}
+
+function capitalise(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
 export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -172,15 +208,18 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
   const [concurrency, setConcurrency] = useState(10);
   const [retryPreset, setRetryPreset] = useState<RetryPresetValue>("standard");
   const [parsed, setParsed] = useState<ParsedContactList | null>(null);
-  const [startNow, setStartNow] = useState(false);
+  const [startMode, setStartMode] = useState<StartMode>("draft");
   const [error, setError] = useState<string | null>(null);
   const [goal, setGoal] = useState("");
+  const goalRef = useRef<HTMLTextAreaElement>(null);
   const [fields, setFields] = useState<readonly CollectField[]>([]);
   const [outcomes, setOutcomes] = useState<readonly CampaignOutcome[]>([]);
   const [contactSource, setContactSource] = useState<ContactSource>("upload");
   const [audienceId, setAudienceId] = useState("");
   const [saveList, setSaveList] = useState(false);
   const [listName, setListName] = useState("");
+
+  const startNow = startMode === "now";
 
   const audience =
     contactSource === "saved"
@@ -233,8 +272,8 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
 
   const contactCount =
     contactSource === "saved" ? (audience?.contactCount ?? 0) : (parsed?.contacts.length ?? 0);
-  const namedFields = fields.filter((field) => field.label.trim() !== "").length;
-  const namedOutcomes = outcomes.filter((outcome) => outcome.label.trim() !== "").length;
+  const namedFields = fields.filter((field) => field.label.trim() !== "");
+  const namedOutcomes = outcomes.filter((outcome) => outcome.label.trim() !== "");
   const missing = missingSteps({
     name,
     agentId,
@@ -252,6 +291,62 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
     guardrails: agent?.guardrails,
   };
   const plan = describeCampaignPlan(planInput);
+
+  const chosenNumbers = numbers
+    .filter((number) => selectedNumberIds.includes(number.id))
+    .map((number) => formatPhoneNumber(number.e164) ?? number.e164);
+
+  const facts: readonly FactListItem[] = [
+    {
+      icon: AiBrain01Icon,
+      term: "Agent",
+      value: agent === undefined ? "Not chosen yet" : agent.name,
+    },
+    {
+      icon: UserGroupIcon,
+      term: "Contacts",
+      value:
+        contactCount === 0
+          ? "None yet"
+          : audience === undefined
+            ? plan.contacts
+            : `${plan.contacts} from ${audience.name}`,
+    },
+    {
+      icon: SmartPhone01Icon,
+      term: "Dials from",
+      value:
+        chosenNumbers.length === 0 ? (
+          "The provider's default number"
+        ) : (
+          <Text as="span" size="sm" mono>
+            {chosenNumbers.join(", ")}
+          </Text>
+        ),
+    },
+    { icon: Refresh01Icon, term: "Retries", value: capitalise(plan.retries) },
+    { icon: Globe02Icon, term: "Calling window", value: describeWindow(agent?.guardrails) },
+  ];
+
+  /**
+   * Puts `{column}` into the goal at the caret, replacing any selection.
+   *
+   * The caret is put back after the inserted text on the next frame, once React has
+   * written the new value; setting it before would land it at the end of the old text.
+   */
+  function insertColumn(column: string): void {
+    const token = `{${column}}`;
+    const element = goalRef.current;
+    const start = element?.selectionStart ?? goal.length;
+    const end = element?.selectionEnd ?? goal.length;
+    const next = `${goal.slice(0, start)}${token}${goal.slice(end)}`;
+    if (next.length > MAX_GOAL_LENGTH) return;
+    setGoal(next);
+    requestAnimationFrame(() => {
+      element?.focus();
+      element?.setSelectionRange(start + token.length, start + token.length);
+    });
+  }
 
   function handleSubmit(): void {
     setError(null);
@@ -284,8 +379,8 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
         brief: {
           goal: goal.trim(),
           // A row left with no name is an unfinished thought, not a field to collect.
-          fields: fields.filter((field) => field.label.trim() !== ""),
-          outcomes: outcomes.filter((outcome) => outcome.label.trim() !== ""),
+          fields: namedFields,
+          outcomes: namedOutcomes,
         },
         startNow,
       });
@@ -315,11 +410,11 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
   }
 
   return (
-    <Form onSubmit={handleSubmit}>
-      <Box className="grid grid-cols-1 gap-8 items-start lg:grid-cols-3">
-        <Stack gap="lg" className="min-w-0 lg:col-span-2">
-          <Card padding="lg">
-            <Fieldset legend="Campaign">
+    <Form onSubmit={handleSubmit} aria-label="New campaign">
+      <Box className="grid grid-cols-1 gap-6 items-start lg:grid-cols-3">
+        <Card padding="none" className="min-w-0 lg:col-span-2">
+          <FormSection step={1} title="Campaign">
+            <Box className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field
                 label="Campaign name"
                 hint="How you will recognise it in the list later. Include the month or the segment."
@@ -329,7 +424,7 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
                   <Input
                     {...control}
                     autoFocus
-                    placeholder="August renewals, India"
+                    placeholder="Flu shot reminders, October"
                     maxLength={200}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
@@ -339,7 +434,7 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
 
               <Field
                 label="Agent"
-                hint="The agent decides the prompt, the voice, and the hours calls may go out in."
+                hint="The agent decides the prompt, the voice and the hours calls may go out in."
                 required
               >
                 {(control) => (
@@ -365,46 +460,47 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
                   </Select>
                 )}
               </Field>
-              <HelpText>
-                The agent brings the voice, the language and its tools.{" "}
-                <TextLink as={Link} href="/agents/new" tone="accent" variant="inline">
-                  Create an agent for this campaign
-                </TextLink>
-                , then come back and choose it.
-              </HelpText>
+            </Box>
 
-              {/*
-                The window, as soon as an agent is chosen and before the upload. Disclosure
-                rather than a control: the hours belong to the agent.
-              */}
-              {agent === undefined ? null : (
-                <CallingWindowNotice
-                  guardrails={agent.guardrails}
-                  agentName={agent.name}
-                  contactsCarryTimezone={contactsCarryTimezone}
-                />
-              )}
-            </Fieldset>
-          </Card>
+            <Row gap="md" align="center">
+              <Text size="xs" tone="subtle">
+                {agent?.version === null || agent === undefined
+                  ? "Agents with no saved version are listed but cannot be chosen."
+                  : `Saved version ${agent.version}. Agents with no saved version are listed but cannot be chosen.`}
+              </Text>
+              <TextLink as={Link} href="/agents/new" tone="accent" variant="inline" className="ms-auto">
+                Create an agent for this campaign
+              </TextLink>
+            </Row>
 
-          <Card padding="lg">
-            <Fieldset
-              legend="Contacts"
-              hint="Every row is checked before anything is created. Rows that cannot be used are listed with the reason and the line to fix."
-            >
-              {audiences.length === 0 ? null : (
-                <SegmentedControl<ContactSource>
-                  label="Where the contacts come from"
-                  options={[
-                    { value: "upload", label: "Upload a list" },
-                    { value: "saved", label: "Use a saved list" },
-                  ]}
-                  value={contactSource}
-                  onChange={setContactSource}
-                />
-              )}
+            {/*
+              The window, as soon as an agent is chosen and before the upload. Disclosure
+              rather than a control: the hours belong to the agent.
+            */}
+            {agent === undefined ? null : (
+              <CallingWindowNotice
+                guardrails={agent.guardrails}
+                agentName={agent.name}
+                contactsCarryTimezone={contactsCarryTimezone}
+              />
+            )}
+          </FormSection>
 
-              {contactSource === "saved" ? (
+          <FormSection step={2} title="Contacts">
+            {audiences.length === 0 ? null : (
+              <SegmentedControl<ContactSource>
+                label="Where the contacts come from"
+                options={[
+                  { value: "upload", label: "Upload a list" },
+                  { value: "saved", label: "Use a saved list" },
+                ]}
+                value={contactSource}
+                onChange={setContactSource}
+              />
+            )}
+
+            {contactSource === "saved" ? (
+              <>
                 <Field
                   label="Contact list"
                   hint="Its contacts are copied into this campaign, so changing the list later does not change who this campaign calls."
@@ -425,79 +521,151 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
                     </Select>
                   )}
                 </Field>
-              ) : (
-                <>
-                  <ContactUploadField onContactsChange={setParsed} />
-                  <Checkbox
-                    label="Also save this list, to call again in another campaign"
-                    checked={saveList}
-                    onChange={(event) => setSaveList(event.target.checked)}
-                  />
-                  {saveList ? (
-                    <Field label="List name" required>
-                      {(control) => (
-                        <Input
-                          {...control}
-                          placeholder="Overdue EMIs, October"
-                          maxLength={120}
-                          value={listName}
-                          onChange={(event) => setListName(event.target.value)}
-                        />
-                      )}
-                    </Field>
-                  ) : null}
-                </>
-              )}
-            </Fieldset>
-          </Card>
 
-          <Card padding="lg">
-            <Fieldset
-              legend="What the calls are for"
+                {audience === undefined ? null : (
+                  <Row gap="sm" align="center">
+                    <Text size="xs" tone="subtle">
+                      Columns in this list
+                    </Text>
+                    {audience.columns.length === 0 ? (
+                      <Text size="xs" tone="subtle">
+                        none besides the number
+                      </Text>
+                    ) : (
+                      audience.columns.map((column) => (
+                        <Tag key={column} mono>
+                          {`{${column}}`}
+                        </Tag>
+                      ))
+                    )}
+                    <TextLink
+                      as={Link}
+                      href={`/audiences/${audience.id}`}
+                      tone="accent"
+                      variant="inline"
+                      className="ms-auto"
+                    >
+                      Open the list
+                    </TextLink>
+                  </Row>
+                )}
+
+                <Text size="sm" tone="muted">
+                  Starting from a file instead?{" "}
+                  <TextLink as={Link} href="/audiences/new" tone="accent" variant="inline">
+                    Upload a list
+                  </TextLink>
+                  . Every row is checked before anything is created, and you can save it to call
+                  again in another campaign.
+                </Text>
+              </>
+            ) : (
+              <>
+                <ContactUploadField onContactsChange={setParsed} />
+                <Checkbox
+                  label="Also save this list, to call again in another campaign"
+                  checked={saveList}
+                  onChange={(event) => setSaveList(event.target.checked)}
+                />
+                {saveList ? (
+                  <Field label="List name" required>
+                    {(control) => (
+                      <Input
+                        {...control}
+                        placeholder="Overdue EMIs, October"
+                        maxLength={120}
+                        value={listName}
+                        onChange={(event) => setListName(event.target.value)}
+                      />
+                    )}
+                  </Field>
+                ) : null}
+              </>
+            )}
+          </FormSection>
+
+          <FormSection step={3} title="What the calls are for">
+            <Field
+              label="Goal and script"
               hint="Added to the agent's own instructions on every call this campaign places. Say what to achieve, what to say, and what to avoid."
             >
-              <Field label="Goal and script">
-                {(control) => (
-                  <Textarea
-                    {...control}
-                    rows={6}
-                    maxLength={4000}
-                    placeholder={
-                      "Remind {name} that their EMI of {amount_due} was due on {due_date}. Ask when they can pay, and offer to send a payment link. If they dispute it, note why and say a colleague will call back. Never threaten or mention penalties."
-                    }
-                    value={goal}
-                    onChange={(event) => setGoal(event.target.value)}
-                  />
-                )}
-              </Field>
-              <HelpText>
-                {columns.length === 0
-                  ? "Each column of your contact list can be used here as {column}, filled in for every person."
-                  : `Columns from your list you can use: ${columns.map((column) => `{${column}}`).join(", ")}.`}
-              </HelpText>
-            </Fieldset>
-          </Card>
+              {(control) => (
+                <Textarea
+                  {...control}
+                  ref={goalRef}
+                  rows={5}
+                  maxLength={MAX_GOAL_LENGTH}
+                  placeholder={
+                    "Remind {name} that their flu shot is due, after the visit on {last_visit}. Offer a slot this week, morning or evening, and book it. If they decline, ask why and note it. Never give medical advice; offer a call from a nurse instead."
+                  }
+                  value={goal}
+                  onChange={(event) => setGoal(event.target.value)}
+                />
+              )}
+            </Field>
 
-          <Card padding="lg">
-            <Fieldset
-              legend="What to collect"
-              hint="The answers each call should come back with. The agent asks for them in conversation, and each one becomes a column in the campaign's results."
+            {columns.length === 0 ? (
+              <HelpText>
+                Each column of your contact list can be used here as {"{column}"}, filled in for every
+                person.
+              </HelpText>
+            ) : (
+              <Row gap="sm" align="center">
+                <Text size="xs" tone="subtle">
+                  Insert a column
+                </Text>
+                {columns.map((column) => (
+                  <Button
+                    key={column}
+                    variant="chip"
+                    size="chip"
+                    onClick={() => insertColumn(column)}
+                  >
+                    {`{${column}}`}
+                  </Button>
+                ))}
+              </Row>
+            )}
+
+            <Disclosure
+              variant="panel"
+              label="What to collect"
+              description="The answers each call should come back with. Each becomes a column in the results."
+              adornment={
+                <>
+                  {namedFields.slice(0, SUMMARY_TAGS).map((field) => (
+                    <Tag key={field.key}>{field.label}</Tag>
+                  ))}
+                  {namedFields.length > SUMMARY_TAGS ? (
+                    <Tag>{`+${namedFields.length - SUMMARY_TAGS}`}</Tag>
+                  ) : null}
+                </>
+              }
             >
               <CollectFieldsEditor value={fields} onChange={setFields} />
-            </Fieldset>
-          </Card>
+            </Disclosure>
 
-          <Card padding="lg">
-            <Fieldset
-              legend="Outcomes"
-              hint="How a call can end. Each call is sorted into one after it ends, and the ones that count as a success make the success rate."
+            <Disclosure
+              variant="panel"
+              label="Outcomes"
+              description="How a call can end. The ones that count as a success make the success rate."
+              adornment={
+                <>
+                  {namedOutcomes.slice(0, SUMMARY_TAGS).map((outcome) => (
+                    <Tag key={outcome.key}>{outcome.label}</Tag>
+                  ))}
+                  {namedOutcomes.length > SUMMARY_TAGS ? (
+                    <Tag>{`+${namedOutcomes.length - SUMMARY_TAGS}`}</Tag>
+                  ) : null}
+                </>
+              }
             >
               <CampaignOutcomesEditor value={outcomes} onChange={setOutcomes} />
-            </Fieldset>
-          </Card>
+            </Disclosure>
+          </FormSection>
 
-          <Card padding="lg">
-            <Fieldset legend="Calling">
+          <FormSection step={4} title="Calling">
+            <Box className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field
                 label="Dial from"
                 hint={
@@ -534,36 +702,8 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
               </Field>
 
               <Field
-                label="Try again"
-                hint="People who did not answer, were busy, or got cut off are called again. A number that failed outright is not, because it would fail the same way again."
-              >
-                {(control) => (
-                  <Select
-                    {...control}
-                    value={retryPreset}
-                    onChange={(event) => {
-                      // The select's value is constrained to the preset list by its own
-                      // options, and the lookup below falls back rather than trusting it,
-                      // so no assertion is needed here.
-                      const chosen = RETRY_PRESETS.find(
-                        (candidate) => candidate.value === event.target.value,
-                      );
-                      if (chosen !== undefined) setRetryPreset(chosen.value);
-                    }}
-                  >
-                    {RETRY_PRESETS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-              <HelpText>{preset.detail}</HelpText>
-
-              <Field
                 label="Calls at once"
-                hint="The setting that decides whether a campaign works. Too high and the carrier rate-limits the traffic or flags it as spam, and the agent's own providers all slow down together. Start low."
+                hint="The setting that decides whether a campaign works. Too high and the carrier rate-limits the traffic or flags it as spam. Start low."
               >
                 {(control) => (
                   <Input
@@ -583,24 +723,26 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
                   />
                 )}
               </Field>
-            </Fieldset>
-          </Card>
+            </Box>
 
-          <Card padding="lg">
-            <Fieldset legend="When to start">
-              <Checkbox
-                label="Start dialling as soon as this is created"
-                checked={startNow}
-                onChange={(event) => setStartNow(event.target.checked)}
-              />
-              <HelpText>
-                {startNow
-                  ? "Calls begin as soon as the campaign is created, inside each person's calling window."
-                  : "Left off, the campaign is saved as a draft and dials nothing until you start it."}
-              </HelpText>
-            </Fieldset>
-          </Card>
-        </Stack>
+            <ChoiceCards
+              label="Try again"
+              hint="People who did not answer, were busy, or got cut off are called again. A number that failed outright is not, because it would fail the same way again."
+              options={RETRY_PRESETS.map((option) => ({
+                value: option.value,
+                title: option.label,
+                description: option.detail,
+              }))}
+              value={retryPreset}
+              onChange={(next) => {
+                // The cards offer only the preset values, and the lookup falls back
+                // rather than trusting the string, so no assertion is needed here.
+                const chosen = RETRY_PRESETS.find((candidate) => candidate.value === next);
+                if (chosen !== undefined) setRetryPreset(chosen.value);
+              }}
+            />
+          </FormSection>
+        </Card>
 
         {/*
           The summary rides along while the form scrolls. Below the form on a narrow
@@ -608,17 +750,19 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
         */}
         <Box as="aside" className="min-w-0 lg:sticky lg:top-6" aria-label="Campaign summary">
           <Card padding="lg" variant="sunken">
-            <Stack gap="lg">
+            <Stack gap="xl">
               <Stack gap="sm">
                 <Text eyebrow size="xs" tone="muted">
-                  Summary
+                  What will happen
                 </Text>
-                <Text size="md" weight="medium">
+                <Heading level={2} size="md">
                   {describeCampaignPlanSentence(planInput)}
-                </Text>
+                </Heading>
               </Stack>
 
-              <Stack gap="xs" as="ul" aria-label="What is needed">
+              <FactList label="The plan" items={facts} />
+
+              <Stack gap="xs" as="ul" aria-label="What is needed" className="list-none m-0 p-0">
                 <ChecklistItem done={name.trim() !== ""}>Campaign named</ChecklistItem>
                 <ChecklistItem done={agent !== undefined && agent.isCallable}>
                   {agent === undefined ? "Agent chosen" : `Agent: ${agent.name}`}
@@ -629,16 +773,31 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
                 <ChecklistItem done={goal.trim() !== ""}>
                   {goal.trim() === "" ? "Goal written (optional)" : "Goal written"}
                 </ChecklistItem>
-                <ChecklistItem done={namedFields > 0}>
-                  {namedFields === 0
+                <ChecklistItem done={namedFields.length > 0}>
+                  {namedFields.length === 0
                     ? "Fields to collect (optional)"
-                    : `${namedFields} ${namedFields === 1 ? "field" : "fields"} to collect`}
+                    : `${namedFields.length} ${namedFields.length === 1 ? "field" : "fields"} to collect`}
                 </ChecklistItem>
-                <ChecklistItem done={namedOutcomes > 0}>
-                  {namedOutcomes === 0
+                <ChecklistItem done={namedOutcomes.length > 0}>
+                  {namedOutcomes.length === 0
                     ? "Outcomes (optional)"
-                    : `${namedOutcomes} ${namedOutcomes === 1 ? "outcome" : "outcomes"}`}
+                    : `${namedOutcomes.length} ${namedOutcomes.length === 1 ? "outcome" : "outcomes"}`}
                 </ChecklistItem>
+              </Stack>
+
+              <Stack gap="sm">
+                <Text size="sm" weight="medium">
+                  When to start
+                </Text>
+                <SegmentedControl<StartMode>
+                  label="When to start"
+                  options={[
+                    { value: "draft", label: "Save as draft" },
+                    { value: "now", label: "Start now" },
+                  ]}
+                  value={startMode}
+                  onChange={setStartMode}
+                />
               </Stack>
 
               {error === null ? null : (
@@ -651,6 +810,7 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
                 <Button
                   type="submit"
                   variant="primary"
+                  size="lg"
                   loading={isPending}
                   disabled={!canSubmit}
                   aria-describedby="campaign-submit-reason"

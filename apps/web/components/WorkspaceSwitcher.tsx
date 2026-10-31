@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowDown01Icon,
   Building01Icon,
   PlusSignIcon,
   Tick02Icon,
-  UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons";
 import {
+  Avatar,
   Icon,
   Menu,
   MenuItem,
@@ -108,16 +109,12 @@ export function WorkspaceSwitcher({ active, options, collapsed = false }: Worksp
           label={`${active.name} workspace`}
           aria-busy={isSwitching || undefined}
           compact={collapsed}
+          // A bordered row: the workspace is the one thing in the sidebar you can
+          // change, so it is drawn like a field and not like a destination.
+          outlined
         >
-          <Row
-            gap="none"
-            align="center"
-            justify="center"
-            wrap={false}
-            className="shrink-0 size-6 rounded-sm bg-voice-subtle text-voice-foreground"
-          >
-            <Icon icon={Building01Icon} size="sm" />
-          </Row>
+          {/* The name is beside it, or in the trigger's own label when collapsed. */}
+          <Avatar subject="workspace" size="sm" name={active.name} decorative />
 
           {collapsed ? null : (
             <>
@@ -128,13 +125,13 @@ export function WorkspaceSwitcher({ active, options, collapsed = false }: Worksp
                 shrink below its content and the truncate never fires — the single
                 most common truncation bug there is.
               */}
-              <Text as="span" size="sm" weight="medium" truncate className="min-w-0 grow">
+              <Text as="span" size="md" weight="medium" truncate className="min-w-0 grow">
                 {active.name}
               </Text>
               {isSwitching ? (
                 <Spinner size="sm" tone="muted" label="Switching workspace" />
               ) : (
-                <Icon icon={UnfoldMoreIcon} size="sm" className="text-subtle-foreground" />
+                <Icon icon={ArrowDown01Icon} size="sm" className="text-subtle-foreground" />
               )}
             </>
           )}

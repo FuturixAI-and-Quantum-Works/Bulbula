@@ -14,7 +14,7 @@ export function ChartPanel({
     <Card>
       <Stack gap="lg">
         <Stack gap="xs">
-          <Heading level={2} size="sm">
+          <Heading level={2} size="lg">
             {title}
           </Heading>
           <Text size="sm" tone="muted">

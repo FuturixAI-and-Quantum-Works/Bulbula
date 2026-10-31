@@ -16,6 +16,8 @@ export { Row, type RowProps, type RowGap, type RowAlign, type RowJustify } from 
 export { AppShell, type AppShellProps } from "./AppShell";
 export { PageBody, type PageBodyProps } from "./PageBody";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
+// One calm column, centred in the space it is given, for a step in a short wizard.
+export { CenteredColumn, type CenteredColumnProps } from "./CenteredColumn";
 
 // Brand
 //
@@ -126,7 +128,13 @@ export { Callout, type CalloutProps, type CalloutTone } from "./Callout";
 // A heading that shows or hides what is under it, for content that is real but rarely
 // wanted. Not a place for anything the user has to act on.
 export { Disclosure, type DisclosureProps } from "./Disclosure";
-export { ChoiceCards, type ChoiceCardOption, type ChoiceCardsProps } from "./ChoiceCards";
+// One choice from a short list as rows in a single card: a template, a voice, a number.
+export { ChoiceList, type ChoiceListOption, type ChoiceListProps } from "./ChoiceList";
+// The rows of a settings or review list: a hairline card, and the two kinds of row that
+// go in it.
+export { RowList, type RowListProps } from "./RowList";
+export { SettingRow, type SettingRowProps } from "./SettingRow";
+export { ReviewRow, type ReviewRowProps } from "./ReviewRow";
 export { StepIndicator, type StepIndicatorProps } from "./StepIndicator";
 // The enclosed, vertical form of `NumberedSteps`, for a narrow panel beside a form,
 // with the reader's current step marked.
@@ -243,7 +251,8 @@ export { Input, type InputProps, type InputSize } from "./Input";
 // A password `Input` with a show/hide toggle. Separate from `Input` because the
 // visibility state and the toggle's name belong to this one field type.
 export { PasswordInput, type PasswordInputProps } from "./PasswordInput";
-export { Textarea, type TextareaProps, type TextareaSize } from "./Textarea";
+export { Textarea, type TextareaProps, type TextareaSize } from "./Textarea";// A textarea that marks the `{variables}` a call fills in, for a prompt or a greeting.
+export { HighlightedTextarea, type HighlightedTextareaProps } from "./HighlightedTextarea";
 export { Select, type SelectProps, type SelectSize } from "./Select";
 // Several values from a short list, in one field. For a long, searchable list a
 // combobox would be the next step; this is the check-row list under a trigger.

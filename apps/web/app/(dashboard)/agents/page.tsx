@@ -33,7 +33,7 @@ export default function AgentsPage() {
     <PageBody>
       <PageHeader
         title="Agents"
-        description="Each agent has its own prompt, voice, and phone number. A draft shows what it still needs before it can take a call."
+        description="Each agent has its own prompt, voice and phone number. A draft shows what it still needs before it can take a call."
         actions={<AgentListActions />}
       />
       <Suspense fallback={<AgentListSkeleton />}>

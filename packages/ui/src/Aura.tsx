@@ -19,7 +19,7 @@ export type AuraProps = {
   children?: React.ReactNode;
   /**
    * Draws the aura as a bordered, rounded panel, for one that sits beside a form on
-   * the canvas rather than filling its own region.
+   * the canvas rather than being the page's own ground.
    */
   framed?: boolean;
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */

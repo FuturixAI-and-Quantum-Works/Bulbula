@@ -1201,6 +1201,7 @@
   --container-aside: 34rem;
   /* The panel's tagline, kept short so it breaks into two or three lines. */
   --container-tagline: 24ch;
+  --container-column: 45rem; /* 720px. One calm centred column: a setup step, a short wizard. */
   --container-page: 72.5rem; /* 1160px. Page content column, gutters included. */
   /* The ceiling for a dialog that sizes to its content: the page column, or the
    * viewport less a one-rem margin each side where that is narrower. */

@@ -14,10 +14,12 @@
 
 export type AgentTemplateId = "support" | "sales" | "appointments" | "reminders" | "blank";
 
-/** What a template suggests turning on in the "what it can do" step. */
+/**
+ * What a template suggests turning on in the "what it can do" step. Only web search is
+ * switched on for the person: transfer and calendar each need a number or an appointment
+ * type that no template can know.
+ */
 export type TemplateSuggestions = {
-  readonly transfer: boolean;
-  readonly calendar: boolean;
   readonly webSearch: boolean;
 };
 
@@ -47,7 +49,7 @@ export const AGENT_TEMPLATES = [
     title: "Customer support",
     description: "Answers questions, solves common problems, hands over when it cannot.",
     defaultName: "Customer support",
-    suggestions: { transfer: true, calendar: false, webSearch: false },
+    suggestions: { webSearch: false },
     prompt: `You are the customer support agent for {business}, answering phone calls.
 
 Your goal: understand what the caller needs and resolve it on this call whenever you can.
@@ -73,7 +75,7 @@ Rules:
     title: "Sales and leads",
     description: "Calls or answers prospects, qualifies them, and books a next step.",
     defaultName: "Sales assistant",
-    suggestions: { transfer: true, calendar: true, webSearch: false },
+    suggestions: { webSearch: false },
     prompt: `You are a sales representative for {business}, speaking with a prospective customer on the phone.
 
 Your goal: find out whether {business} can help this person, and if so, agree a clear next step such as a demo or a call with the team.
@@ -101,7 +103,7 @@ Rules:
     title: "Appointments",
     description: "Checks free times in your calendar and books, moves or confirms visits.",
     defaultName: "Appointment desk",
-    suggestions: { transfer: false, calendar: true, webSearch: false },
+    suggestions: { webSearch: false },
     prompt: `You are the appointment desk for {business}, booking visits over the phone.
 
 Your goal: book the caller into a time that suits them.
@@ -127,7 +129,7 @@ Rules:
     title: "Reminders and follow-ups",
     description: "Calls customers to remind, confirm or collect a quick answer.",
     defaultName: "Reminder calls",
-    suggestions: { transfer: false, calendar: false, webSearch: false },
+    suggestions: { webSearch: false },
     prompt: `You are calling customers on behalf of {business} with a short reminder or follow-up.
 
 Your goal: deliver the message clearly, confirm the customer understood, and note their answer.
@@ -154,7 +156,7 @@ Rules:
     title: "Start from scratch",
     description: "An empty agent. Write its instructions yourself.",
     defaultName: "New agent",
-    suggestions: { transfer: false, calendar: false, webSearch: false },
+    suggestions: { webSearch: false },
     prompt: `You are a phone agent for {business}.
 
 Describe here what the agent should do on a call, step by step, and anything it must never do.`,

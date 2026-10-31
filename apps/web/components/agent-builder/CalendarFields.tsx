@@ -39,6 +39,12 @@ export type CalendarFieldsProps = {
   defaultTimeZone: string;
   /** A field's error, by its path under the calendar, such as `timeZone` or `schedule.days`. */
   errorFor: (field: string) => string | undefined;
+  /**
+   * Leaves out the opening hours a Google calendar needs, for a caller that sends the
+   * person to the builder for them. A new Google calendar still starts on the default
+   * week, so booking works before anyone has set hours.
+   */
+  scheduleHidden?: boolean;
 };
 
 export function CalendarFields({
@@ -47,6 +53,7 @@ export function CalendarFields({
   connected,
   defaultTimeZone,
   errorFor,
+  scheduleHidden = false,
 }: CalendarFieldsProps) {
   const [listing, setListing] = useState<CalendarEventTypesResult | null>(null);
   const provider = value?.provider;
@@ -181,7 +188,7 @@ export function CalendarFields({
             )}
           </Field>
 
-          {isGoogle ? (
+          {isGoogle && !scheduleHidden ? (
             <CalendarScheduleFields
               value={value.schedule ?? defaultCalendarSchedule}
               onChange={(schedule) => onChange({ ...value, schedule })}

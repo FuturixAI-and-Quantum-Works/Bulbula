@@ -49,6 +49,8 @@ const text = cva(
         muted: "text-muted-foreground",
         subtle: "text-subtle-foreground",
         accent: "text-accent-foreground",
+        /** A line the agent will speak: a greeting, a sample. Saffron means voice. */
+        voice: "text-voice-foreground",
         success: "text-success-foreground",
         warning: "text-warning-foreground",
         danger: "text-danger-foreground",

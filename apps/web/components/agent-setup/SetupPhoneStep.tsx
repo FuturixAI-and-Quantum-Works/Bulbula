@@ -1,26 +1,19 @@
 "use client";
 
+import Link from "next/link";
+import { Alert02Icon, InformationCircleIcon, PlugSocketIcon } from "@hugeicons/core-free-icons";
 import { findProvider } from "@voxai/core";
-import {
-  Callout,
-  DescriptionList,
-  Field,
-  Select,
-  Stack,
-  Text,
-  type DescriptionItem,
-} from "@voxai/ui";
+import { Callout, ChoiceList, Field, Icon, Row, Select, Stack, Text, TextLink } from "@voxai/ui";
 import type { PhoneNumberOption } from "../../lib/agent-queries";
-import { languageLabel } from "../../lib/agent-languages";
-import { templateById } from "../../lib/agent-templates";
+import { formatPhoneNumber } from "../../lib/format";
 import type { SetupState } from "./setup-state";
 
 /**
- * Step four: which carrier the calls go over, an optional number to answer, and a
- * last look at everything before the agent is created.
+ * Step five: which carrier the calls go over, and an optional number that answers.
  *
- * Testing happens on the agent's own page straight after: it opens with the browser
- * test ready, where talking to the agent uses exactly what was saved here.
+ * A number already answering as another agent is offered too, and says so on its row:
+ * choosing it moves the number to this agent, and finding that out afterwards would leave
+ * the other agent silent.
  */
 
 export type SetupPhoneStepProps = {
@@ -28,43 +21,11 @@ export type SetupPhoneStepProps = {
   onChange: (patch: Partial<SetupState>) => void;
   carriers: readonly string[];
   numbers: readonly PhoneNumberOption[];
-  appNames: readonly string[];
 };
 
-export function SetupPhoneStep({
-  state,
-  onChange,
-  carriers,
-  numbers,
-  appNames,
-}: SetupPhoneStepProps) {
-  const abilities = [
-    state.transfer === undefined ? null : "transfers to a person",
-    state.calendar === undefined ? null : "books appointments",
-    state.webSearch ? "searches the web" : null,
-    ...appNames.map((name) => `uses ${name}`),
-    state.toolIds.length === 0
-      ? null
-      : `${state.toolIds.length} custom ${state.toolIds.length === 1 ? "tool" : "tools"}`,
-    state.knowledgeBaseIds.length === 0 ? null : "answers from your documents",
-  ].filter((entry) => entry !== null);
-
-  const summary: DescriptionItem[] = [
-    { term: "Purpose", value: templateById(state.templateId).title },
-    {
-      term: "Language",
-      value:
-        state.secondLanguage === null
-          ? languageLabel(state.language)
-          : `${languageLabel(state.language)}, also ${languageLabel(state.secondLanguage)}`,
-    },
-    { term: "Voice", value: state.voice.voiceName ?? state.voice.voiceId },
-    { term: "Greeting", value: state.greeting },
-    { term: "Can", value: abilities.length === 0 ? "Talk" : abilities.join(", ") },
-  ];
-
+export function SetupPhoneStep({ state, onChange, carriers, numbers }: SetupPhoneStepProps) {
   return (
-    <Stack gap="xl">
+    <Stack gap="md">
       {carriers.length === 0 ? (
         <Callout tone="warning" title="No phone provider connected">
           Connect Twilio, Vobiz or another carrier on the Connections page to place and take calls.
@@ -88,35 +49,59 @@ export function SetupPhoneStep({
         </Field>
       )}
 
-      <Field
+      <ChoiceList
         label="Answer calls on"
-        hint="Optional. Incoming calls to this number reach the agent. It can place calls without one."
-      >
-        {(control) => (
-          <Select
-            {...control}
-            value={state.inboundNumberId ?? ""}
-            onChange={(event) =>
-              onChange({ inboundNumberId: event.target.value === "" ? null : event.target.value })
-            }
-          >
-            <option value="">No number for incoming calls</option>
-            {numbers.map((number) => (
-              <option key={number.id} value={number.id}>
-                {number.label === null ? number.e164 : `${number.e164} (${number.label})`}
-                {number.inboundAgentId === null ? "" : " — moves from another agent"}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
+        density="dense"
+        value={state.inboundNumberId ?? ""}
+        onChange={(value) => onChange({ inboundNumberId: value === "" ? null : value })}
+        options={[
+          {
+            value: "",
+            title: (
+              <Text as="span" size="sm">
+                No number for incoming calls
+              </Text>
+            ),
+            description: "It can still place calls.",
+          },
+          ...numbers.map((number) => ({
+            value: number.id,
+            title: (
+              <Text as="span" mono>
+                {formatPhoneNumber(number.e164) ?? number.e164}
+              </Text>
+            ),
+            description: number.label ?? undefined,
+            note:
+              number.inboundAgentId === null ? (
+                "Not in use"
+              ) : (
+                <Text as="span" size="xs" tone="warning">
+                  <Row as="span" gap="xs" align="center" wrap={false}>
+                    <Icon icon={Alert02Icon} size="sm" />
+                    {`Moves from ${number.inboundAgentName ?? "another agent"}`}
+                  </Row>
+                </Text>
+              ),
+          })),
+        ]}
+      />
 
-      <Stack gap="sm">
-        <Text size="sm" weight="medium">
-          Review
+      <Text size="sm" className="px-2">
+        <TextLink as={Link} href="/numbers" tone="accent">
+          <Row as="span" gap="xs" align="center" wrap={false}>
+            <Icon icon={PlugSocketIcon} size="sm" />
+            Connect a carrier number
+          </Row>
+        </TextLink>
+      </Text>
+
+      <Row gap="xs" align="center" wrap={false} className="px-2">
+        <Icon icon={InformationCircleIcon} size="sm" />
+        <Text size="xs" tone="subtle">
+          The test call runs in your browser, so no carrier is needed to try the agent.
         </Text>
-        <DescriptionList items={summary} layout="columns" />
-      </Stack>
+      </Row>
     </Stack>
   );
 }

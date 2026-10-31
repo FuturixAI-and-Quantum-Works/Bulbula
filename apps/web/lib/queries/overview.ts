@@ -68,15 +68,20 @@ export type LiveCalls = {
 };
 
 /**
- * Which rows are live, in one place so the Overview panel and the sidebar's count can
- * never disagree: ringing or connected, and young enough not to be a stranded row.
+ * Which call rows are live, in one place so the Overview panel, the sidebar's count and
+ * the agent list's "On a call" marker can never disagree: ringing or connected, and
+ * young enough not to be a stranded row. It says nothing about whose the call is, so a
+ * caller adds its own workspace scope.
  */
-function liveCallsWhere(workspaceId: string, now: Date) {
+export function isLiveCall(now: Date) {
   return and(
-    eq(schema.call.workspaceId, workspaceId),
     inArray(schema.call.status, ["ringing", "in_progress"]),
     gte(schema.call.createdAt, liveCallCutoff(now)),
   );
+}
+
+function liveCallsWhere(workspaceId: string, now: Date) {
+  return and(eq(schema.call.workspaceId, workspaceId), isLiveCall(now));
 }
 
 /**

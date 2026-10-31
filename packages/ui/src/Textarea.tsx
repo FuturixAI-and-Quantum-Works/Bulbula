@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { CharacterCount } from "./CharacterCount";
 import { cn } from "./cn";
 
 /**
@@ -128,24 +129,7 @@ export function Textarea({
         }}
         className={cn(textarea({ size, resize, invalid }), className)}
       />
-      {maxLength === undefined ? null : (
-        <span
-          // Polite rather than assertive: the count updates on every keystroke,
-          // and an assertive region would interrupt the user constantly.
-          aria-live="polite"
-          className={cn(
-            // Right-aligned under the field, where it reads as metadata about the
-            // box above rather than as a label for something below. Tabular
-            // figures so the count does not jitter the layout as digits change
-            // width while typing.
-            "self-end mt-1 text-caption tabular-nums",
-            // The user has hit the ceiling, which is worth more than quiet grey.
-            characterCount >= maxLength ? "text-danger-foreground" : "text-subtle-foreground",
-          )}
-        >
-          {characterCount} / {maxLength}
-        </span>
-      )}
+      {maxLength === undefined ? null : <CharacterCount count={characterCount} max={maxLength} />}
     </div>
   );
 }

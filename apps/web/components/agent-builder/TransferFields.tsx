@@ -27,6 +27,11 @@ export type TransferFieldsProps = {
   carrierSupportsTransfer: boolean;
   carrierName: string;
   errorFor: (field: "destination" | "callerMessage") => string | undefined;
+  /**
+   * Leaves out the on/off switch, for a caller that draws its own, such as a row in the
+   * setup flow. The fields still show only while `value` is set.
+   */
+  switchHidden?: boolean;
 };
 
 const MODE_OPTIONS = [
@@ -34,7 +39,8 @@ const MODE_OPTIONS = [
   { value: "cold", label: "Hand over at once" },
 ] as const satisfies readonly SegmentedOption<TransferConfig["mode"]>[];
 
-const DEFAULT_TRANSFER: TransferConfig = {
+/** What switching transfer on starts from: ring until answered, no number yet. */
+export const DEFAULT_TRANSFER: TransferConfig = {
   mode: "warm",
   destination: "",
   callerMessage: "",
@@ -46,18 +52,21 @@ export function TransferFields({
   carrierSupportsTransfer,
   carrierName,
   errorFor,
+  switchHidden = false,
 }: TransferFieldsProps) {
   const isOn = value !== undefined;
 
   return (
     <Stack gap="md">
-      <Switch
-        label="Let the agent transfer calls to a person"
-        hint="When the caller asks for a human, or the agent cannot help, it hands them to this number."
-        labelFirst
-        checked={isOn}
-        onChange={(event) => onChange(event.target.checked ? DEFAULT_TRANSFER : undefined)}
-      />
+      {switchHidden ? null : (
+        <Switch
+          label="Let the agent transfer calls to a person"
+          hint="When the caller asks for a human, or the agent cannot help, it hands them to this number."
+          labelFirst
+          checked={isOn}
+          onChange={(event) => onChange(event.target.checked ? DEFAULT_TRANSFER : undefined)}
+        />
+      )}
 
       {isOn && !carrierSupportsTransfer ? (
         <HelpText tone="error">

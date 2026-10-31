@@ -30,7 +30,20 @@ const fieldset = "border-0 m-0 p-0 min-w-0 flex flex-col gap-4";
  */
 const legendClass = "p-0 text-foreground text-lg font-medium";
 
+/**
+ * The quiet group inside a section card: a hairline above it, a strong label and no
+ * more. A section with four groups at the size of a section title reads as four
+ * sections, so a group steps down to body size and lets the rule do the separating.
+ */
+const groupClass = "border-t border-border-subtle pt-5";
+const groupLegendClass = "p-0 text-foreground text-body-strong";
+
 export type FieldsetProps = Omit<React.ComponentPropsWithRef<"fieldset">, "form" | "className"> & {
+  /**
+   * `plain` is a top-level group with a large legend. `group` is a labelled subdivision
+   * of a card that already has a title: a rule above it and a body-sized legend.
+   */
+  variant?: "plain" | "group";
   /** The group's name, rendered as the legend. */
   legend: React.ReactNode;
   /**
@@ -46,6 +59,7 @@ export type FieldsetProps = Omit<React.ComponentPropsWithRef<"fieldset">, "form"
 };
 
 export function Fieldset({
+  variant = "plain",
   legend,
   legendHidden = false,
   hint,
@@ -55,18 +69,19 @@ export function Fieldset({
 }: FieldsetProps) {
   const hintId = useId();
   const hasHint = hint !== undefined;
+  const isGroup = variant === "group";
 
   return (
     <fieldset
       {...rest}
       aria-describedby={hasHint ? hintId : undefined}
-      className={cn(fieldset, className)}
+      className={cn(fieldset, isGroup && groupClass, className)}
     >
       {legendHidden ? (
         <VisuallyHidden as="legend">{legend}</VisuallyHidden>
       ) : (
         <div className="flex flex-col gap-1">
-          <legend className={legendClass}>{legend}</legend>
+          <legend className={isGroup ? groupLegendClass : legendClass}>{legend}</legend>
           {hasHint ? <HelpText id={hintId}>{hint}</HelpText> : null}
         </div>
       )}

@@ -57,7 +57,7 @@ const FIXED_CHILDREN = new Map([
   ["campaigns/new", "New campaign"],
   ["calls/new", "Place a call"],
   ["audiences/new", "New contact list"],
-  ["tools/new", "New tool"],
+  ["tools/new", "Add a tool"],
   ["tools/custom", "Custom tool"],
 ]);
 
@@ -91,6 +91,15 @@ export function buildBreadcrumbTrail(pathname: string): readonly Crumb[] {
   }
 
   const root: Crumb = { kind: "static", label: section.label, href: section.href };
+
+  // A new custom tool is reached from Add a tool, so the trail passes through it.
+  if (first === "tools" && second === "custom" && segments[2] === "new") {
+    return [
+      root,
+      { kind: "static", label: "Add a tool", href: "/tools/new" },
+      { kind: "static", label: "New custom tool" },
+    ];
+  }
 
   const fixed = FIXED_CHILDREN.get(`${first}/${second}`);
   if (fixed !== undefined) return [root, { kind: "static", label: fixed }];

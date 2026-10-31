@@ -40,10 +40,20 @@ describe("buildBreadcrumbTrail", () => {
     ]);
   });
 
-  it("shows only Usage under the usage page, and nothing for the old costs address", () => {
-    assert.deepEqual(buildBreadcrumbTrail("/settings/usage"), [
-      { kind: "static", label: "Usage" },
+  it("names the Add a tool page, and passes through it to a new custom tool", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/tools/new"), [
+      { kind: "static", label: "Tools and apps", href: "/tools" },
+      { kind: "static", label: "Add a tool" },
     ]);
+    assert.deepEqual(buildBreadcrumbTrail("/tools/custom/new"), [
+      { kind: "static", label: "Tools and apps", href: "/tools" },
+      { kind: "static", label: "Add a tool", href: "/tools/new" },
+      { kind: "static", label: "New custom tool" },
+    ]);
+  });
+
+  it("shows only Usage under the usage page, and nothing for the old costs address", () => {
+    assert.deepEqual(buildBreadcrumbTrail("/settings/usage"), [{ kind: "static", label: "Usage" }]);
     assert.deepEqual(buildBreadcrumbTrail("/settings/costs"), []);
   });
 

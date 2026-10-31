@@ -151,7 +151,7 @@ export function CampaignStatusControls({
             )
           }
         >
-          {status === "paused" ? "Resume" : "Start"}
+          {status === "paused" ? "Resume" : status === "scheduled" ? "Start now" : "Start"}
         </Button>
       ) : null}
 

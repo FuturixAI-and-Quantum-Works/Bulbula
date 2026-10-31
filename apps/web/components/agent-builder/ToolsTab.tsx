@@ -240,7 +240,7 @@ export function ToolsTab({
               title="No custom tools in this workspace"
               description="Make a tool for anything your systems can do during a call, such as booking an appointment or creating a lead."
               action={
-                <ButtonLink as={Link} href="/tools/new" variant="secondary">
+                <ButtonLink as={Link} href="/tools/custom/new" variant="secondary">
                   Create a tool
                 </ButtonLink>
               }
@@ -288,7 +288,7 @@ export function ToolsTab({
                 {toolsError}
               </Text>
             )}
-            <TextLink as={Link} href="/tools/new">
+            <TextLink as={Link} href="/tools/custom/new">
               Create another tool
             </TextLink>
           </Stack>

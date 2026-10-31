@@ -29,6 +29,7 @@ import {
 import { canAdminister, requireWorkspace } from "../../../lib/session";
 import { formatBytes } from "../../../lib/format-bytes";
 import { formatCount } from "../../../lib/format";
+import { pluralize } from "../../../lib/pluralize";
 import type { SourceCounts } from "../../../lib/knowledge-status";
 import { getAgentsByKnowledgeBase } from "../../../lib/knowledge-usage";
 import { CreateKnowledgeBaseDialog } from "../../../components/CreateKnowledgeBaseDialog";
@@ -38,15 +39,14 @@ import { knowledgeBackendName, knowledgeBackendOptions } from "../../../lib/know
 
 export const metadata: Metadata = { title: "Knowledge base" };
 
-const plural = (value: number, noun: string): string =>
-  `${formatCount(value)} ${noun}${value === 1 ? "" : "s"}`;
-
 /** The line under a document count: how much of it agents can search. */
 function passageLine(counts: SourceCounts, passages: number): string {
   const documents = counts.ready + counts.waiting + counts.failed;
   if (documents === 0) return "No documents yet";
   if (passages === 0) return "Not indexed yet";
-  return counts.waiting > 0 ? `${plural(passages, "passage")} so far` : plural(passages, "passage");
+  return counts.waiting > 0
+    ? `${pluralize(passages, "passage")} so far`
+    : pluralize(passages, "passage");
 }
 
 export default async function KnowledgePage() {

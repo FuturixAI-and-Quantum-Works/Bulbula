@@ -283,6 +283,12 @@ export {
 export { utcToZonedLocal, zonedLocalToUtc } from "./zoned-time";
 
 /**
+ * Filling `{name}` placeholders in a welcome message or prompt. Shared because the engine
+ * fills the line when a call connects and the dashboard previews it before the call is placed.
+ */
+export { fillVariables } from "./variables";
+
+/**
  * Checking a model's reading of a finished campaign call against the campaign's brief.
  * Shared because the worker stores what it returns and the dashboard formats it.
  */

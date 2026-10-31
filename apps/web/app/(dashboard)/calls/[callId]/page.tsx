@@ -39,7 +39,7 @@ import { LiveCallView } from "../../../../components/LiveCallView";
 import { PhoneNumber } from "../../../../components/PhoneNumber";
 import { RecordingPlayer } from "../../../../components/RecordingPlayer";
 import {
-  callDirectionLabel,
+  callDirectionPhrase,
   callStatusExplanation,
   callStatusLabel,
   callStatusTone,
@@ -65,7 +65,7 @@ import {
   getCallTranscript,
   getRecordingPeaks,
 } from "../../../../lib/queries/calls";
-import { LIVE_CALL_MAX_AGE_HOURS, countLiveCallsNow } from "../../../../lib/queries/overview";
+import { countLiveCallsNow, isLiveCall } from "../../../../lib/queries/overview";
 import { requireWorkspace } from "../../../../lib/session";
 import { speechActivity } from "../../../../lib/speech-activity";
 
@@ -73,6 +73,9 @@ export const metadata: Metadata = { title: "Call" };
 
 /** How often a call that is still running re-queries its transcript. */
 const LIVE_REFRESH_MS = 3000;
+
+/** What the neighbours of a call are when the live screen, which has no stepper, skips the query. */
+const NO_ADJACENT_CALLS = { newer: null, older: null } as const;
 
 /**
  * One call, with its transcript.
@@ -231,25 +234,49 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
     notFound();
   }
 
-  const [turns, adjacent] = await Promise.all([
-    getCallTranscript(workspace.id, callId),
-    getAdjacentCalls(workspace.id, { id: call.id, createdAt: call.createdAt }),
-  ]);
-  const usage = call.usage === null ? [] : usageRows(call.usage);
-
   // Live by the one rule the sidebar and the call log use (ringing or connected, and not
   // older than the ceiling), so a call that is a stranded row is not shown as running.
   const now = new Date();
   const isUnfinished = call.status === "in_progress" || call.status === "ringing";
-  const isLive =
-    isUnfinished && call.createdAt.getTime() >= now.getTime() - LIVE_CALL_MAX_AGE_HOURS * 3_600_000;
+  const isLive = isLiveCall(call, now);
+
+  // The live screen is re-queried every few seconds and shows neither the neighbouring calls
+  // nor a stepper, so it does not ask for them; a finished call has no use for the live count.
+  const [turns, adjacent, liveCount] = await Promise.all([
+    getCallTranscript(workspace.id, callId),
+    isLive
+      ? NO_ADJACENT_CALLS
+      : getAdjacentCalls(workspace.id, { id: call.id, createdAt: call.createdAt }),
+    isLive ? countLiveCallsNow(workspace.id, now) : 0,
+  ]);
+
+  // A call in progress gets its own screen at the same address, and is re-queried so its
+  // transcript grows in front of the reader.
+  if (isLive) {
+    return (
+      <PageBody>
+        <AutoRefresh intervalMs={LIVE_REFRESH_MS} />
+        <LiveCallView
+          call={call}
+          turns={turns}
+          timeZone={workspace.timezone}
+          now={now}
+          // This call is one of the live ones counted, so the others are the rest.
+          otherLive={Math.max(liveCount - 1, 0)}
+          emptyReason={emptyTranscriptReason(call.status)}
+        />
+      </PageBody>
+    );
+  }
+
+  const usage = call.usage === null ? [] : usageRows(call.usage);
   const hasPlayableRecording = call.hasRecording && call.recordingStored;
 
   // Who was speaking when, from the turns' own timing: the strip the recording is drawn as.
   const activity = speechActivity(turns, call.durationSec);
 
-  // The two lines that bracket the transcript. The end line is left off while the call runs
-  // and when nothing was said, where "ended" would only repeat the header.
+  // The two lines that bracket the transcript. The end line is left off when nothing was said,
+  // where "ended" would only repeat the header.
   // Left off too when the engine already wrote a system turn at that end, which says the same
   // thing in its own words and would otherwise appear twice.
   const connectedNote =
@@ -257,7 +284,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       ? null
       : `Call connected, ${formatDateTimeParts(call.startedAt, workspace.timezone).time}`;
   const endedNote =
-    isLive || turns.length === 0 || call.durationSec === 0 || turns.at(-1)?.role === "system"
+    turns.length === 0 || call.durationSec === 0 || turns.at(-1)?.role === "system"
       ? null
       : `Call ended, ${formatDuration(call.durationSec)}.${call.hangupReason === null ? "" : ` ${hangupLabel(call.hangupReason)}.`}`;
 
@@ -379,9 +406,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       term: "Ended",
       value:
         call.endedAt === null
-          ? isLive
-            ? "Still in progress"
-            : "Not recorded"
+          ? "Not recorded"
           : formatShortDateTime(call.endedAt, workspace.timezone),
     },
   );
@@ -418,25 +443,6 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       : call.status === "completed"
         ? null
         : callStatusExplanation(call.status);
-
-  // A call in progress gets its own screen at the same address, and is re-queried so its
-  // transcript grows in front of the reader.
-  if (isLive) {
-    const otherLive = Math.max((await countLiveCallsNow(workspace.id, now)) - 1, 0);
-    return (
-      <PageBody>
-        <AutoRefresh intervalMs={LIVE_REFRESH_MS} />
-        <LiveCallView
-          call={call}
-          turns={turns}
-          timeZone={workspace.timezone}
-          now={now}
-          otherLive={otherLive}
-          emptyReason={emptyTranscriptReason(call.status)}
-        />
-      </PageBody>
-    );
-  }
 
   return (
     <PageBody>
@@ -510,11 +516,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
               <Icon icon={directionIcon[call.direction]} size="sm" />
             </Text>
             <Text as="span" size="sm" tone="muted">
-              {call.direction === "outbound"
-                ? "Outbound to"
-                : call.direction === "inbound"
-                  ? "Inbound from"
-                  : callDirectionLabel(call.direction)}
+              {callDirectionPhrase(call.direction)}
             </Text>
             <Text as="span" size="sm" tone="muted">
               <TextLink as={Link} href={`/agents/${call.agentId}`} tone="muted">
@@ -698,7 +700,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
                 <CallTranscript
                   turns={turns}
                   agentName={call.agentName}
-                  isLive={isLive}
+                  isLive={false}
                   emptyReason={emptyTranscriptReason(call.status)}
                   connectedNote={connectedNote}
                   endedNote={endedNote}

@@ -25,6 +25,7 @@ import {
 import type { CallDirection } from "@voxai/core";
 import {
   callDirectionLabel,
+  callDirectionPhrase,
   callStatusLabel,
   callStatusTone,
   WEB_CALL_ENDPOINT,
@@ -56,13 +57,6 @@ const directionIcon = {
   outbound: CallOutgoing01Icon,
   web: GlobeIcon,
 } as const satisfies Record<CallDirection, IconSvgElement>;
-
-/** What the header says the call is doing: "Inbound call to", "Outbound call by". */
-const directionPhrase = {
-  inbound: "Inbound call to",
-  outbound: "Outbound call by",
-  web: "Test call with",
-} as const satisfies Record<CallDirection, string>;
 
 /** The words under the agent's name, for the state the orb is drawn in. */
 const stateWord = {
@@ -176,7 +170,7 @@ export function LiveCallView({
               <Icon icon={directionIcon[call.direction]} size="sm" />
             </Text>
             <Text as="span" size="sm" tone="muted">
-              {`${directionPhrase[call.direction]} `}
+              {`${callDirectionPhrase(call.direction)} `}
               <TextLink as={Link} href={`/agents/${call.agentId}`} tone="muted">
                 {call.agentName}
               </TextLink>

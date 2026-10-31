@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { getAttentionItems, getCallStats, getLiveCalls, getSetupSteps } from "./overview";
+import {
+  getAttentionItems,
+  getCallStats,
+  getLiveCalls,
+  getSetupSteps,
+  isLiveCall,
+} from "./overview";
 
 /**
  * The Overview queries against a stand-in for the `pg` pool, the way
@@ -272,5 +278,22 @@ describe("getSetupSteps", () => {
       [false, true, true, true],
     );
     assert.equal(steps[3]?.href, "/agents/agent-1");
+  });
+});
+
+describe("isLiveCall", () => {
+  const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000);
+
+  it("is live while ringing or connected and young enough", () => {
+    assert.equal(isLiveCall({ status: "in_progress", createdAt: hoursAgo(1) }, NOW), true);
+    assert.equal(isLiveCall({ status: "ringing", createdAt: hoursAgo(0) }, NOW), true);
+  });
+
+  it("is not live once it is older than the ceiling, whatever its row says", () => {
+    assert.equal(isLiveCall({ status: "in_progress", createdAt: hoursAgo(7) }, NOW), false);
+  });
+
+  it("is not live once it has ended", () => {
+    assert.equal(isLiveCall({ status: "completed", createdAt: hoursAgo(0) }, NOW), false);
   });
 });

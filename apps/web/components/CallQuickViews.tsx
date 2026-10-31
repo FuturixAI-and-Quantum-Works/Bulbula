@@ -14,11 +14,18 @@ type QuickView = {
   readonly href: Route;
   /** The filters this view sets, all others empty. */
   readonly params: Readonly<Record<string, string>>;
+  /** Whether the number of calls in progress is shown beside the label. */
+  readonly showsLiveCount?: true;
 };
 
 const VIEWS = [
   { label: "All calls", href: "/calls", params: {} },
-  { label: "Live now", href: "/calls?status=in_progress", params: { status: "in_progress" } },
+  {
+    label: "Live now",
+    href: "/calls?status=in_progress",
+    params: { status: "in_progress" },
+    showsLiveCount: true,
+  },
   { label: "Today", href: "/calls?range=today", params: { range: "today" } },
   { label: "Failed", href: "/calls?status=failed", params: { status: "failed" } },
   { label: "No answer", href: "/calls?status=no_answer", params: { status: "no_answer" } },
@@ -42,7 +49,7 @@ export function CallQuickViews({ params, liveCount }: CallQuickViewsProps) {
     <Row as="nav" aria-label="Quick views" gap="xs" wrap>
       {VIEWS.map((view) => {
         const current = isCurrent(view, params);
-        const showCount = view.label === "Live now" && liveCount > 0;
+        const showCount = "showsLiveCount" in view && liveCount > 0;
         return (
           <ButtonLink
             key={view.label}

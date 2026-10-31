@@ -1,4 +1,10 @@
-import type { AgentConfig, CampaignBrief, CollectField, LanguageTag } from "@voxai/core";
+import {
+  fillVariables,
+  type AgentConfig,
+  type CampaignBrief,
+  type CollectField,
+  type LanguageTag,
+} from "@voxai/core";
 import type { LlmMessage } from "@voxai/providers";
 
 /**
@@ -18,22 +24,6 @@ import type { LlmMessage } from "@voxai/providers";
  * will not repeat itself. That is the single most common cause of an agent that appears to
  * ignore a question after being interrupted.
  */
-
-/** Fills `{variable}` placeholders in a prompt or a welcome message. */
-export function fillVariables(
-  template: string,
-  variables: Readonly<Record<string, string>>,
-): string {
-  // Single-pass, same as the tool templater: a variable whose value contains `{other}`
-  // must not introduce a placeholder that a later pass then fills.
-  return template.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (whole, name: string) => {
-    const value = variables[name];
-    // An unknown placeholder is left standing rather than blanked. A greeting reading
-    // "Hello {firstName}" is obviously broken to whoever hears it, where "Hello " sounds
-    // like a bug we chose not to notice.
-    return value ?? whole;
-  });
-}
 
 /**
  * The system prompt for one call.

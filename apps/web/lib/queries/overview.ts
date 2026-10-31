@@ -108,6 +108,21 @@ export function liveCallPredicate(now: Date): SQL {
 }
 
 /**
+ * The same rule for a call already in hand, for the page of one call that has to choose
+ * between the live screen and the finished one. It must agree with `liveCallPredicate`, or
+ * a row the log files under History would open as a live call.
+ */
+export function isLiveCall(
+  call: { readonly status: CallStatus; readonly createdAt: Date },
+  now: Date,
+): boolean {
+  return (
+    (call.status === "ringing" || call.status === "in_progress") &&
+    call.createdAt.getTime() >= now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS
+  );
+}
+
+/**
  * How many calls are live right now, for the count beside Calls in the sidebar.
  *
  * A bare count, with none of the joins and rows `getLiveCalls` draws, because the

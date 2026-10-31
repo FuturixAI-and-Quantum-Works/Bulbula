@@ -266,8 +266,12 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
         </Stack>
       )}
 
-      {/* Quick views and the date range, then search and selects. Every control writes the address. */}
-      <Stack as="section" gap="md" aria-label="Filter calls">
+      {/*
+        Quick views and the date range, then search and selects. Every control writes the
+        address. A plain stack: the search and selects are the "Filter calls" region, and a
+        second landmark of the same name around them would be announced twice.
+      */}
+      <Stack gap="md">
         <Row gap="md" align="center" justify="between">
           <CallQuickViews params={params} liveCount={liveCount} />
           <CallDateRange hasFilters={filtered} />

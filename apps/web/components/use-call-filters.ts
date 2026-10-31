@@ -20,16 +20,8 @@ import { useCallback, useTransition } from "react";
  * new query resumes from a row that is no longer in it, which shows an empty page for
  * a filter that matches hundreds of calls.
  */
-export const FILTER_KEYS = [
-  "status",
-  "direction",
-  "agentId",
-  "range",
-  "from",
-  "to",
-  "search",
-] as const;
-export type FilterKey = (typeof FILTER_KEYS)[number];
+const FILTER_KEYS = ["status", "direction", "agentId", "range", "from", "to", "search"] as const;
+type FilterKey = (typeof FILTER_KEYS)[number];
 
 export function useCallFilters() {
   const router = useRouter();

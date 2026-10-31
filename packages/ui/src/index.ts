@@ -242,7 +242,7 @@ export { IconLink, type IconLinkProps } from "./IconLink";
 export { TriggerButton, type TriggerButtonProps } from "./TriggerButton";
 
 // Form controls
-export { Input, type InputProps, type InputSize } from "./Input";
+export { Input, type InputProps, type InputSize, type InputTone } from "./Input";
 // A password `Input` with a show/hide toggle. Separate from `Input` because the
 // visibility state and the toggle's name belong to this one field type.
 export { PasswordInput, type PasswordInputProps } from "./PasswordInput";

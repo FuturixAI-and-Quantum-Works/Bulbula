@@ -52,6 +52,8 @@ const text = cva(
         success: "text-success-foreground",
         warning: "text-warning-foreground",
         danger: "text-danger-foreground",
+        /** A figure that belongs to a call in progress, such as its running time: teal. */
+        live: "text-live-foreground",
         /**
          * Text on an accent-filled surface. Named for the fill it belongs on
          * rather than the generic "solid", because the correct ink differs per

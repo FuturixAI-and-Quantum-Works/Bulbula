@@ -1,5 +1,6 @@
 import { Button } from "./Button";
 import { Row } from "./Row";
+import { Text } from "./Text";
 import { cn } from "./cn";
 
 /**
@@ -20,6 +21,8 @@ import { cn } from "./cn";
 export type SegmentedOption<Value extends string> = {
   value: Value;
   label: string;
+  /** How many things the option would show, in small figures after the label. */
+  count?: number;
 };
 
 export type SegmentedControlProps<Value extends string> = {
@@ -63,6 +66,11 @@ export function SegmentedControl<Value extends string>({
             }}
           >
             {option.label}
+            {option.count === undefined ? null : (
+              <Text as="span" size="xs" tone="subtle" mono className="ms-2">
+                {option.count}
+              </Text>
+            )}
           </Button>
         );
       })}

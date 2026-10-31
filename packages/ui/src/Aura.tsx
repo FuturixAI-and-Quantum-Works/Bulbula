@@ -17,13 +17,21 @@ import { cn } from "./cn";
 
 export type AuraProps = {
   children?: React.ReactNode;
+  /** A hairline and rounded corners, for an aura that is a panel on the page rather than the page's own ground. */
+  framed?: boolean;
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
 
-export function Aura({ children, className }: AuraProps) {
+export function Aura({ children, framed = false, className }: AuraProps) {
   return (
-    <div className={cn("relative isolate overflow-hidden bg-aura-ground", className)}>
+    <div
+      className={cn(
+        "relative isolate overflow-hidden bg-aura-ground",
+        framed && "rounded-xl border border-border-default",
+        className,
+      )}
+    >
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -z-10 -inset-x-[15%] -top-[35%] h-[95%] bg-aura blur-aura opacity-(--aura-opacity)"

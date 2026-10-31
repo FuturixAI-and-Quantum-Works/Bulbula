@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight01Icon, Delete02Icon, PlayIcon, Search01Icon } from "@hugeicons/core-free-icons";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Aura,
   Badge,
@@ -43,6 +43,8 @@ import {
   TableRow,
   Text,
   Textarea,
+  Toaster,
+  toast,
 } from "@voxai/ui";
 
 /**
@@ -62,6 +64,44 @@ import {
 const FORM_WIDTH = "max-w-(--container-form)";
 /** A wrapping row of small examples. Tighter than `Row`'s default for swatches. */
 const SWATCH_ROW = "flex flex-wrap items-center gap-3";
+
+/**
+ * Keeps a toast on screen until it is dismissed, so a screenshot or a slow look at the
+ * design is not racing the dismiss timer.
+ */
+const STAY = { duration: Infinity };
+
+/** The wait before the demo loading toast gives way. */
+const DEMO_LOADING_MS = 3000;
+
+/**
+ * One of each tone, for the stack and for the static view. The loading toast has no timer
+ * of its own, so the button's copy of it is dismissed after a moment, and the static view's
+ * stays for a screenshot.
+ */
+function fireEveryTone(isHeld: boolean): void {
+  toast.message("Copied to your clipboard", STAY);
+  const loadingId = toast.loading("Placing the test call");
+  if (!isHeld) window.setTimeout(() => toast.dismiss(loadingId), DEMO_LOADING_MS);
+  toast.info("Calls are recorded in this workspace", {
+    description: "Turn recording off under Settings if you do not want it.",
+    ...STAY,
+  });
+  toast.warning("This number is not verified yet", {
+    description: "Calls from it may be labelled as spam until the carrier verifies it.",
+    ...STAY,
+  });
+  toast.error("Could not save the agent", {
+    description: "The voice provider rejected the key. Check it under Connections.",
+    action: { label: "Open connections", onClick: () => undefined },
+    ...STAY,
+  });
+  toast.success("Google Calendar connected", {
+    description: "Agents can now book into it.",
+    action: { label: "Choose a calendar", onClick: () => undefined },
+    ...STAY,
+  });
+}
 
 const CHART_DATA = Array.from({ length: 30 }, (_, index) => {
   // A deterministic wave, so the page renders the same on every load.
@@ -91,6 +131,20 @@ const TABLE_ROWS: readonly (readonly [string, number])[] = [
 export default function PrimitivesPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  // `?toasts=static` opens the gallery with one of each tone already showing and the stack
+  // held open, which is how the toast design gets screenshotted. It reads the address in an
+  // effect, not during render, so the server and the first client render agree.
+  const [isToastStatic, setIsToastStatic] = useState(false);
+  const hasFiredStaticToasts = useRef(false);
+  useEffect(() => {
+    setIsToastStatic(new URLSearchParams(window.location.search).get("toasts") === "static");
+  }, []);
+  useEffect(() => {
+    // The ref keeps React's strict-mode double effect from stacking the set twice.
+    if (!isToastStatic || hasFiredStaticToasts.current) return;
+    hasFiredStaticToasts.current = true;
+    fireEveryTone(true);
+  }, [isToastStatic]);
   return (
     <Box as="main" className="mx-auto max-w-(--container-page) px-4 py-12">
       <Stack gap="xxxl">
@@ -408,6 +462,116 @@ export default function PrimitivesPage() {
           >
             <Text size="sm">Sizes to its content, with the form measure as the floor.</Text>
           </Dialog>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
+          <Heading level={2}>Toast</Heading>
+          <Text size="sm" tone="muted" prose>
+            Bottom right on a laptop, full width above the bottom edge on a phone. Fire several to
+            see them stack, then hover the stack to fan it open. Errors and warnings stay twice as
+            long as confirmations. Add{" "}
+            <Text as="span" size="sm" mono>
+              ?toasts=static
+            </Text>{" "}
+            to the address to open this page with one of each tone held on screen.
+          </Text>
+          <Box className={SWATCH_ROW}>
+            <Button onClick={() => toast.success("Agent saved")}>Success</Button>
+            <Button onClick={() => toast.error("Could not save the agent")}>Error</Button>
+            <Button onClick={() => toast.warning("This number is not verified yet")}>
+              Warning
+            </Button>
+            <Button onClick={() => toast.info("Calls are recorded in this workspace")}>Info</Button>
+            <Button onClick={() => toast.message("Copied to your clipboard")}>Plain message</Button>
+            <Button
+              onClick={() => {
+                const id = toast.loading("Placing the test call");
+                window.setTimeout(() => toast.dismiss(id), DEMO_LOADING_MS);
+              }}
+            >
+              Loading
+            </Button>
+          </Box>
+          <Box className={SWATCH_ROW}>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                toast.success("Google Calendar connected", {
+                  description: "Agents can now book into it.",
+                })
+              }
+            >
+              With a description
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                toast.success("Link ready for maya@example.com", {
+                  description: "Works only for that address. Expires 7 November 2026.",
+                  action: { label: "Copy link", onClick: () => toast.message("Link copied") },
+                })
+              }
+            >
+              With an action
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                toast.error("The sign-in was not completed", {
+                  description:
+                    "The server did not sign you in: the redirect address is not registered for this client. Register it with the app, then connect again.",
+                  action: { label: "Try again", onClick: () => undefined },
+                })
+              }
+            >
+              Long text
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                toast.promise(
+                  new Promise((resolve) => window.setTimeout(resolve, DEMO_LOADING_MS)),
+                  {
+                    loading: "Saving the agent",
+                    success: "Agent saved",
+                    error: "Could not save the agent",
+                  },
+                )
+              }
+            >
+              Promise, resolves
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                toast.promise(
+                  new Promise((_resolve, reject) =>
+                    window.setTimeout(() => reject(new Error("rejected")), DEMO_LOADING_MS),
+                  ),
+                  {
+                    loading: "Saving the agent",
+                    success: "Agent saved",
+                    error: "Could not save the agent",
+                  },
+                )
+              }
+            >
+              Promise, fails
+            </Button>
+            <Button variant="ghost" onClick={() => fireEveryTone(false)}>
+              One of each
+            </Button>
+            <Button variant="ghost" onClick={() => toast.dismiss()}>
+              Dismiss all
+            </Button>
+          </Box>
+          {/*
+            The gallery is outside the dashboard shell, which is where the app mounts the
+            toaster, so it carries its own.
+          */}
+          <Toaster isExpanded={isToastStatic} maxVisible={isToastStatic ? 6 : 3} />
         </Stack>
 
         <Divider />

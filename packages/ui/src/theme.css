@@ -1197,6 +1197,9 @@
   /* A popover's width: wide enough for a paragraph of explanation, narrow enough to
    * stay beside the control it explains. */
   --spacing-popover: 20rem;
+  /* A toast's width on a laptop: room for a title, a line of detail and a button under
+   * it. On a phone Sonner stretches it to the viewport less the gutters instead. */
+  --spacing-toast: 24rem;
 
   /* The narrowest a column of a responsive grid may get before the grid drops a column.
    * `Grid` reads these through `minmax(min(100%, …), 1fr)`, so on a phone a column that is
@@ -1301,9 +1304,16 @@
   }
 
   /* A user who asks the OS for less motion gets none of ours. A global rule
-   * rather than a per-component check, so a missed component cannot opt out. */
+   * rather than a per-component check, so a missed component cannot opt out.
+   *
+   * The one exception is the toast's own box, which keeps an opacity fade. A toast
+   * that simply blinks into place is easy to miss, and a fade is not the movement
+   * this setting asks to remove. `Toast` turns its slide and scale off itself under
+   * the same query and leaves only the fade. The exception lives here because this
+   * rule is `!important` in an earlier layer than any utility, so a utility on the
+   * toast could never win against it. */
   @media (prefers-reduced-motion: reduce) {
-    *,
+    *:not([data-sonner-toast]),
     *::before,
     *::after {
       animation-duration: 0.01ms !important;

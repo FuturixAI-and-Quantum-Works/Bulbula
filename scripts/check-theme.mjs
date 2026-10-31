@@ -185,6 +185,16 @@ const EXPECTED_CLASSES = [
   // to one column with no error.
   "grid-cols-[repeat(auto-fit,minmax(min(100%,var(--spacing-column-xs)),1fr))]",
   "grid-cols-[repeat(auto-fit,minmax(min(100%,var(--spacing-column-lg)),1fr))]",
+  // The toast's width, and the three utilities that have to beat Sonner's own unlayered
+  // stylesheet: its transitions, its exit transition and the reduced-motion fade. Without
+  // the `!` they emit but lose, and the toast animates over 400ms on Sonner's curve.
+  "w-toast",
+  "transition-[transform,opacity,height,box-shadow]!",
+  "data-[removed=true]:duration-exit-normal!",
+  "motion-reduce:transition-[opacity]!",
+  // What holds a leaving toast still under reduced motion, front card and fanned-open stack.
+  "motion-reduce:data-[removed=true]:data-[front=true]:[--y:translateY(0)]!",
+  "motion-reduce:data-[removed=true]:data-[front=false]:data-[expanded=true]:[--y:translateY(calc(var(--lift)*var(--offset)))]!",
 ];
 
 /**

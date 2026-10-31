@@ -1,13 +1,13 @@
 import { cookies } from "next/headers";
-import { Callout, PageBody, PageHeader, Text } from "@voxai/ui";
+import { Callout } from "@voxai/ui";
 import { providerKinds } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
 import { canVerify, verificationUnavailableReason } from "@voxai/providers";
 import { ConnectionsList } from "./ConnectionsList";
-import { ConnectionsSummary } from "./ConnectionsSummary";
 import {
   comingSoonItems,
   otherKindsServedBy,
+  providerNote,
   runnableIn,
   type ConnectionItem,
   type SignInOption,
@@ -82,6 +82,8 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
         isTestable,
         untestableReason: isTestable ? null : verificationUnavailableReason(provider.id),
         agentCount: usage.agentCounts.get(usageKey(kind, provider.id)) ?? 0,
+        agentNames: usage.agentNames.get(usageKey(kind, provider.id)) ?? [],
+        note: providerNote(provider),
         knowledgeBaseCount: usage.knowledgeBaseCounts.get(usageKey(kind, provider.id)) ?? 0,
         alsoCovers: otherKindsServedBy(kind, provider.id),
         signIn: provider.signIn === "google" ? googleSignIn : null,
@@ -89,36 +91,27 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
     }),
   );
 
+  const banner =
+    calendarSignIn === null ? undefined : calendarSignIn.ok ? (
+      <Callout tone="success" title="Google Calendar connected">
+        {calendarSignIn.account === null
+          ? "Agents can now book into it."
+          : `Agents can now book into ${calendarSignIn.account}.`}{" "}
+        Choose the calendar and your opening hours in an agent&apos;s Tools and apps section, under
+        Appointment booking.
+      </Callout>
+    ) : (
+      <Callout tone="danger" title="Google Calendar not connected">
+        {calendarSignIn.message}
+      </Callout>
+    );
+
   return (
-    <PageBody>
-      <PageHeader
-        title="Connections"
-        description="The services your agents run on. Every call needs a language model, speech recognition, a voice and a phone carrier; the rest are optional. Connect each once and every agent can use it."
-      />
-
-      {calendarSignIn === null ? null : calendarSignIn.ok ? (
-        <Callout tone="success" title="Google Calendar connected">
-          {calendarSignIn.account === null
-            ? "Agents can now book into it."
-            : `Agents can now book into ${calendarSignIn.account}.`}{" "}
-          Choose the calendar and your opening hours in an agent&apos;s Tools and apps section,
-          under Appointment booking.
-        </Callout>
-      ) : (
-        <Callout tone="danger" title="Google Calendar not connected">
-          {calendarSignIn.message}
-        </Callout>
-      )}
-
-      <ConnectionsSummary items={items} />
-
-      <ConnectionsList items={items} comingSoon={comingSoonItems()} canEdit={canEdit} />
-
-      <Text size="xs" tone="subtle">
-        {canEdit
-          ? "Keys are encrypted with a master key held outside the database, and nobody can read one back, including you and us. A lost key is replaced rather than recovered. Connecting a provider makes it available to every agent in this workspace."
-          : "Only an owner or admin can connect or change a provider."}
-      </Text>
-    </PageBody>
+    <ConnectionsList
+      items={items}
+      comingSoon={comingSoonItems()}
+      canEdit={canEdit}
+      banner={banner}
+    />
   );
 }

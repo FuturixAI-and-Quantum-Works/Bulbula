@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { providerKinds, type ProviderKind } from "@voxai/core";
+import { providers, type ProviderKind } from "@voxai/core";
 import {
+  callNeeds,
   comingSoonItems,
   connectedFirst,
   connectionState,
   disconnectConsequence,
-  layerCoverage,
+  joinNames,
   matchesQuery,
+  missingLayerNotice,
   orderLayer,
   otherKindsServedBy,
+  providerNote,
   usageSummary,
 } from "./connections";
 
@@ -115,30 +118,130 @@ describe("usageSummary", () => {
   });
 });
 
-/** One connected provider per layer named, none elsewhere. */
-function connectedIn(...kinds: readonly ProviderKind[]) {
-  return providerKinds.map((kind) => ({ kind, isConnected: kinds.includes(kind) }));
+describe("usageSummary with agent names", () => {
+  const base = { kind: "llm", knowledgeBaseCount: 0, isConnected: true } as const;
+
+  it("names the agents on a connected provider, and folds a long list into a count", () => {
+    assert.equal(
+      usageSummary({ ...base, agentCount: 2, agentNames: ["Clinic", "Reminders"] })?.text,
+      "Used by Clinic and Reminders",
+    );
+    assert.equal(
+      usageSummary({ ...base, agentCount: 4, agentNames: ["A", "B", "C", "D"] })?.text,
+      "Used by A, B and 2 more",
+    );
+  });
+
+  it("keeps a count for a provider that is not connected, and when names do not match", () => {
+    assert.equal(
+      usageSummary({ ...base, isConnected: false, agentCount: 3, agentNames: ["A", "B", "C"] })
+        ?.text,
+      "Needed by 3 agents",
+    );
+    assert.equal(
+      usageSummary({ ...base, agentCount: 3, agentNames: ["A"] })?.text,
+      "Used by 3 agents",
+    );
+  });
+});
+
+describe("joinNames", () => {
+  it("reads as a list and folds past the limit", () => {
+    assert.equal(joinNames([]), "");
+    assert.equal(joinNames(["A"]), "A");
+    assert.equal(joinNames(["A", "B"]), "A and B");
+    assert.equal(joinNames(["A", "B", "C"]), "A, B and C");
+    assert.equal(joinNames(["A", "B", "C", "D", "E"]), "A, B and 3 more");
+  });
+});
+
+function needItem(kind: ProviderKind, name: string, isConnected: boolean, agentCount = 0) {
+  return { kind, name, isConnected, agentCount };
 }
 
-describe("layerCoverage", () => {
-  it("counts a workspace with no hosted knowledge store as complete", () => {
-    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "telephony"));
-    assert.equal(coverage.isComplete, true);
-    assert.equal(coverage.readyCount, 4);
-    assert.equal(coverage.requiredCount, 4);
+function voiceItem(name: string, isConnected: boolean, agentCount: number) {
+  return { kind: "tts" as const, name, isConnected, agentCount };
+}
+
+function registryProvider(kind: ProviderKind, id: string) {
+  const provider = providers[kind].find((candidate) => candidate.id === id);
+  assert.ok(provider !== undefined, `${kind}:${id} is in the registry`);
+  return provider;
+}
+
+describe("callNeeds", () => {
+  const item = needItem;
+
+  it("says every job is covered when each has a provider", () => {
+    const result = callNeeds([
+      item("llm", "Anthropic", true),
+      item("stt", "AssemblyAI", true),
+      item("tts", "Sarvam", true),
+      item("telephony", "Twilio", true),
+    ]);
+    assert.equal(result.isComplete, true);
+    assert.equal(result.lead, "All 4 jobs are covered.");
+    assert.equal(result.rest, "");
   });
 
-  it("still lists the knowledge layer, with its own count", () => {
-    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "telephony", "knowledge"));
-    const knowledge = coverage.layers.find((entry) => entry.layer.kind === "knowledge");
-    assert.equal(knowledge?.connectedCount, 1);
-    assert.equal(coverage.isComplete, true);
+  it("names a missing job and counts the agents it blocks", () => {
+    const result = callNeeds([
+      item("llm", "Anthropic", true),
+      item("stt", "AssemblyAI", true),
+      item("tts", "Sarvam", false, 3),
+      item("tts", "ElevenLabs", false, 1),
+      item("telephony", "Twilio", true),
+    ]);
+    assert.equal(result.lead, "3 of 4 jobs are covered.");
+    assert.equal(
+      result.rest,
+      "Text to speech still needs a provider, so 4 agents can't speak yet.",
+    );
+    assert.deepEqual(result.needs.find((need) => need.kind === "tts")?.blockedAgents, 4);
   });
 
-  it("is incomplete while a call layer is missing, whatever knowledge says", () => {
-    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "knowledge"));
-    assert.equal(coverage.isComplete, false);
-    assert.equal(coverage.readyCount, 3);
+  it("does not claim blocked agents when none name a provider", () => {
+    const result = callNeeds([item("tts", "Sarvam", false)]);
+    assert.ok(result.rest.includes("Text to speech still needs a provider."));
+  });
+});
+
+describe("missingLayerNotice", () => {
+  const item = voiceItem;
+
+  it("is null for a covered job and for a job a call does not need", () => {
+    assert.equal(missingLayerNotice("tts", [item("Sarvam", true, 2)]), null);
+    assert.equal(missingLayerNotice("search", []), null);
+  });
+
+  it("says how many agents are blocked and which providers they name, most first", () => {
+    assert.deepEqual(
+      missingLayerNotice("tts", [item("ElevenLabs", false, 1), item("Sarvam", false, 3)]),
+      {
+        title: "No voice is connected",
+        body: "4 agents can't speak until you connect one. Sarvam and ElevenLabs are the two they already name.",
+      },
+    );
+  });
+
+  it("falls back to a plain instruction when no agent names a provider", () => {
+    assert.equal(
+      missingLayerNotice("tts", [item("Sarvam", false, 0)])?.body,
+      "Connect one before an agent can speak.",
+    );
+  });
+});
+
+describe("providerNote", () => {
+  const find = registryProvider;
+
+  it("reads telephony capabilities from the registry flags", () => {
+    assert.equal(providerNote(find("telephony", "twilio")), "Call transfer, keypad tones");
+    assert.equal(providerNote(find("telephony", "exotel")), "Keypad tones, no call transfer");
+  });
+
+  it("says nothing for a provider with nothing to add", () => {
+    assert.equal(providerNote(find("stt", "deepgram")), null);
   });
 });
 

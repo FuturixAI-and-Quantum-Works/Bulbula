@@ -43,6 +43,10 @@ export type ConnectionItem = {
   readonly untestableReason: string | null;
   /** Agents whose live version names this provider for this layer. */
   readonly agentCount: number;
+  /** Those agents by name, one per count, for "Used by Clinic reception and 2 more". */
+  readonly agentNames: readonly string[];
+  /** What this provider can and cannot do, in a clause: "Call transfer, keypad tones". */
+  readonly note: string | null;
   /** Knowledge bases embedding with this provider's key. */
   readonly knowledgeBaseCount: number;
   /** What the same key also covers, when it is more than this layer. */
@@ -73,14 +77,18 @@ export type ComingSoonItem = {
  * comes after the two speech layers because it is the one that needs an account
  * outside the product. `short` is the noun a summary uses; `title` heads the group.
  *
- * `isRequired` is whether a call cannot be placed without the layer. Knowledge is the
- * one that is not: the built-in store needs no account, so a workspace with no hosted
- * store is complete, and the summary must not count it as missing.
+ * `isRequired` is whether a call cannot be placed without the layer, and decides whether
+ * its card sits in the main grid or under "Optional". Knowledge is not required: the
+ * built-in store needs no account, so a workspace with no hosted store is complete.
+ *
+ * `jobTitle` is the layer named for the job it does, which is how the page headings and
+ * the "what a call needs" tiles say it; `title` is the older name for the same layer.
  */
 export const LAYERS = [
   {
     kind: "llm",
     title: "Language model",
+    jobTitle: "Language model",
     short: "Model",
     description: "Decides what the agent says next.",
     isRequired: true,
@@ -88,6 +96,7 @@ export const LAYERS = [
   {
     kind: "stt",
     title: "Speech recognition",
+    jobTitle: "Speech to text",
     short: "Listening",
     description: "Turns what the caller says into text, as they say it.",
     isRequired: true,
@@ -95,6 +104,7 @@ export const LAYERS = [
   {
     kind: "tts",
     title: "Voice",
+    jobTitle: "Text to speech",
     short: "Voice",
     description: "Turns the agent's replies into audio.",
     isRequired: true,
@@ -102,6 +112,7 @@ export const LAYERS = [
   {
     kind: "telephony",
     title: "Phone carrier",
+    jobTitle: "Telephony",
     short: "Phone",
     description: "Places and receives the calls themselves.",
     isRequired: true,
@@ -109,20 +120,24 @@ export const LAYERS = [
   {
     kind: "knowledge",
     title: "Knowledge storage",
+    jobTitle: "Knowledge storage",
     short: "Knowledge",
-    description: "Stores documents agents look things up in.",
+    description: "Stores documents agents look things up in. Built-in storage needs no account.",
     isRequired: false,
   },
   {
     kind: "search",
     title: "Web search",
+    jobTitle: "Web search",
     short: "Search",
-    description: "Lets agents look things up on the web mid-call, when you turn it on.",
+    description:
+      "Lets agents look things up on the web mid-call, when you turn it on. One is enough.",
     isRequired: false,
   },
   {
     kind: "calendar",
     title: "Calendars",
+    jobTitle: "Calendars",
     short: "Calendar",
     description: "Lets agents check free times and book appointments during a call.",
     isRequired: false,
@@ -130,28 +145,186 @@ export const LAYERS = [
 ] as const satisfies readonly {
   kind: ProviderKind;
   title: string;
+  jobTitle: string;
   short: string;
   description: string;
   isRequired: boolean;
 }[];
 
 /**
- * How many connected providers each layer has, and whether the layers a call needs are
- * all covered. An optional layer shows its count but never holds `isComplete` back.
+ * The four jobs every call needs, with the words for when one has no provider yet.
+ *
+ * `connect` labels the button on the tile, `missing` heads the banner on the job's card,
+ * and `cannot` finishes "4 agents can't ___ until you connect one".
  */
-export function layerCoverage(items: readonly Pick<ConnectionItem, "kind" | "isConnected">[]) {
-  const layers = LAYERS.map((layer) => ({
-    layer,
-    connectedCount: items.filter((item) => item.kind === layer.kind && item.isConnected).length,
-  }));
-  const required = layers.filter((entry) => entry.layer.isRequired);
-  const readyCount = required.filter((entry) => entry.connectedCount > 0).length;
-  return {
-    layers,
-    readyCount,
-    requiredCount: required.length,
-    isComplete: readyCount === required.length,
-  };
+export const CALL_NEEDS = [
+  {
+    kind: "llm",
+    connect: "Connect a model",
+    missing: "No language model is connected",
+    cannot: "answer",
+  },
+  {
+    kind: "stt",
+    connect: "Connect a transcriber",
+    missing: "No speech recognition is connected",
+    cannot: "listen",
+  },
+  {
+    kind: "tts",
+    connect: "Connect a voice",
+    missing: "No voice is connected",
+    cannot: "speak",
+  },
+  {
+    kind: "telephony",
+    connect: "Connect a carrier",
+    missing: "No phone carrier is connected",
+    cannot: "take calls",
+  },
+] as const satisfies readonly {
+  kind: ProviderKind;
+  connect: string;
+  missing: string;
+  cannot: string;
+}[];
+
+/** "A", "A and B", "A, B and C", and past `max` names "A, B and 2 more". */
+export function joinNames(names: readonly string[], max = 3): string {
+  if (names.length <= max) {
+    const last = names.at(-1);
+    if (last === undefined) return "";
+    return names.length === 1 ? last : `${names.slice(0, -1).join(", ")} and ${last}`;
+  }
+  const shown = names.slice(0, max - 1);
+  return `${shown.join(", ")} and ${names.length - shown.length} more`;
+}
+
+/** One of the four jobs a call needs, as the page's tiles and summary read it. */
+export type CallNeed = {
+  readonly kind: ProviderKind;
+  readonly job: string;
+  readonly connect: string;
+  readonly isCovered: boolean;
+  /** Names of the connected providers doing this job. */
+  readonly connectedNames: readonly string[];
+  /** Live agents naming a provider for this job that is not connected, so they cannot run. */
+  readonly blockedAgents: number;
+};
+
+/**
+ * Whether each job a call needs has a provider, and what is stuck if not.
+ *
+ * `blockedAgents` sums the agents naming an unconnected provider for the job. An agent
+ * names one provider per job, so the sum counts each agent once.
+ */
+export function callNeeds(
+  items: readonly Pick<ConnectionItem, "kind" | "name" | "isConnected" | "agentCount">[],
+) {
+  const needs = CALL_NEEDS.map((need): CallNeed => {
+    const inLayer = items.filter((item) => item.kind === need.kind);
+    const connected = inLayer.filter((item) => item.isConnected);
+    return {
+      kind: need.kind,
+      job: layerFor(need.kind).jobTitle,
+      connect: need.connect,
+      isCovered: connected.length > 0,
+      connectedNames: connected.map((item) => item.name),
+      blockedAgents: inLayer
+        .filter((item) => !item.isConnected)
+        .reduce((sum, item) => sum + item.agentCount, 0),
+    };
+  });
+
+  const coveredCount = needs.filter((need) => need.isCovered).length;
+  const missing = needs.filter((need) => !need.isCovered);
+
+  const lead =
+    missing.length === 0
+      ? `All ${needs.length} jobs are covered.`
+      : `${coveredCount} of ${needs.length} jobs are covered.`;
+  const rest = missing
+    .map((need) => {
+      const cannot = CALL_NEEDS.find((candidate) => candidate.kind === need.kind)?.cannot;
+      const blocked =
+        need.blockedAgents > 0 && cannot !== undefined
+          ? `, so ${pluralize(need.blockedAgents, "agent")} can't ${cannot} yet`
+          : "";
+      return `${need.job} still needs a provider${blocked}.`;
+    })
+    .join(" ");
+
+  return { needs, coveredCount, lead, rest, isComplete: missing.length === 0 };
+}
+
+/**
+ * The warning on the card of a job that has no provider: what is blocked and which
+ * providers the agents already name. Null when the job is covered or is not one a call
+ * needs.
+ */
+export function missingLayerNotice(
+  kind: ProviderKind,
+  items: readonly Pick<ConnectionItem, "kind" | "name" | "isConnected" | "agentCount">[],
+): { readonly title: string; readonly body: string } | null {
+  const need = CALL_NEEDS.find((candidate) => candidate.kind === kind);
+  const inLayer = items.filter((item) => item.kind === kind);
+  if (need === undefined || inLayer.some((item) => item.isConnected)) return null;
+
+  const blocked = inLayer.reduce((sum, item) => sum + item.agentCount, 0);
+  const named = inLayer
+    .filter((item) => item.agentCount > 0)
+    .toSorted((a, b) => b.agentCount - a.agentCount)
+    .map((item) => item.name);
+
+  const sentences: string[] = [
+    blocked > 0
+      ? `${pluralize(blocked, "agent")} can't ${need.cannot} until you connect one.`
+      : `Connect one before an agent can ${need.cannot}.`,
+  ];
+  const [first, second] = named;
+  if (first !== undefined && second === undefined) {
+    sentences.push(
+      blocked === 1
+        ? `${first} is the one it already names.`
+        : `${first} is the one they already name.`,
+    );
+  } else if (first !== undefined && second !== undefined && named.length === 2) {
+    sentences.push(`${first} and ${second} are the two they already name.`);
+  } else if (first !== undefined && second !== undefined) {
+    sentences.push(`They already name ${first}, ${second} and ${named.length - 2} more.`);
+  }
+
+  return { title: need.missing, body: sentences.join(" ") };
+}
+
+/**
+ * What a provider can and cannot do, as a clause for its row. Read from the registry's
+ * own flags, so it cannot drift from what the engine does. Null when there is nothing
+ * worth saying beyond the name.
+ */
+export function providerNote(provider: Provider): string | null {
+  if (provider.kind === "telephony") {
+    if (provider.callTransfer && provider.dtmf) return "Call transfer, keypad tones";
+    if (provider.dtmf) return "Keypad tones, no call transfer";
+    if (provider.callTransfer) return "Call transfer, no keypad tones";
+    return "No call transfer or keypad tones";
+  }
+  if (provider.kind === "tts") {
+    const extras = [
+      provider.voiceCloning ? "voice cloning" : null,
+      provider.speedControl ? "speaking rate" : null,
+    ].filter((part): part is string => part !== null);
+    const sentences = [
+      provider.streaming ? "Streams audio as it is generated" : null,
+      extras.length === 0 ? null : joinNames(extras),
+    ].filter((part): part is string => part !== null);
+    if (sentences.length === 0) return null;
+    return sentences.map((s) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`).join(". ");
+  }
+  if (provider.kind === "llm" && provider.id === "custom") {
+    return "Ollama, vLLM, LM Studio or any proxy you run";
+  }
+  return null;
 }
 
 export function layerFor(kind: ProviderKind) {
@@ -282,7 +455,7 @@ export function matchesQuery(
   const needle = query.trim().toLowerCase();
   if (needle === "") return true;
   const layer = layerFor(item.kind);
-  const haystack = [item.name, item.id, layer.title, layer.short, item.kind]
+  const haystack = [item.name, item.id, layer.title, layer.jobTitle, layer.short, item.kind]
     .join(" ")
     .toLowerCase();
   return needle.split(/\s+/).every((word) => haystack.includes(word));
@@ -313,7 +486,10 @@ export function disconnectConsequence(
  * rather than a count, because those agents cannot take a call until it is connected.
  */
 export function usageSummary(
-  item: Pick<ConnectionItem, "kind" | "isConnected" | "agentCount" | "knowledgeBaseCount">,
+  item: Pick<ConnectionItem, "kind" | "isConnected" | "agentCount" | "knowledgeBaseCount"> & {
+    /** When given and matching the count, the agents are named instead of counted. */
+    readonly agentNames?: readonly string[];
+  },
 ): { readonly text: string; readonly isWarning: boolean } | null {
   // No agent names a knowledge store; bases live in it.
   if (item.kind === "knowledge") {
@@ -330,9 +506,12 @@ export function usageSummary(
 
   const parts: string[] = [];
   if (item.agentCount > 0) {
+    // Names say who is affected by a working provider. A missing one is a count: the
+    // warning is that agents cannot run, and a list of names would bury that.
+    const names = item.agentNames ?? [];
     parts.push(
       item.isConnected
-        ? `Used by ${pluralize(item.agentCount, "agent")}`
+        ? `Used by ${names.length === item.agentCount ? joinNames(names) : pluralize(item.agentCount, "agent")}`
         : `Needed by ${pluralize(item.agentCount, "agent")}`,
     );
   }

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
-import { Button, Dialog, Icon, Text, toast } from "@voxai/ui";
+import { Button, Dialog, Icon, IconButton, Text, toast } from "@voxai/ui";
 import { deleteSource } from "../app/(dashboard)/knowledge/actions";
 
 /**
@@ -37,26 +37,25 @@ export function DeleteSourceButton({
         toast.error(result.message);
         return;
       }
-      toast.success("Source removed.");
+      toast.success("Document removed.");
       setIsOpen(false);
     });
   }
 
   return (
     <>
-      <Button
-        variant="ghost"
+      <IconButton
         size="sm"
-        startIcon={<Icon icon={Delete02Icon} />}
+        variant="ghost"
+        label={`Remove ${origin}`}
+        icon={<Icon icon={Delete02Icon} size="md" />}
         onClick={() => setIsOpen(true)}
-      >
-        Remove
-      </Button>
+      />
 
       <Dialog
         open={isOpen}
         onOpenChange={setIsOpen}
-        title="Remove this source?"
+        title="Remove this document?"
         // Names the subject. The commonest way to remove the wrong one is to press the
         // button on the wrong row.
         description={origin}

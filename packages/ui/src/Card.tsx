@@ -43,6 +43,12 @@ const card = cva("bg-surface min-w-0 border border-border-default", {
       danger: "bg-danger-subtle border-danger-border",
       /** A panel of calls in progress: the surface stays, only the hairline turns teal. */
       live: "border-live-border",
+      /**
+       * A card on the ordinary surface with only its edge in the warning colour: the one
+       * card in a set that needs action, where the others are fine. `warning` tints the
+       * whole card, which is too loud for a card that holds a list of working rows.
+       */
+      attention: "border-warning-border",
     },
     /**
      * Hover feedback for a card that is itself a link or button. Only the border

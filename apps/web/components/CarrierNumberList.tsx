@@ -3,23 +3,18 @@
 import { useEffect, useState, useTransition } from "react";
 import { AlertCircleIcon, TelephoneIcon } from "@hugeicons/core-free-icons";
 import {
+  Badge,
   Button,
   Callout,
   Card,
   Checkbox,
+  Divider,
   EmptyState,
   Icon,
   Row,
   Stack,
-  Status,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
   Text,
-  type StatusTone,
+  type BadgeTone,
 } from "@voxai/ui";
 import { importNumbers, listCarrierNumbers } from "../app/(dashboard)/numbers/actions";
 import { formatPhoneNumber } from "../lib/format";
@@ -36,7 +31,7 @@ const ROUTE = {
   elsewhere: { tone: "warning", text: "Points elsewhere" },
   none: { tone: "neutral", text: "Not set up" },
   trunk: { tone: "warning", text: "On a SIP trunk" },
-} satisfies Record<ImportCandidate["route"], { tone: StatusTone; text: string }>;
+} satisfies Record<ImportCandidate["route"], { tone: BadgeTone; text: string }>;
 
 const UNAVAILABLE = {
   in_this_workspace: "Already added",
@@ -46,18 +41,16 @@ const UNAVAILABLE = {
 export type CarrierNumberListProps = {
   carrier: ImportableCarrier;
   agents: readonly { readonly id: string; readonly name: string }[];
-  onBack: (() => void) | undefined;
-  onClose: () => void;
   onDone: (results: readonly ImportOutcome[]) => void;
 };
 
-export function CarrierNumberList({
-  carrier,
-  agents,
-  onBack,
-  onClose,
-  onDone,
-}: CarrierNumberListProps) {
+/**
+ * The numbers on a carrier account that Bulbula can read, as a checklist to import from.
+ *
+ * Lives inline in the "Connect a carrier number" section, so it keeps its own loading,
+ * error and empty states rather than borrowing a dialog's.
+ */
+export function CarrierNumberList({ carrier, agents, onDone }: CarrierNumberListProps) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -76,73 +69,48 @@ export function CarrierNumberList({
     };
   }, [carrier.id, attempt]);
 
-  const backButton =
-    onBack === undefined ? null : (
-      <Button variant="ghost" onClick={onBack} disabled={isPending}>
-        Back
-      </Button>
-    );
-
   if (load.status === "loading") {
     return (
-      <Stack gap="lg">
-        <EmptyState
-          compact
-          variant="processing"
-          title={`Reading your ${carrier.name} numbers`}
-          description="This takes a few seconds."
-        />
-        <Row justify="end">{backButton}</Row>
-      </Stack>
+      <EmptyState
+        compact
+        variant="processing"
+        title={`Reading your ${carrier.name} numbers`}
+        description="This takes a few seconds."
+      />
     );
   }
 
   if (load.status === "error") {
     return (
-      <Stack gap="lg">
-        <EmptyState
-          compact
-          variant="error"
-          icon={<Icon icon={AlertCircleIcon} size="lg" />}
-          title={`Couldn't read your ${carrier.name} numbers`}
-          description={load.message}
-          action={
-            <Button variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
-              Retry
-            </Button>
-          }
-        />
-        <Row justify="end" gap="sm">
-          {backButton}
-          <Button variant="secondary" onClick={onClose}>
-            Close
+      <Callout
+        tone="danger"
+        live
+        icon={<Icon icon={AlertCircleIcon} />}
+        title={`Couldn't read your ${carrier.name} numbers`}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
+            Retry
           </Button>
-        </Row>
-      </Stack>
+        }
+      >
+        {load.message}
+      </Callout>
     );
   }
 
   if (load.numbers.length === 0) {
     return (
-      <Stack gap="lg">
-        <EmptyState
-          compact
-          icon={<Icon icon={TelephoneIcon} size="lg" />}
-          title={`No numbers on this ${carrier.name} account`}
-          description={`Buy one in the ${carrier.name} console, then come back and import it. Bulbula doesn't buy numbers.`}
-          action={
-            <Button variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
-              Check again
-            </Button>
-          }
-        />
-        <Row justify="end" gap="sm">
-          {backButton}
-          <Button variant="secondary" onClick={onClose}>
-            Close
+      <EmptyState
+        compact
+        icon={<Icon icon={TelephoneIcon} size="lg" />}
+        title={`No numbers on this ${carrier.name} account`}
+        description={`Buy one in the ${carrier.name} console, then come back and import it. Bulbula doesn't buy numbers.`}
+        action={
+          <Button variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
+            Check again
           </Button>
-        </Row>
-      </Stack>
+        }
+      />
     );
   }
 
@@ -173,81 +141,83 @@ export function CarrierNumberList({
         setFailure(result.message);
         return;
       }
+      setSelected(new Set());
       onDone(result.results);
     });
   }
 
   return (
     <Stack gap="lg">
-      <Card padding="none" className="overflow-hidden">
-        <Table caption={`Numbers on your ${carrier.name} account`} stickyHeader>
-          <TableHead>
-            <TableRow>
-              <TableHeaderCell>
-                <Checkbox
-                  size="sm"
-                  labelHidden
-                  label="Select all available numbers"
-                  disabled={selectable.length === 0}
-                  checked={allSelected}
-                  indeterminate={count > 0 && !allSelected}
-                  onChange={(event) =>
-                    setSelected(
-                      event.target.checked
-                        ? new Set(selectable.map((number) => number.providerNumberId))
-                        : new Set(),
-                    )
-                  }
-                />
-              </TableHeaderCell>
-              <TableHeaderCell>Number</TableHeaderCell>
-              <TableHeaderCell>Where calls go today</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {numbers.map((number) => {
-              const formatted = formatPhoneNumber(number.e164) ?? number.e164;
-              const isAvailable = number.availability === "available";
-              return (
-                <TableRow key={number.providerNumberId}>
-                  <TableCell>
-                    <Checkbox
-                      size="sm"
-                      labelHidden
-                      label={`Select ${formatted}`}
-                      disabled={!isAvailable}
-                      checked={selected.has(number.providerNumberId)}
-                      onChange={(event) => toggle(number.providerNumberId, event.target.checked)}
-                    />
-                  </TableCell>
-                  <TableCell nowrap>
-                    <Stack gap="none">
-                      <Text size="sm" mono tone={isAvailable ? "default" : "muted"}>
-                        {formatted}
-                      </Text>
-                      {number.label === null ? null : (
-                        <Text size="xs" tone="muted">
-                          {number.label}
-                        </Text>
-                      )}
-                    </Stack>
-                  </TableCell>
-                  <TableCell nowrap>
-                    {number.availability === "available" ? (
-                      <Status size="sm" tone={ROUTE[number.route].tone}>
-                        {ROUTE[number.route].text}
-                      </Status>
-                    ) : (
-                      <Text size="xs" tone="muted">
-                        {UNAVAILABLE[number.availability]}
+      <Stack gap="xs">
+        <Row justify="between" gap="md">
+          <Text size="sm" weight="medium">
+            Choose from your {carrier.name} account
+          </Text>
+          {selectable.length > 1 ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                setSelected(
+                  allSelected
+                    ? new Set()
+                    : new Set(selectable.map((number) => number.providerNumberId)),
+                )
+              }
+            >
+              {allSelected ? "Clear selection" : "Select all"}
+            </Button>
+          ) : null}
+        </Row>
+        <Text size="xs" tone="subtle">
+          Numbers already added, or in use in another workspace, can't be picked.
+        </Text>
+      </Stack>
+
+      <Card padding="md">
+        <Stack
+          as="ul"
+          gap="md"
+          className="list-none m-0 p-0"
+          aria-label={`Numbers on your ${carrier.name} account`}
+        >
+          {numbers.map((number, index) => {
+            const formatted = formatPhoneNumber(number.e164) ?? number.e164;
+            const isAvailable = number.availability === "available";
+            return (
+              <Stack as="li" key={number.providerNumberId} gap="md">
+                {index === 0 ? null : <Divider subtle />}
+                <Row gap="md" wrap={false}>
+                  <Checkbox
+                    size="sm"
+                    labelHidden
+                    label={`Select ${formatted}`}
+                    disabled={!isAvailable}
+                    checked={selected.has(number.providerNumberId)}
+                    onChange={(event) => toggle(number.providerNumberId, event.target.checked)}
+                  />
+                  <Stack gap="none" grow>
+                    <Text size="sm" mono tone={isAvailable ? "default" : "subtle"}>
+                      {formatted}
+                    </Text>
+                    {number.label === null ? null : (
+                      <Text size="xs" tone="subtle">
+                        {number.label}
                       </Text>
                     )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                  </Stack>
+                  {number.availability === "available" ? (
+                    <Badge tone={ROUTE[number.route].tone}>{ROUTE[number.route].text}</Badge>
+                  ) : (
+                    <Text size="xs" tone="subtle">
+                      {UNAVAILABLE[number.availability]}
+                    </Text>
+                  )}
+                </Row>
+              </Stack>
+            );
+          })}
+        </Stack>
       </Card>
 
       <AnsweredByField
@@ -264,16 +234,12 @@ export function CarrierNumberList({
       </Text>
 
       {failure === null ? null : (
-        <Callout tone="danger" title="Couldn't import">
+        <Callout tone="danger" title="Couldn't import" live>
           {failure}
         </Callout>
       )}
 
-      <Row justify="end" gap="sm">
-        {backButton}
-        <Button variant="secondary" onClick={onClose} disabled={isPending}>
-          Cancel
-        </Button>
+      <Row>
         <Button variant="primary" loading={isPending} disabled={count === 0} onClick={submit}>
           {count === 0
             ? "Import numbers"

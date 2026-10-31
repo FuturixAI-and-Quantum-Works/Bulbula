@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Dialog, DialogClose, Stack, Text, toast } from "@voxai/ui";
+import { Delete02Icon } from "@hugeicons/core-free-icons";
+import { Button, Dialog, DialogClose, Icon, IconButton, Stack, Text, toast } from "@voxai/ui";
 import { removeNumber } from "../app/(dashboard)/numbers/actions";
 
 export type RemoveNumberButtonProps = {
@@ -53,9 +54,13 @@ export function RemoveNumberButton({
 
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
-        Remove
-      </Button>
+      <IconButton
+        size="sm"
+        variant="ghost"
+        label={`Remove ${numberLabel} from Bulbula`}
+        icon={<Icon icon={Delete02Icon} size="md" />}
+        onClick={() => setOpen(true)}
+      />
       <Dialog
         open={open}
         onOpenChange={(next) => {

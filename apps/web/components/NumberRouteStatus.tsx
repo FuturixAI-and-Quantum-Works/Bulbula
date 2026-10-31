@@ -61,6 +61,18 @@ export function NumberRouteStatus({
         {headline.text}
       </Status>
 
+      {worst === undefined && route.kind === "engine" && row.voiceEnabled ? (
+        <Text size="xs" tone="subtle">
+          Calls reach Bulbula
+        </Text>
+      ) : null}
+
+      {worst === "no_agent" ? (
+        <Text size="xs" tone="subtle">
+          Choose an agent to answer it.
+        </Text>
+      ) : null}
+
       {route.kind === "elsewhere" ? (
         <Tooltip
           content={

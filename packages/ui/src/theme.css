@@ -1190,6 +1190,15 @@
    * stay beside the control it explains. */
   --spacing-popover: 20rem;
 
+  /* The narrowest a column of a responsive grid may get before the grid drops a column.
+   * `Grid` reads these through `minmax(min(100%, …), 1fr)`, so on a phone a column that is
+   * wider than the screen shrinks to the screen instead of widening the page. */
+  --spacing-column-xs: 9.75rem; /* 156px. A stat tile. */
+  --spacing-column-sm: 11.25rem; /* 180px. Two short fields side by side. */
+  --spacing-column-md: 14.375rem; /* 230px. A tile with a title, a line and a badge. */
+  --spacing-column-lg: 21.25rem; /* 340px. A list card or one half of a form. */
+  --spacing-column-xl: 28.75rem; /* 460px. A card holding a list of rows. */
+
   /* Reading measures. */
   --container-prose: 68ch; /* Long-form text, ~70 characters. */
   --container-form: 30rem; /* Centered form or dialog body. */

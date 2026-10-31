@@ -180,6 +180,11 @@ const EXPECTED_CLASSES = [
   "blur-aura",
   "bg-aura-ground",
   "opacity-(--aura-opacity)",
+  // The responsive grid's minimum column widths, read through `min(100%, var(...))`. A
+  // namespace slip emits the class with an invalid `minmax()`, and the grid collapses
+  // to one column with no error.
+  "grid-cols-[repeat(auto-fit,minmax(min(100%,var(--spacing-column-xs)),1fr))]",
+  "grid-cols-[repeat(auto-fit,minmax(min(100%,var(--spacing-column-lg)),1fr))]",
 ];
 
 /**
@@ -198,6 +203,7 @@ const EXPECTED_VARS = [
   "--meter-track",
   "--speaker-user",
   "--spacing-header",
+  "--spacing-column-lg",
   "--live",
   "--voice",
   "--surface-inverse",

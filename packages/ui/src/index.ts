@@ -10,6 +10,8 @@
 export { Box, type BoxProps } from "./Box";
 export { Stack, type StackProps, type StackGap, type StackAlign, type StackJustify } from "./Stack";
 export { Row, type RowProps, type RowGap, type RowAlign, type RowJustify } from "./Row";
+// A responsive grid of equal cells that drops a column as the space narrows.
+export { Grid, type GridProps, type GridColumns, type GridGap } from "./Grid";
 // The dashboard frame and the title block every page opens with. Both own
 // geometry only: what goes in the sidebar, the header, and the actions is the
 // app's business.
@@ -24,6 +26,8 @@ export { PageHeader, type PageHeaderProps } from "./PageHeader";
 export { Logo, type LogoProps, type LogoSize } from "./Logo";
 export { Aura, type AuraProps } from "./Aura";
 export { Avatar, type AvatarProps } from "./Avatar";
+// A glyph in a small round disc, at the head of a row or a card.
+export { IconCircle, type IconCircleProps, type IconCircleTone } from "./IconCircle";
 
 // Surfaces
 export { Card, type CardProps, type CardPadding, type CardVariant, type CardTone } from "./Card";

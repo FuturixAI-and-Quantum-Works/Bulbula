@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { findProvider } from "@voxai/core";
 import type { Voice } from "@voxai/providers";
 import { toast } from "@voxai/ui";
 import { listProviderVoices } from "../../app/(dashboard)/agents/voice-actions";
+import { withProviderName } from "../../lib/provider-message";
 import type { VoiceListResult } from "../../lib/voice-catalog";
 
 /**
@@ -48,7 +50,15 @@ export function useVoiceCatalog(provider: string | null): VoiceCatalog {
 
     listProviderVoices(provider)
       .then((result) => {
-        if (!cancelled) setList(result);
+        if (cancelled) return;
+        // The adapter's message opens with the registry id ("elevenlabs rejected the
+        // credentials"), so the error reads with the name a person knows it by.
+        const name = findProvider("tts", provider)?.name ?? provider;
+        setList(
+          result.status === "error"
+            ? { ...result, message: withProviderName(result.message, provider, name) }
+            : result,
+        );
       })
       .catch(() => {
         if (!cancelled) {

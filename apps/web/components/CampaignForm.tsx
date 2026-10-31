@@ -64,8 +64,7 @@ import { CallingWindowNotice } from "./CallingWindowNotice";
  *
  * The calling window is deliberately *not* among the choices —
  * it belongs to the agent because it is a legal constraint rather than a per-batch
- * preference, so this form discloses it rather than offering it. See
- * `CallingWindowNotice`.
+ * preference, so this form only warns when it is unsafe. See `CallingWindowNotice`.
  *
  * ## Two columns, one sentence
  *
@@ -235,22 +234,6 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
   const agent = agents.find((candidate) => candidate.id === agentId);
   const preset =
     RETRY_PRESETS.find((candidate) => candidate.value === retryPreset) ?? RETRY_PRESETS[1];
-
-  /**
-   * Whether any uploaded contact carried a timezone.
-   *
-   * Drives the window notice's warning about a single-zone fallback. Read from the
-   * parsed variables rather than from the column list, because a column that exists
-   * but is empty on every row is the same situation as no column at all.
-   */
-  const contactsCarryTimezone = useMemo(() => {
-    if (parsed === null) return undefined;
-    return parsed.contacts.some((contact) =>
-      ["timezone", "timeZone", "tz", "time_zone"].some(
-        (key) => (contact.variables[key] ?? "").trim() !== "",
-      ),
-    );
-  }, [parsed]);
 
   const numberOptions: readonly MultiSelectOption[] = useMemo(
     () =>
@@ -473,16 +456,8 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
               </TextLink>
             </Row>
 
-            {/*
-              The window, as soon as an agent is chosen and before the upload. Disclosure
-              rather than a control: the hours belong to the agent.
-            */}
             {agent === undefined ? null : (
-              <CallingWindowNotice
-                guardrails={agent.guardrails}
-                agentName={agent.name}
-                contactsCarryTimezone={contactsCarryTimezone}
-              />
+              <CallingWindowNotice guardrails={agent.guardrails} agentName={agent.name} />
             )}
           </FormSection>
 

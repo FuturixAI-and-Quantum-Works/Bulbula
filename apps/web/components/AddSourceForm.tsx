@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AlertCircleIcon, Link01Icon } from "@hugeicons/core-free-icons";
+import { Link01Icon } from "@hugeicons/core-free-icons";
 import {
   Button,
   Callout,
@@ -28,7 +28,7 @@ import {
  * The file side explains rather than uploads: a file source needs its bytes in object
  * storage, which only the worker's environment configures, so a row written here would
  * fail later with no stored file to read. It says what is missing instead of disabling
- * the control silently, and states the PDF refusal before a file is chosen.
+ * the control silently.
  */
 
 export type AddSourceFormProps = {
@@ -75,7 +75,7 @@ export function AddSourceForm({ knowledgeBaseId }: AddSourceFormProps) {
           </Text>
           {fileName !== undefined && looksUnsupported(fileName) ? (
             <Text size="sm" tone="danger">
-              {fileName} is one of those formats. Convert it first.
+              {UNSUPPORTED_SOURCE_NOTE}
             </Text>
           ) : null}
         </Stack>
@@ -115,14 +115,6 @@ export function AddSourceForm({ knowledgeBaseId }: AddSourceFormProps) {
           )}
         </Stack>
       </Grid>
-
-      <Callout
-        tone="info"
-        title="PDF and Office files aren't supported"
-        icon={<Icon icon={AlertCircleIcon} />}
-      >
-        {UNSUPPORTED_SOURCE_NOTE}
-      </Callout>
     </Stack>
   );
 }

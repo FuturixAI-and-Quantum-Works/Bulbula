@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { HashtagIcon, LockIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { LockIcon, Search01Icon } from "@hugeicons/core-free-icons";
 import {
   Badge,
   Button,
-  Callout,
   Card,
   Disclosure,
   Divider,
@@ -20,7 +18,6 @@ import {
   Row,
   Stack,
   Text,
-  TextLink,
 } from "@voxai/ui";
 import { ConnectionJobCard } from "./ConnectionJobCard";
 import { ConnectionNeeds } from "./ConnectionNeeds";
@@ -178,19 +175,6 @@ export function ConnectionsList({ items, comingSoon, canEdit, banner }: Connecti
             {optionalGroups.map(card)}
           </Grid>
         </Stack>
-      ) : null}
-
-      {!isSearching || "embeddings knowledge vectors".includes(query.trim().toLowerCase()) ? (
-        <Callout
-          title="Embeddings have no connection of their own"
-          icon={<Icon icon={HashtagIcon} />}
-        >
-          Each knowledge base points at an OpenAI-compatible endpoint, a model and a provider&apos;s
-          key in its own settings. A base using a key is counted on that provider&apos;s row.{" "}
-          <TextLink as={Link} href="/knowledge" variant="inline" tone="accent">
-            Open the knowledge base
-          </TextLink>
-        </Callout>
       ) : null}
 
       {matchingComingSoon.length > 0 ? (

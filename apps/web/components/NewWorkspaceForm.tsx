@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { InformationCircleIcon, CancelCircleIcon } from "@hugeicons/core-free-icons";
+import { CancelCircleIcon } from "@hugeicons/core-free-icons";
 import {
   Button,
   ButtonLink,
@@ -189,11 +189,9 @@ export function NewWorkspaceForm({
                 }
               />
               {copiesAgentsWithoutKnowledge ? (
-                <Callout
-                  tone="info"
-                  icon={<Icon icon={InformationCircleIcon} size="sm" />}
-                  title="Copied agents will not search any knowledge base until you add one to them."
-                />
+                <HelpText>
+                  Copied agents will not search any knowledge base until you add one to them.
+                </HelpText>
               ) : null}
             </Fieldset>
           ) : (

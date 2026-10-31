@@ -48,9 +48,9 @@ export function McpConnectFields({ connect, redirectUri }: McpConnectFieldsProps
         </Callout>
       )}
       {entry?.note === undefined ? null : (
-        <Callout tone="info" title="Before you connect">
+        <Text size="sm" tone="muted">
           {entry.note}
-        </Callout>
+        </Text>
       )}
 
       {guideText === undefined ? null : (

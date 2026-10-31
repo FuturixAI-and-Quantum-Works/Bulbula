@@ -1,17 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  FilterHorizontalIcon,
-  InformationCircleIcon,
-  PlusSignIcon,
-  UserGroupIcon,
-} from "@hugeicons/core-free-icons";
+import { FilterHorizontalIcon, PlusSignIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
 import { and, desc, eq, ilike } from "drizzle-orm";
 import { getDb, schema } from "@voxai/db";
 import {
-  Box,
   ButtonLink,
-  Callout,
   Card,
   EmptyState,
   Icon,
@@ -181,17 +174,6 @@ export default async function AudiencesPage({ searchParams }: PageProps<"/audien
               </TableBody>
             </Table>
           )}
-
-          <Box>
-            <Callout
-              tone="info"
-              title="A campaign copies its list when you create it"
-              icon={<Icon icon={InformationCircleIcon} />}
-            >
-              Editing or deleting a list later never changes who a running campaign calls. Choose
-              &ldquo;Use a saved list&rdquo; under Contacts when you create a campaign.
-            </Callout>
-          </Box>
         </>
       )}
     </PageBody>

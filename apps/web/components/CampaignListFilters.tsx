@@ -3,7 +3,17 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useTransition } from "react";
 import { Search01Icon } from "@hugeicons/core-free-icons";
-import { Box, Button, Icon, Input, Label, Row, SegmentedControl, Select } from "@voxai/ui";
+import {
+  Box,
+  Button,
+  Form,
+  Icon,
+  Input,
+  Label,
+  Row,
+  SegmentedControl,
+  Select,
+} from "@voxai/ui";
 import { campaignStatuses, type CampaignStatus } from "@voxai/core";
 import { campaignStatusPresentation } from "../lib/campaign-status";
 import { campaignSortLabels, campaignSorts } from "../lib/campaign-query";
@@ -76,17 +86,23 @@ export function CampaignListFilters({ counts, hasFilters }: CampaignListFiltersP
   ] satisfies readonly { value: StatusTab; label: string }[];
 
   return (
-    // A form, so Enter submits the search and the page still works without JavaScript.
-    <form
-      method="get"
-      action="/campaigns"
+    // A form, so Enter submits the search.
+    <Form
       role="search"
       aria-label="Filter campaigns"
       aria-busy={isPending || undefined}
       className={isPending ? "opacity-70 transition-opacity duration-fast" : ""}
+      onSubmit={(event) => {
+        apply("q", (new FormData(event.currentTarget).get("q")?.toString() ?? "").trim());
+      }}
     >
+      {/*
+        Search, tabs and sort share a line at desktop width. The search and the sort are
+        sized to leave room for the seven tabs; narrower, the row wraps and the sort goes
+        right on its own line.
+      */}
       <Row gap="md" align="center" wrap>
-        <Box className="grow basis-56 max-w-72">
+        <Box className="grow basis-48 max-w-72">
           <Input
             name="q"
             type="search"
@@ -116,7 +132,7 @@ export function CampaignListFilters({ counts, hasFilters }: CampaignListFiltersP
           <Select
             id="campaign-sort"
             name="sort"
-            wrapperClassName="w-40"
+            wrapperClassName="w-36"
             value={searchParams.get("sort") ?? "newest"}
             onChange={(event) =>
               apply("sort", event.currentTarget.value === "newest" ? "" : event.currentTarget.value)
@@ -140,6 +156,6 @@ export function CampaignListFilters({ counts, hasFilters }: CampaignListFiltersP
           </Button>
         ) : null}
       </Row>
-    </form>
+    </Form>
   );
 }

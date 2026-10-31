@@ -3,14 +3,14 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import { Search01Icon } from "@hugeicons/core-free-icons";
-import { Box, Button, Icon, Input, Row } from "@voxai/ui";
+import { Box, Button, Form, Icon, Input, Row } from "@voxai/ui";
 
 /**
  * A search box above a list that the server filters.
  *
  * The address bar is the state, as it is for the campaign list: the value goes to `?q=`
  * and the server page re-queries, so a search can be shared and the back button steps
- * through it. A form, so Enter submits and the page still searches without JavaScript.
+ * through it. A form, so Enter submits.
  */
 
 export type ListSearchProps = {
@@ -40,13 +40,14 @@ export function ListSearch({ label, placeholder, hasFilters, clearLabel }: ListS
   }
 
   return (
-    <form
-      method="get"
-      action={pathname}
+    <Form
       role="search"
       aria-label={label}
       aria-busy={isPending || undefined}
       className={isPending ? "opacity-70 transition-opacity duration-fast" : ""}
+      onSubmit={(event) => {
+        search(new FormData(event.currentTarget).get("q")?.toString() ?? "");
+      }}
     >
       <Row gap="md" align="center" wrap>
         <Box className="grow basis-56 max-w-80">
@@ -70,6 +71,6 @@ export function ListSearch({ label, placeholder, hasFilters, clearLabel }: ListS
           </Button>
         ) : null}
       </Row>
-    </form>
+    </Form>
   );
 }

@@ -18,13 +18,13 @@ export type OutcomeGroup = {
 };
 
 export const OUTCOME_GROUPS: readonly OutcomeGroup[] = [
-  { label: "Completed", tone: "success", statuses: ["completed"] },
-  { label: "No answer", tone: "warning", statuses: ["no_answer"] },
-  { label: "Busy", tone: "neutral", statuses: ["busy"] },
-  { label: "Failed", tone: "danger", statuses: ["failed"] },
+  { label: "Completed", tone: "series4", statuses: ["completed"] },
+  { label: "No answer", tone: "series2", statuses: ["no_answer"] },
+  { label: "Busy", tone: "accent", statuses: ["busy"] },
+  { label: "Failed", tone: "series3", statuses: ["failed"] },
   {
     label: "Other",
-    tone: "subtle",
+    tone: "series5",
     statuses: [
       "rejected",
       "disconnected",
@@ -38,6 +38,16 @@ export const OUTCOME_GROUPS: readonly OutcomeGroup[] = [
   },
 ];
 
+/** A group's total across a range, for the legend beside the chart. */
+export function groupTotals(days: readonly Readonly<Record<CallStatus, number>>[]): number[] {
+  return OUTCOME_GROUPS.map((group) =>
+    days.reduce(
+      (sum, counts) => sum + group.statuses.reduce((inner, status) => inner + counts[status], 0),
+      0,
+    ),
+  );
+}
+
 /** The group's total for one day. */
 export function groupValues(counts: Readonly<Record<CallStatus, number>>): number[] {
   return OUTCOME_GROUPS.map((group) =>
@@ -48,5 +58,5 @@ export function groupValues(counts: Readonly<Record<CallStatus, number>>): numbe
 /** The colour a status carries in the outcome breakdown: its group's. */
 export function statusTone(status: CallStatus): ChartTone {
   const group = OUTCOME_GROUPS.find((candidate) => candidate.statuses.includes(status));
-  return group?.tone ?? "subtle";
+  return group?.tone ?? "series5";
 }

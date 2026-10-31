@@ -9,8 +9,10 @@ import {
   WINDOW_HOURS,
   buildAttentionItems,
   buildSetupSteps,
+  effectiveCallStatus,
   findNumberProblems,
   groupFailures,
+  liveCallCutoff,
   summariseHourlyCalls,
   type AttentionItem,
   type FailedCallRow,
@@ -36,15 +38,6 @@ import {
  * Every function takes `workspaceId` first and puts it in the SQL, for the reason the
  * header of `queries/calls.ts` gives.
  */
-
-/**
- * How old an unfinished call may be and still count as live.
- *
- * A call row can be stranded in `in_progress` if the engine dies mid-call. Without a
- * ceiling it would sit on the Overview as a live call for ever, with a timer counting
- * up past a day. Six hours is far beyond any call the engine allows.
- */
-export const LIVE_CALL_MAX_AGE_HOURS = 6;
 
 /** How many live calls are drawn before the panel says "and N more". */
 export const LIVE_CALLS_SHOWN = 8;
@@ -82,7 +75,7 @@ function liveCallsWhere(workspaceId: string, now: Date) {
   return and(
     eq(schema.call.workspaceId, workspaceId),
     inArray(schema.call.status, ["ringing", "in_progress"]),
-    gte(schema.call.createdAt, new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * HOUR_MS)),
+    gte(schema.call.createdAt, liveCallCutoff(now)),
   );
 }
 
@@ -141,6 +134,72 @@ export async function getLiveCalls(workspaceId: string, now = new Date()): Promi
   }
 
   return { calls, total: rows[0]?.total ?? 0 };
+}
+
+// ----------------------------------------------------------------------- recent
+
+/** How many recent calls the home page lists before pointing at the full history. */
+export const RECENT_CALLS_SHOWN = 6;
+
+export type RecentCall = {
+  readonly id: string;
+  /** As shown: a call stranded past the live ceiling is reported as ended, not live. */
+  readonly status: CallStatus;
+  readonly direction: CallDirection;
+  readonly agentId: string;
+  readonly agentName: string;
+  readonly fromNumber: string | null;
+  readonly toNumber: string | null;
+  readonly durationSec: number;
+  /** The analysis's one-line summary, once the call has been analysed. */
+  readonly summary: string | null;
+  readonly createdAt: Date;
+};
+
+/**
+ * The newest calls that are over or still going, for the "Recent calls" list.
+ *
+ * Calls that have not been attempted (scheduled, queued, canceled) are left out for the
+ * reason `NOT_ATTEMPTED_STATUSES` gives: they are not something that happened yet. Live
+ * calls stay in, since a call that has just started belongs at the top of "recent", and
+ * the live panel above is where it is watched. A row stranded in `ringing` or
+ * `in_progress` is listed with an ended status instead, by the rule that decides what
+ * the live panel shows. A bare `LIMIT` on the workspace's `created_at` index, so it
+ * costs the same however long the history is.
+ */
+export async function getRecentCalls(
+  workspaceId: string,
+  now = new Date(),
+  limit = RECENT_CALLS_SHOWN,
+): Promise<readonly RecentCall[]> {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: schema.call.id,
+      status: schema.call.status,
+      direction: schema.call.direction,
+      agentId: schema.call.agentId,
+      agentName: schema.agent.name,
+      fromNumber: schema.call.fromNumber,
+      toNumber: schema.call.toNumber,
+      durationSec: schema.call.durationSec,
+      summary: schema.call.summary,
+      createdAt: schema.call.createdAt,
+    })
+    .from(schema.call)
+    .innerJoin(schema.agent, eq(schema.agent.id, schema.call.agentId))
+    .where(
+      and(
+        eq(schema.call.workspaceId, workspaceId),
+        notInArray(schema.call.status, [...NOT_ATTEMPTED_STATUSES]),
+      ),
+    )
+    .orderBy(desc(schema.call.createdAt), desc(schema.call.id))
+    .limit(limit);
+  return rows.map((row) => ({
+    ...row,
+    status: effectiveCallStatus(row.status, row.createdAt, now),
+  }));
 }
 
 // ------------------------------------------------------------------------ stats

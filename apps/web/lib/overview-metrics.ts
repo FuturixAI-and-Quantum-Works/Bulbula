@@ -48,6 +48,39 @@ export const ANSWERED_STATUS = "completed" as const satisfies CallStatus;
 /** Statuses that count as a call going wrong, for the failures list. */
 export const FAILED_STATUSES = ["failed", "disconnected"] as const satisfies readonly CallStatus[];
 
+/**
+ * How old an unfinished call may be and still count as live.
+ *
+ * A call row can be stranded in `ringing` or `in_progress` if the engine dies mid-call.
+ * Without a ceiling it would sit on the Overview as a live call for ever, with a timer
+ * counting up past a day. Six hours is far beyond any call the engine allows.
+ */
+export const LIVE_CALL_MAX_AGE_HOURS = 6;
+
+/**
+ * The oldest `created_at` a call can have and still be live at `now`. The live panel,
+ * the sidebar's count and `effectiveCallStatus` all read this, so they cannot disagree
+ * about whether a call is happening.
+ */
+export function liveCallCutoff(now: Date): Date {
+  return new Date(now.getTime() - LIVE_CALL_MAX_AGE_HOURS * 60 * 60 * 1000);
+}
+
+/**
+ * The status to show for a call: its own, except that a call stranded in `ringing` or
+ * `in_progress` past the live ceiling is shown as ended.
+ *
+ * Its row never got an ending, so none of the finished statuses is known. A call that
+ * had connected is shown as `disconnected` ("Dropped"), since its conversation stopped
+ * without a recorded end; one that never connected rang out, so `no_answer`. Showing
+ * either as "Live" would put a teal dot on a call from months ago.
+ */
+export function effectiveCallStatus(status: CallStatus, createdAt: Date, now: Date): CallStatus {
+  if (status !== "ringing" && status !== "in_progress") return status;
+  if (createdAt.getTime() >= liveCallCutoff(now).getTime()) return status;
+  return status === "in_progress" ? "disconnected" : "no_answer";
+}
+
 // ------------------------------------------------------------------------ stats
 
 /** The window the headline figures cover. */
@@ -86,6 +119,8 @@ export type OverviewStats = {
   readonly calls: StatMetric;
   readonly answerRate: StatMetric;
   readonly averageDurationSec: StatMetric;
+  /** Seconds of conversation across answered calls, the sum behind the average. */
+  readonly talkTimeSec: StatMetric;
   readonly p50LatencyMs: StatMetric;
 };
 
@@ -140,11 +175,15 @@ export function summariseHourlyCalls(
   const callSeries: number[] = [];
   const rateSeries: number[] = [];
   const durationSeries: number[] = [];
+  const talkTimeSeries: number[] = [];
   const latencySeries: number[] = [];
 
   for (let hoursAgo = WINDOW_HOURS - 1; hoursAgo >= 0; hoursAgo -= 1) {
     const bucket = byHour.get(hoursAgo);
     callSeries.push(bucket?.calls ?? 0);
+    // Zero-filled like the call count: talk time is a sum, and an hour with nobody on
+    // the phone is a true zero rather than a missing reading.
+    talkTimeSeries.push(bucket?.answeredDurationSec ?? 0);
     if (bucket === undefined) continue;
     const rate = rateOf({ settled: bucket.settled, answered: bucket.answered });
     if (rate !== null) rateSeries.push(rate);
@@ -169,6 +208,13 @@ export function summariseHourlyCalls(
       value: averageDurationOf(current),
       previous: averageDurationOf(previous),
       series: durationSeries,
+    },
+    talkTimeSec: {
+      // Null with no answered call, so the tile shows a dash beside its "no answered
+      // calls yet" line rather than a "0 min" that reads as a measurement.
+      value: current.answered === 0 ? null : current.durationSec,
+      previous: previous.answered === 0 ? null : previous.durationSec,
+      series: talkTimeSeries,
     },
     p50LatencyMs: {
       value: latency.current,

@@ -5,9 +5,11 @@ import {
   buildAttentionItems,
   buildSetupSteps,
   computeDelta,
+  effectiveCallStatus,
   findNumberProblems,
   groupFailures,
   isSetupComplete,
+  liveCallCutoff,
   summariseHourlyCalls,
   type FailedCallRow,
   type HourBucket,
@@ -84,6 +86,34 @@ describe("summariseHourlyCalls", () => {
     assert.deepEqual(stats.averageDurationSec.series, [60, 30]);
   });
 
+  it("totals talk time over answered calls and zero-fills its trend", () => {
+    const stats = summariseHourlyCalls(
+      [
+        bucket(0, { calls: 2, settled: 2, answered: 2, answeredDurationSec: 400 }),
+        bucket(3, { calls: 1, settled: 1, answered: 1, answeredDurationSec: 200 }),
+        bucket(30, { calls: 1, settled: 1, answered: 1, answeredDurationSec: 90 }),
+      ],
+      { current: null, previous: null },
+    );
+
+    assert.equal(stats.talkTimeSec.value, 600);
+    assert.equal(stats.talkTimeSec.previous, 90);
+    assert.equal(stats.talkTimeSec.series.length, 24);
+    assert.equal(stats.talkTimeSec.series[23], 400);
+    assert.equal(stats.talkTimeSec.series[20], 200);
+    assert.equal(stats.talkTimeSec.series[10], 0);
+  });
+
+  it("has no talk time to show when no call was answered", () => {
+    const stats = summariseHourlyCalls([bucket(2, { calls: 3, settled: 3, answered: 0 })], {
+      current: null,
+      previous: null,
+    });
+
+    assert.equal(stats.talkTimeSec.value, null);
+    assert.equal(stats.talkTimeSec.previous, null);
+  });
+
   it("ignores buckets outside the 48-hour range", () => {
     const stats = summariseHourlyCalls([bucket(-1, { calls: 5 }), bucket(48, { calls: 5 })], {
       current: null,
@@ -91,6 +121,40 @@ describe("summariseHourlyCalls", () => {
     });
     assert.equal(stats.calls.value, 0);
     assert.equal(stats.calls.previous, 0);
+  });
+});
+
+describe("effectiveCallStatus", () => {
+  const now = new Date("2026-10-14T12:00:00.000Z");
+  const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 60 * 60 * 1000);
+
+  it("keeps a recent unfinished call live", () => {
+    assert.equal(effectiveCallStatus("in_progress", hoursAgo(0.5), now), "in_progress");
+    assert.equal(effectiveCallStatus("ringing", hoursAgo(0.1), now), "ringing");
+  });
+
+  it("agrees with the live filter at its boundary", () => {
+    const cutoff = liveCallCutoff(now);
+    assert.equal(effectiveCallStatus("in_progress", cutoff, now), "in_progress");
+    assert.notEqual(
+      effectiveCallStatus("in_progress", new Date(cutoff.getTime() - 1), now),
+      "in_progress",
+    );
+  });
+
+  it("shows a call stranded in progress for months as dropped, never live", () => {
+    const status = effectiveCallStatus("in_progress", new Date("2026-08-14T12:00:00Z"), now);
+    assert.equal(status, "disconnected");
+  });
+
+  it("shows a call stranded ringing as unanswered", () => {
+    assert.equal(effectiveCallStatus("ringing", hoursAgo(7), now), "no_answer");
+  });
+
+  it("leaves every finished or not-yet-started status alone, however old", () => {
+    for (const status of ["completed", "failed", "busy", "queued", "initiated"] as const) {
+      assert.equal(effectiveCallStatus(status, hoursAgo(24 * 60), now), status);
+    }
   });
 });
 

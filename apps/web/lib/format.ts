@@ -140,6 +140,14 @@ export function formatLatency(milliseconds: number): string {
   return `${(safe / 1000).toFixed(1)}s`;
 }
 
+/** `formatLatency` as its digits and its unit, for a figure that sets the unit small. */
+export function splitLatency(milliseconds: number): { value: string; unit: "ms" | "s" } {
+  const text = formatLatency(milliseconds);
+  return text.endsWith("ms")
+    ? { value: text.slice(0, -2), unit: "ms" }
+    : { value: text.slice(0, -1), unit: "s" };
+}
+
 /**
  * A phone number, spaced for reading rather than for dialling.
  *

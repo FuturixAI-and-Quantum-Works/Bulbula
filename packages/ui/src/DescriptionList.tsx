@@ -37,8 +37,9 @@ export type DescriptionListProps = {
    * strip of facts under a heading. `stacked` is a single column, for a narrow panel.
    * `columns` is a two-column grid of term/value pairs, for a detail page.
    * `rows` is one pair per line with the terms in a column down the left, for a record
-   * the reader checks field by field, like an invitation. On a phone each term sits
-   * above its value.
+   * the reader checks field by field, like an invitation, or a short explanation where
+   * the terms are the headings of what follows ("What happened", "What to try"). On a
+   * phone each term sits above its value.
    */
   layout?: "inline" | "stacked" | "columns" | "rows";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */

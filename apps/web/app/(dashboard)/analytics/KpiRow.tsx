@@ -6,7 +6,7 @@ import {
   type Change,
 } from "../../../lib/analytics-format";
 import type { AnalyticsRange } from "../../../lib/analytics-range";
-import { formatCount, formatLatency, formatPercent } from "../../../lib/format";
+import { formatCount, formatLatency, formatPercent, splitLatency } from "../../../lib/format";
 import type { AnalyticsData } from "../../../lib/queries/analytics";
 
 /** A chip for a change, or nothing when there is none to report. */
@@ -44,20 +44,21 @@ function carryForward(values: readonly (number | null)[]): number[] {
 
 export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsRange }) {
   const { summary, previous, days } = data;
-  const window = `previous ${range.days} ${range.days === 1 ? "day" : "days"}`;
+  const comparison = `previous ${range.days} ${range.days === 1 ? "day" : "days"}`;
+  const median = summary.medianResponseMs === null ? null : splitLatency(summary.medianResponseMs);
 
   return (
     <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-      <Card>
+      <Card padding="md">
         <StatTile
           label="Calls"
           value={formatCount(summary.callCount)}
           delta={chip(describeChange(summary.callCount, previous.callCount), "up")}
           trend={days.map((day) => day.callCount)}
-          detail={`${formatCount(previous.callCount)} in the ${window}`}
+          detail={`${formatCount(previous.callCount)} in the ${comparison}`}
         />
       </Card>
-      <Card>
+      <Card padding="md">
         <StatTile
           label="Answer rate"
           value={summary.answerRate === null ? "—" : formatPercent(summary.answerRate)}
@@ -68,7 +69,7 @@ export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsR
           detail={`${formatCount(summary.answeredCount)} of ${formatCount(summary.callCount)} calls completed`}
         />
       </Card>
-      <Card>
+      <Card padding="md">
         <StatTile
           label="Talk time"
           value={formatTotalTime(summary.totalDurationSec)}
@@ -84,10 +85,11 @@ export function KpiRow({ data, range }: { data: AnalyticsData; range: AnalyticsR
           }
         />
       </Card>
-      <Card>
+      <Card padding="md">
         <StatTile
           label="Median response"
-          value={summary.medianResponseMs === null ? "—" : formatLatency(summary.medianResponseMs)}
+          value={median === null ? "—" : median.value}
+          {...(median === null ? {} : { unit: median.unit })}
           delta={
             summary.medianResponseMs === null || previous.medianResponseMs === null
               ? undefined

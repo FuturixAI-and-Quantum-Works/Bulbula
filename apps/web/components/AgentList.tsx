@@ -2,23 +2,42 @@
 
 import { useMemo, useState } from "react";
 import { Search01Icon } from "@hugeicons/core-free-icons";
-import { Button, Card, EmptyState, Icon, Input, Row, Select, Stack, Text } from "@voxai/ui";
 import {
+  Button,
+  Card,
+  EmptyState,
+  Icon,
+  Input,
+  Row,
+  SegmentedControl,
+  Select,
+  Stack,
+  Text,
+} from "@voxai/ui";
+import {
+  ALL_LANGUAGES,
+  agentLanguages,
   agentSorts,
   filterAgents,
+  filterByLanguage,
+  filterByStatus,
   isAgentSort,
   sortAgents,
+  summarizeAgents,
+  summaryLine,
   type AgentListItem,
   type AgentSort,
+  type AgentStatusFilter,
 } from "../lib/agent-list";
 import { AgentTable } from "./AgentTable";
 
 /**
- * The populated agent list: a full-width search, sort, and a row per agent.
+ * The populated agent list: search, a status filter, a language filter and a sort over
+ * a row per agent, with one line saying what the workspace has.
  *
- * After the ElevenLabs agents list: search across the width of the page, then a
- * table. Search and sort run over rows the server already loaded, so typing never
- * waits on a request.
+ * Search, filters and sort run over rows the server already loaded, so typing never
+ * waits on a request. The counts on the status filter are for the whole workspace, not
+ * for what the other controls leave, so a number never changes under the cursor.
  */
 
 export type AgentListProps = {
@@ -27,31 +46,66 @@ export type AgentListProps = {
 
 export function AgentList({ agents }: AgentListProps) {
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<AgentStatusFilter>("all");
+  const [language, setLanguage] = useState(ALL_LANGUAGES);
   const [sort, setSort] = useState<AgentSort>("recent");
 
+  const summary = useMemo(() => summarizeAgents(agents), [agents]);
+  const languages = useMemo(() => agentLanguages(agents), [agents]);
   const visible = useMemo(
-    () => sortAgents(filterAgents(agents, query), sort),
-    [agents, query, sort],
+    () =>
+      sortAgents(
+        filterByLanguage(filterByStatus(filterAgents(agents, query), status), language),
+        sort,
+      ),
+    [agents, query, status, language, sort],
   );
-  const isFiltering = query.trim() !== "";
+  const isFiltering = query.trim() !== "" || status !== "all" || language !== ALL_LANGUAGES;
+
+  function clearFilters(): void {
+    setQuery("");
+    setStatus("all");
+    setLanguage(ALL_LANGUAGES);
+  }
 
   return (
-    <Stack gap="md">
-      <Row gap="md" align="center" justify="between" wrap={false}>
-        <Input
-          type="search"
-          size="md"
-          aria-label="Search agents"
-          placeholder="Search agents..."
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          startAdornment={<Icon icon={Search01Icon} />}
-          wrapperClassName="w-full min-w-0 grow"
-        />
-        <Row gap="sm" align="center" wrap={false} className="shrink-0">
-          <Text as="span" size="sm" tone="muted" className="whitespace-nowrap">
-            Sort by
-          </Text>
+    <Stack gap="lg">
+      <Stack gap="md">
+        <Row as="div" role="search" gap="md" align="center">
+          <Input
+            type="search"
+            size="md"
+            aria-label="Search agents"
+            placeholder="Search by name, description or number"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            startAdornment={<Icon icon={Search01Icon} />}
+            wrapperClassName="grow basis-48 min-w-0"
+          />
+          <SegmentedControl
+            label="Filter by status"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: "all", label: "All", count: summary.total },
+              { value: "live", label: "Live", count: summary.live },
+              { value: "attention", label: "Needs attention", count: summary.attention },
+              { value: "draft", label: "Draft", count: summary.draft },
+            ]}
+          />
+          <Select
+            aria-label="Filter by language"
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+            wrapperClassName="w-44"
+          >
+            <option value={ALL_LANGUAGES}>All languages</option>
+            {languages.map((option) => (
+              <option key={option.tag} value={option.tag}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
           <Select
             aria-label="Sort agents"
             value={sort}
@@ -59,36 +113,35 @@ export function AgentList({ agents }: AgentListProps) {
               const next = event.target.value;
               if (isAgentSort(next)) setSort(next);
             }}
+            wrapperClassName="w-56"
           >
             {agentSorts.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {`Sort: ${option.label}`}
               </option>
             ))}
           </Select>
         </Row>
-      </Row>
 
-      {/*
-        Announced politely so a screen reader user typing in the search hears how many
-        agents remain, which is the feedback a sighted user gets from the cards moving.
-      */}
-      <Text size="xs" tone="subtle" role="status" aria-live="polite">
-        {isFiltering
-          ? `${visible.length} of ${agents.length} ${agents.length === 1 ? "agent" : "agents"}`
-          : `${agents.length} ${agents.length === 1 ? "agent" : "agents"}`}
-      </Text>
+        {/*
+          Announced politely so a screen reader user typing in the search hears how many
+          agents remain, which is the feedback a sighted user gets from the rows moving.
+        */}
+        <Text size="xs" tone="subtle" role="status" aria-live="polite">
+          {isFiltering ? `${visible.length} of ${summaryLine(summary)}` : summaryLine(summary)}
+        </Text>
+      </Stack>
 
       {visible.length === 0 ? (
         <Card padding="none">
           <EmptyState
             compact
             icon={<Icon icon={Search01Icon} size="display" />}
-            title="No agents match that search"
-            description="Search looks at agent names, descriptions and numbers."
+            title="No agents match"
+            description="Search looks at agent names, descriptions and numbers. The filters narrow it further."
             action={
-              <Button variant="secondary" onClick={() => setQuery("")}>
-                Clear search
+              <Button variant="secondary" onClick={clearFilters}>
+                Clear search and filters
               </Button>
             }
           />

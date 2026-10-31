@@ -36,8 +36,11 @@ export type DescriptionListProps = {
    * `inline` puts each term above its value in a wrapping row, which suits a compact
    * strip of facts under a heading. `stacked` is a single column, for a narrow panel.
    * `columns` is a two-column grid of term/value pairs, for a detail page.
+   * `rows` is one pair per line with the terms in a column down the left, for a record
+   * the reader checks field by field, like an invitation. On a phone each term sits
+   * above its value.
    */
-  layout?: "inline" | "stacked" | "columns";
+  layout?: "inline" | "stacked" | "columns" | "rows";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -48,6 +51,15 @@ const layoutClass = {
   inline: "flex flex-row flex-wrap gap-x-8 gap-y-3",
   stacked: "flex flex-col gap-3",
   columns: "grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3",
+  rows: "flex flex-col gap-4",
+} satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
+
+/** One term and its value. Side by side in `rows`, stacked in every other layout. */
+const pairClass = {
+  inline: "flex flex-col gap-1",
+  stacked: "flex flex-col gap-1",
+  columns: "flex flex-col gap-1",
+  rows: "grid grid-cols-1 gap-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-4",
 } satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
 
 export function DescriptionList({ items, layout = "inline", className }: DescriptionListProps) {
@@ -58,7 +70,7 @@ export function DescriptionList({ items, layout = "inline", className }: Descrip
         // wraps or becomes a grid. `<div>` is valid inside a `<dl>` as of HTML 5.2
         // precisely for this, and it is what stops a two-column layout pairing one
         // item's term with the next item's value.
-        <div key={item.term} className="min-w-0 flex flex-col gap-1">
+        <div key={item.term} className={cn("min-w-0", pairClass[layout])}>
           <Text as="dt" size="sm" tone="muted">
             {item.term}
           </Text>

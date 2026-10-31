@@ -125,6 +125,13 @@ export { Callout, type CalloutProps, type CalloutTone } from "./Callout";
 export { Disclosure, type DisclosureProps } from "./Disclosure";
 export { ChoiceCards, type ChoiceCardOption, type ChoiceCardsProps } from "./ChoiceCards";
 export { StepIndicator, type StepIndicatorProps } from "./StepIndicator";
+// The enclosed, vertical form of `NumberedSteps`, for a narrow panel beside a form,
+// with the reader's current step marked.
+export { StepList, type StepListItem, type StepListProps } from "./StepList";
+// Icon tile, name and one line of detail, repeated: what a thing holds or includes.
+export { FeatureList, type FeatureListItem, type FeatureListProps } from "./FeatureList";
+// Plain lines with an in-or-out icon: what a new workspace starts with.
+export { SummaryList, type SummaryListItem, type SummaryListProps } from "./SummaryList";
 export { NumberedSteps, type NumberedStep, type NumberedStepsProps } from "./NumberedSteps";
 export { ShimmeringText, type ShimmeringTextProps } from "./ShimmeringText";
 export { MessageBubble, type MessageBubbleProps, type MessageRole } from "./MessageBubble";

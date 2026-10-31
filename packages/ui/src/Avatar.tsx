@@ -17,6 +17,8 @@ const avatar = cva(
       size: {
         sm: "size-6 text-2xs",
         md: "size-7 text-caption",
+        /** A workspace's tile at the head of a summary card. */
+        lg: "size-10 text-lg",
       },
       subject: {
         person: "rounded-full bg-accent-solid text-on-accent",

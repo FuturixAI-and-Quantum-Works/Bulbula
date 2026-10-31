@@ -19,35 +19,36 @@ const wrapper = cva(
     "bg-surface",
     // `has-disabled` reads the state of the input inside, which is what lets the
     // wrapper paint a disabled field without the caller passing the flag twice.
-    "has-disabled:bg-background-sunken",
-    "border border-border-default",
+    // The edge drops to the hairline too: a 3:1 edge says "interact with me".
+    "has-disabled:bg-background-sunken has-disabled:border-border-default",
+    // `border-strong` is the 3:1 edge, so the field is findable without its fill.
+    "border border-border-strong",
     "transition-[border-color,box-shadow,background-color] duration-instant ease-out",
     // Lets a caller put the field in a flex row without it overflowing on a long
     // value.
     "min-w-0",
     // `focus-within` rather than `focus` because focus lands on the inner input
-    // while the ring belongs to the wrapper that draws the box.
-    //
-    // A ring drawn with `outline` on the wrapper would be clipped by an
-    // adornment's own background, so the emphasis is a border color change plus
-    // an outline offset outward from the box.
-    "focus-within:border-ring focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-1",
-    "hover:not-focus-within:border-border-strong",
+    // while the ring belongs to the wrapper that draws the box. The ring sits
+    // flush on the edge (no offset), so an adornment's own background cannot clip
+    // it and the border change and the ring read as one outline.
+    "focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-0",
   ],
   {
     variants: {
       // Height lives on the wrapper so the border is included in the control
       // height and a field lines up with a button of the same size.
       size: {
-        sm: "min-h-control-sm px-2 rounded-sm",
+        sm: "min-h-control-sm px-3 rounded-md",
         md: "min-h-control-md px-3 rounded-md",
         lg: "min-h-control-lg px-4 rounded-md",
       },
       invalid: {
         // Thicker as well as red, so the invalid state survives a red-green color
         // deficiency and a greyscale screenshot. Color is never the only channel.
-        true: "border-2 border-danger-border",
-        false: "",
+        // Red wins over hover and focus: the outline still shows where focus is.
+        true: "border-2 border-danger",
+        false:
+          "hover:not-focus-within:not-has-disabled:border-muted-foreground focus-within:border-ring",
       },
     },
     defaultVariants: { size: "md", invalid: false },
@@ -67,9 +68,8 @@ const field = cva(
     "min-w-0 w-full",
     // Stretches to the wrapper's height so the click target is the full box.
     "self-stretch",
-    // `leading-none` so the text sits exactly on the control's height rather than
-    // being pushed off-center by a multiplier.
-    "font-sans leading-none",
+    // Inherits the sans stack, so Hindi falls through to Devanagari with no extra class.
+    "font-sans",
     "text-foreground",
     // Subtle rather than muted: placeholder text must be clearly lighter than a
     // real value, or an empty field looks filled in.
@@ -81,9 +81,9 @@ const field = cva(
   {
     variants: {
       size: {
-        sm: "text-sm",
-        md: "text-base",
-        lg: "text-base",
+        sm: "text-body-dense",
+        md: "text-body",
+        lg: "text-body",
       },
     },
     defaultVariants: { size: "md" },

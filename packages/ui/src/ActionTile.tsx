@@ -1,14 +1,13 @@
 import { cn } from "./cn";
 
 /**
- * A small square-ish tile with an icon over a label, for a page's ways to add
- * something.
+ * A small tile with an icon over a label, for a page's ways to add something.
  *
- * After the row of tiles that opens the ElevenLabs app's Knowledge Base and Tools
- * pages ("Add URL", "Add Files", "Create Text"): each way in is visible at once,
- * named by what it adds, rather than hidden behind one "Add" button and a menu. The
- * icon sits top-left and the label below it, so a row of tiles reads left to right
- * like a list of verbs.
+ * Each way in is visible at once, named by what it adds ("Add URL", "Add files",
+ * "Create text"), rather than hidden behind one "Add" button and a menu. The icon sits
+ * top-left and the label below it, so a row of tiles reads left to right like a list of
+ * verbs. It is a dense card: a hairline, a 16px radius and no shadow, with the border
+ * darkening on hover.
  *
  * A button by default; pass `as` with an `href` for one that goes to a page.
  */
@@ -35,7 +34,7 @@ export type ActionTileProps = TileBaseProps &
 
 const tileClasses = [
   "inline-flex flex-col items-start justify-between gap-3",
-  "min-w-32 p-3 rounded-lg",
+  "min-w-32 p-4 rounded-lg",
   "border border-border-default bg-surface text-foreground",
   "font-sans text-sm font-medium leading-none text-start no-underline",
   "cursor-pointer hover:bg-surface-hover hover:border-border-strong",

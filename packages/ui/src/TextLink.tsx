@@ -8,7 +8,7 @@ import { cn } from "./cn";
  * action, and `NavItem`, which is a destination in a rail. Neither fits the most
  * ordinary link in the product: an agent's name in a list, a call id in a
  * transcript. Without this primitive a feature file writes an `<a>` with its own
- * `no-underline hover:underline`, which is both a bare element and a restyle — the
+ * `no-underline hover:underline`, which is both a bare element and a restyle, which are the
  * two things AGENTS.md §2 exists to prevent.
  *
  * Underlined on hover rather than always, and only in the `quiet` variant. A dense
@@ -40,9 +40,10 @@ const textLink = cva(
   {
     variants: {
       tone: {
-        /** Follows the surrounding text. For a link that is the row's own name. */
-        inherit: "text-inherit hover:text-accent-foreground",
-        accent: "text-accent-foreground hover:text-accent-hover",
+        /** Follows the surrounding text until hovered. For a link that is the row's own name. */
+        inherit: "text-inherit hover:text-link",
+        /** The indigo link ink. */
+        accent: "text-link hover:text-link-hover",
         muted: "text-muted-foreground hover:text-foreground",
       },
       variant: {

@@ -21,16 +21,16 @@ const text = cva(
   {
     variants: {
       // Each `text-*` step carries its own line height from the theme, so the
-      // inverse relationship between size and leading comes for free: 11px
-      // caption text stays at 1.45 while 16px body text relaxes to 1.6.
+      // inverse relationship between size and leading comes for free: 12px
+      // caption text sits on 16px while 16px body text relaxes to 24px.
       size: {
         xxs: "text-2xs",
         xs: "text-xs",
         sm: "text-sm",
         md: "text-base",
         lg: "text-lg",
-        /** A headline figure: 32px, tight leading and tracking. For a number, not prose. */
-        figure: "text-3xl tracking-tight",
+        /** A headline figure: the display serif at 40px with lining figures. For a number, not prose. */
+        figure: "font-display text-stat",
       },
       weight: {
         regular: "font-normal",
@@ -82,7 +82,7 @@ const text = cva(
       },
       /** Uppercase eyebrow label above a section heading. */
       eyebrow: {
-        true: "uppercase tracking-wider font-semibold",
+        true: "uppercase tracking-wider font-medium",
         false: "",
       },
       /**

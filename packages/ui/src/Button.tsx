@@ -6,30 +6,31 @@ import { Spinner } from "./Spinner";
  * The only primitive that renders a `<button>`, apart from `IconButton`.
  *
  * Variants describe intent rather than appearance: a caller asks for the primary
- * action on a screen, not for a teal button. That is what lets a theme change the
+ * action on a screen, not for a charcoal button. That is what lets a theme change the
  * palette without a single component edit, and it stops two developers picking
  * two different "important" buttons.
  */
 
 const button = cva(
   [
-    "inline-flex items-center justify-center gap-1 shrink-0",
-    // Buttons sit in text flow but must never inherit a paragraph's line height,
-    // or their height stops matching the inputs beside them.
-    "font-medium leading-none whitespace-nowrap",
-    "border border-transparent",
+    "inline-flex items-center justify-center gap-2 shrink-0",
+    // The size role carries the line height, so a button never inherits a
+    // paragraph's and its height keeps matching the inputs beside it.
+    "whitespace-nowrap",
     "cursor-pointer select-none",
     // Removes the grey flash on tap on iOS, which reads as a rendering bug next
-    // to the press animation this component defines itself.
+    // to the press movement this component defines itself.
     "[-webkit-tap-highlight-color:transparent]",
     // Named properties rather than `all`: transitioning everything animates
-    // layout on any incidental change and costs a paint every frame.
-    "transition-[background-color,border-color,color,box-shadow]",
-    "duration-instant ease-out",
+    // layout on any incidental change and costs a paint every frame. `translate`
+    // is the property `active:translate-y-px` writes in Tailwind 4, so it is the
+    // one that has to be listed for the press to ease instead of jump.
+    "transition-[background-color,color,box-shadow,translate]",
+    "duration-fast ease-out",
     "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-    // No press scale. A control that shrinks under the pointer is a gimmick on a
-    // full-width form submit, and the colour step on `active:` already confirms the
-    // press without moving the layout.
+    // A press moves the pill down one pixel, closing the lit top edge the shadow
+    // draws, so the button reads as pushed in.
+    "active:translate-y-px",
     "disabled:cursor-not-allowed",
   ],
   {
@@ -37,38 +38,45 @@ const button = cva(
       variant: {
         primary: [
           // `accent-solid`, not `accent`: the solid fill and its ink are measured
-          // as a pair (see `theme.css`). The signature violet with white ink in
-          // light, a lighter violet with dark ink in dark, so `on-accent` flips
-          // with the fill.
-          "bg-accent-solid text-on-accent",
-          "hover:bg-accent-solid-hover active:bg-accent-solid-hover",
+          // as a pair (see `theme.css`). Charcoal with white ink in light, paper
+          // with dark ink in dark, so `on-accent` flips with the fill.
+          "bg-accent-solid text-on-accent shadow-button-primary",
+          "hover:bg-accent-solid-hover",
           // A disabled control must stay readable: this is a state, not a
           // decoration, and the user needs to know what it would have done.
-          "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
         // The voice call-to-action: the control that starts or answers a voice
-        // moment ("Talk to agent"). The same signature fill as primary today, kept
-        // as its own variant so the two can diverge without touching every caller.
+        // moment ("Test call"). Saffron carries warm ink, never white.
         voice: [
-          "bg-voice-solid text-on-voice",
-          "hover:bg-voice-solid-hover active:bg-voice-solid-hover",
-          "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
+          "bg-voice-solid text-on-voice shadow-button-voice",
+          "hover:bg-voice-solid-hover",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
-        // A hairline, not a shadow: the border already draws the edge.
         secondary: [
-          "bg-surface text-foreground border-border-default",
-          "hover:bg-surface-hover active:bg-surface-active",
-          "disabled:bg-surface disabled:text-disabled-foreground",
+          "bg-accent-subtle text-accent-foreground shadow-button-secondary",
+          "hover:bg-accent-subtle-hover",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
+        // A disabled ghost stays transparent: a grey fill would turn a toolbar
+        // action into a pill that looks pressed.
         ghost: [
           "bg-transparent text-foreground",
           "hover:bg-surface-hover active:bg-surface-active",
           "disabled:text-disabled-foreground disabled:bg-transparent",
         ],
         danger: [
-          "bg-danger-solid text-on-danger",
+          "bg-danger-solid text-on-danger shadow-button-danger",
           "hover:bg-danger-solid-hover",
-          "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
+        ],
+        // One segment of a `SegmentedControl`. Selection is read from `aria-pressed`
+        // so the fill follows the same attribute a screen reader announces.
+        segment: [
+          "bg-transparent text-muted-foreground hover:text-foreground",
+          "aria-pressed:bg-surface-raised aria-pressed:text-foreground aria-pressed:shadow-sm",
+          "active:translate-y-0",
+          "disabled:text-disabled-foreground",
         ],
         // For a control sitting on `--surface-inverse` (the save bar). The surface
         // flips polarity, so ink-on-ink `primary` would vanish: this is paper on ink.
@@ -90,14 +98,13 @@ const button = cva(
         // A text-weight action beside a hint, such as "Why?". Below the 44px target by
         // design: it is an inline affordance, and the control it explains is the
         // primary hit area.
-        xs: "h-control-xs px-1 text-xs rounded-xs",
+        xs: "h-control-xs px-1 text-caption font-medium rounded-xs",
         // Heights come from the shared control scale, so a button, an input, and
-        // a select in one row agree to the pixel. Rounded rectangles, as in the
-        // ElevenLabs app (their pills are only on the marketing site): 32px and 36px
-        // with a 10px corner and a hairline edge.
-        sm: "h-control-sm px-2.5 text-sm rounded-md",
-        md: "h-control-md px-3 text-base rounded-md",
-        lg: "h-control-lg px-4 text-base rounded-md",
+        // a select in one row agree to the pixel. The pill radius sits on each
+        // size rather than the base, so `xs` can stay a quiet text action.
+        sm: "h-control-sm px-4 text-button rounded-pill",
+        md: "h-control-md px-5 text-button rounded-pill",
+        lg: "h-control-lg px-5 text-button-lg rounded-pill",
       },
       fullWidth: {
         true: "w-full",
@@ -184,19 +191,22 @@ export function Button({
         visible. The user pressed "Save agent"; a button that goes blank, or turns
         into a bare spinner, stops saying what is being saved. The indicator is
         decorative because the button already carries `aria-busy`.
+
+        Each slot sets `text-lg` so an inline icon, which is `1em`, comes out a little
+        larger than the label and keeps the optical weight of the type beside it.
       */}
       {loading ? (
-        <span aria-hidden="true" className="inline-flex shrink-0">
+        <span aria-hidden="true" className="inline-flex shrink-0 text-lg">
           {loadingIndicator ?? <Spinner size="sm" decorative />}
         </span>
       ) : startIcon === undefined ? null : (
-        <span aria-hidden="true" className="inline-flex shrink-0">
+        <span aria-hidden="true" className="inline-flex shrink-0 text-lg">
           {startIcon}
         </span>
       )}
       <span>{children}</span>
       {endIcon === undefined || loading ? null : (
-        <span aria-hidden="true" className="inline-flex shrink-0">
+        <span aria-hidden="true" className="inline-flex shrink-0 text-lg">
           {endIcon}
         </span>
       )}

@@ -12,6 +12,12 @@ import { Text } from "./Text";
  *
  * `action` is not optional by convention: an empty state with no way forward
  * leaves the user to hunt for the button themselves.
+ *
+ * A standalone empty state is a centred hairline box with a 32px radius, the title
+ * in the display face and the sentence below it muted. A `compact` one draws no box:
+ * it sits inside a card whose hairline is already the edge. It never draws the aura:
+ * that glow is reserved for voice moments, and a screen that wants one layers it
+ * behind this component.
  */
 
 export type EmptyStateProps = Omit<
@@ -43,7 +49,7 @@ export type EmptyStateProps = Omit<
   icon?: React.ReactNode;
   /** The way forward. A primary button, sometimes with a secondary beside it. */
   action?: React.ReactNode;
-  /** Less vertical room, for an empty state nested inside a panel. */
+  /** Less vertical room and no box, for an empty state nested inside a card. */
   compact?: boolean;
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
@@ -68,43 +74,34 @@ export function EmptyState({
       role={variant === "error" ? "alert" : isProcessing ? "status" : undefined}
       {...rest}
       className={cn(
-        "flex flex-col items-center text-center gap-2 px-4",
-        // `compact` sits inside a panel with its own padding. Otherwise it fills with
-        // a faint grey, after the ElevenLabs app, so the empty area reads as a place
-        // things will appear rather than as a gap. No border of its own: it is
-        // nearly always inside a card, whose hairline is the box's edge.
-        compact ? "py-8" : "py-12 rounded-lg bg-background-sunken",
+        "flex flex-col items-center text-center gap-3 px-6",
+        compact ? "py-8" : "py-10 rounded-2xl border border-border-default",
         className,
       )}
     >
       {glyph === undefined ? null : (
         <div
           className={cn(
-            // A small white tile with a hairline, as ElevenLabs draws it, rather
-            // than a tinted disc.
-            "flex items-center justify-center size-control-md rounded-md mb-1",
-            "border border-border-default",
+            "flex items-center justify-center size-control-lg rounded-md border",
             // The tile owns its glyph's size, so a caller's larger icon cannot
             // overflow it. Element-qualified, so it outranks the icon's own class.
             "[&_svg]:size-5",
             variant === "error"
-              ? "bg-danger-subtle text-danger-foreground"
-              : isProcessing
-                ? "bg-surface text-muted-foreground"
-                : "bg-surface text-foreground",
+              ? "bg-danger-subtle border-danger-border text-danger-foreground"
+              : "bg-surface border-border-default text-foreground",
           )}
           aria-hidden="true"
         >
           {glyph}
         </div>
       )}
-      <Heading level={2} size="sm">
+      <Heading level={2} size="lg" className="max-w-xs">
         {title}
       </Heading>
       {description === undefined ? null : (
         // Narrower than the reading measure: a centered paragraph is hard to
         // scan past a few lines, so the constraint keeps it to two or three.
-        <Text tone="muted" size="sm" className="max-w-lg">
+        <Text tone="muted" size="sm" className="max-w-sm">
           {description}
         </Text>
       )}

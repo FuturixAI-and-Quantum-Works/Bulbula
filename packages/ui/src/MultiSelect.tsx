@@ -18,7 +18,7 @@ import { Icon } from "./Icon";
  * open as rows are toggled, because choosing three of five is three clicks and a
  * list that closes after each one is five more.
  *
- * Interaction pattern after ElevenLabs UI's and shadcn's multi-select: a field-shaped
+ * Interaction design from ElevenLabs UI's and shadcn's multi-select: a field-shaped
  * trigger summarising the choice, rows with a check on the leading edge, and bulk
  * "all" and "none" at the foot. No code is taken from either.
  */
@@ -94,12 +94,13 @@ export function MultiSelect({
           className={cn(
             "flex items-center gap-2 w-full min-w-0 box-border",
             "h-control-md ps-3 pe-3 rounded-md",
-            "bg-surface border border-border-default",
-            "hover:not-data-[state=open]:border-border-strong data-[state=open]:border-ring",
-            "text-base text-start font-sans leading-none",
+            "bg-surface border border-border-strong",
+            "hover:not-data-[state=open]:border-muted-foreground data-[state=open]:border-ring",
+            "text-body text-start font-sans",
             "cursor-pointer",
             "transition-[border-color] duration-instant ease-out",
-            "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
+            // The ring sits flush on the edge, as it does on `Input`.
+            "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-0",
             className,
           )}
         >
@@ -123,7 +124,7 @@ export function MultiSelect({
           aria-label={label}
           className={cn(
             "z-600 flex flex-col gap-1 min-w-(--radix-dropdown-menu-trigger-width)",
-            "bg-surface-raised rounded-lg border border-border-default shadow-lg p-1",
+            "bg-surface-raised rounded-md border border-border-default shadow-lg p-1",
             "max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto",
             "font-sans outline-none",
             "origin-(--radix-dropdown-menu-content-transform-origin)",
@@ -141,8 +142,8 @@ export function MultiSelect({
               onSelect={(event) => event.preventDefault()}
               onCheckedChange={(checked) => toggle(option.value, checked)}
               className={cn(
-                "flex items-center gap-3 w-full min-h-touch py-2 px-2 rounded-md",
-                "text-start text-base leading-snug text-foreground",
+                "flex items-center gap-3 w-full min-h-touch py-2 px-2 rounded-sm",
+                "text-start text-body text-foreground",
                 "cursor-pointer select-none outline-none",
                 "transition-[background-color] duration-instant ease-out",
                 "data-highlighted:bg-surface-hover",
@@ -151,18 +152,18 @@ export function MultiSelect({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "flex items-center justify-center shrink-0 size-4 rounded-xs border",
+                  "flex items-center justify-center shrink-0 size-4.5 rounded-xs border",
                   "border-border-strong bg-surface text-on-accent",
                 )}
               >
-                <RadixMenu.ItemIndicator className="flex items-center justify-center size-4 rounded-xs bg-accent-solid">
+                <RadixMenu.ItemIndicator className="flex items-center justify-center size-4.5 rounded-xs bg-accent-solid">
                   <Icon icon={Tick02Icon} size="xs" />
                 </RadixMenu.ItemIndicator>
               </span>
               <span className="flex flex-col min-w-0 grow">
                 <span className="min-w-0 truncate">{option.label}</span>
                 {option.description === undefined ? null : (
-                  <span className="min-w-0 truncate text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate text-caption text-subtle-foreground">
                     {option.description}
                   </span>
                 )}
@@ -177,7 +178,7 @@ export function MultiSelect({
                 event.preventDefault();
                 onValueChange(options.map((option) => option.value));
               }}
-              className="px-2 py-1 rounded-sm text-sm text-muted-foreground cursor-pointer outline-none data-highlighted:bg-surface-hover data-highlighted:text-foreground"
+              className="px-2 py-1 rounded-sm text-body-dense text-muted-foreground cursor-pointer outline-none data-highlighted:bg-surface-hover data-highlighted:text-foreground"
             >
               Select all
             </RadixMenu.Item>
@@ -187,7 +188,7 @@ export function MultiSelect({
                 event.preventDefault();
                 onValueChange([]);
               }}
-              className="px-2 py-1 rounded-sm text-sm text-muted-foreground cursor-pointer outline-none data-highlighted:bg-surface-hover data-highlighted:text-foreground data-disabled:text-disabled-foreground data-disabled:cursor-not-allowed"
+              className="px-2 py-1 rounded-sm text-body-dense text-muted-foreground cursor-pointer outline-none data-highlighted:bg-surface-hover data-highlighted:text-foreground data-disabled:text-disabled-foreground data-disabled:cursor-not-allowed"
             >
               Clear
             </RadixMenu.Item>

@@ -1,26 +1,32 @@
+import {
+  ArrowDownRight01Icon,
+  ArrowUpRight01Icon,
+  MinusSignIcon,
+} from "@hugeicons/core-free-icons";
 import { cva } from "class-variance-authority";
 import { cn } from "./cn";
+import { Icon, type IconSvgElement } from "./Icon";
 
 /**
- * A change against a previous period: an arrow, and the amount.
+ * A change against a previous period: an arrow, and the amount, in plain colored text.
  *
  * Direction and sentiment are separate on purpose. Calls going up is good; failed
  * calls going up is not. So `direction` says which way the number moved, which
  * picks the arrow, and `sentiment` says whether that is good, which picks the
  * colour. The amount is always text, so the chip survives without colour vision.
+ *
+ * It draws no fill or border: it sits beside a large figure, where a tinted box would
+ * compete with the number. A neutral change is muted rather than a status color.
  */
 
 const chip = cva(
-  [
-    "inline-flex items-center gap-1 shrink-0 whitespace-nowrap",
-    "rounded-xs px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums",
-  ],
+  "inline-flex items-center gap-1 shrink-0 whitespace-nowrap font-sans text-caption font-medium tabular-nums",
   {
     variants: {
       sentiment: {
-        good: "bg-success-subtle text-success-foreground",
-        bad: "bg-danger-subtle text-danger-foreground",
-        neutral: "bg-neutral-subtle text-neutral-foreground",
+        good: "text-success-foreground",
+        bad: "text-danger-foreground",
+        neutral: "text-muted-foreground",
       },
     },
     defaultVariants: { sentiment: "neutral" },
@@ -40,21 +46,16 @@ export type DeltaChipProps = {
   className?: string;
 };
 
-/** Triangles point along the arrow; `flat` is a bar. Inline, like `Dialog`'s close glyph. */
-function Arrow({ direction }: { direction: DeltaDirection }) {
-  return (
-    <svg viewBox="0 0 8 8" className="size-2 shrink-0" fill="currentColor" aria-hidden="true">
-      {direction === "up" ? <path d="M4 1 7.5 6.5h-7z" /> : null}
-      {direction === "down" ? <path d="M4 7 .5 1.5h7z" /> : null}
-      {direction === "flat" ? <path d="M1 3.25h6v1.5H1z" /> : null}
-    </svg>
-  );
-}
+const arrow = {
+  up: ArrowUpRight01Icon,
+  down: ArrowDownRight01Icon,
+  flat: MinusSignIcon,
+} satisfies Record<DeltaDirection, IconSvgElement>;
 
 export function DeltaChip({ children, direction, sentiment, className }: DeltaChipProps) {
   return (
     <span className={cn(chip({ sentiment }), className)}>
-      <Arrow direction={direction} />
+      <Icon icon={arrow[direction]} size="sm" />
       {children}
     </span>
   );

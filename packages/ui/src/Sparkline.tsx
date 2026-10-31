@@ -51,7 +51,7 @@ export function Sparkline({ data, className }: SparklineProps) {
         fill="none"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="stroke-accent stroke-[1.5] [vector-effect:non-scaling-stroke]"
+        className="stroke-series-1 stroke-[1.5] [vector-effect:non-scaling-stroke]"
       />
     </svg>
   );

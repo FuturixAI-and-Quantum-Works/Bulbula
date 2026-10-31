@@ -23,7 +23,9 @@ import { cn } from "./cn";
  * placeholder, so the dimmed resting state is set here as well.
  */
 const placeholder = [
-  "bg-background-sunken rounded-sm",
+  // The neutral wash rather than the sunken step: sunken is one step off the canvas
+  // and a placeholder in it would be nearly invisible on the page.
+  "bg-neutral-subtle rounded-sm",
   // Never lets a skeleton collapse to nothing inside a flex parent.
   "shrink-0",
   "animate-pulse animation-duration-[var(--transition-duration-pulse)]",

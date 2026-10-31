@@ -1,4 +1,3 @@
-import { Box } from "./Box";
 import { Button } from "./Button";
 import { Row } from "./Row";
 import { cn } from "./cn";
@@ -10,11 +9,12 @@ import { cn } from "./cn";
  * a date preset, a view. It is a group of toggle buttons rather than a radio group,
  * because each option applies the moment it is pressed and a press on the selected
  * one is a no-op, so there is no form state to submit. `aria-pressed` carries the
- * selection to a screen reader, and the selected option also differs in fill, so the
- * state is never colour alone.
+ * selection to a screen reader, and the selected segment also differs in fill and
+ * in a lifted shadow, so the state is never colour alone.
  *
  * Built from `Button` so the focus ring, the hit area and the control height match
- * the inputs beside it.
+ * the inputs beside it. The sunken pill is the track and the selected segment sits
+ * on it as a raised pill.
  */
 
 export type SegmentedOption<Value extends string> = {
@@ -40,25 +40,32 @@ export function SegmentedControl<Value extends string>({
   className,
 }: SegmentedControlProps<Value>) {
   return (
-    <Box role="group" aria-label={label} className={cn("shrink-0", className)}>
-      <Row gap="xs" wrap={false}>
-        {options.map((option) => {
-          const isSelected = option.value === value;
-          return (
-            <Button
-              key={option.value}
-              size="sm"
-              variant={isSelected ? "secondary" : "ghost"}
-              aria-pressed={isSelected}
-              onClick={() => {
-                if (!isSelected) onChange(option.value);
-              }}
-            >
-              {option.label}
-            </Button>
-          );
-        })}
-      </Row>
-    </Box>
+    <Row
+      role="group"
+      aria-label={label}
+      gap="xs"
+      wrap={false}
+      className={cn(
+        "shrink-0 w-fit p-1 rounded-pill border border-border-default bg-background-sunken",
+        className,
+      )}
+    >
+      {options.map((option) => {
+        const isSelected = option.value === value;
+        return (
+          <Button
+            key={option.value}
+            size="sm"
+            variant="segment"
+            aria-pressed={isSelected}
+            onClick={() => {
+              if (!isSelected) onChange(option.value);
+            }}
+          >
+            {option.label}
+          </Button>
+        );
+      })}
+    </Row>
   );
 }

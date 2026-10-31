@@ -18,13 +18,13 @@ const textarea = cva(
   [
     "appearance-none block w-full box-border",
     "bg-surface disabled:bg-background-sunken",
-    "rounded-md border border-border-default",
-    "hover:not-focus:not-disabled:border-border-strong focus:border-ring",
+    "rounded-md border border-border-strong disabled:border-border-default",
+    "hover:not-focus:not-disabled:border-muted-foreground focus:border-ring",
     "p-3",
-    // Prose, unlike a single-line control, needs a reading line height.
-    "font-sans leading-normal",
+    "font-sans",
     "text-foreground disabled:text-disabled-foreground",
-    "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
+    // The ring sits flush on the edge, as it does on `Input`.
+    "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-0",
     "transition-[border-color,background-color] duration-instant ease-out",
     "placeholder:text-subtle-foreground",
     "disabled:cursor-not-allowed",
@@ -32,9 +32,12 @@ const textarea = cva(
   ],
   {
     variants: {
+      // Prose needs a reading line height, which each role supplies. `md` uses the
+      // 24px line of the Hindi role: the headline stroke and matras of Devanagari
+      // need that room, and English reads comfortably on it in a long prompt.
       size: {
-        sm: "text-sm rounded-sm",
-        md: "text-base",
+        sm: "text-body-dense",
+        md: "text-body-hi",
         lg: "text-lg",
       },
       resize: {
@@ -44,8 +47,9 @@ const textarea = cva(
         vertical: "resize-y",
       },
       invalid: {
-        // Width as well as color, so the state is not carried by hue alone.
-        true: "border-2 border-danger-border",
+        // Width as well as color, so the state is not carried by hue alone. Red
+        // stays through hover and focus; the outline marks focus.
+        true: "border-2 border-danger hover:not-focus:not-disabled:border-danger focus:border-danger",
         false: "",
       },
     },
@@ -134,9 +138,9 @@ export function Textarea({
             // box above rather than as a label for something below. Tabular
             // figures so the count does not jitter the layout as digits change
             // width while typing.
-            "self-end mt-1 text-xs leading-none tabular-nums",
-            // The user has hit the ceiling, which is worth more than muted grey.
-            characterCount >= maxLength ? "text-danger-foreground" : "text-muted-foreground",
+            "self-end mt-1 text-caption tabular-nums",
+            // The user has hit the ceiling, which is worth more than quiet grey.
+            characterCount >= maxLength ? "text-danger-foreground" : "text-subtle-foreground",
           )}
         >
           {characterCount} / {maxLength}

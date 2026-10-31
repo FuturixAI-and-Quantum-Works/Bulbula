@@ -51,7 +51,7 @@ export function Disclosure({
     >
       <RadixCollapsible.Trigger
         className={cn(
-          "group flex w-full items-center gap-2 min-h-control-md px-1 rounded-md",
+          "group flex w-full items-center gap-2 min-h-control-md px-1 rounded-sm",
           "cursor-pointer select-none text-left",
           "transition-colors duration-instant ease-out hover:bg-surface-hover",
           "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",

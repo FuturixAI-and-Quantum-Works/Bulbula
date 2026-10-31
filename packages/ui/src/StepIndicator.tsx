@@ -22,11 +22,12 @@ export type StepIndicatorProps = {
 };
 
 const pill = [
-  "inline-flex items-center gap-2 min-h-touch px-3 rounded-full border text-sm leading-snug",
+  "inline-flex items-center gap-2 min-h-touch px-3 rounded-pill border text-sm leading-snug",
   "transition-[background-color,border-color,color] duration-fast ease-out",
 ].join(" ");
 
-const number = "inline-flex items-center justify-center size-5 rounded-full text-xs font-medium";
+const number =
+  "inline-flex items-center justify-center size-5 rounded-full font-mono text-xs font-medium";
 
 export function StepIndicator({
   steps,

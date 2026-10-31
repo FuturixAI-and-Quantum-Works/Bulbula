@@ -10,6 +10,10 @@
  * The tones a series can carry, named for what they mean rather than for a color so a
  * theme change moves every chart at once. A tone is never the only channel: every chart
  * labels its series in a legend, its tooltip and its accessible table.
+ *
+ * `accent` is the plain first series and draws in `series-1`, the indigo of the design
+ * system's categorical palette. The status tones keep their own colors, because a bar
+ * for completed calls is green for the same reason a completed call's badge is.
  */
 export type ChartTone = "accent" | "success" | "warning" | "danger" | "neutral" | "subtle";
 
@@ -19,7 +23,7 @@ export type ChartTone = "accent" | "success" | "warning" | "danger" | "neutral" 
  * every series would render transparent. See AGENTS.md section 3.
  */
 export const toneFill = {
-  accent: "bg-accent-solid",
+  accent: "bg-series-1",
   success: "bg-success-solid",
   warning: "bg-warning-solid",
   danger: "bg-danger-solid",
@@ -28,7 +32,7 @@ export const toneFill = {
 } satisfies Record<ChartTone, string>;
 
 export const toneStroke = {
-  accent: "stroke-accent-solid",
+  accent: "stroke-series-1",
   success: "stroke-success-solid",
   warning: "stroke-warning-solid",
   danger: "stroke-danger-solid",

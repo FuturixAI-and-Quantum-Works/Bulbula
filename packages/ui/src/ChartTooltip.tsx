@@ -43,7 +43,7 @@ export function ChartTooltip({ title, rows, placement, className }: ChartTooltip
       aria-hidden="true"
       className={cn(
         "pointer-events-none absolute bottom-full z-10 mb-1 min-w-max",
-        "rounded-sm border border-border-default bg-surface-raised px-2.5 py-2 shadow-md",
+        "rounded-md border border-border-default bg-surface-raised px-3 py-2 shadow-md",
         "invisible opacity-0 transition-opacity duration-instant ease-out",
         "group-hover/col:visible group-hover/col:opacity-100",
         "group-focus-within/col:visible group-focus-within/col:opacity-100",
@@ -65,7 +65,7 @@ export function ChartTooltip({ title, rows, placement, className }: ChartTooltip
                 {row.label}
               </Text>
             </span>
-            <Text as="span" size="sm" weight="semibold" tabular>
+            <Text as="span" size="sm" weight="medium" tabular>
               {row.value}
             </Text>
           </div>

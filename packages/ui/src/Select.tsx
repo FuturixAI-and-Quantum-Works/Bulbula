@@ -21,11 +21,12 @@ const select = cva(
     // control keeps working with the keyboard because the element is unchanged.
     "appearance-none w-full box-border",
     "bg-surface disabled:bg-background-sunken",
-    "rounded-md border border-border-default",
-    "hover:not-focus:not-disabled:border-border-strong focus:border-ring",
-    "font-sans leading-none",
+    "rounded-md border border-border-strong disabled:border-border-default",
+    "hover:not-focus:not-disabled:border-muted-foreground focus:border-ring",
+    "font-sans",
     "text-foreground disabled:text-disabled-foreground",
-    "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1",
+    // The ring sits flush on the edge, as it does on `Input`.
+    "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-0",
     "transition-[border-color,background-color] duration-instant ease-out",
     "cursor-pointer disabled:cursor-not-allowed",
     "disabled:[-webkit-text-fill-color:var(--disabled-foreground)]",
@@ -35,12 +36,13 @@ const select = cva(
       // Inline padding is asymmetric: the trailing side reserves room for the
       // chevron so a long option label can never run underneath it.
       size: {
-        sm: "h-control-sm ps-2 pe-8 text-sm rounded-sm",
-        md: "h-control-md ps-3 pe-8 text-base",
-        lg: "h-control-lg ps-4 pe-12 text-base",
+        sm: "h-control-sm ps-3 pe-9 text-body-dense",
+        md: "h-control-md ps-3 pe-10 text-body",
+        lg: "h-control-lg ps-4 pe-12 text-body",
       },
       invalid: {
-        true: "border-2 border-danger-border",
+        // Thicker as well as red. Red stays through hover and focus.
+        true: "border-2 border-danger hover:not-focus:not-disabled:border-danger focus:border-danger",
         false: "",
       },
     },
@@ -131,7 +133,7 @@ export function Select({
         className={cn(
           // `end-3` sits inside the padding reserved above. Clicks must reach the
           // select underneath, which owns the picker.
-          "absolute end-3 inline-flex items-center justify-center pointer-events-none leading-none",
+          "absolute end-3 inline-flex items-center justify-center pointer-events-none",
           disabled ? "text-disabled-foreground" : "text-muted-foreground",
         )}
       >

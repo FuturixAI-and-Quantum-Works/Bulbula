@@ -32,25 +32,29 @@ export type AgentState = "idle" | "listening" | "thinking" | "talking";
 /**
  * Per-state appearance. One table rather than separate variant maps, so a state
  * cannot end up with a dot and a label that disagree.
+ *
+ * The dot carries the state's color: indigo for listening, grey for thinking, saffron
+ * for talking. The word stays in the text colors, because the state colors are marks
+ * and measure under 4.5:1 as 14px text.
  */
 const stateAppearance = {
   idle: {
-    // Hollow and dimmed, which is what distinguishes idle from the three active
-    // states once nothing is moving.
+    // Dimmed, which is what distinguishes idle from the three active states once
+    // nothing is moving.
     dot: "bg-subtle-foreground opacity-50",
     label: "text-muted-foreground",
   },
   listening: {
     dot: "bg-listening",
-    label: "text-listening",
+    label: "text-foreground",
   },
   thinking: {
     dot: "bg-thinking",
-    label: "text-thinking",
+    label: "text-foreground",
   },
   talking: {
     dot: "bg-talking",
-    label: "text-talking",
+    label: "text-foreground",
   },
 } satisfies Record<AgentState, { dot: string; label: string }>;
 

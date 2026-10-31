@@ -8,13 +8,13 @@ import { Text } from "./Text";
  * A real `<dl>` rather than a two-column grid of text, because the association is the
  * point. A screen reader announces "Provider, Twilio" as one unit, where two adjacent
  * `Text` elements are two unrelated strings and the user has to infer the pairing from
- * reading order — which breaks entirely once the layout goes to two columns and the
+ * reading order, which breaks entirely once the layout goes to two columns and the
  * reading order interleaves.
  *
  * ## Why the terms are a prop rather than children
  *
  * The `<dt>`/`<dd>` pairing is the whole contract, and children would let a caller
- * emit a `dd` with no `dt` or wrap a pair in a `div` — both of which are invalid
+ * emit a `dd` with no `dt` or wrap a pair in a `div`, both of which are invalid
  * inside a `dl` and both of which silently lose the association. An array of items
  * cannot express either mistake.
  */
@@ -24,7 +24,7 @@ export type DescriptionItem = {
   term: string;
   /**
    * The value. A node rather than a string so a fact can be a `Badge`, a link, or
-   * monospaced text — a provider's own number id is more readable in mono, and
+   * monospaced text. A provider's own number id is more readable in mono, and
    * "unbound" reads better as a muted phrase than as an empty cell.
    */
   value: React.ReactNode;
@@ -59,10 +59,10 @@ export function DescriptionList({ items, layout = "inline", className }: Descrip
         // precisely for this, and it is what stops a two-column layout pairing one
         // item's term with the next item's value.
         <div key={item.term} className="min-w-0 flex flex-col gap-1">
-          <Text as="dt" size="xs" tone="muted">
+          <Text as="dt" size="sm" tone="muted">
             {item.term}
           </Text>
-          <Text as="dd" size="sm" className="m-0">
+          <Text as="dd" size="md" className="m-0">
             {item.value}
           </Text>
         </div>

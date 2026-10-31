@@ -2,7 +2,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "./cn";
 
 /**
- * A square button carrying an icon and no visible text.
+ * A round button carrying an icon and no visible text, as tall as it is wide.
+ * It shares `Button`'s variants, shading and press movement.
  *
  * `label` is required rather than optional. An icon-only control with no
  * accessible name is announced as "button" and is unusable with a screen
@@ -15,13 +16,14 @@ const iconButton = cva(
     // `inline-flex` centers the icon without the caller needing to know the
     // icon's intrinsic size.
     "inline-flex items-center justify-center",
-    // Square: width tracks height so the control stays a circle or a rounded
+    // Square box: width tracks height so the control stays a circle or a rounded
     // square rather than an oval as the size changes.
     "aspect-square p-0",
-    "border border-transparent",
     "cursor-pointer select-none",
     "[-webkit-tap-highlight-color:transparent]",
-    "transition-[background-color,border-color,color] duration-instant ease-out",
+    // `translate` is listed because `active:translate-y-px` writes it in Tailwind 4.
+    "transition-[background-color,color,box-shadow,translate] duration-fast ease-out",
+    "active:translate-y-px",
     // The hit-area pseudo-element below is positioned against this.
     "relative",
     "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
@@ -46,16 +48,14 @@ const iconButton = cva(
         primary: [
           // Solid-fill tokens, paired with their own ink. See `Button` for the
           // measurements: the brand `accent` step cannot carry white text.
-          "bg-accent-solid text-on-accent",
-          "not-disabled:hover:bg-accent-solid-hover not-disabled:active:bg-accent-solid-hover",
-          "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
+          "bg-accent-solid text-on-accent shadow-button-primary",
+          "not-disabled:hover:bg-accent-solid-hover",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
         secondary: [
-          "bg-surface text-foreground border-border-default",
-          "not-disabled:hover:bg-surface-hover not-disabled:hover:border-border-strong",
-          "not-disabled:active:bg-surface-active",
-          "disabled:bg-background-sunken disabled:text-disabled-foreground",
-          "disabled:border-border-subtle",
+          "bg-accent-subtle text-accent-foreground shadow-button-secondary",
+          "not-disabled:hover:bg-accent-subtle-hover",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
         ghost: [
           "bg-transparent text-muted-foreground",
@@ -66,28 +66,30 @@ const iconButton = cva(
           "disabled:bg-transparent disabled:text-disabled-foreground",
         ],
         danger: [
-          "bg-danger-solid text-on-danger",
-          "not-disabled:hover:bg-danger-solid-hover not-disabled:active:bg-danger-solid-hover",
-          "disabled:bg-neutral-subtle disabled:text-disabled-foreground",
+          "bg-danger-solid text-on-danger shadow-button-danger",
+          "not-disabled:hover:bg-danger-solid-hover",
+          "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
       },
       // Only the visual box changes with size; the hit area above stays at least
       // 44px in every one.
       size: {
-        sm: "h-control-sm rounded-md",
-        md: "h-control-md rounded-md",
-        lg: "h-control-lg rounded-md",
+        sm: "h-control-sm",
+        md: "h-control-md",
+        lg: "h-control-lg",
       },
+      // A circle by default. `round={false}` gives a rounded square, for a row of
+      // dense table actions where circles would read as a column of dots.
       round: {
-        true: "rounded-full",
-        false: "",
+        true: "rounded-pill",
+        false: "rounded-md",
       },
     },
     defaultVariants: {
       // `ghost` is the right default for a toolbar or a card action.
       variant: "ghost",
       size: "md",
-      round: false,
+      round: true,
     },
   },
 );

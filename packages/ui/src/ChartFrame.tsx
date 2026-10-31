@@ -83,10 +83,10 @@ export function ChartFrame({
           here draws, so every chart's plot starts at the same x. Each label sits in a
           zero-height row so its centre lands on its gridline.
         */}
-        <div aria-hidden="true" className="flex h-40 w-12 shrink-0 flex-col justify-between">
+        <div aria-hidden="true" className="flex h-40 w-14 shrink-0 flex-col justify-between">
           {ticks.map((tick, index) => (
             <div key={`${tick}-${index}`} className="flex h-0 items-center justify-end">
-              <Text as="span" size="xxs" tone="subtle" tabular className="whitespace-nowrap">
+              <Text as="span" size="xs" tone="subtle" tabular className="whitespace-nowrap">
                 {tick}
               </Text>
             </div>
@@ -102,7 +102,7 @@ export function ChartFrame({
                   className={cn(
                     "h-0 border-t",
                     // The baseline is a real rule; the rest are quiet guides.
-                    index === ticks.length - 1 ? "border-border-strong" : "border-border-subtle",
+                    index === ticks.length - 1 ? "border-border-default" : "border-border-subtle",
                   )}
                 />
               ))}
@@ -116,7 +116,7 @@ export function ChartFrame({
                 {label === null ? null : (
                   <Text
                     as="span"
-                    size="xxs"
+                    size="xs"
                     tone="subtle"
                     className="absolute start-1/2 top-0 -translate-x-1/2 whitespace-nowrap"
                   >

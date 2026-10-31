@@ -13,7 +13,7 @@ import { VisuallyHidden } from "./VisuallyHidden";
  * time.
  *
  * Internal navigation is not this component's job. A route inside the app goes through
- * the router's own link — `ButtonLink` or `NavItem` with `as={Link}` — so client-side
+ * the router's own link (`ButtonLink` or `NavItem` with `as={Link}`) so client-side
  * navigation is preserved. This is for a provider's console, an API doc, a status
  * page.
  *
@@ -37,13 +37,13 @@ const externalLink = cva(
   {
     variants: {
       size: {
-        xs: "text-xs",
-        sm: "text-sm",
-        md: "text-base",
+        xs: "text-caption",
+        sm: "text-body-dense",
+        md: "text-body",
       },
       tone: {
-        /** The default. Reads as a link without competing with body text. */
-        accent: "text-accent-foreground hover:text-accent-hover",
+        /** The default. The indigo link ink, which reads as a link without competing with body text. */
+        accent: "text-link hover:text-link-hover",
         /** For a link that is metadata rather than an action, such as a doc reference. */
         muted: "text-muted-foreground hover:text-foreground",
       },

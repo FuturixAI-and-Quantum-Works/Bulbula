@@ -1,5 +1,7 @@
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "./cn";
+import { Icon } from "./Icon";
 
 /**
  * Secondary text under a control: a hint about what to enter, or the reason a
@@ -14,15 +16,15 @@ const helpText = cva(
   [
     // Smaller than body text so it reads as subordinate to the control's label
     // without needing a second color to say so.
-    "text-xs m-0",
+    "text-caption m-0",
   ],
   {
     variants: {
       tone: {
-        muted: "text-muted-foreground",
-        // Paired with the thicker border on the control itself, so the error is
-        // never carried by this color alone.
-        error: "text-danger-foreground",
+        muted: "text-subtle-foreground",
+        // An alert glyph and a heavier weight join the color, and the control
+        // itself gets a thicker border, so an error is never carried by hue alone.
+        error: "flex items-center gap-1 font-medium text-danger-foreground",
       },
     },
     defaultVariants: { tone: "muted" },
@@ -39,7 +41,14 @@ export type HelpTextProps = Omit<React.ComponentPropsWithRef<"p">, "className"> 
 export function HelpText({ tone, className, children, ...rest }: HelpTextProps) {
   return (
     <p {...rest} className={cn(helpText({ tone }), className)}>
-      {children}
+      {tone === "error" ? (
+        <>
+          <Icon icon={AlertCircleIcon} size="sm" />
+          <span className="min-w-0">{children}</span>
+        </>
+      ) : (
+        children
+      )}
     </p>
   );
 }

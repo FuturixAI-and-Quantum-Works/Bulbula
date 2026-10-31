@@ -14,7 +14,7 @@ import { Text } from "./Text";
  * A file input is the one control that genuinely cannot be restyled: its button is a
  * shadow-DOM part with no cross-browser hook, and `::file-selector-button` cannot be
  * made to match `Button`'s height, radius, and focus ring in every engine. So the
- * real input stays in the DOM — it has to, or the form has no file — and is visually
+ * real input stays in the DOM, because the form has no file without it, and is visually
  * hidden while a `Button` triggers it.
  *
  * That hiding is done with the `VisuallyHidden` treatment rather than
@@ -30,7 +30,7 @@ import { Text } from "./Text";
  *
  * ## What this component does not do
  *
- * It does not validate. A caller knows what its ingester accepts — and in this
+ * It does not validate. A caller knows what its ingester accepts, and in this
  * product the honest answer is narrower than a MIME type suggests, since the worker
  * refuses PDF and Office documents outright rather than mangling them. So `accept` is
  * a hint to the file picker and `hint` is where the caller states the real rule, in
@@ -46,8 +46,8 @@ export type FileInputProps = {
   /**
    * Called with the chosen file, or with `null` when the selection is cleared.
    *
-   * One file rather than a list. Every use in this product takes exactly one — a
-   * contact CSV, a knowledge source — and a caller that accepts one file but receives
+   * One file rather than a list. Every use in this product takes exactly one (a
+   * contact CSV, a knowledge source), and a caller that accepts one file but receives
    * a `FileList` has to decide what to do with the second, which is a decision nobody
    * makes deliberately.
    */
@@ -60,7 +60,7 @@ export type FileInputProps = {
   accept?: string;
   /**
    * What the caller actually accepts, in words. Worth filling in wherever the real
-   * rule is narrower than `accept` implies — which is most of the time.
+   * rule is narrower than `accept` implies, which is most of the time.
    */
   hint?: string;
   /**
@@ -68,7 +68,7 @@ export type FileInputProps = {
    *
    * Explicitly `| undefined` rather than only optional. A caller tracking "no file
    * chosen yet" holds `undefined` in state and passes it straight through, and under
-   * `exactOptionalPropertyTypes` a bare `fileName?: string` rejects that — which would
+   * `exactOptionalPropertyTypes` a bare `fileName?: string` rejects that, which would
    * push a `{...(name === undefined ? {} : { fileName: name })}` spread into every
    * call site to work around a prop that should simply accept the absence.
    */
@@ -108,12 +108,12 @@ export function FileInput({
     <div
       className={cn(
         "flex flex-col items-center justify-center gap-2 w-full min-w-0",
-        "rounded-md border border-dashed p-6 text-center",
+        "rounded-lg border border-dashed p-6 text-center",
         "transition-[border-color,background-color] duration-instant ease-out",
         isDragging ? "border-accent bg-accent-subtle" : "border-border-strong bg-surface",
         // Thicker as well as red, so the state survives greyscale.
-        invalid && "border-2 border-danger-border",
-        disabled && "bg-background-sunken",
+        invalid && "border-2 border-danger",
+        disabled && "bg-background-sunken border-border-default",
         className,
       )}
       onDragOver={(event) => {

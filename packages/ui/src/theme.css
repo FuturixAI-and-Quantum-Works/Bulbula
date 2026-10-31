@@ -953,17 +953,58 @@
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
 
   /* ── Named animations ──
-   * The voice orb's ambient motion. Two counter-rotating gradient layers whose
-   * overlap drifts and never repeats on a short cycle, which is what stops the orb
-   * reading as a flat disc, plus a resting breath so an idle orb is alive.
+   * The voice orb. Its body breathes at a pace that says what the agent is doing
+   * (slow at rest, slower still while listening, a quick pulse while talking), two
+   * swirl layers turn against each other inside it, and each active state sends
+   * rings out around it. Everything is transform and opacity, so the compositor
+   * draws it without repainting.
    *
-   * Their durations are deliberately not multiples of each other: matching periods
-   * would return the layers to the same relative position and make the loop
-   * visible. All three are transform-only, so the compositor handles them without
-   * repainting. */
-  --animate-orb-drift: orb-drift 1800ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  --animate-orb-counter-drift: orb-counter-drift 1600ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  --animate-orb-breathe: orb-breathe 1600ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+   * The two swirls turn at periods that are not multiples of each other: matching
+   * periods would return them to the same relative position and make the loop
+   * visible. Thinking turns them faster, and the dotted ring turns once in nine
+   * seconds. Durations live inside each shorthand because Tailwind's
+   * `animation-duration-*` reads `--animation-duration-*`, not our transition
+   * durations. The `late` rings carry a half-cycle delay so two rings are never in
+   * step. */
+  --animate-orb-breathe: orb-breathe 4200ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-orb-breathe-slow: orb-breathe 5200ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-orb-think: orb-think 1800ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-orb-talk: orb-talk 900ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-orb-swirl-a: orb-spin 15000ms linear infinite;
+  --animate-orb-swirl-b: orb-spin 21000ms linear infinite reverse;
+  --animate-orb-swirl-a-fast: orb-spin 3600ms linear infinite;
+  --animate-orb-swirl-b-fast: orb-spin 5200ms linear infinite reverse;
+  --animate-orb-ring-spin: orb-spin 9000ms linear infinite;
+  --animate-orb-listen: orb-listen 2400ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  --animate-orb-listen-late: orb-listen 2400ms cubic-bezier(0.22, 1, 0.36, 1) 1200ms infinite;
+  --animate-orb-talk-ring: orb-talk-ring 1800ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  --animate-orb-talk-ring-late: orb-talk-ring 1800ms cubic-bezier(0.22, 1, 0.36, 1) 900ms infinite;
+
+  /* The orb's painted layers. Gradient stops are design values, so they live here
+   * and not in a class string. The body runs gold at the lit crown through saffron
+   * to a deeper orange at the rim; the two swirls are a periwinkle and a gold glow
+   * that turn inside it; the shine is a specular highlight on the upper face. */
+  --background-image-orb-body: radial-gradient(
+    circle at 50% 36%,
+    var(--aura-gold) 0%,
+    var(--aura-saffron) 55%,
+    var(--aura-deep) 100%
+  );
+  --background-image-orb-swirl-periwinkle: radial-gradient(
+    closest-side at 26% 28%,
+    var(--aura-periwinkle),
+    transparent 70%
+  );
+  --background-image-orb-swirl-gold: radial-gradient(
+    closest-side at 74% 72%,
+    var(--aura-gold),
+    transparent 70%
+  );
+  --background-image-orb-shine: radial-gradient(
+    ellipse at 50% 40%,
+    var(--specular),
+    transparent 70%
+  );
 
   /* A light sweeping across text, for a state that is in progress and has no
    * measurable end: "Connecting", "Thinking". Linear, because a sweep that eases
@@ -992,39 +1033,68 @@
     }
   }
 
-  @keyframes orb-drift {
-    0% {
-      transform: rotate(0deg) scale(1);
-    }
-    50% {
-      transform: rotate(180deg) scale(1.12);
-    }
-    100% {
-      transform: rotate(360deg) scale(1);
-    }
-  }
-
-  @keyframes orb-counter-drift {
-    0% {
-      transform: rotate(360deg) scale(1.08);
-    }
-    50% {
-      transform: rotate(180deg) scale(0.95);
-    }
-    100% {
-      transform: rotate(0deg) scale(1.08);
-    }
-  }
-
   @keyframes orb-breathe {
-    0% {
+    0%,
+    100% {
       transform: scale(1);
     }
     50% {
-      transform: scale(1.04);
+      transform: scale(1.035);
     }
+  }
+
+  @keyframes orb-think {
+    0%,
+    100% {
+      transform: scale(0.97);
+    }
+    50% {
+      transform: scale(1);
+    }
+  }
+
+  @keyframes orb-talk {
+    0%,
     100% {
       transform: scale(1);
+    }
+    50% {
+      transform: scale(1.07);
+    }
+  }
+
+  @keyframes orb-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* Contracts toward the sphere, the shape of "I am hearing you". It starts at 1.44
+   * so that, on a sphere that fills 68% of the box, the ring never passes the box. */
+  @keyframes orb-listen {
+    0% {
+      transform: scale(1.44);
+      opacity: 0;
+    }
+    35% {
+      opacity: 0.7;
+    }
+    100% {
+      transform: scale(1.02);
+      opacity: 0;
+    }
+  }
+
+  /* Expands away from the sphere and fades, ending at 1.45 of the sphere (98.6% of
+   * the box). */
+  @keyframes orb-talk-ring {
+    0% {
+      transform: scale(1);
+      opacity: 0.7;
+    }
+    100% {
+      transform: scale(1.45);
+      opacity: 0;
     }
   }
 

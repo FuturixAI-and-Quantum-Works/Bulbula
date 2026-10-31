@@ -5,25 +5,26 @@ import { cn } from "./cn";
  *
  * `Button` covers the overwhelming majority of cases: one centered label, a fixed
  * control height, a variant carrying intent. This is for the case it cannot
- * express — a control that opens a menu or a panel and shows a small composition
+ * express, namely a control that opens a menu or a panel and shows a small composition
  * of its current state, such as an avatar beside a name beside a chevron, or a
  * workspace icon over a role.
  *
  * It exists because the alternative was worse. Forcing a two-line composite
  * through `Button` means a caller passing a `className` that fights its padding,
  * its height, and its centering, which AGENTS.md §2 rules out: a feature file may
- * position a primitive but never restyle one. The other alternative — a raw
- * styled `<button>` in the feature file — is the same rule broken more directly.
+ * position a primitive but never restyle one. The other alternative, a raw
+ * styled `<button>` in the feature file, is the same rule broken more directly.
  * So the missing primitive is this one, and `<button>` stays owned by the design
  * system.
  *
  * Deliberately quiet. It is a surface that reveals something rather than an
- * action that commits to something, so it has no filled variant and no press
- * animation: this sits in a header or a sidebar and is passed over dozens of
- * times an hour, where a control that jumps on every press reads as noise.
+ * action that commits to something, so it has no filled variant and, unlike
+ * `Button`, no press movement or shaded edge: this sits in a header or a sidebar
+ * and is passed over dozens of times an hour, where a control that jumps on every
+ * press reads as noise.
  *
  * Every prop is forwarded, including `ref`, so it composes with Radix's `asChild`
- * — which is how it becomes a `Menu` trigger and receives `aria-expanded`,
+ * which is how it becomes a `Menu` trigger and receives `aria-expanded`,
  * `aria-haspopup`, and `data-state` without knowing anything about menus.
  */
 
@@ -73,7 +74,7 @@ export function TriggerButton({
         // `data-[state=open]` is Radix's, and holding the hover fill while the
         // menu is open is what ties the open panel back to the control that
         // opened it.
-        "hover:bg-surface-hover data-[state=open]:bg-surface-hover",
+        "hover:bg-surface-hover active:bg-surface-active data-[state=open]:bg-surface-hover",
         "transition-[background-color,border-color] duration-instant ease-out",
         // Inset offset of 1 rather than 2: this control sits flush against a
         // sidebar edge, where a wider offset clips against it.

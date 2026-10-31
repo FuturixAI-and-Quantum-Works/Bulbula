@@ -197,7 +197,7 @@ export function CommandPalette({
           className={cn(
             "fixed z-500 left-1/2 -translate-x-1/2 top-(--spacing-palette-top)",
             "flex flex-col overflow-hidden",
-            "w-(--container-palette) rounded-xl",
+            "w-(--container-palette) rounded-2xl",
             "bg-surface-raised shadow-xl border border-border-default",
             "outline-none",
             "ease-out fill-mode-forwards",
@@ -272,7 +272,7 @@ export function CommandPalette({
                       as="div"
                       id={`${listboxId}-group-${group.id}`}
                       eyebrow
-                      size="xxs"
+                      size="xs"
                       tone="subtle"
                       className="px-3 pt-3 pb-1"
                     >
@@ -289,7 +289,7 @@ export function CommandPalette({
                         }}
                         onClick={() => choose(item)}
                         className={cn(
-                          "flex items-center gap-3 px-3 min-h-touch rounded-md cursor-pointer",
+                          "flex items-center gap-3 px-3 min-h-touch rounded-sm cursor-pointer",
                           "text-foreground",
                           item.id === active?.id && "bg-surface-selected",
                         )}

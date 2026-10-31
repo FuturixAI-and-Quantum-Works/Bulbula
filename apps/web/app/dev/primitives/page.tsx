@@ -3,6 +3,7 @@
 import { ArrowRight01Icon, Delete02Icon, PlayIcon, Search01Icon } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import {
+  Aura,
   Badge,
   BarChart,
   Box,
@@ -23,6 +24,7 @@ import {
   IconButton,
   Input,
   Label,
+  Logo,
   PasswordInput,
   RadioGroup,
   Row,
@@ -196,9 +198,7 @@ export default function PrimitivesPage() {
             <Badge tone="success" solid>
               Live
             </Badge>
-            <Badge tone="neutral" pill>
-              12
-            </Badge>
+            <Badge tone="neutral">12</Badge>
             <Badge tone="accent" size="sm">
               Beta
             </Badge>
@@ -361,6 +361,28 @@ export default function PrimitivesPage() {
         <Divider />
 
         <Stack gap="lg">
+          <Heading level={2}>Logo and aura</Heading>
+          <Row gap="lg" align="center" wrap>
+            <Logo variant="lockup" size="xl" />
+            <Logo variant="lockup" size="md" />
+            <Logo variant="mark" size="xl" />
+            <Logo variant="mark" size="sm" />
+          </Row>
+          <Aura className="rounded-2xl border border-border-default">
+            <Stack gap="sm" align="center" className="px-6 pt-32 pb-10 text-center">
+              <Heading level={3} size="lg">
+                Your first call is one test away
+              </Heading>
+              <Text tone="muted" size="sm">
+                The aura sits behind a voice moment and fades into the canvas before the text.
+              </Text>
+            </Stack>
+          </Aura>
+        </Stack>
+
+        <Divider />
+
+        <Stack gap="lg">
           <Heading level={2}>Dialog</Heading>
           <Row gap="sm">
             <Button onClick={() => setIsDialogOpen(true)}>Open dialog</Button>
@@ -422,7 +444,7 @@ export default function PrimitivesPage() {
               9f3dc173-ac02-41a3-ad79-0de9d51625e3
             </Text>
             <Text tabular size="sm">
-              00:04:17 · $0.062
+              00:04:17 · 12 turns
             </Text>
           </Stack>
         </Stack>

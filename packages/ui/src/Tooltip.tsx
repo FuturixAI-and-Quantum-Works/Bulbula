@@ -53,8 +53,10 @@ export function Tooltip({
           sideOffset={6}
           className={cn(
             "z-700 max-w-2xs",
-            "bg-surface-raised text-foreground rounded-md shadow-lg py-2 px-3",
-            "font-sans text-xs",
+            // The inverse plane, like a toast: a hint reads as a different layer from
+            // the page without a border, and the arrow joins it without a seam.
+            "bg-surface-inverse text-foreground-inverse rounded-md shadow-md py-2 px-3",
+            "font-sans text-caption",
             // Tooltips explaining a setting run to a sentence or two, so they
             // have to wrap rather than push off screen.
             "text-pretty",
@@ -76,7 +78,7 @@ export function Tooltip({
           )}
         >
           {content}
-          <RadixTooltip.Arrow className="fill-surface-raised" width={10} height={5} />
+          <RadixTooltip.Arrow className="fill-surface-inverse" width={10} height={5} />
         </RadixTooltip.Content>
       </RadixTooltip.Portal>
     </RadixTooltip.Root>

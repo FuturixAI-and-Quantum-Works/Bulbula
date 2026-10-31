@@ -24,10 +24,10 @@ import { Popover } from "./Popover";
  */
 
 /**
- * Tight: a label, its control, and its message are one thing, and a larger gap
+ * Close: a label, its control, and its message are one thing, and a larger gap
  * makes them read as three.
  */
-const field = "flex flex-col gap-1 min-w-0";
+const field = "flex flex-col gap-2 min-w-0";
 
 /**
  * The wiring a control needs to be described by its label, hint, and error.

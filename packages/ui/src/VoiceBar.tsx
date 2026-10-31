@@ -91,15 +91,17 @@ export function VoiceBar({
   return (
     <div
       className={cn(
-        "flex flex-col-reverse w-full overflow-hidden rounded-lg border border-border-default bg-surface",
+        // A hairline card. The pill inside is `rounded-lg` and the padding is 8px, so
+        // the outer corner is the 24px of `rounded-xl` and the two stay concentric.
+        "flex flex-col-reverse w-full overflow-hidden rounded-xl border border-border-default bg-surface",
         className,
       )}
     >
       <div className="flex items-center gap-2 p-2">
         <div
           className={cn(
-            "relative flex flex-1 min-w-0 h-control-lg items-center justify-center overflow-hidden rounded-md",
-            "bg-surface-hover transition-colors duration-normal ease-out",
+            "relative flex flex-1 min-w-0 h-control-lg items-center justify-center overflow-hidden rounded-lg",
+            "bg-background-sunken transition-colors duration-normal ease-out",
             isLive && !isMuted && "bg-voice-subtle",
           )}
         >
@@ -112,7 +114,7 @@ export function VoiceBar({
               className="size-full animate-in fade-in duration-normal"
             />
           ) : (
-            <span className="px-3 text-xs font-medium text-muted-foreground truncate animate-in fade-in duration-normal">
+            <span className="px-3 text-body-dense font-medium text-muted-foreground truncate animate-in fade-in duration-normal">
               {phase === "connecting" ? <ShimmeringText>Connecting…</ShimmeringText> : label}
             </span>
           )}

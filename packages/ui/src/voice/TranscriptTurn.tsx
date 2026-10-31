@@ -8,11 +8,11 @@ import { VisuallyHidden } from "../VisuallyHidden";
 /**
  * One turn in a conversation transcript.
  *
- * Agent and user turns differ on three channels, not one: which side they sit on,
- * which corner of the bubble is squared off, and a named speaker label. Color is
- * the fourth and least load-bearing. That redundancy is what keeps a transcript
- * readable in greyscale, for a colorblind reader, and for anyone skimming a
- * two-hundred-turn call at speed.
+ * Agent and caller turns differ on three channels, not one: which side they sit on,
+ * the fill and edge of the bubble (saffron for the agent, grey for the caller), and a
+ * named speaker label. The label stays even where the side makes the speaker obvious.
+ * That redundancy is what keeps a transcript readable in greyscale, for a colorblind
+ * reader, and for anyone skimming a two-hundred-turn call at speed.
  *
  * System and tool turns are deliberately not bubbles. They are not speech, and
  * dressing them as speech makes a transcript read as a four-way conversation when
@@ -31,7 +31,7 @@ const defaultSpeakers = {
 
 /**
  * Per-role appearance. One table rather than several variant maps, so a role
- * cannot end up with a bubble on one side and a label coloured for the other.
+ * cannot end up with a bubble on one side and a label colored for the other.
  */
 const roleAppearance = {
   agent: {
@@ -39,38 +39,33 @@ const roleAppearance = {
     // columns without reading a single label.
     align: "items-start",
     speaker: "text-speaker-agent",
-    // The squared corner points at its speaker, which is the second channel.
-    body: "bg-speaker-agent-subtle border-speaker-agent rounded-bl-xs",
+    turn: "rounded-lg border border-voice-border bg-speaker-agent-subtle px-4 py-3 max-w-[min(100%,var(--container-bubble))]",
+    text: "text-body text-foreground",
   },
   user: {
     align: "items-end",
     speaker: "text-speaker-user",
-    body: "bg-speaker-user-subtle border-speaker-user rounded-br-xs",
+    turn: "rounded-lg border border-border-default bg-speaker-user-subtle px-4 py-3 max-w-[min(100%,var(--container-bubble))]",
+    text: "text-body text-foreground",
   },
   system: {
-    align: "items-stretch",
-    speaker: "text-speaker-system",
     // Centred, no bubble, no side: it belongs to the conversation rather than to
     // a speaker.
-    body: "self-center text-center max-w-[min(100%,var(--container-note))]",
+    align: "items-center",
+    speaker: "text-speaker-system",
+    turn: "items-center text-center max-w-[min(100%,var(--container-note))]",
+    text: "text-caption text-speaker-system",
   },
   tool: {
-    align: "items-stretch",
+    align: "items-start",
     speaker: "text-speaker-system",
     // Monospace on a sunken surface, because this is a machine event and reads as
     // one, and because a tool name is a token to match character by character
     // rather than prose to read.
-    body: "self-start bg-background-sunken border border-border-subtle rounded-sm px-2 py-1 max-w-full font-mono",
+    turn: "rounded-sm border border-border-subtle bg-background-sunken px-2 py-1 max-w-full",
+    text: "font-mono text-caption text-muted-foreground",
   },
-} satisfies Record<TranscriptRole, { align: string; speaker: string; body: string }>;
-
-/**
- * Shared bubble geometry.
- *
- * `min()` with 100% so a narrow transcript pane still gets a bubble that fits,
- * rather than one clipped at a fixed measure.
- */
-const BUBBLE = "min-w-0 rounded-lg border px-3 py-2 max-w-[min(100%,var(--container-bubble))]";
+} satisfies Record<TranscriptRole, { align: string; speaker: string; turn: string; text: string }>;
 
 /**
  * The streaming caret. Inline so it sits on the last line of text rather than
@@ -139,7 +134,6 @@ export function TranscriptTurn({
 }: TranscriptTurnProps) {
   const speakerName = speaker ?? defaultSpeakers[role];
   const appearance = roleAppearance[role];
-  const isSpeech = role === "agent" || role === "user";
 
   return (
     <article
@@ -151,75 +145,83 @@ export function TranscriptTurn({
       // Announces that this turn is still being written, so a screen reader does
       // not read a half-finished sentence as final.
       aria-busy={streaming || undefined}
-      className={cn("group/turn flex min-w-0 flex-col gap-1", appearance.align, className)}
+      // Full width, with the turn aligned inside it, so the side holds wherever the
+      // caller places the article.
+      className={cn("group/turn flex min-w-0 flex-col", appearance.align, className)}
     >
-      {/* Metadata must never be squeezed by a long speaker name, and must not
-          wrap a timestamp mid-number. */}
-      <div className="flex shrink-0 flex-nowrap items-center gap-2">
-        <span className={cn("text-2xs font-semibold", appearance.speaker)}>{speakerName}</span>
-        {timestamp === undefined ? null : (
-          <span className="text-2xs text-subtle-foreground tabular">{timestamp}</span>
-        )}
-        {latencyMs === undefined ? null : latencyDetail === undefined ? (
-          // Given a unit in the accessible name, because "420" alone is
-          // meaningless read aloud.
-          <span className="text-2xs text-subtle-foreground tabular">
-            <VisuallyHidden>{`Response latency ${Math.round(latencyMs)} milliseconds`}</VisuallyHidden>
-            <span aria-hidden="true">{`${Math.round(latencyMs)}ms`}</span>
-          </span>
-        ) : (
-          // With a breakdown the chip is focusable, so a keyboard user can open the
-          // tooltip too, and its hit area is padded to the touch minimum without
-          // changing the metadata row's height.
-          <Tooltip content={latencyDetail}>
-            <span
-              tabIndex={0}
-              className={cn(
-                "relative rounded-xs text-2xs text-subtle-foreground tabular cursor-default",
-                "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                "after:content-[''] after:absolute after:top-1/2 after:left-1/2",
-                "after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-touch after:min-h-touch",
-              )}
-            >
-              <VisuallyHidden>{`Response latency ${Math.round(latencyMs)} milliseconds`}</VisuallyHidden>
-              <span aria-hidden="true">{`${Math.round(latencyMs)}ms`}</span>
-            </span>
-          </Tooltip>
-        )}
-        {interrupted ? (
-          <span className="text-2xs font-medium text-warning-foreground">Interrupted</span>
-        ) : null}
-        {onPlayFromHere === undefined ? null : (
-          <IconButton
-            icon={<Icon icon={PlayIcon} size="xs" />}
-            label={timestamp === undefined ? "Play from here" : `Play from ${timestamp}`}
-            size="sm"
-            // The button's visual box is the control height; negative margins keep it
-            // from making the header row taller than its text. The hit area is
-            // already 44px through the button's own pseudo-element.
-            className="-my-2 transition-opacity duration-instant opacity-0 group-hover/turn:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-            onClick={onPlayFromHere}
-          />
-        )}
-      </div>
-
-      <p
+      <div
         className={cn(
-          "m-0 [overflow-wrap:anywhere]",
-          isSpeech
-            ? cn(BUBBLE, "text-sm", appearance.body)
-            : cn("text-xs text-muted-foreground", appearance.body),
+          "flex min-w-0 flex-col gap-1",
+          appearance.turn,
           // The interruption marker. A left edge rather than an icon, so it reads
-          // at a glance in a scrolling list without competing for space.
-          interrupted && "border-s-marker border-s-warning",
+          // at a glance in a scrolling list without competing for space. `border-s-3`
+          // is the marker width: `cn` reads `border-s-marker` as a second edge color
+          // and drops it in favor of `border-s-warning`.
+          interrupted && "border-s-3 border-s-warning",
           // The turn being heard. A ring rather than a fill change, because the
           // bubble's fill already encodes the speaker.
           active && "ring-2 ring-ring",
         )}
       >
-        {text}
-        {streaming ? <span aria-hidden="true" className={CARET} /> : null}
-      </p>
+        {/* Metadata must never be squeezed by a long speaker name, and must not
+            wrap a timestamp mid-number. */}
+        <div className="flex shrink-0 flex-nowrap items-center gap-2">
+          <span className={cn("text-caption font-medium", appearance.speaker)}>{speakerName}</span>
+          {interrupted ? (
+            <span className="text-caption font-medium text-warning-foreground">Interrupted</span>
+          ) : null}
+          {latencyMs === undefined ? null : latencyDetail === undefined ? (
+            // Given a unit in the accessible name, because "420" alone is
+            // meaningless read aloud.
+            <span className="font-mono text-caption text-subtle-foreground">
+              <VisuallyHidden>{`Response latency ${Math.round(latencyMs)} milliseconds`}</VisuallyHidden>
+              <span aria-hidden="true">{`${Math.round(latencyMs)}ms`}</span>
+            </span>
+          ) : (
+            // With a breakdown the chip is focusable, so a keyboard user can open the
+            // tooltip too, and its hit area is padded to the touch minimum without
+            // changing the metadata row's height.
+            <Tooltip content={latencyDetail}>
+              <span
+                tabIndex={0}
+                className={cn(
+                  "relative rounded-xs font-mono text-caption text-subtle-foreground cursor-default",
+                  "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "after:content-[''] after:absolute after:top-1/2 after:left-1/2",
+                  "after:-translate-x-1/2 after:-translate-y-1/2 after:min-w-touch after:min-h-touch",
+                )}
+              >
+                <VisuallyHidden>{`Response latency ${Math.round(latencyMs)} milliseconds`}</VisuallyHidden>
+                <span aria-hidden="true">{`${Math.round(latencyMs)}ms`}</span>
+              </span>
+            </Tooltip>
+          )}
+          {timestamp === undefined && onPlayFromHere === undefined ? null : (
+            <div className="ms-auto flex items-center gap-1">
+              {timestamp === undefined ? null : (
+                <span className="font-mono text-caption text-subtle-foreground">{timestamp}</span>
+              )}
+              {onPlayFromHere === undefined ? null : (
+                <IconButton
+                  icon={<Icon icon={PlayIcon} size="xs" />}
+                  label={timestamp === undefined ? "Play from here" : `Play from ${timestamp}`}
+                  size="sm"
+                  // The button's visual box is the control height; negative margins keep it
+                  // from making the header row taller than its text. The hit area is
+                  // already 44px through the button's own pseudo-element.
+                  className="-my-2 transition-opacity duration-instant opacity-0 group-hover/turn:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                  onClick={onPlayFromHere}
+                />
+              )}
+            </div>
+          )}
+        </div>
+
+        <p className={cn("m-0 [overflow-wrap:anywhere]", appearance.text)}>
+          {text}
+          {streaming ? <span aria-hidden="true" className={CARET} /> : null}
+        </p>
+      </div>
     </article>
   );
 }

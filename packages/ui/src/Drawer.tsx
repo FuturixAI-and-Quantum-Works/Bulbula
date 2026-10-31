@@ -1,8 +1,10 @@
 "use client";
 
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { cn } from "./cn";
 import { Heading } from "./Heading";
+import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { VisuallyHidden } from "./VisuallyHidden";
 
@@ -28,24 +30,6 @@ import { VisuallyHidden } from "./VisuallyHidden";
  * sighted user and a visible heading would only take space.
  */
 
-/** Close glyph. Inline so the package needs no icon-set dependency. */
-function CloseIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M12 4 4 12M4 4l8 8" />
-    </svg>
-  );
-}
-
 /**
  * Position, entry direction, and which edge is squared off, per side.
  *
@@ -55,7 +39,7 @@ function CloseIcon() {
  * would simply not move. See AGENTS.md §3.
  *
  * The animation slides *toward* its own edge on exit, which never extends the
- * document's scrollable area in either direction — a transform counts toward
+ * document's scrollable area in either direction. A transform counts toward
  * scroll overflow even though it does not affect layout, and a panel animating
  * away from its edge would put a horizontal scrollbar on the whole page for the
  * length of the exit. AGENTS.md §3a.
@@ -63,17 +47,17 @@ function CloseIcon() {
 const sideClass = {
   start: [
     "inset-y-0 start-0 h-dvh",
-    "rounded-e-xl",
+    "rounded-e-2xl",
     "data-[state=open]:slide-in-from-start data-[state=closed]:slide-out-to-start",
   ].join(" "),
   end: [
     "inset-y-0 end-0 h-dvh",
-    "rounded-s-xl",
+    "rounded-s-2xl",
     "data-[state=open]:slide-in-from-end data-[state=closed]:slide-out-to-end",
   ].join(" "),
   bottom: [
     "inset-x-0 bottom-0 max-h-[90%]",
-    "rounded-t-xl",
+    "rounded-t-2xl",
     "data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
   ].join(" "),
 } satisfies Record<"start" | "end" | "bottom", string>;
@@ -108,8 +92,8 @@ export type DrawerProps = {
    *
    * Radix restores focus by itself only when the opening control is its own
    * `Dialog.Trigger`, which requires the trigger to be inside this component's
-   * subtree. A nav drawer's trigger is in the header instead — a different part of
-   * the layout entirely — so in that arrangement Radix has nothing to restore to
+   * subtree. A nav drawer's trigger is in the header instead, a different part of
+   * the layout entirely, so in that arrangement Radix has nothing to restore to
    * and focus falls to `<body>`. Measured: after Escape, `document.activeElement`
    * was `BODY`, which drops a keyboard user back to the top of the page and makes
    * the next Tab start over from the skip link.
@@ -150,7 +134,7 @@ export function Drawer({
         <RadixDialog.Content
           className={cn(
             "fixed z-500 flex flex-col",
-            "bg-surface shadow-xl",
+            "bg-surface-raised shadow-xl",
             // The panel scrolls internally. A nav list longer than a short
             // viewport would otherwise be cut off with no way to reach the rest.
             "overflow-y-auto overscroll-contain",
@@ -169,7 +153,7 @@ export function Drawer({
             `<body>` whenever the trigger is not its own `Dialog.Trigger`, which is the
             case for a nav drawer opened from the header. `preventDefault` first,
             because Radix's own default is what puts focus back on the trigger *inside*
-            its subtree — letting it run and then moving focus fights it.
+            its subtree, so letting it run and then moving focus fights it.
 
             Guarded on the element still existing: a trigger that unmounted while the
             drawer was open has nothing to receive focus, and calling `focus()` on null
@@ -196,12 +180,17 @@ export function Drawer({
           ) : (
             <div className="flex items-start justify-between gap-4 p-4">
               <RadixDialog.Title asChild>
-                <Heading level={2} size="sm">
+                <Heading level={2} size="lg">
                   {title}
                 </Heading>
               </RadixDialog.Title>
               <RadixDialog.Close asChild>
-                <IconButton label="Close" icon={<CloseIcon />} size="sm" variant="ghost" />
+                <IconButton
+                  label="Close"
+                  icon={<Icon icon={Cancel01Icon} size="sm" />}
+                  size="sm"
+                  variant="ghost"
+                />
               </RadixDialog.Close>
             </div>
           )}

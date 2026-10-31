@@ -44,11 +44,11 @@ const box = cva(
     // Square regardless of the surrounding line height.
     "aspect-square",
     "rounded-xs border border-border-strong",
-    // Matches the fill below, so the box has no rim of a different teal.
+    // Matches the fill below, so the box has no rim of a different color.
     "checked:border-accent-solid indeterminate:border-accent-solid",
-    "not-disabled:hover:border-accent-border",
-    "disabled:border-border-default",
-    "bg-surface checked:bg-accent-solid indeterminate:bg-accent-solid disabled:bg-background-sunken",
+    "not-checked:not-indeterminate:not-disabled:hover:border-muted-foreground",
+    "bg-surface checked:bg-accent-solid indeterminate:bg-accent-solid",
+    "disabled:opacity-45",
     // The glyph inherits this, so one declaration colors both states. Paired with
     // the fill above: `on-accent` is white in light mode and dark ink in dark mode,
     // where the fill is light.
@@ -59,7 +59,7 @@ const box = cva(
     "outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
     // Centers the box on the first line of the label rather than on the whole
     // block, so a wrapping label still lines up.
-    "mt-1",
+    "mt-0.5",
     // The glyph. Hidden until checked by opacity rather than display, so it can
     // fade instead of appearing instantly.
     "after:content-[''] after:absolute after:inset-0",
@@ -74,12 +74,12 @@ const box = cva(
     variants: {
       size: {
         sm: "size-4",
-        md: "size-5",
+        md: "size-4.5",
         lg: "size-6",
       },
       invalid: {
         // Thicker as well as red so the state is not carried by hue alone.
-        true: "border-2 border-danger-border",
+        true: "border-2 border-danger",
         false: "",
       },
     },
@@ -90,9 +90,9 @@ const box = cva(
 const labelText = cva("select-none", {
   variants: {
     size: {
-      sm: "text-sm",
-      md: "text-base",
-      lg: "text-base",
+      sm: "text-body-dense",
+      md: "text-body",
+      lg: "text-body",
     },
     disabled: {
       true: "text-disabled-foreground",
@@ -177,7 +177,7 @@ export function Checkbox({
         //
         // Top-aligned rather than centered: a label that wraps to two lines should
         // keep the box beside its first line, not floating in the middle.
-        "inline-flex items-start gap-2 min-h-touch py-2",
+        "inline-flex items-start gap-3 min-h-touch py-2",
         disabled ? "cursor-not-allowed" : "cursor-pointer",
         rowClassName,
       )}

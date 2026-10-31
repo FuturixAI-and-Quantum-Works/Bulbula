@@ -6,11 +6,11 @@ import { Kbd } from "./Kbd";
 /**
  * A button drawn as a search field, which opens the command palette.
  *
- * After the ElevenLabs app's "Search & create" box at the top of its sidebar: it
- * looks like the place to type, because that is what it leads to, and it sits
- * where the eye starts rather than at the far end of the header. It is a button and
- * not an input, since typing happens in the palette's own field, and a real input
- * here would take focus and a keystroke and then have to hand both over.
+ * Drawn like an input, with the same 3:1 edge: it looks like the place to type,
+ * because that is what it leads to, and it sits where the eye starts at the top of
+ * the sidebar rather than at the far end of the header. It is a button and not an
+ * input, since typing happens in the palette's own field, and a real input here
+ * would take focus and a keystroke and then have to hand both over.
  */
 
 export type SearchTriggerProps = Omit<
@@ -32,10 +32,10 @@ export function SearchTrigger({ label, shortcut, className, ...rest }: SearchTri
       type="button"
       aria-haspopup="dialog"
       className={cn(
-        "flex w-full items-center gap-2 h-control-sm px-2 rounded-md",
-        "border border-border-default bg-surface",
-        "font-sans text-sm text-subtle-foreground text-start",
-        "cursor-pointer hover:border-border-strong hover:text-muted-foreground",
+        "flex w-full items-center gap-2 h-control-sm px-3 rounded-md",
+        "border border-border-strong bg-surface",
+        "font-sans text-body-dense text-subtle-foreground text-start",
+        "cursor-pointer hover:border-muted-foreground hover:text-muted-foreground",
         "transition-[border-color,color] duration-instant ease-out",
         "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         className,

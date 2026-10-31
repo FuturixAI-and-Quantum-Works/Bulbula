@@ -75,25 +75,25 @@ export function NavItem({
       aria-label={collapsed ? label : undefined}
       className={cn(
         "flex items-center gap-2",
-        // The ElevenLabs app's dense row: 30px, so the whole nav fits a laptop
-        // screen without scrolling. Below `md` the nav is a drawer used with a
-        // finger, so it keeps the 44px touch target there.
+        // A 36px row, so the whole nav fits a laptop screen without scrolling. Below
+        // `md` the nav is a drawer used with a finger, so it keeps the 44px touch
+        // target there.
         "min-h-touch md:min-h-nav-item py-1 px-2 rounded-sm",
-        "font-sans text-base font-medium leading-none",
+        "font-sans text-button leading-none",
         // A sidebar has a fixed width, so a long label truncates rather than
         // wrapping to a second line and breaking the vertical rhythm.
         "whitespace-nowrap no-underline",
-        // Full ink at rest, as ElevenLabs' nav is: the list is read, not skimmed
-        // past, and the active fill is enough to mark the current page.
-        "text-foreground",
-        "bg-transparent hover:bg-surface-hover",
+        // Muted at rest, full ink on hover and when current: the active fill marks the
+        // current page and the ink step backs it up for anyone who misses a grey tint.
+        "text-muted-foreground hover:text-foreground",
+        "bg-transparent hover:bg-surface-hover active:bg-surface-active",
         "transition-[color,background-color] duration-instant ease-out",
         "outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
         // One indicator: a filled row in full ink. Not a fill plus a heavier weight
         // plus a marker rail, which said "you are here" three times and moved the
         // label sideways to make room for the third. `aria-current` carries the
         // same statement for assistive technology.
-        active && "bg-surface-selected hover:bg-surface-selected",
+        active && "bg-surface-selected text-foreground hover:bg-surface-selected",
         disabled && "text-disabled-foreground pointer-events-none",
         // Collapsed rail: icon only, centered, label hidden.
         collapsed && "justify-center px-0",

@@ -101,7 +101,7 @@ export function AppShell({
         390px screen costs a sixth of the width and every label with it. The
         caller renders a drawer there instead.
       */}
-      <div className="hidden md:block md:row-span-2 min-w-0 border-e border-e-border-default bg-surface">
+      <div className="hidden md:block md:row-span-2 min-w-0 border-e border-e-border-default bg-background">
         {sidebar}
       </div>
 
@@ -111,7 +111,7 @@ export function AppShell({
         offset matching the sidebar, which is the pair of values the grid exists
         to avoid.
       */}
-      <div className="min-w-0 border-b border-b-border-default bg-surface">{header}</div>
+      <div className="min-w-0 border-b border-b-border-default bg-background">{header}</div>
 
       {/*
         The only scrolling region.

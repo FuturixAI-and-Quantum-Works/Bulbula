@@ -40,8 +40,8 @@ export type SectionRailProps = {
   label: string;
   /**
    * `vertical` is a rail down the side. `horizontal` is a strip of tabs across the
-   * top of the page, as the ElevenLabs agent editor lays out its sections, with an
-   * underline under the current one and no icons. The marks work the same in both.
+   * top of the page, with a 2px underline under the current one and no icons. The
+   * marks work the same in both.
    */
   orientation?: "vertical" | "horizontal";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
@@ -91,11 +91,11 @@ export function SectionRail({
                     // changes height.
                     "border-b-2 -mb-px",
                     isCurrent
-                      ? "border-b-foreground text-foreground"
+                      ? "border-b-accent text-foreground"
                       : "border-b-transparent text-muted-foreground hover:text-foreground",
                   ]
                 : [
-                    "w-full min-h-control-md px-3 py-2 rounded-md",
+                    "w-full min-h-control-md px-3 py-2 rounded-sm",
                     // Weight changes with the fill, so the current section survives
                     // without color vision.
                     isCurrent

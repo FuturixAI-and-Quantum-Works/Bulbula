@@ -17,6 +17,13 @@ export { AppShell, type AppShellProps } from "./AppShell";
 export { PageBody, type PageBodyProps } from "./PageBody";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
 
+// Brand
+//
+// The logo follows the theme through `logo-ink` and `logo-bubble`. The aura is the
+// decorative glow for a voice moment, clipped to its own box.
+export { Logo, type LogoProps, type LogoSize } from "./Logo";
+export { Aura, type AuraProps } from "./Aura";
+
 // Surfaces
 export { Card, type CardProps, type CardPadding, type CardVariant, type CardTone } from "./Card";
 export { Divider, type DividerProps } from "./Divider";

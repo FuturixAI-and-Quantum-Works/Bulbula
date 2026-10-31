@@ -16,7 +16,7 @@ import { VisuallyHidden } from "./VisuallyHidden";
  *
  * Committing on Enter *and* on comma is deliberate: both are what people try, and
  * a control that accepts only one of them reads as broken. Blur commits too, so a
- * value typed and then clicked away from is not silently discarded — that is the
+ * value typed and then clicked away from is not silently discarded, which is the
  * single most common way a tag input loses work.
  *
  * The text field stays a real `<input>` so `Field` can wire its label and
@@ -26,27 +26,27 @@ import { VisuallyHidden } from "./VisuallyHidden";
 const wrapper = cva(
   [
     "flex flex-wrap items-center gap-2",
-    "bg-surface has-disabled:bg-background-sunken",
-    "border border-border-default",
+    "bg-surface has-disabled:bg-background-sunken has-disabled:border-border-default",
+    "border border-border-strong",
     "transition-[border-color,box-shadow,background-color] duration-instant ease-out",
     "min-w-0",
     // The ring belongs to the box the user sees, and focus lands on the inner
     // input, so it is drawn on focus-within exactly as `Input` does it.
-    "focus-within:border-ring focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-1",
-    "hover:not-focus-within:border-border-strong",
+    "focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-0",
   ],
   {
     variants: {
       size: {
         // A minimum rather than a fixed height: the box grows as chips wrap onto
         // further lines, which a fixed control height would clip.
-        sm: "min-h-control-sm px-2 py-1 rounded-sm",
+        sm: "min-h-control-sm px-3 py-1 rounded-md",
         md: "min-h-control-md px-3 py-1.5 rounded-md",
       },
       invalid: {
         // Thicker as well as red, so the state survives without color vision.
-        true: "border-2 border-danger-border",
-        false: "",
+        true: "border-2 border-danger",
+        false:
+          "hover:not-focus-within:not-has-disabled:border-muted-foreground focus-within:border-ring",
       },
     },
     defaultVariants: { size: "md", invalid: false },
@@ -102,7 +102,7 @@ export type TagInputProps = {
     These four are spread in from `Field`, whose control props type declares
     `aria-describedby` and `required` as possibly-undefined rather than optional.
     Under `exactOptionalPropertyTypes` those are different types, so each carries
-    an explicit `| undefined` — a plain `?:` would reject the spread.
+    an explicit `| undefined`, since a plain `?:` would reject the spread.
   */
   required?: boolean | undefined;
   disabled?: boolean;
@@ -180,9 +180,9 @@ export function TagInput({
           key={entry}
           className={cn(
             "inline-flex items-center gap-1 shrink-0 min-w-0",
-            "ps-2 pe-1 rounded-sm border",
+            "ps-2 pe-1 rounded-xs border",
             "bg-background-sunken border-border-default",
-            "font-sans text-sm leading-none",
+            "font-sans text-body-dense",
             disabled ? "text-disabled-foreground" : "text-foreground",
           )}
         >
@@ -248,7 +248,7 @@ export function TagInput({
           // Grows to fill the rest of the line but keeps a usable width when
           // chips have consumed most of it, rather than collapsing to nothing.
           "grow min-w-24",
-          "font-sans text-base leading-none",
+          "font-sans text-body",
           "text-foreground placeholder:text-subtle-foreground",
           "disabled:cursor-not-allowed disabled:text-disabled-foreground",
           className,

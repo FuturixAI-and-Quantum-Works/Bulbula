@@ -85,10 +85,10 @@ export function BreakdownList({
                 </Text>
               </span>
             </span>
-            <span className="block h-1.5 w-full overflow-hidden rounded-full bg-meter-track">
+            <span className="block h-1.5 w-full overflow-hidden rounded-pill border border-border-default bg-meter-track">
               <span
                 className={cn(
-                  "block h-full rounded-full w-(--voxai-share)",
+                  "block h-full rounded-pill w-(--voxai-share)",
                   toneFill[row.tone ?? "accent"],
                 )}
                 style={percentVar("--voxai-share", row.share)}

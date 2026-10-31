@@ -116,10 +116,10 @@ export type LiveWaveformTone = "user" | "agent" | "live";
  * its palette from the base is a tone whose colors can silently disagree.
  */
 const toneClass = {
-  user: "[--voxai-wave-bar:var(--speaker-user)] [--voxai-wave-bar-quiet:var(--speaker-user-subtle)]",
-  /** Agent output rather than caller input, so the two are never confused. */
-  agent: "[--voxai-wave-bar:var(--voice)] [--voxai-wave-bar-quiet:var(--voice-subtle)]",
-  live: "[--voxai-wave-bar:var(--live)] [--voxai-wave-bar-quiet:var(--live-subtle)]",
+  user: "[--voxai-wave-bar:var(--speaker-user)] [--voxai-wave-bar-quiet:var(--neutral-border)]",
+  /** Saffron, the voice color, for agent output rather than caller input. */
+  agent: "[--voxai-wave-bar:var(--voice)] [--voxai-wave-bar-quiet:var(--voice-border)]",
+  live: "[--voxai-wave-bar:var(--live)] [--voxai-wave-bar-quiet:var(--live-border)]",
 } satisfies Record<LiveWaveformTone, string>;
 
 /** The three colors the drawing code needs, resolved to real color strings. */
@@ -427,7 +427,7 @@ export function LiveWaveform({
         "block w-full h-control-lg rounded-sm",
         // The idle line's color. On the base rule rather than in the tone table
         // because silence looks the same whoever is not talking.
-        "[--voxai-wave-idle:var(--meter-track)]",
+        "[--voxai-wave-idle:var(--border-strong)]",
         toneClass[tone],
         className,
       )}

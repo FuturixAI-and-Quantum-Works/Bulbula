@@ -22,9 +22,9 @@ export function Kbd({ children, className }: KbdProps) {
       aria-hidden="true"
       className={cn(
         "inline-flex items-center justify-center shrink-0",
-        "min-w-5 h-5 px-1 rounded-sm",
+        "min-w-5 h-5 px-1 rounded-xs",
         "border border-border-default bg-background-sunken",
-        "font-mono text-2xs leading-none text-muted-foreground",
+        "font-mono text-mono-index text-muted-foreground",
         "select-none",
         className,
       )}

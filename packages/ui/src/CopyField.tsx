@@ -14,7 +14,7 @@ import { VisuallyHidden } from "./VisuallyHidden";
  *
  * The value is plain selectable text rather than an `<input readonly>`: a URL that
  * is longer than the box wraps and stays fully visible, which a clipped input does
- * not. Interaction pattern after the copy buttons in the ElevenLabs UI registry.
+ * not. Interaction design from ElevenLabs UI's copy button.
  */
 
 /** How long "Copied" shows before the button goes back to "Copy". */
@@ -54,7 +54,7 @@ export function CopyField({ label, value, className }: CopyFieldProps) {
 
   return (
     <Stack gap="xs" {...(className === undefined ? {} : { className })}>
-      <Text size="sm" weight="medium">
+      <Text size="sm" weight="medium" tone="muted">
         {label}
       </Text>
       <Row

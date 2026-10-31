@@ -28,7 +28,7 @@ const fieldset = "border-0 m-0 p-0 min-w-0 flex flex-col gap-4";
  * Larger than a field label so the hierarchy reads correctly: this names a group,
  * and the labels inside name single controls.
  */
-const legendClass = "p-0 text-foreground text-lg font-semibold leading-snug";
+const legendClass = "p-0 text-foreground text-lg font-medium";
 
 export type FieldsetProps = Omit<React.ComponentPropsWithRef<"fieldset">, "form" | "className"> & {
   /** The group's name, rendered as the legend. */

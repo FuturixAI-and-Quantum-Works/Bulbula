@@ -1,6 +1,13 @@
 "use client";
 
+import {
+  Alert02Icon,
+  CheckmarkCircle02Icon,
+  InformationCircleIcon,
+} from "@hugeicons/core-free-icons";
 import { Toaster as SonnerToaster, toast as sonnerToast } from "sonner";
+import { Icon } from "./Icon";
+import { Spinner } from "./Spinner";
 
 /**
  * Transient confirmations and failures.
@@ -17,26 +24,28 @@ import { Toaster as SonnerToaster, toast as sonnerToast } from "sonner";
  * with a cap.
  */
 
+/**
+ * The inverse plane: charcoal with paper text in light, paper with charcoal text in
+ * dark. A toast is the one small thing that has to read as a different layer from the
+ * page it floats over, and flipping the polarity does that without a status color.
+ */
 const toastClass = [
-  "flex items-start gap-3 w-full",
-  "bg-surface-raised text-foreground",
-  "rounded-lg border border-border-default shadow-lg p-4",
-  "font-sans text-sm",
+  "flex items-center gap-3 w-full max-w-sm",
+  "bg-surface-inverse text-foreground-inverse",
+  "rounded-lg shadow-md px-4 py-3",
+  "font-sans text-base",
 ].join(" ");
 
 /**
- * Tone comes from a left border rather than a tinted background, so the text
- * keeps the same contrast in every tone and only the marker changes.
- *
- * Each entry carries only the marker. Sonner merges the `toast` class with the
- * per-type class, so repeating the base here would be redundant.
+ * The one action, set as an underlined text button. Its ring takes the inverse text
+ * color, since the page's indigo ring would not show against the plane.
  */
-const toneClass = {
-  success: "border-s-3 border-s-success",
-  error: "border-s-3 border-s-danger",
-  warning: "border-s-3 border-s-warning",
-  info: "border-s-3 border-s-info",
-} satisfies Record<"success" | "error" | "warning" | "info", string>;
+const actionClass = [
+  "ms-auto shrink-0 px-2 rounded-xs",
+  "bg-transparent text-foreground-inverse text-button underline underline-offset-3",
+  "cursor-pointer",
+  "outline-none focus-visible:outline-2 focus-visible:outline-foreground-inverse",
+].join(" ");
 
 /**
  * Mount once near the root of the app.
@@ -44,6 +53,10 @@ const toneClass = {
  * Sonner styles its own container, so these class names are how our tokens reach
  * it. `unstyled` drops its defaults so the design system owns the appearance
  * rather than layering over a second set of opinions.
+ *
+ * Toasts carry no status color. The icon and the words say whether it worked, which
+ * is why each type gets a glyph here: with the old tone stripe gone, the glyph is
+ * what tells a failure from a confirmation without relying on a hue.
  */
 export function Toaster() {
   return (
@@ -54,13 +67,21 @@ export function Toaster() {
       // Beyond three, the stack covers content and none of them get read.
       visibleToasts={3}
       gap={12}
+      icons={{
+        success: <Icon icon={CheckmarkCircle02Icon} size="md" />,
+        error: <Icon icon={Alert02Icon} size="md" />,
+        warning: <Icon icon={Alert02Icon} size="md" />,
+        info: <Icon icon={InformationCircleIcon} size="md" />,
+        loading: <Spinner size="md" decorative />,
+      }}
       toastOptions={{
         unstyled: true,
         classNames: {
           toast: toastClass,
           title: "font-medium",
-          description: "text-muted-foreground text-xs",
-          ...toneClass,
+          description: "text-xs opacity-80",
+          actionButton: actionClass,
+          cancelButton: actionClass,
         },
       }}
     />

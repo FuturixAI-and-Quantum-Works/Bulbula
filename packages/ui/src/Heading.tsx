@@ -10,40 +10,37 @@ import { cn } from "./cn";
  * heading that needs to look small is still an `h3`, and a page title inside a
  * dialog is still visually large even though it may be an `h2`.
  *
- * Larger sizes get tighter line height and negative tracking, because display
- * text set at body-copy metrics looks loose and unfinished. A page title is 24px in
- * regular weight, as in the ElevenLabs app: size alone marks it, and the content
- * starts near the top. `lg` and `md` are medium, and only `sm` (a card title) holds
- * semibold.
+ * The three largest sizes are the soft display serif (`font-display`), whose roles
+ * carry their own light weight and negative tracking, because display text set at
+ * body-copy metrics looks loose and unfinished. A page title is 32px at weight 380:
+ * size and face alone mark it. `md` and `sm` stay in the interface sans.
  */
 
 const heading = cva(
   [
-    "m-0 font-sans text-foreground wrap-anywhere",
+    "m-0 text-foreground wrap-anywhere",
     // Avoid a heading breaking with one short word alone on the last line.
     "text-balance",
   ],
   {
     variants: {
       /**
-       * The five steps map onto the theme's type roles. Each `text-*` step carries
-       * its own line height, so the leading tightens as the size grows without a
-       * per-size override.
+       * The five steps map onto the theme's type roles. Each `text-*` role carries
+       * its own line height, weight and tracking, so the look tightens as the size
+       * grows without a per-size override.
        *
-       * - `sm`      a card title
-       * - `md`      a subsection
-       * - `lg`      a section heading (`text-section`)
+       * - `sm`      a card title in the sans
+       * - `md`      a subsection in the sans
+       * - `lg`      a card or section heading (`text-section`)
        * - `xl`      a page title (`text-title`), light and editorial
-       * - `display` a hero line (`text-display`)
+       * - `display` a hero line (`text-display`), one per screen
        */
       size: {
-        sm: "text-lg leading-(--text-xl--line-height) tracking-normal",
-        md: "text-xl tracking-tight",
-        // One size at every width: at a working tool's scale a 24px title already
-        // fits a phone, so the old step up at `md` is gone.
-        lg: "text-section tracking-tight",
-        xl: "text-title tracking-tight",
-        display: "text-display tracking-tight",
+        sm: "font-sans text-body-strong",
+        md: "font-sans text-lg font-medium tracking-normal",
+        lg: "font-display text-section",
+        xl: "font-display text-title",
+        display: "font-display text-display",
       },
       weight: {
         light: "font-light",
@@ -65,14 +62,6 @@ const heading = cva(
     defaultVariants: { tone: "default", truncate: false },
   },
 );
-
-const defaultWeightForSize = {
-  sm: "semibold",
-  md: "medium",
-  lg: "medium",
-  xl: "regular",
-  display: "regular",
-} satisfies Record<HeadingSize, HeadingWeight>;
 
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export type HeadingSize = NonNullable<VariantProps<typeof heading>["size"]>;
@@ -123,15 +112,9 @@ export function Heading({
   return (
     <Element
       {...rest}
-      className={cn(
-        heading({
-          size: resolvedSize,
-          weight: weight ?? defaultWeightForSize[resolvedSize],
-          tone,
-          truncate,
-        }),
-        className,
-      )}
+      // No default weight: each size's role carries its own, and an explicit `weight`
+      // overrides it.
+      className={cn(heading({ size: resolvedSize, weight, tone, truncate }), className)}
     >
       {children}
     </Element>

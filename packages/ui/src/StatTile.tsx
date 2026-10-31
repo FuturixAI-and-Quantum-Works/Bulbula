@@ -4,22 +4,25 @@ import { Stack } from "./Stack";
 import { Text } from "./Text";
 
 /**
- * One labelled figure: a count, a rate, a cost.
+ * One labelled figure: a count, a rate, a duration.
  *
  * Exists because a row of figures appears on every surface in this product, and the
- * thing that makes such a row readable is not the styling — it is that each figure
+ * thing that makes such a row readable is not the styling, it is that each figure
  * says what it measures. "142" is not information; "142 dialled, including retries"
  * is. So `label` and `value` are required and `detail` is offered prominently, which
  * is a nudge rather than an enforcement.
  *
+ * The tile draws no box. The caller wraps it in a `Card`, and a dense `Card`
+ * (`padding="md"`) is the right one, so the radius and padding are the card's.
+ *
  * ## Why the value is a string
  *
- * The caller formats it. A count, a percentage, and a micro-dollar amount need three
- * different formatters, and `@voxai/core` already owns `formatMicroDollars` — a
- * `value: number` prop with a `format` enum here would be a second, competing place
- * where money gets rendered.
+ * The caller formats it. A count, a percentage and a duration need three different
+ * formatters, so a `value: number` prop with a `format` enum here would be a second,
+ * competing place where numbers get rendered.
  *
- * Tabular figures throughout, so a row of tiles does not shift as its digits change.
+ * The figure is set in the display face with lining, tabular numerals, so a row of
+ * tiles does not shift as its digits change and every digit sits on the baseline.
  */
 
 export type StatTileProps = {
@@ -34,15 +37,15 @@ export type StatTileProps = {
    */
   detail?: string;
   /**
-   * A badge, dot, or icon beside the value — a status indicator for a live figure.
+   * A badge, dot, or icon beside the value, as a status indicator for a live figure.
    * Not a trend arrow: this component makes no claim about direction, because a
    * figure going up is good or bad depending on which figure it is.
    */
   adornment?: React.ReactNode;
   /**
-   * The change against the previous period, as a chip beside the figure. Pass a
-   * `DeltaChip`; the tile does not compute it, because only the caller knows
-   * whether a rise is good and how a near-zero baseline should read.
+   * The change against the previous period, beside the figure. Pass a `DeltaChip`;
+   * the tile does not compute it, because only the caller knows whether a rise is
+   * good and how a near-zero baseline should read.
    */
   delta?: React.ReactNode;
   /**
@@ -69,26 +72,21 @@ export function StatTile({
     // unrelated strings. A plain stack of text would lose that.
     <dl className={cn("m-0 min-w-0", className)}>
       <Stack gap="xs">
-        <Text as="dt" size="sm" tone="muted">
+        <dt className="m-0 text-xs font-medium uppercase tracking-wider text-subtle-foreground">
           {label}
-        </Text>
+        </dt>
         <div className="flex items-end justify-between gap-3 min-w-0">
           {/*
-            `items-baseline` so the chip beside a large number sits on the number's
+            `items-baseline` so the delta beside a large number sits on the number's
             baseline rather than centred against its full height, which reads as
-            misaligned next to type this size.
+            misaligned next to type this size. The colour is on the `dd` and the type
+            role on the inner span, so the two never compete in one class list.
           */}
-          <Text
-            as="dd"
-            size="figure"
-            weight="semibold"
-            tabular
-            className="flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0"
-          >
-            {value}
+          <dd className="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0 text-foreground">
+            <span className="font-display text-stat">{value}</span>
             {delta}
             {adornment}
-          </Text>
+          </dd>
           {trend === undefined ? null : <Sparkline data={trend} className="shrink-0" />}
         </div>
         {detail === undefined ? null : (

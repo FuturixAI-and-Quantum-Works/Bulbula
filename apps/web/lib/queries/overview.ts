@@ -143,6 +143,65 @@ export async function getLiveCalls(workspaceId: string, now = new Date()): Promi
   return { calls, total: rows[0]?.total ?? 0 };
 }
 
+// ----------------------------------------------------------------------- recent
+
+/** How many recent calls the home page lists before pointing at the full history. */
+export const RECENT_CALLS_SHOWN = 6;
+
+export type RecentCall = {
+  readonly id: string;
+  readonly status: CallStatus;
+  readonly direction: CallDirection;
+  readonly agentId: string;
+  readonly agentName: string;
+  readonly fromNumber: string | null;
+  readonly toNumber: string | null;
+  readonly durationSec: number;
+  /** The analysis's one-line summary, once the call has been analysed. */
+  readonly summary: string | null;
+  readonly createdAt: Date;
+};
+
+/**
+ * The newest calls that are over or still going, for the "Recent calls" list.
+ *
+ * Calls that have not been attempted (scheduled, queued, canceled) are left out for the
+ * reason `NOT_ATTEMPTED_STATUSES` gives: they are not something that happened yet. Live
+ * calls stay in, since a call that has just started belongs at the top of "recent", and
+ * the live panel above is where it is watched. A bare `LIMIT` on the workspace's
+ * `created_at` index, so it costs the same however long the history is.
+ */
+export async function getRecentCalls(
+  workspaceId: string,
+  limit = RECENT_CALLS_SHOWN,
+): Promise<readonly RecentCall[]> {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: schema.call.id,
+      status: schema.call.status,
+      direction: schema.call.direction,
+      agentId: schema.call.agentId,
+      agentName: schema.agent.name,
+      fromNumber: schema.call.fromNumber,
+      toNumber: schema.call.toNumber,
+      durationSec: schema.call.durationSec,
+      summary: schema.call.summary,
+      createdAt: schema.call.createdAt,
+    })
+    .from(schema.call)
+    .innerJoin(schema.agent, eq(schema.agent.id, schema.call.agentId))
+    .where(
+      and(
+        eq(schema.call.workspaceId, workspaceId),
+        notInArray(schema.call.status, [...NOT_ATTEMPTED_STATUSES]),
+      ),
+    )
+    .orderBy(desc(schema.call.createdAt), desc(schema.call.id))
+    .limit(limit);
+  return rows;
+}
+
 // ------------------------------------------------------------------------ stats
 
 /**

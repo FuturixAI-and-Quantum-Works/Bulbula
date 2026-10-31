@@ -44,7 +44,7 @@ function withoutQuery(url: string): string {
  * What agents can reach beyond their own prompt: custom tools, web search, and the
  * workspace's MCP servers.
  *
- * Both are set up here once and turned on per agent in the agent's Tools tab, the same
+ * Both are set up here once and turned on per agent in the agent's Tools and apps card, the same
  * split as providers on Connections: the workspace holds the keys, each agent chooses
  * what it uses.
  */
@@ -222,7 +222,7 @@ export default async function ToolsPage() {
               {signIn.toolCount === 1
                 ? "It offers 1 tool."
                 : `It offers ${signIn.toolCount} tools.`}{" "}
-              Turn it on for an agent in the agent&apos;s Tools tab.
+              Turn it on for an agent under Tools and apps.
             </Callout>
           ) : (
             <Callout tone="danger" title="Not connected">

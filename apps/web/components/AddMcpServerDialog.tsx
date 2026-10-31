@@ -210,7 +210,7 @@ export function AddMcpServerDialog({
         result.toolCount === 1
           ? "Connected, with 1 tool"
           : `Connected, with ${result.toolCount} tools`,
-        { description: "Turn it on for an agent in the agent's Tools tab." },
+        { description: "Turn it on for an agent under Tools and apps." },
       );
       setIsOpen(false);
       reset();
@@ -359,7 +359,7 @@ export function AddMcpServerDialog({
 
             <Field
               label="Name"
-              hint="What agents' Tools tabs call it."
+              hint="What an agent's Tools and apps section calls it."
               required
               error={fieldErrors["name"]}
             >

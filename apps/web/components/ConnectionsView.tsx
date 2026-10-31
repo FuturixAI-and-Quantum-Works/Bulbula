@@ -101,8 +101,8 @@ export async function ConnectionsView({ workspaceId, canEdit }: ConnectionsViewP
           {calendarSignIn.account === null
             ? "Agents can now book into it."
             : `Agents can now book into ${calendarSignIn.account}.`}{" "}
-          Choose the calendar and your opening hours in an agent&apos;s Tools tab, under
-          Appointments.
+          Choose the calendar and your opening hours in an agent&apos;s Tools and apps section,
+          under Appointment booking.
         </Callout>
       ) : (
         <Callout tone="danger" title="Google Calendar not connected">

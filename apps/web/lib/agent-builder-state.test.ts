@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defaultAgentConfig } from "@voxai/core";
 import {
+  cardForPath,
+  cardsForPaths,
+  fieldLabel,
   interpretSaveResult,
   standingErrors,
   versionAdoption,
@@ -66,14 +69,33 @@ describe("interpretSaveResult", () => {
       draft,
     );
 
-  it("sends a prompt-suffix error to the Behaviour section", () => {
+  it("sends a prompt-suffix error to the Prompt section", () => {
     const outcome = invalid("config.llm.systemPromptSuffix");
-    assert.equal(outcome.kind === "invalid" && outcome.section, "behaviour");
+    assert.equal(outcome.kind === "invalid" && outcome.section, "prompt");
   });
 
-  it("sends a model error to the Voice and model section", () => {
+  it("sends a provider's model choice to Voice, where the providers are chosen", () => {
     const outcome = invalid("config.llm.model");
     assert.equal(outcome.kind === "invalid" && outcome.section, "voice");
+  });
+
+  it("sends the model's own tuning to the Model section", () => {
+    const outcome = invalid("config.llm.temperature");
+    assert.equal(outcome.kind === "invalid" && outcome.section, "model");
+  });
+
+  it("sends the transfer number and the call limits to Phone", () => {
+    const transfer = invalid("config.conversation.transfer.phoneNumber");
+    assert.equal(transfer.kind === "invalid" && transfer.section, "phone");
+    const limit = invalid("config.conversation.maxDurationSec");
+    assert.equal(limit.kind === "invalid" && limit.section, "phone");
+  });
+
+  it("sends the greeting to Basics and interruptions to Conversation", () => {
+    const greeting = invalid("config.conversation.welcomeMessage");
+    assert.equal(greeting.kind === "invalid" && greeting.section, "basics");
+    const interruptions = invalid("config.conversation.interruptionWordCount");
+    assert.equal(interruptions.kind === "invalid" && interruptions.section, "conversation");
   });
 
   it("records a refusal with no field errors", () => {
@@ -94,6 +116,33 @@ describe("interpretSaveResult", () => {
       assert.equal(outcome.nextDraft.changeNote, "");
       assert.equal(outcome.nextDraft.systemPrompt, draft.systemPrompt);
     }
+  });
+});
+
+describe("cards", () => {
+  it("puts the greeting and the provider choices on their own cards", () => {
+    assert.equal(cardForPath("config.conversation.welcomeMessage"), "greeting");
+    assert.equal(cardForPath("config.llm.model"), "providers");
+    assert.equal(cardForPath("config.synthesizer.provider"), "providers");
+    assert.equal(cardForPath("config.llm.temperature"), "model");
+    assert.equal(cardForPath("config.synthesizer.voiceId"), "voice");
+  });
+
+  it("lists the cards that changed once each, in page order", () => {
+    assert.deepEqual(
+      cardsForPaths([
+        "config.conversation.transfer.destination",
+        "systemPrompt",
+        "config.conversation.welcomeMessage",
+        "systemPrompt",
+      ]),
+      ["greeting", "prompt", "phone"],
+    );
+  });
+
+  it("names a field the way a person would", () => {
+    assert.equal(fieldLabel("config.conversation.transfer.destination"), "Transfer number");
+    assert.equal(fieldLabel("config.conversation.hangupAfterSilenceSec"), "Hangup after silence sec");
   });
 });
 

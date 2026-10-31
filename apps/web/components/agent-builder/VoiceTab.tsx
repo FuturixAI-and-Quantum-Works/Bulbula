@@ -4,7 +4,6 @@ import { findProvider, type SynthesizerConfig } from "@voxai/core";
 import { Field, Fieldset, HelpText, Slider, Stack, Switch } from "@voxai/ui";
 import { formatFraction, guided, VOICE_GUIDANCE } from "../../lib/agent-guidance";
 import type { SectionProps } from "./draft";
-import { VoiceGenderField } from "./VoiceGenderField";
 import { VoicePicker } from "./VoicePicker";
 
 /**
@@ -32,25 +31,22 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
   const voiceError = errorFor("voiceId");
 
   return (
-    <Stack gap="xxl">
+    <Stack gap="xl">
       {/* The provider and model are chosen in `ProviderStack`, above this. */}
-      <Fieldset legend="Voice" hint="Pick a voice and press play to hear it first.">
-        <VoicePicker
-          provider={value.provider}
-          voiceId={value.voiceId}
-          voiceName={value.voiceName}
-          error={voiceError}
-          onSelect={(next) => onChange(next)}
-        />
+      {/* The gender is set under Basics, where it decides how the agent speaks of itself. */}
+      <VoicePicker
+        provider={value.provider}
+        voiceId={value.voiceId}
+        voiceName={value.voiceName}
+        error={voiceError}
+        onSelect={(next) => onChange(next)}
+      />
 
-        <VoiceGenderField
-          value={value.voiceGender}
-          onChange={(next) => onChange({ voiceGender: next })}
-          error={errorFor("voiceGender")}
-        />
-      </Fieldset>
-
-      <Fieldset legend="Delivery" hint="How the voice sounds, on providers that expose these.">
+      <Fieldset
+        variant="group"
+        legend="Delivery"
+        hint="How the voice sounds, on providers that expose these."
+      >
         <Field
           {...guided(
             VOICE_GUIDANCE.speed,
@@ -127,6 +123,7 @@ export function VoiceTab({ value, onChange, errorFor }: VoiceTabProps) {
       </Fieldset>
 
       <Fieldset
+        variant="group"
         legend="Latency"
         hint="What decides how long the caller waits before hearing anything."
       >

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { findProvider } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
-import { PageBody, PageHeader, Text } from "@voxai/ui";
+import { PageBody } from "@voxai/ui";
 import { AgentBuilder } from "../../../../components/agent-builder/AgentBuilder";
 import { draftFromAgent } from "../../../../components/agent-builder/draft";
 import {
@@ -74,15 +74,14 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
   return (
     <PageBody>
       {/*
-        A compact title, as the ElevenLabs agent editor opens: the name and one line
-        on whether it is working. The way back to the list is the breadcrumb in the
-        header, which every page has, so a second back button here is gone.
+        The title and its one line on whether the agent is working are drawn by the builder,
+        beside the advanced-settings switch they share a row with. The way back to the list
+        is the breadcrumb in the shell's header, which every page has.
       */}
-      <PageHeader title={agent.name} description={summary} />
-
       <AgentBuilder
         agentId={agentId}
         agentName={agent.name}
+        summary={summary}
         connectedProviders={credentials.map((credential) => credential.provider)}
         initialDraft={draftFromAgent(agent)}
         liveVersion={agent.live?.version ?? null}
@@ -94,15 +93,6 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
         initialInboundPhoneNumberId={inboundPhoneNumberId}
         appRedirectUri={mcpRedirectUri()}
       />
-
-      {/*
-        The id, shown rather than hidden. It is what an API call and a support
-        conversation both need, and a builder that keeps it secret makes the user
-        dig it out of the URL bar.
-      */}
-      <Text size="xs" tone="subtle" mono>
-        {agentId}
-      </Text>
     </PageBody>
   );
 }

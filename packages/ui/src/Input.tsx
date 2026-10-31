@@ -83,6 +83,9 @@ const field = cva(
     "self-stretch",
     // Inherits the sans stack, so Hindi falls through to Devanagari with no extra class.
     "font-sans",
+    // A field marked `lang="hi"` takes the taller Devanagari line, or the headline stroke
+    // and matras clip, as they do on `Text` and `Textarea`.
+    "[&:lang(hi)]:text-body-hi",
     "text-foreground",
     // Subtle rather than muted: placeholder text must be clearly lighter than a
     // real value, or an empty field looks filled in.
@@ -103,7 +106,7 @@ const field = cva(
         inverse: "text-foreground-inverse placeholder:text-foreground-inverse/60",
       },
       // The mono face with tabular figures, for a value that is a token to match
-      // character by character: a phone number, a variable name, an id.
+      // character by character: a phone number, a variable name, a URL, a header, an id.
       mono: {
         true: "font-mono tabular-nums tracking-normal",
         false: "",
@@ -159,7 +162,10 @@ export type InputProps = Omit<
    * carry its own accessible name.
    */
   endAction?: React.ReactNode;
-  /** Draws the value in the mono face, for a phone number, a variable name or an id. */
+  /**
+   * Draws the value in the mono face, for a value that is an identifier: a phone number,
+   * a variable name, a URL, a header or an id.
+   */
   mono?: boolean;
   /** Text-entry type. Defaults to `text`. */
   type?: InputType;

@@ -4,10 +4,10 @@ import { after, before, describe, it } from "node:test";
 import { callPlaceKey, defaultAgentConfig, emptyCampaignBrief } from "@voxai/core";
 import { closeDb, schema, type Database } from "@voxai/db";
 import { prepareTestDatabase } from "@voxai/db/testing";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { appendAgentVersion } from "./agent-lifecycle";
 import { createWorkspaceAudience, deleteWorkspaceAudience } from "./audiences";
-import { campaignCost, saveWorkspaceRates, loadRates } from "./call-costs";
+import { campaignCost, loadRates } from "./call-costs";
 import { createWorkspaceCampaign } from "./campaign-mutations";
 import { cancelScheduledCall, scheduleWorkspaceCall } from "./scheduled-calls";
 
@@ -270,17 +270,12 @@ describe(
           usage,
         });
       }
-      const saved = await saveWorkspaceRates(db, {
-        workspaceId,
-        currency: "INR",
-        rates: [
-          { provider: "sarvam", kind: "stt", amount: 0.5 },
-          { provider: "sarvam", kind: "llm_input", amount: 10 },
-          { provider: "sarvam", kind: "tts", amount: 2 },
-          { provider: "vobiz", kind: "telephony", amount: 0.6 },
-        ],
-      });
-      assert.equal(saved.status, "saved");
+      await db.insert(schema.providerRate).values([
+        { workspaceId, provider: "sarvam", kind: "stt", amount: 0.5 },
+        { workspaceId, provider: "sarvam", kind: "llm_input", amount: 10 },
+        { workspaceId, provider: "sarvam", kind: "tts", amount: 2 },
+        { workspaceId, provider: "vobiz", kind: "telephony", amount: 0.6 },
+      ]);
 
       const cost = await campaignCost(db, {
         workspaceId,
@@ -292,12 +287,6 @@ describe(
       // Each call: 0.5 + 10 + 2 + 0.6 = 13.1, so 26.2 for two.
       assert.equal(Math.round(cost.total * 100) / 100, 26.2);
       assert.equal(cost.isComplete, true);
-
-      const [stored] = await db
-        .select({ currency: schema.workspace.currency })
-        .from(schema.workspace)
-        .where(and(eq(schema.workspace.id, workspaceId)));
-      assert.equal(stored?.currency, "INR");
     });
   },
 );

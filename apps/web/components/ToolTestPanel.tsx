@@ -1,23 +1,40 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { PlayIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import type { JsonValue } from "@voxai/core";
-import { Button, Callout, Card, Field, Fieldset, Input, Stack, Text } from "@voxai/ui";
+import {
+  Badge,
+  Button,
+  Field,
+  Fieldset,
+  Heading,
+  HelpText,
+  Icon,
+  Input,
+  Row,
+  Stack,
+  Text,
+} from "@voxai/ui";
 import { testCustomTool } from "../app/(dashboard)/tools/custom-actions";
 import type { ToolParameterDraft } from "../lib/custom-tool-form";
 import type { ToolTestOutcome } from "../lib/engine-tool-test";
+import { ToolTestResult } from "./ToolTestResult";
 
 /**
  * Running the saved tool with sample values, as an agent would on a call.
  *
- * Shows exactly what the model would be told, success or failure, and how long it took:
- * a tool that takes four seconds here takes four seconds of the caller's silence.
+ * Shows exactly what the model would be told, success or failure, and how long it took
+ * against the tool's time limit: a tool that takes four seconds here takes four seconds
+ * of the caller's silence.
  */
 
 export type ToolTestPanelProps = {
   toolId: string;
   /** The saved tool's details, which the test asks values for. */
   parameters: readonly ToolParameterDraft[];
+  /** The saved tool's time limit, which the answer's time is read against. */
+  timeoutSeconds: number;
   /** Unsaved edits are not what the engine would run, so the test waits for a save. */
   hasUnsavedChanges: boolean;
 };
@@ -33,7 +50,12 @@ function sampleValue(parameter: ToolParameterDraft, raw: string): JsonValue | un
   return raw;
 }
 
-export function ToolTestPanel({ toolId, parameters, hasUnsavedChanges }: ToolTestPanelProps) {
+export function ToolTestPanel({
+  toolId,
+  parameters,
+  timeoutSeconds,
+  hasUnsavedChanges,
+}: ToolTestPanelProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [outcome, setOutcome] = useState<ToolTestOutcome | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -50,13 +72,40 @@ export function ToolTestPanel({ toolId, parameters, hasUnsavedChanges }: ToolTes
   }
 
   return (
-    <Fieldset
-      legend="Test"
-      hint="Runs the saved tool with these values, the way an agent would on a call."
-    >
-      <Stack gap="md">
+    <Stack gap="lg">
+      <Row gap="md" align="start" justify="between" wrap={false}>
+        <Stack gap="xs" className="min-w-0 grow">
+          <Heading level={2} size="md">
+            Test
+          </Heading>
+          <HelpText>
+            Runs the saved tool with these values, the way an agent would on a call.
+          </HelpText>
+        </Stack>
+        <Badge
+          tone="neutral"
+          size="sm"
+          startIcon={<Icon icon={Tick02Icon} size="sm" />}
+          className="shrink-0"
+        >
+          Saved version
+        </Badge>
+      </Row>
+
+      <Fieldset legend="Values to test with" legendHidden>
+        {parameters.length === 0 ? (
+          <HelpText>This tool collects no details, so there is nothing to fill in.</HelpText>
+        ) : null}
         {parameters.map((parameter) => (
-          <Field key={parameter.name} label={parameter.name} hint={parameter.description}>
+          <Field
+            key={parameter.name}
+            label={
+              <Text as="span" size="sm" weight="medium" mono>
+                {parameter.name}
+              </Text>
+            }
+            hint={parameter.description}
+          >
             {(control) => (
               <Input
                 {...control}
@@ -68,43 +117,23 @@ export function ToolTestPanel({ toolId, parameters, hasUnsavedChanges }: ToolTes
             )}
           </Field>
         ))}
+      </Fieldset>
 
+      <Row>
         <Button
           variant="secondary"
           loading={isPending}
           disabled={hasUnsavedChanges}
+          startIcon={<Icon icon={PlayIcon} size="sm" />}
           onClick={handleRun}
         >
           {hasUnsavedChanges ? "Save to test" : "Run test"}
         </Button>
+      </Row>
 
-        {outcome === null ? null : outcome.status === "error" ? (
-          <Callout tone="danger" title="The test could not run" live>
-            {outcome.message}
-          </Callout>
-        ) : (
-          <Callout
-            tone={outcome.succeeded ? "success" : "warning"}
-            title={
-              outcome.succeeded
-                ? `Answered in ${(outcome.durationMs / 1000).toFixed(1)} s`
-                : `Failed after ${(outcome.durationMs / 1000).toFixed(1)} s`
-            }
-            live
-          >
-            <Stack gap="xs">
-              <Text size="sm" tone="muted">
-                What the agent would be told:
-              </Text>
-              <Card variant="sunken" padding="sm">
-                <Text size="sm" mono>
-                  {outcome.content}
-                </Text>
-              </Card>
-            </Stack>
-          </Callout>
-        )}
-      </Stack>
-    </Fieldset>
+      {outcome === null ? null : (
+        <ToolTestResult outcome={outcome} timeoutSeconds={timeoutSeconds} />
+      )}
+    </Stack>
   );
 }

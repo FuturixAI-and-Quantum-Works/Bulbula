@@ -42,8 +42,13 @@ const badge = cva(
         /** A call in progress: teal. */
         live: "bg-live-subtle border-live-border text-live-foreground",
       },
+      /** An identifier in a chip, such as the name of a tool: mono, so it reads as a name. */
+      mono: {
+        true: "font-mono tabular-nums",
+        false: "",
+      },
     },
-    defaultVariants: { size: "md", tone: "neutral" },
+    defaultVariants: { size: "md", tone: "neutral", mono: false },
   },
 );
 
@@ -89,6 +94,7 @@ export type BadgeProps = Omit<React.HTMLAttributes<HTMLSpanElement>, "className"
 export function Badge({
   tone = "neutral",
   size,
+  mono,
   solid = false,
   startIcon,
   className,
@@ -99,7 +105,7 @@ export function Badge({
     <span
       {...rest}
       className={cn(
-        badge({ size, tone }),
+        badge({ size, tone, mono }),
         // Each entry carries its fill *and* its ink, because the correct ink
         // differs per tone: white on teal, dark on amber. A single `text-on-solid`
         // for all of them is what made the solid amber badge 2.57:1.

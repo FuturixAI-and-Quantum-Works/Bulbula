@@ -8,19 +8,14 @@ import {
   type ProviderRate,
 } from "@voxai/core";
 import { schema, type DatabaseExecutor } from "@voxai/db";
-import { z } from "zod";
-import type { ActionResult } from "./action-result";
 
 /**
  * Pricing calls at the workspace's own rates.
  *
- * The engine records what each call used; the workspace enters what its providers charge
- * (Settings, Costs); `costOfCall` in `@voxai/core` multiplies the two. Nothing here knows a
- * provider's price list, because a self-hosted platform sees nobody's bill.
+ * The engine records what each call used; `costOfCall` in `@voxai/core` multiplies it by
+ * the rates stored for the workspace. Nothing here knows a provider's price list, because
+ * a self-hosted platform sees nobody's bill.
  */
-
-/** The currencies offered for rates. A rate is just a number; the code says what it is in. */
-export const RATE_CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD"] as const;
 
 export async function loadRates(
   db: DatabaseExecutor,
@@ -40,44 +35,6 @@ export async function loadRates(
     const parsed = providerRateSchema.safeParse(row);
     return parsed.success ? [parsed.data] : [];
   });
-}
-
-const ratesInputSchema = z.object({
-  currency: z.enum(RATE_CURRENCIES),
-  rates: z.array(providerRateSchema).max(200),
-});
-
-/**
- * Replaces the workspace's rates and currency.
- *
- * Replaced as a whole, in one transaction, because the form shows every rate at once: a
- * rate cleared in the form is a rate the workspace no longer wants applied.
- */
-export async function saveWorkspaceRates(
-  db: DatabaseExecutor,
-  params: {
-    readonly workspaceId: string;
-    readonly currency: string;
-    readonly rates: readonly ProviderRate[];
-  },
-): Promise<ActionResult<{ readonly status: "saved" }>> {
-  const parsed = ratesInputSchema.safeParse({ currency: params.currency, rates: params.rates });
-  if (!parsed.success) {
-    return { status: "error", message: "A rate must be a number of zero or more." };
-  }
-  await db.transaction(async (tx) => {
-    await tx
-      .update(schema.workspace)
-      .set({ currency: parsed.data.currency })
-      .where(eq(schema.workspace.id, params.workspaceId));
-    await tx.delete(schema.providerRate).where(eq(schema.providerRate.workspaceId, params.workspaceId));
-    if (parsed.data.rates.length > 0) {
-      await tx
-        .insert(schema.providerRate)
-        .values(parsed.data.rates.map((rate) => ({ ...rate, workspaceId: params.workspaceId })));
-    }
-  });
-  return { status: "saved" };
 }
 
 /** The sum of one usage figure across a group of calls, zero when none recorded it. */

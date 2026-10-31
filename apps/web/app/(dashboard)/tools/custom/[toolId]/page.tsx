@@ -3,12 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { listHttpTools } from "@voxai/db";
-import { ButtonLink, Icon, PageBody, PageHeader, Row, Stack } from "@voxai/ui";
+import { ButtonLink, Icon, PageBody, PageHeader } from "@voxai/ui";
+import { AgentLinks } from "../../../../../components/AgentLinks";
 import { CustomToolForm } from "../../../../../components/CustomToolForm";
 import { draftFromTool } from "../../../../../lib/custom-tool-form";
+import { agentsUsing, listAgentsWithConfig } from "../../../../../lib/queries/agent-uses";
 import { requireWorkspace } from "../../../../../lib/session";
 
-export const metadata: Metadata = { title: "Tool" };
+export const metadata: Metadata = { title: "Custom tool" };
 
 /**
  * Editing one custom tool, and testing it.
@@ -19,31 +21,50 @@ export const metadata: Metadata = { title: "Tool" };
 export default async function CustomToolPage({ params }: PageProps<"/tools/custom/[toolId]">) {
   const { toolId } = await params;
   const { workspace } = await requireWorkspace(`/tools/custom/${toolId}`);
-  const tool = (await listHttpTools({ workspaceId: workspace.id })).find(
-    (candidate) => candidate.id === toolId,
-  );
+  const [tools, agents] = await Promise.all([
+    listHttpTools({ workspaceId: workspace.id }),
+    listAgentsWithConfig(workspace.id),
+  ]);
+  const tool = tools.find((candidate) => candidate.id === toolId);
   if (tool === undefined) notFound();
+
+  const users = agentsUsing(agents, (config) => config.toolIds.includes(tool.id));
+  const others = users.length - 1;
 
   return (
     <PageBody>
-      <Stack gap="lg">
-        <Row gap="xs" align="center">
+      <PageHeader
+        eyebrow="Custom tool"
+        title={tool.definition.name}
+        description={
+          <>
+            Changes apply to the next call of every agent that uses this tool.{" "}
+            {users.length === 0 ? (
+              "No agent uses it yet."
+            ) : (
+              <>
+                Used by <AgentLinks agents={users.slice(0, 1)} />
+                {others === 0
+                  ? ""
+                  : others === 1
+                    ? " and 1 more agent"
+                    : ` and ${others} more agents`}
+                .
+              </>
+            )}
+          </>
+        }
+        actions={
           <ButtonLink
             as={Link}
             href="/tools"
             variant="ghost"
-            size="sm"
             startIcon={<Icon icon={ArrowLeft01Icon} />}
           >
             All tools
           </ButtonLink>
-        </Row>
-        <PageHeader
-          eyebrow="Custom tool"
-          title={tool.definition.name}
-          description="Changes apply to the next call of every agent that uses this tool."
-        />
-      </Stack>
+        }
+      />
       <CustomToolForm
         toolId={tool.id}
         initialDraft={draftFromTool(tool.definition, tool.secretHeaderName)}

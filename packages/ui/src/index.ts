@@ -331,6 +331,20 @@ export { HelpText, type HelpTextProps, type HelpTextTone } from "./HelpText";
 export { VisuallyHidden, type VisuallyHiddenProps } from "./VisuallyHidden";
 export { SkipLink, type SkipLinkProps } from "./SkipLink";
 
+// Tools and settings
+//
+// Route-level section links, a glyph tile, a pressable catalog entry, a table-wide group
+// row, a narrow term/value list, a preformatted block and the destructive-action panel.
+export { LinkTabs, type LinkTabItem, type LinkTabsProps } from "./LinkTabs";
+export { IconTile, type IconTileProps } from "./IconTile";
+export { CatalogTile, type CatalogTileProps } from "./CatalogTile";
+export { TableSectionRow, type TableSectionRowProps } from "./TableSectionRow";
+export { CodeBlock, type CodeBlockProps } from "./CodeBlock";
+export { DangerZone, type DangerZoneProps } from "./DangerZone";
+export { SeriesSwatch, type SeriesSwatchProps } from "./SeriesSwatch";
+export { ScrollPanel, type ScrollPanelProps } from "./ScrollPanel";
+export { AddCard, type AddCardProps } from "./AddCard";
+
 // Voice
 //
 // `CallStatus` is re-exported as `CallStatusValue` because `@voxai/core` exports

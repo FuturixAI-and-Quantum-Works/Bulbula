@@ -24,8 +24,9 @@ export type PageHeaderProps = {
   /**
    * One line saying what the surface is for, when the title alone is ambiguous.
    * Not a place for instructions — those belong in the content. A node rather than
-   * a string so the home page's line can carry a live dot and a link to what needs
-   * attention; keep it to inline content, since it sits inside a paragraph.
+   * a string so a line can carry a live dot or a link: what needs attention on the home
+   * page, or the agents that use a tool. Keep it to inline content, since it sits inside
+   * a paragraph.
    */
   description?: React.ReactNode;
   /**

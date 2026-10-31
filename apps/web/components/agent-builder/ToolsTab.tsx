@@ -146,7 +146,7 @@ export function ToolsTab({
               title="No custom tools in this workspace"
               description="Make a tool for anything your systems can do during a call, such as booking an appointment or creating a lead."
               action={
-                <ButtonLink as={Link} href="/tools/new" variant="secondary">
+                <ButtonLink as={Link} href="/tools/custom/new" variant="secondary">
                   Create a tool
                 </ButtonLink>
               }
@@ -206,7 +206,7 @@ export function ToolsTab({
         )}
         {tools.length === 0 ? null : (
           <Row>
-            <TextLink as={Link} href="/tools/new">
+            <TextLink as={Link} href="/tools/custom/new">
               Create another tool
             </TextLink>
           </Row>
@@ -269,7 +269,11 @@ export function ToolsTab({
                         nothing, which looks like the agent ignoring the document.
                       */}
                       {base.status === "ready" ? null : (
-                        <Text as="span" size="xs" tone={base.status === "failed" ? "danger" : "muted"}>
+                        <Text
+                          as="span"
+                          size="xs"
+                          tone={base.status === "failed" ? "danger" : "muted"}
+                        >
                           {base.description === null ? "" : " "}
                           {base.status === "failed"
                             ? "Ingest failed, so there is nothing to retrieve. Re-upload it from the Knowledge page."

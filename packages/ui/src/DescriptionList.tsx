@@ -40,8 +40,10 @@ export type DescriptionListProps = {
    * values line up: a record the reader checks field by field, like an invitation or the
    * facts rail of a card, or a short explanation where the terms are the headings of what
    * follows ("What happened", "What to try"). On a phone each term sits above its value.
+   * `aligned` puts each term in a fixed column beside its value so the values line up down
+   * a narrow side card, where a long value would otherwise wrap under its own label.
    */
-  layout?: "inline" | "stacked" | "columns" | "rows";
+  layout?: "inline" | "stacked" | "columns" | "rows" | "aligned";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -53,19 +55,25 @@ const layoutClass = {
   stacked: "flex flex-col gap-3",
   columns: "grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3",
   rows: "flex flex-col gap-3",
+  aligned: "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2",
 } satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
 
-/** One term and its value. Side by side in `rows`, stacked in every other layout. */
+/**
+ * One term and its value. Side by side in `rows`, a subgrid row in `aligned` so the term
+ * and value share its two columns, and stacked in every other layout.
+ */
 const pairClass = {
   inline: "flex flex-col gap-1",
   stacked: "flex flex-col gap-1",
   columns: "flex flex-col gap-1",
   rows: "grid grid-cols-1 gap-1 sm:grid-cols-[var(--spacing-term)_minmax(0,1fr)] sm:items-baseline sm:gap-x-3",
+  aligned: "col-span-2 grid grid-cols-subgrid",
 } satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
 
 export function DescriptionList({ items, layout = "inline", className }: DescriptionListProps) {
-  // A `rows` list is a column of short records, read at the dense size beside its terms.
-  const isRows = layout === "rows";
+  // A `rows` or `aligned` list is a column of short records, read at the dense size
+  // beside its terms.
+  const isDense = layout === "rows" || layout === "aligned";
   return (
     <dl className={cn("m-0 min-w-0", layoutClass[layout], className)}>
       {items.map((item) => (
@@ -77,7 +85,7 @@ export function DescriptionList({ items, layout = "inline", className }: Descrip
           <Text as="dt" size="sm" tone="muted">
             {item.term}
           </Text>
-          <Text as="dd" size={isRows ? "sm" : "md"} className="m-0 min-w-0">
+          <Text as="dd" size={isDense ? "sm" : "md"} className="m-0 min-w-0">
             {item.value}
           </Text>
         </div>

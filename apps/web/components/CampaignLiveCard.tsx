@@ -41,7 +41,7 @@ export function CampaignLiveCard({ live, asOf }: CampaignLiveCardProps) {
 
         <Stack as="ul" gap="none" className="list-none m-0 p-0">
           {live.calls.map((call) => (
-            <li key={call.id}>
+            <Stack as="li" key={call.id} gap="none">
               <Divider subtle />
               <Row gap="md" align="center" justify="between" className="py-3">
                 <Stack gap="none" className="min-w-0">
@@ -58,7 +58,7 @@ export function CampaignLiveCard({ live, asOf }: CampaignLiveCardProps) {
                 </Stack>
                 <ElapsedTime since={call.since.toISOString()} asOf={asOf} />
               </Row>
-            </li>
+            </Stack>
           ))}
         </Stack>
 

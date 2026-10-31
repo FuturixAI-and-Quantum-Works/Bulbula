@@ -14,7 +14,6 @@ import {
   Button,
   Callout,
   Card,
-  ChipButton,
   ChoiceCards,
   Checkbox,
   Disclosure,
@@ -616,9 +615,14 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
                   Insert a column
                 </Text>
                 {columns.map((column) => (
-                  <ChipButton key={column} onClick={() => insertColumn(column)}>
+                  <Button
+                    key={column}
+                    variant="chip"
+                    size="chip"
+                    onClick={() => insertColumn(column)}
+                  >
                     {`{${column}}`}
-                  </ChipButton>
+                  </Button>
                 ))}
               </Row>
             )}

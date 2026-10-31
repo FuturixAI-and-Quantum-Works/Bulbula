@@ -78,6 +78,13 @@ const button = cva(
           "hover:bg-danger-subtle",
           "disabled:bg-surface-active disabled:text-disabled-foreground disabled:shadow-none",
         ],
+        // A pressable name, the counterpart to `Tag`: it inserts the literal text on its
+        // face, such as a contact-list column into a prompt. Used with `size="chip"`.
+        chip: [
+          "bg-surface text-foreground font-mono border border-border-strong",
+          "hover:bg-surface-hover hover:border-muted-foreground",
+          "disabled:text-disabled-foreground",
+        ],
         // One segment of a `SegmentedControl`. Selection is read from `aria-pressed`
         // so the fill follows the same attribute a screen reader announces.
         segment: [
@@ -113,6 +120,9 @@ const button = cva(
         sm: "h-control-sm px-4 text-button rounded-pill",
         md: "h-control-md px-5 text-button rounded-pill",
         lg: "h-control-lg px-5 text-button-lg rounded-pill",
+        // 28px, the height of `Tag`, so a row of chips stays compact. The hit area is
+        // padded to the 44px floor with a pseudo element instead of a taller pill.
+        chip: "relative h-7 px-3 text-caption rounded-pill after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']",
       },
       fullWidth: {
         true: "w-full",

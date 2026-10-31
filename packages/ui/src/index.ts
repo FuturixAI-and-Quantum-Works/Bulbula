@@ -195,12 +195,11 @@ export { Tabs, TabPanel, type TabsProps, type TabPanelProps, type TabDefinition 
 
 // Names, facts and live state
 //
-// `Tag` names a thing and `ChipButton` is the same pill when pressing it does something.
-// `LiveDot` is the pulsing teal dot for anything happening now, and `LiveCard` is the
+// `Tag` names a thing; a `Button` with the `chip` variant is the same pill when pressing it
+// does something. `LiveDot` is the pulsing teal dot for anything happening now, and `LiveCard` is the
 // teal card that lists such things. `FormSection` numbers the parts of one long form in
 // a single card, and `FactList` restates a choice as glyph, name and value.
 export { Tag, type TagProps, type TagSize } from "./Tag";
-export { ChipButton, type ChipButtonProps } from "./ChipButton";
 export { LiveDot, type LiveDotProps } from "./LiveDot";
 export { LiveCard, type LiveCardProps } from "./LiveCard";
 export { FormSection, type FormSectionProps } from "./FormSection";

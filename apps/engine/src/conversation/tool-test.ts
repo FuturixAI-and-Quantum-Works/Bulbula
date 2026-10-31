@@ -24,7 +24,9 @@ import { executeTool } from "./tools.js";
  */
 
 export const toolTestRequestSchema = z.object({
-  workspaceId: z.string().uuid(),
+  // A format check: the workspace id comes from the dashboard's session, and a seeded
+  // workspace's id is not an RFC version.
+  workspaceId: z.guid(),
   toolId: z.string().uuid(),
   arguments: z.record(z.string(), jsonValueSchema).default({}),
 });

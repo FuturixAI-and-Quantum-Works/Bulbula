@@ -219,6 +219,8 @@ export {
   type IconButtonVariant,
   type IconButtonSize,
 } from "./IconButton";
+// An icon button that navigates, so it is an anchor with the button's appearance.
+export { IconLink, type IconLinkProps } from "./IconLink";
 // For a control that opens something and shows a composite of its current state,
 // which is the one shape `Button` cannot express without being restyled.
 export { TriggerButton, type TriggerButtonProps } from "./TriggerButton";

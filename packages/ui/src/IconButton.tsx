@@ -94,6 +94,12 @@ const iconButton = cva(
   },
 );
 
+/**
+ * The variant classes, shared with `IconLink`, for the same reason `ButtonLink` shares
+ * `Button`'s: a link drawn as an icon button has to match a real one to the pixel.
+ */
+export const iconButtonVariants = iconButton;
+
 export type IconButtonVariant = NonNullable<VariantProps<typeof iconButton>["variant"]>;
 export type IconButtonSize = NonNullable<VariantProps<typeof iconButton>["size"]>;
 

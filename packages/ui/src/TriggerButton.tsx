@@ -44,6 +44,12 @@ export type TriggerButtonProps = Omit<
    * where only a glyph remains.
    */
   compact?: boolean;
+  /**
+   * Draws the control as a bordered row on the surface fill, for a switcher that has to
+   * read as a field you can change (the workspace) rather than as a bare list row. Takes
+   * the nav row's height on a pointer device, so it lines up with the rows under it.
+   */
+  outlined?: boolean;
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -51,6 +57,7 @@ export type TriggerButtonProps = Omit<
 export function TriggerButton({
   label,
   compact = false,
+  outlined = false,
   className,
   children,
   ...rest
@@ -81,6 +88,7 @@ export function TriggerButton({
         "outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
         "disabled:cursor-not-allowed disabled:text-disabled-foreground",
         compact && "justify-center px-0",
+        outlined && "border-border-default bg-surface md:min-h-nav-item md:py-1",
         className,
       )}
     >

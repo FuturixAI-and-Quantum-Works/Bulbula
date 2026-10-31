@@ -1193,7 +1193,7 @@
   /* Reading measures. */
   --container-prose: 68ch; /* Long-form text, ~70 characters. */
   --container-form: 30rem; /* Centered form or dialog body. */
-  --container-page: 74rem; /* Page content column. */
+  --container-page: 72.5rem; /* 1160px. Page content column, gutters included. */
   /* The ceiling for a dialog that sizes to its content: the page column, or the
    * viewport less a one-rem margin each side where that is narrower. */
   --container-dialog: min(80rem, calc(100vw - 2rem));

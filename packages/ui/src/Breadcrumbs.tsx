@@ -54,8 +54,8 @@ export function Breadcrumbs({ items, as: Link = "a", className }: BreadcrumbsPro
                 <span
                   aria-current={isCurrent ? "page" : undefined}
                   className={cn(
-                    "truncate font-sans text-base",
-                    isCurrent ? "font-medium text-foreground" : "text-muted-foreground",
+                    "truncate font-sans text-body-dense",
+                    isCurrent ? "text-foreground" : "text-subtle-foreground",
                   )}
                 >
                   {item.label}
@@ -64,7 +64,7 @@ export function Breadcrumbs({ items, as: Link = "a", className }: BreadcrumbsPro
                 <Link
                   href={item.href}
                   className={cn(
-                    "font-sans text-base text-muted-foreground no-underline whitespace-nowrap",
+                    "font-sans text-body-dense text-subtle-foreground no-underline whitespace-nowrap",
                     "rounded-sm hover:text-foreground",
                     "transition-colors duration-instant ease-out",
                     "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",

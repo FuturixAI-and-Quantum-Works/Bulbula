@@ -150,6 +150,12 @@ export const callFiltersSchema = z.object({
   to: z.coerce.date().optional().catch(undefined),
   /** Matches a phone number, a summary, or an agent name. */
   search: z.string().trim().min(1).max(200).optional().catch(undefined),
+  /**
+   * The "Live now" view: only the calls the live rule counts, ringing ones included, so
+   * the view lists exactly the calls its count beside the label says. The log reads it
+   * by leaving out the history, not as a condition of its own.
+   */
+  live: z.literal("now").optional().catch(undefined),
 });
 
 export type CallFilters = z.infer<typeof callFiltersSchema>;

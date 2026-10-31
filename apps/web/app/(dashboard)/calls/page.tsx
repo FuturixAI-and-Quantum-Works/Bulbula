@@ -77,6 +77,9 @@ const LIVE_REFRESH_MS = 5000;
 /** The log's columns: status, caller, agent, ended, length, when, and the open chevron. */
 const LOG_COLUMNS = 7;
 
+/** The history under the "Live now" view, which shows none. */
+const NO_HISTORY: CallListPage = { rows: [], nextCursor: null, total: 0 };
+
 /**
  * The call log.
  *
@@ -160,7 +163,10 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
     // Live calls are the first page only. A later page is older history, and the live
     // rows are already on the page the user came from.
     cursor === null ? listCalls(workspace.id, ranged, null, "live", now) : null,
-    listCalls(workspace.id, ranged, cursor, "history", now),
+    // "Live now" is the live rows alone, so it lists exactly the calls its count includes.
+    filters.live === undefined
+      ? listCalls(workspace.id, ranged, cursor, "history", now)
+      : NO_HISTORY,
     listAgentOptions(workspace.id),
     countLiveCallsNow(workspace.id, now),
     listUpcomingScheduledCalls(workspace.id),

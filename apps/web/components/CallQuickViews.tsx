@@ -21,9 +21,11 @@ type QuickView = {
 const VIEWS = [
   { label: "All calls", href: "/calls", params: {} },
   {
+    // Every call the live rule counts, ringing ones included, so the view lists the
+    // calls its count says rather than only the connected ones.
     label: "Live now",
-    href: "/calls?status=in_progress",
-    params: { status: "in_progress" },
+    href: "/calls?live=now",
+    params: { live: "now" },
     showsLiveCount: true,
   },
   { label: "Today", href: "/calls?range=today", params: { range: "today" } },
@@ -32,7 +34,7 @@ const VIEWS = [
 ] as const satisfies readonly QuickView[];
 
 /** The filter keys a view can set, which are the ones compared for "current". */
-const VIEW_KEYS = ["status", "direction", "agentId", "range", "from", "to", "search"];
+const VIEW_KEYS = ["status", "direction", "agentId", "range", "from", "to", "search", "live"];
 
 function isCurrent(view: QuickView, params: Readonly<Record<string, string>>): boolean {
   return VIEW_KEYS.every((key) => (params[key] ?? "") === (view.params[key] ?? ""));

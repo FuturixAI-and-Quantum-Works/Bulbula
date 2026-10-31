@@ -30,9 +30,7 @@ export const metadata: Metadata = { title: "Usage" };
  * How much the workspace's agents talked, and which providers carried the calls.
  *
  * Everything here is a quantity the engine measured: minutes, calls, tokens and characters.
- * Nothing is priced. The page used to take a rate for each provider and turn usage into a
- * cost; the figures were only as good as the rates typed in, and a number that looks like a
- * bill but is not one is worse than no number, so this page stops at what was used.
+ * Nothing is priced, since a figure that looks like a bill and is not one is worse than none.
  *
  * Only the preset ranges are offered, so a `from` or `to` in the address is ignored here
  * rather than shown as a window the picker cannot express.

@@ -14,10 +14,7 @@ import { rangeDays, type AnalyticsRange } from "../analytics-range";
  * carried each part lives only on `call.usage`, so the provider breakdown and the audio
  * figure are summed there in SQL, bounded to the range through `call_workspace_created_idx`.
  *
- * ## Nothing here is money
- *
- * The call's usage is stored with quantities only. The rates a workspace once entered
- * live in their own table and this module never reads them.
+ * Every figure is a quantity. This module never reads the rates table.
  *
  * Days are UTC days, like the rollup. See `analytics-range.ts`.
  */

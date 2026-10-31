@@ -20,6 +20,7 @@ import {
   toast,
 } from "@voxai/ui";
 import { createAnotherWorkspace } from "../app/(dashboard)/workspaces/new/actions";
+import { pluralize } from "../lib/pluralize";
 import type { WorkspaceCopySummary } from "../lib/workspace-copy";
 import { CopyChoice, type CopyGroup } from "./CopyChoice";
 import { NewWorkspaceSummary } from "./NewWorkspaceSummary";
@@ -247,10 +248,6 @@ function nameList(group: CopyGroup): string {
   return `${group.names.slice(0, -1).join(", ")} and ${group.names[group.names.length - 1]}`;
 }
 
-function countLabel(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
 /**
  * Tells the user what came across, and above all what did not.
  *
@@ -265,13 +262,13 @@ function announceCopy(name: string, copied: WorkspaceCopySummary | null): void {
   }
 
   const parts = [
-    countLabel(copied.credentials, "connection"),
-    copied.agents > 0 ? countLabel(copied.agents, "agent") : null,
-    copied.knowledgeBases > 0 ? countLabel(copied.knowledgeBases, "knowledge base") : null,
+    pluralize(copied.credentials, "connection"),
+    copied.agents > 0 ? pluralize(copied.agents, "agent") : null,
+    copied.knowledgeBases > 0 ? pluralize(copied.knowledgeBases, "knowledge base") : null,
   ].filter((part) => part !== null);
   const reindexing =
     copied.reindexingSources > 0
-      ? ` ${countLabel(copied.reindexingSources, "source")} will be indexed again.`
+      ? ` ${pluralize(copied.reindexingSources, "source")} will be indexed again.`
       : "";
   toast.success(`Created ${name}`, { description: `Copied ${parts.join(", ")}.${reindexing}` });
 

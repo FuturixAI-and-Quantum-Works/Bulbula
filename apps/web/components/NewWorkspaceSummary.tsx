@@ -5,6 +5,7 @@ import {
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import { Avatar, Card, Divider, Row, Stack, SummaryList, Text, type SummaryListItem } from "@voxai/ui";
+import { pluralize } from "../lib/pluralize";
 
 /**
  * What the workspace being created will start with, updated as the form changes: its
@@ -26,22 +27,14 @@ export type NewWorkspaceSummaryProps = {
   knowledgeBases: { available: number; copied: boolean };
 };
 
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
 /** One line for something that may be brought over: copied, left behind, or not there to copy. */
-function copyLine(
-  available: number,
-  noun: string,
-  isCopied: boolean,
-): SummaryListItem {
+function copyLine(available: number, noun: string, isCopied: boolean): SummaryListItem {
   if (available === 0) {
     return { icon: MinusSignIcon, tone: "quiet", label: `No ${noun}s to bring over` };
   }
   return isCopied
-    ? { icon: CheckmarkCircle02Icon, tone: "done", label: `${plural(available, noun)}, copied` }
-    : { icon: MinusSignIcon, tone: "quiet", label: `${plural(available, noun)}, left behind` };
+    ? { icon: CheckmarkCircle02Icon, tone: "done", label: `${pluralize(available, noun)}, copied` }
+    : { icon: MinusSignIcon, tone: "quiet", label: `${pluralize(available, noun)}, left behind` };
 }
 
 export function NewWorkspaceSummary({

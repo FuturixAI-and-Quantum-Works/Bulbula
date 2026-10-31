@@ -54,8 +54,9 @@ export default async function NewWorkspacePage() {
         .limit(PREVIEW_NAMES),
     ]);
 
-  // Several credentials can belong to one provider, and the user is shown providers.
-  const connectionNames = [...new Set(connectionRows.map(providerName))].toSorted();
+  // One credential per provider per workspace, so a row is a connection and the count is
+  // exactly what the copy will report afterwards.
+  const connectionNames = connectionRows.map(providerName).toSorted();
 
   return (
     <PageBody>

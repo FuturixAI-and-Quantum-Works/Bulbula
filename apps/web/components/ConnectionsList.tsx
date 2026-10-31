@@ -132,11 +132,7 @@ export function ConnectionsList({ items, comingSoon, canEdit, banner }: Connecti
 
       {banner}
 
-      {isSearching ? null : (
-        <Stack as="section" gap="xl" aria-labelledby="connections-needs">
-          <ConnectionNeeds items={items} />
-        </Stack>
-      )}
+      {isSearching ? null : <ConnectionNeeds items={items} />}
 
       {showStarter ? (
         <Stack gap="md" as="section" aria-labelledby="connections-starter">

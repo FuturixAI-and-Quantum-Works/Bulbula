@@ -12,6 +12,7 @@ import {
 } from "@voxai/ui";
 
 const ROWS = [0, 1, 2] as const;
+const TILES = [0, 1, 2, 3] as const;
 
 /** Totals and table in the shape of the loaded list, so nothing jumps when it lands. */
 export default function KnowledgeLoading() {
@@ -22,9 +23,9 @@ export default function KnowledgeLoading() {
         <Skeleton variant="text" width="24rem" />
       </Stack>
 
-      <Grid columns="sm" gap="lg">
-        {ROWS.map((row) => (
-          <Skeleton key={row} height="4.5rem" />
+      <Grid columns="xs" gap="lg">
+        {TILES.map((tile) => (
+          <Skeleton key={tile} height="4.5rem" />
         ))}
       </Grid>
 
@@ -35,8 +36,11 @@ export default function KnowledgeLoading() {
               <TableHeaderCell>Name</TableHeaderCell>
               <TableHeaderCell>Documents</TableHeaderCell>
               <TableHeaderCell>Size</TableHeaderCell>
-              <TableHeaderCell>Used by</TableHeaderCell>
+              <TableHeaderCell>Agents using it</TableHeaderCell>
               <TableHeaderCell>Indexing</TableHeaderCell>
+              <TableHeaderCell labelHidden align="end">
+                Open
+              </TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -56,6 +60,9 @@ export default function KnowledgeLoading() {
                 </TableCell>
                 <TableCell>
                   <Skeleton variant="text" width="6rem" />
+                </TableCell>
+                <TableCell align="end">
+                  <Skeleton variant="text" width="1rem" />
                 </TableCell>
               </TableRow>
             ))}

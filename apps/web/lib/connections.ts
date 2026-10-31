@@ -76,9 +76,9 @@ export type ComingSoonItem = {
  * comes after the two speech layers because it is the one that needs an account
  * outside the product. `short` is the noun a summary uses; `title` heads the group.
  *
- * `isRequired` is whether a call cannot be placed without the layer. Knowledge is the
- * one that is not: the built-in store needs no account, so a workspace with no hosted
- * store is complete, and the summary must not count it as missing.
+ * `isRequired` is whether a call cannot be placed without the layer, and decides whether
+ * its card sits in the main grid or under "Optional". Knowledge is not required: the
+ * built-in store needs no account, so a workspace with no hosted store is complete.
  *
  * `jobTitle` is the layer named for the job it does, which is how the page headings and
  * the "what a call needs" tiles say it; `title` is the older name for the same layer.
@@ -324,25 +324,6 @@ export function providerNote(provider: Provider): string | null {
     return "Ollama, vLLM, LM Studio or any proxy you run";
   }
   return null;
-}
-
-/**
- * How many connected providers each layer has, and whether the layers a call needs are
- * all covered. An optional layer shows its count but never holds `isComplete` back.
- */
-export function layerCoverage(items: readonly Pick<ConnectionItem, "kind" | "isConnected">[]) {
-  const layers = LAYERS.map((layer) => ({
-    layer,
-    connectedCount: items.filter((item) => item.kind === layer.kind && item.isConnected).length,
-  }));
-  const required = layers.filter((entry) => entry.layer.isRequired);
-  const readyCount = required.filter((entry) => entry.connectedCount > 0).length;
-  return {
-    layers,
-    readyCount,
-    requiredCount: required.length,
-    isComplete: readyCount === required.length,
-  };
 }
 
 export function layerFor(kind: ProviderKind) {

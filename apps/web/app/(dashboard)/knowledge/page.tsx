@@ -10,6 +10,7 @@ import {
   EmptyState,
   Grid,
   Icon,
+  IconLink,
   NumberedSteps,
   PageBody,
   PageHeader,
@@ -261,7 +262,14 @@ export default async function KnowledgePage() {
                   </TableCell>
 
                   <TableCell align="end">
-                    <Icon icon={ArrowRight01Icon} size="sm" className="text-subtle-foreground" />
+                    <IconLink
+                      as={Link}
+                      href={`/knowledge/${base.id}`}
+                      variant="ghost"
+                      size="sm"
+                      label={`Open ${base.name}`}
+                      icon={<Icon icon={ArrowRight01Icon} size="md" />}
+                    />
                   </TableCell>
                 </TableRow>
               );

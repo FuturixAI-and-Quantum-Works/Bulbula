@@ -20,7 +20,7 @@ export function ConnectionNeeds({ items }: ConnectionNeedsProps) {
   const { needs, lead, rest } = callNeeds(items);
 
   return (
-    <Stack gap="lg">
+    <Stack as="section" gap="lg" aria-labelledby="connections-needs">
       <Stack gap="xs">
         <Heading level={2} size="lg" id="connections-needs">
           What a call needs

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { providerKinds, providers, type ProviderKind } from "@voxai/core";
+import { providers, type ProviderKind } from "@voxai/core";
 import {
   callNeeds,
   comingSoonItems,
@@ -8,7 +8,6 @@ import {
   connectionState,
   disconnectConsequence,
   joinNames,
-  layerCoverage,
   matchesQuery,
   missingLayerNotice,
   orderLayer,
@@ -243,33 +242,6 @@ describe("providerNote", () => {
 
   it("says nothing for a provider with nothing to add", () => {
     assert.equal(providerNote(find("stt", "deepgram")), null);
-  });
-});
-
-/** One connected provider per layer named, none elsewhere. */
-function connectedIn(...kinds: readonly ProviderKind[]) {
-  return providerKinds.map((kind) => ({ kind, isConnected: kinds.includes(kind) }));
-}
-
-describe("layerCoverage", () => {
-  it("counts a workspace with no hosted knowledge store as complete", () => {
-    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "telephony"));
-    assert.equal(coverage.isComplete, true);
-    assert.equal(coverage.readyCount, 4);
-    assert.equal(coverage.requiredCount, 4);
-  });
-
-  it("still lists the knowledge layer, with its own count", () => {
-    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "telephony", "knowledge"));
-    const knowledge = coverage.layers.find((entry) => entry.layer.kind === "knowledge");
-    assert.equal(knowledge?.connectedCount, 1);
-    assert.equal(coverage.isComplete, true);
-  });
-
-  it("is incomplete while a call layer is missing, whatever knowledge says", () => {
-    const coverage = layerCoverage(connectedIn("llm", "stt", "tts", "knowledge"));
-    assert.equal(coverage.isComplete, false);
-    assert.equal(coverage.readyCount, 3);
   });
 });
 

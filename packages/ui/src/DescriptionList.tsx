@@ -36,8 +36,10 @@ export type DescriptionListProps = {
    * `inline` puts each term above its value in a wrapping row, which suits a compact
    * strip of facts under a heading. `stacked` is a single column, for a narrow panel.
    * `columns` is a two-column grid of term/value pairs, for a detail page.
+   * `split` is one column of rows with the term to the left of its value, in a fixed
+   * term column so the values line up: the facts rail of a card.
    */
-  layout?: "inline" | "stacked" | "columns";
+  layout?: "inline" | "stacked" | "columns" | "split";
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -48,9 +50,11 @@ const layoutClass = {
   inline: "flex flex-row flex-wrap gap-x-8 gap-y-3",
   stacked: "flex flex-col gap-3",
   columns: "grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3",
+  split: "flex flex-col gap-3",
 } satisfies Record<NonNullable<DescriptionListProps["layout"]>, string>;
 
 export function DescriptionList({ items, layout = "inline", className }: DescriptionListProps) {
+  const isSplit = layout === "split";
   return (
     <dl className={cn("m-0 min-w-0", layoutClass[layout], className)}>
       {items.map((item) => (
@@ -58,11 +62,14 @@ export function DescriptionList({ items, layout = "inline", className }: Descrip
         // wraps or becomes a grid. `<div>` is valid inside a `<dl>` as of HTML 5.2
         // precisely for this, and it is what stops a two-column layout pairing one
         // item's term with the next item's value.
-        <div key={item.term} className="min-w-0 flex flex-col gap-1">
-          <Text as="dt" size="sm" tone="muted">
+        <div
+          key={item.term}
+          className={cn("min-w-0 flex", isSplit ? "flex-row items-baseline gap-3" : "flex-col gap-1")}
+        >
+          <Text as="dt" size="sm" tone="muted" className={cn(isSplit && "w-term shrink-0")}>
             {item.term}
           </Text>
-          <Text as="dd" size="md" className="m-0">
+          <Text as="dd" size={isSplit ? "sm" : "md"} className={cn("m-0", isSplit && "min-w-0 flex-1")}>
             {item.value}
           </Text>
         </div>

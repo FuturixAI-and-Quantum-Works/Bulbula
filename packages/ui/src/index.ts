@@ -39,11 +39,13 @@ export {
   Table,
   TableBody,
   TableCell,
+  TableGroupRow,
   TableHead,
   TableHeaderCell,
   TableRow,
   type TableBodyProps,
   type TableCellProps,
+  type TableGroupRowProps,
   type TableHeadProps,
   type TableHeaderCellProps,
   type TableProps,
@@ -101,6 +103,10 @@ export {
 // through this barrel would defeat tree-shaking.
 export { Icon, type IconProps, type IconSize, type IconSvgElement } from "./Icon";
 export { Badge, type BadgeProps, type BadgeTone, type BadgeSize } from "./Badge";
+// A colored dot and its word: one entry of a legend.
+export { SeriesKey, type SeriesKeyProps, type SeriesTone } from "./SeriesKey";
+// One whole split into labelled parts, as a legend and a thin bar.
+export { PartsBar, type PartsBarPart, type PartsBarProps } from "./PartsBar";
 // The one status mark: a dot and a word. `Badge` is for counts and tags.
 export { Status, type StatusProps, type StatusTone, type StatusSize } from "./Status";
 // A relative time with its exact moment kept alongside, in the title and for
@@ -198,7 +204,13 @@ export { Text, type TextProps, type TextSize, type TextWeight, type TextTone } f
 // A link in body text or a table cell, rendering the caller's element so a route
 // inside the app keeps client-side navigation. `ExternalLink` is the counterpart
 // for a destination outside the product, where `target`/`rel` is the point.
-export { TextLink, type TextLinkProps, type TextLinkTone, type TextLinkVariant } from "./TextLink";
+export {
+  TextLink,
+  type TextLinkLayer,
+  type TextLinkProps,
+  type TextLinkTone,
+  type TextLinkVariant,
+} from "./TextLink";
 export {
   Heading,
   type HeadingProps,

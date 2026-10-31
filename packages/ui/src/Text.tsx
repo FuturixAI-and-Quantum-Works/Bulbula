@@ -50,6 +50,8 @@ const text = cva(
         subtle: "text-subtle-foreground",
         accent: "text-accent-foreground",
         success: "text-success-foreground",
+        // A call in progress: the teal that `Status` and a live row share.
+        live: "text-live-foreground",
         warning: "text-warning-foreground",
         danger: "text-danger-foreground",
         /**

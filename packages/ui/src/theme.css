@@ -1119,6 +1119,8 @@
   --spacing-header: 3.5rem; /* 56px */
   /* One row of the sidebar's nav. */
   --spacing-nav-item: 2.25rem; /* 36px */
+  /* The term column of a label-and-value list in a card rail, so the values line up. */
+  --spacing-term: 7.5rem; /* 120px */
 
   /* Switch and slider get their own steps rather than borrowing icon sizes. A
    * switch is a distinct control shape whose proportion is the ratio of these two

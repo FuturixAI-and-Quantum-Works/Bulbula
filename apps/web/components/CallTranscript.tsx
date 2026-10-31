@@ -8,6 +8,7 @@ import {
   Stack,
   Text,
   TranscriptList,
+  TranscriptView,
   VisuallyHidden,
   type IconSvgElement,
   type TranscriptTurnProps,
@@ -78,6 +79,11 @@ export type CallTranscriptProps = {
   connectedNote: string | null;
   /** The line after the last turn: "Call ended, 1:12. Agent finished." Null while it runs. */
   endedNote: string | null;
+  /**
+   * Draws the turns in a scroller that follows the newest one, for a call in progress. The
+   * caller gives it a height. Off by default: a finished transcript flows with the page.
+   */
+  scrolling?: boolean;
 };
 
 /** A line in the transcript that is neither speaker: the call connecting or ending. */
@@ -101,7 +107,10 @@ export function CallTranscript({
   emptyReason,
   connectedNote,
   endedNote,
+  scrolling = false,
 }: CallTranscriptProps) {
+  const Container = scrolling ? TranscriptView : TranscriptList;
+
   if (turns.length === 0) {
     return (
       <EmptyState
@@ -114,11 +123,12 @@ export function CallTranscript({
   }
 
   return (
-    // A flowing list, not a scroller: the page scrolls the transcript, so no turn is
-    // clipped and there is no second scrollbar inside the first. `live` only while
-    // the call is running, because on a finished transcript a live region is
-    // re-announced on every re-render.
-    <TranscriptList label="Call transcript" live={isLive}>
+    // A flowing list by default, not a scroller: the page scrolls the transcript, so no
+    // turn is clipped and there is no second scrollbar inside the first. `live` only
+    // while the call is running, because on a finished transcript a live region is
+    // re-announced on every re-render. The live call screen asks for the scroller
+    // instead, which follows the newest turn until the reader scrolls up.
+    <Container label="Call transcript" live={isLive}>
       {connectedNote === null ? null : (
         <TranscriptNote icon={Call02Icon}>{connectedNote}</TranscriptNote>
       )}
@@ -294,6 +304,6 @@ export function CallTranscript({
       {endedNote === null ? null : (
         <TranscriptNote icon={CallEnd01Icon}>{endedNote}</TranscriptNote>
       )}
-    </TranscriptList>
+    </Container>
   );
 }

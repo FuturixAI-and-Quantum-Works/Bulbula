@@ -35,6 +35,7 @@ import { z } from "zod";
 import { AutoRefresh } from "../../../../components/AutoRefresh";
 import { CallPlaybackProvider } from "../../../../components/CallPlayback";
 import { CallTranscript } from "../../../../components/CallTranscript";
+import { LiveCallView } from "../../../../components/LiveCallView";
 import { PhoneNumber } from "../../../../components/PhoneNumber";
 import { RecordingPlayer } from "../../../../components/RecordingPlayer";
 import {
@@ -63,6 +64,7 @@ import {
   getCallTranscript,
   getRecordingPeaks,
 } from "../../../../lib/queries/calls";
+import { LIVE_CALL_MAX_AGE_HOURS, countLiveCallsNow } from "../../../../lib/queries/overview";
 import { requireWorkspace } from "../../../../lib/session";
 import { speechActivity } from "../../../../lib/speech-activity";
 
@@ -243,7 +245,12 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
   ]);
   const usage = call.usage === null ? [] : usageRows(call.usage);
 
-  const isLive = call.status === "in_progress";
+  // Live by the one rule the sidebar and the call log use (ringing or connected, and not
+  // older than the ceiling), so a call that is a stranded row is not shown as running.
+  const now = new Date();
+  const isUnfinished = call.status === "in_progress" || call.status === "ringing";
+  const isLive =
+    isUnfinished && call.createdAt.getTime() >= now.getTime() - LIVE_CALL_MAX_AGE_HOURS * 3_600_000;
   const hasPlayableRecording = call.hasRecording && call.recordingStored;
 
   // Who was speaking when, from the turns' own timing: the strip the recording is drawn as.
@@ -420,11 +427,27 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         ? null
         : callStatusExplanation(call.status);
 
+  // A call in progress gets its own screen at the same address, and is re-queried so its
+  // transcript grows in front of the reader.
+  if (isLive) {
+    const otherLive = Math.max((await countLiveCallsNow(workspace.id, now)) - 1, 0);
+    return (
+      <PageBody>
+        <AutoRefresh intervalMs={LIVE_REFRESH_MS} />
+        <LiveCallView
+          call={call}
+          turns={turns}
+          timeZone={workspace.timezone}
+          now={now}
+          otherLive={otherLive}
+          emptyReason={emptyTranscriptReason(call.status)}
+        />
+      </PageBody>
+    );
+  }
+
   return (
     <PageBody>
-      {/* A call in progress is re-queried so its transcript grows in front of the reader. */}
-      {isLive ? <AutoRefresh intervalMs={LIVE_REFRESH_MS} /> : null}
-
       <Row gap="sm" align="center" justify="between" wrap>
         <ButtonLink
           as={Link}
@@ -484,7 +507,12 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         </Heading>
 
         <Row gap="md" align="center" wrap>
-          <Status tone={callStatusTone(call.status)}>{callStatusLabel(call.status)}</Status>
+          {/* A row still marked as running that the live rule left out never reported its end. */}
+          {isUnfinished ? (
+            <Status tone="neutral">Unfinished</Status>
+          ) : (
+            <Status tone={callStatusTone(call.status)}>{callStatusLabel(call.status)}</Status>
+          )}
           <Row gap="xs" align="center" wrap={false}>
             <Text as="span" tone="muted">
               <Icon icon={directionIcon[call.direction]} size="sm" />

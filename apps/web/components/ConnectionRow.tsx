@@ -24,6 +24,7 @@ import {
 import {
   connectionState,
   disconnectConsequence,
+  joinNames,
   layerFor,
   usageSummary,
   type ConnectionItem,
@@ -59,8 +60,10 @@ export type ConnectionRowProps = {
 /** A verification date, in the reader's own locale. Rendered on the client so it is not the server's zone. */
 function formatVerifiedAt(verifiedAt: Date): string {
   return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
   }).format(verifiedAt);
 }
 
@@ -119,7 +122,38 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
   }
 
   const detail = capability ?? usage?.text;
-  const alsoCovers = item.alsoCovers.map((kind) => layerFor(kind).short.toLowerCase());
+
+  /*
+    What an unconnected provider is good for, so a person choosing between them has
+    something to go on: its capabilities, then what else the same key covers.
+  */
+  const description = item.isConnected
+    ? null
+    : [
+        item.note === null ? null : `${item.note}.`,
+        item.alsoCovers.length === 0
+          ? null
+          : `One key also covers ${joinNames(item.alsoCovers.map((kind) => layerFor(kind).jobTitle.toLowerCase()))}.`,
+      ]
+        .filter((part): part is string => part !== null)
+        .join(" ");
+
+  /*
+    The detail line under a connected row: the masked key, then when it last worked or
+    what to do about it, then what the provider can do. One line, so a column of rows
+    reads as a column.
+  */
+  const statusPart =
+    testResult !== null
+      ? null
+      : item.verifiedAt !== null
+        ? `Last verified ${formatVerifiedAt(item.verifiedAt)}`
+        : !item.isTestable
+          ? item.untestableReason
+          : item.lastErrorMessage === null
+            ? "Test it to confirm the key works."
+            : null;
+  const detailParts = [statusPart, item.note].filter((part): part is string => part !== null);
 
   const disconnectControls = item.isConnected ? (
     <Stack gap="xs">
@@ -150,7 +184,7 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
 
   return (
     <Stack gap="sm" className="px-4 py-3" data-connection={`${item.kind}:${item.id}`}>
-      <Row gap="md" justify="between" align="center">
+      <Row gap="md" justify="between" align="center" wrap={false}>
         <Stack gap="xs" className="min-w-0 grow">
           <Row gap="md" align="center" className="min-w-0">
             <Text as="span" weight="medium" size="sm">
@@ -161,23 +195,28 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
             </Status>
           </Row>
 
-          <Row gap="sm" align="center" className="min-w-0">
-            {detail === undefined ? null : (
-              <Text as="span" size="xs" tone={usage?.isWarning === true ? "warning" : "muted"}>
-                {detail}
-              </Text>
-            )}
-            {item.isConnected && item.displayHint !== null ? (
-              <Text as="span" size="xs" tone="subtle" mono>
-                {item.displayHint}
-              </Text>
-            ) : null}
-            {item.isConnected && item.alsoCovers.length > 0 ? (
-              <Text as="span" size="xs" tone="subtle">
-                Also {alsoCovers.join(", ")}
-              </Text>
-            ) : null}
-          </Row>
+          {detail === undefined ? null : (
+            <Text size="xs" tone={usage?.isWarning === true ? "warning" : "muted"}>
+              {detail}
+            </Text>
+          )}
+          {description === null || description === "" ? null : (
+            <Text size="xs" tone="subtle">
+              {description}
+            </Text>
+          )}
+          {item.isConnected && (item.displayHint !== null || detailParts.length > 0) ? (
+            <Text size="xs" tone="subtle">
+              {item.displayHint === null ? null : (
+                <Text as="span" size="xs" tone="subtle" mono>
+                  {item.displayHint}
+                </Text>
+              )}
+              {detailParts.length === 0
+                ? null
+                : `${item.displayHint === null ? "" : " · "}${detailParts.join(" · ")}`}
+            </Text>
+          ) : null}
         </Stack>
 
         {canEdit ? (
@@ -242,21 +281,6 @@ export function ConnectionRow({ item, canEdit, capability }: ConnectionRowProps)
       {testResult?.status === "untestable" ? (
         <Text size="xs" tone="muted" role="status">
           {testResult.reason}
-        </Text>
-      ) : null}
-
-      {testResult === null && item.isConnected && item.verifiedAt !== null ? (
-        <Text size="xs" tone="subtle">
-          Last verified {formatVerifiedAt(item.verifiedAt)}
-        </Text>
-      ) : null}
-
-      {testResult === null &&
-      item.isConnected &&
-      !item.isTestable &&
-      item.untestableReason !== null ? (
-        <Text size="xs" tone="subtle">
-          {item.untestableReason}
         </Text>
       ) : null}
 

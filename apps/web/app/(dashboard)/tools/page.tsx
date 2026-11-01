@@ -1,18 +1,24 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { Add01Icon, AlertCircleIcon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon } from "@hugeicons/core-free-icons";
 import { mcpDirectory, searchProviders } from "@voxai/core";
 import { listCredentials, listHttpTools, listMcpServers } from "@voxai/db";
-import { ButtonLink, Callout, Icon, PageBody, PageHeader, Row } from "@voxai/ui";
+import { ButtonLink, Icon, PageBody, PageHeader, Row } from "@voxai/ui";
 import { McpServerCard } from "../../../components/McpServerCard";
+import { OutcomeToast } from "../../../components/OutcomeToast";
 import { ToolsTable } from "../../../components/ToolsTable";
 import type { UsedBy } from "../../../components/UsedByCell";
 import { relativeTime } from "../../../lib/format-time";
-import { MCP_SIGN_IN_COOKIE, parseMcpSignInOutcome } from "../../../lib/mcp-sign-in-outcome";
+import {
+  MCP_SIGN_IN_COOKIE,
+  appConnectedNote,
+  parseMcpSignInOutcome,
+} from "../../../lib/mcp-sign-in-outcome";
 import { agentsUsing, listAgentsWithConfig } from "../../../lib/queries/agent-uses";
 import { normalizeSearchParams } from "../../../lib/queries/calls";
 import { canAdminister, requireWorkspace } from "../../../lib/session";
+import { clearMcpSignInOutcome } from "./actions";
 
 export const metadata: Metadata = { title: "Tools and apps" };
 
@@ -126,22 +132,19 @@ export default async function ToolsPage({ searchParams }: PageProps<"/tools">) {
       />
 
       {signIn === null ? null : signIn.ok ? (
-        <Callout
+        <OutcomeToast
           tone="success"
           title={`${signIn.name} connected`}
-          icon={<Icon icon={CheckmarkCircle02Icon} size="sm" />}
-        >
-          {signIn.toolCount === 1 ? "It offers 1 tool." : `It offers ${signIn.toolCount} tools.`}{" "}
-          Turn it on for an agent under Tools and apps.
-        </Callout>
+          description={appConnectedNote(signIn.toolCount)}
+          onShown={clearMcpSignInOutcome}
+        />
       ) : (
-        <Callout
-          tone="danger"
+        <OutcomeToast
+          tone="error"
           title="Not connected"
-          icon={<Icon icon={AlertCircleIcon} size="sm" />}
-        >
-          {signIn.message}
-        </Callout>
+          description={signIn.message}
+          onShown={clearMcpSignInOutcome}
+        />
       )}
 
       {selected === undefined ? (

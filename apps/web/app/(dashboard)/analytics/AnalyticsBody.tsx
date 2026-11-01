@@ -1,5 +1,4 @@
-import { InformationCircleIcon } from "@hugeicons/core-free-icons";
-import { Callout, Icon, Row, Text } from "@voxai/ui";
+import { Callout, Row, Text } from "@voxai/ui";
 import { nextRollupTick, ROLLUP_INTERVAL_MINUTES } from "../../../lib/analytics-format";
 import type { AnalyticsRange } from "../../../lib/analytics-range";
 import { formatCount, formatDateTimeParts } from "../../../lib/format";
@@ -41,7 +40,7 @@ export async function AnalyticsBody({
   if (view.state === "workspace-empty") return <AnalyticsEmpty state="workspace-empty" />;
 
   const rejected = range.rejectedCustom ? (
-    <Callout title="That date range could not be used">
+    <Callout tone="warning" title="That date range could not be used">
       Showing the last 30 days instead. A range needs a start on or before its end, real dates, and
       no more than a year.
     </Callout>
@@ -75,14 +74,9 @@ export async function AnalyticsBody({
       {rejected}
 
       {pendingCalls > 0 ? (
-        <Callout
-          icon={<Icon icon={InformationCircleIcon} />}
-          title={`${formatCount(pendingCalls)} ${pendingCalls === 1 ? "call is" : "calls are"} not in the totals yet`}
-        >
-          The worker rolls calls up every {ROLLUP_INTERVAL_MINUTES} minutes, so the totals, answer
-          rate and talk time should catch up by about {nextTime}. The outcome, hang-up, direction
-          and response panels already include them.
-        </Callout>
+        <Text size="sm" tone="muted">
+          {`${formatCount(pendingCalls)} ${pendingCalls === 1 ? "call is" : "calls are"} not in the totals yet. They are added every ${ROLLUP_INTERVAL_MINUTES} minutes, next at about ${nextTime}.`}
+        </Text>
       ) : null}
 
       <KpiRow data={data} range={range} />

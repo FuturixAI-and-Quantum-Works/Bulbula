@@ -3,57 +3,25 @@ import { Clock01Icon } from "@hugeicons/core-free-icons";
 import { formatWindowHour, type CallGuardrails } from "@voxai/core";
 
 /**
- * What the calling window means, stated where a campaign is set up and watched.
+ * Warns, where a campaign is set up and watched, when the agent's calling window would
+ * have it dial at any hour or never. An ordinary window says nothing.
  *
- * ## Why this is a callout and not a form field
- *
- * The window is **not a campaign setting**. It lives on the agent's
- * `callGuardrails`, and `callGuardrailsSchema` is explicit that it is a legal
- * requirement in most jurisdictions rather than a preference. So the campaign form
- * must not offer it as something to choose per batch — that would imply a user may
- * widen it for one campaign, which is exactly the decision the law does not leave
- * open. What the campaign form owes the user instead is disclosure: these are the
- * hours this agent may call in, they are read in each recipient's own local time, and
- * here is where to change them if they are wrong.
- *
- * ## Why the recipient's timezone is the headline
- *
- * The mistake this prevents is reading the window as workspace-local. A campaign to
- * Indian numbers run from a London workspace with a 9-21 window calls between 9am and
- * 9pm *in India*, and an operator who assumes otherwise will conclude the campaign is
- * broken when it dials nothing at 4pm their afternoon. So the zone rule comes before
- * the hours, and the contact's own `timezone` column is named as the mechanism.
+ * The window is not a campaign setting. It lives on the agent's `callGuardrails`, and
+ * `callGuardrailsSchema` is explicit that it is a legal requirement in most
+ * jurisdictions, so the campaign form points at the agent rather than offering it.
  */
 
 export type CallingWindowNoticeProps = {
   guardrails: CallGuardrails;
   /** The agent's name, so "change it on the agent" points somewhere specific. */
   agentName: string;
-  /**
-   * Whether any uploaded contact carried a timezone. When none did, every contact
-   * falls back to one zone, and saying so is the difference between a campaign that
-   * respects local hours and one that only appears to.
-   *
-   * Three states, not two, which is why this is explicitly `| undefined` rather than
-   * merely optional: `true` and `false` are answers about a list that has been
-   * uploaded, and `undefined` means no list yet — a distinction the caller holds in
-   * state and passes straight through. Under `exactOptionalPropertyTypes` a bare
-   * `contactsCarryTimezone?: boolean` rejects that and would push a conditional
-   * spread into the call site.
-   */
-  contactsCarryTimezone?: boolean | undefined;
 };
 
-export function CallingWindowNotice({
-  guardrails,
-  agentName,
-  contactsCarryTimezone,
-}: CallingWindowNoticeProps) {
+export function CallingWindowNotice({ guardrails, agentName }: CallingWindowNoticeProps) {
   /*
-    A disabled window is the one case that deserves a warning rather than information.
-    `callGuardrailsSchema` allows it for a callback the recipient explicitly asked for,
-    which is a narrow and legitimate case — and on a bulk campaign it means dialling
-    strangers at any hour, so it must not look like an ordinary configuration.
+    `callGuardrailsSchema` allows a disabled window for a callback the recipient
+    explicitly asked for. On a bulk campaign it means dialling strangers at any hour,
+    so it must not look like an ordinary configuration.
   */
   if (!guardrails.enabled) {
     return (
@@ -81,9 +49,7 @@ export function CallingWindowNotice({
   // express the relation between them — and the worker refuses it at dial time,
   // skipping every contact. Better to say so here than to let a campaign start and
   // reach nobody.
-  const isInverted = guardrails.callStartHour > guardrails.callEndHour;
-
-  if (isInverted) {
+  if (guardrails.callStartHour > guardrails.callEndHour) {
     return (
       <Callout
         tone="danger"
@@ -98,28 +64,5 @@ export function CallingWindowNotice({
     );
   }
 
-  return (
-    <Callout
-      tone="info"
-      title={`Calls go out between ${formatWindowHour(guardrails.callStartHour)} and ${formatWindowHour(guardrails.callEndHour)} in each recipient's local time`}
-      icon={<Icon icon={Clock01Icon} />}
-    >
-      <Stack gap="xs">
-        <Text size="sm" tone="muted">
-          {/*
-            The zone rule first. This is the sentence that stops an operator concluding
-            the campaign is broken when it dials nothing during their own afternoon.
-          */}
-          Read in each contact&apos;s own timezone, not yours. Someone outside the window is held
-          until it opens for them, so a list spanning several countries dials in waves.{" "}
-          {contactsCarryTimezone === false
-            ? `No uploaded contact carries a timezone column, so all of them are treated as ${guardrails.fallbackTimezone}.`
-            : `A contact with no timezone falls back to ${guardrails.fallbackTimezone}.`}
-        </Text>
-        <Text size="xs" tone="subtle">
-          The hours belong to {agentName}, not to this campaign. Change them in its call guardrails.
-        </Text>
-      </Stack>
-    </Callout>
-  );
+  return null;
 }

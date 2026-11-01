@@ -34,7 +34,6 @@ import type { SourceCounts } from "../../../lib/knowledge-status";
 import { getAgentsByKnowledgeBase } from "../../../lib/knowledge-usage";
 import { CreateKnowledgeBaseDialog } from "../../../components/CreateKnowledgeBaseDialog";
 import { KnowledgeIndexing } from "../../../components/KnowledgeIndexing";
-import { KnowledgeSearchNotice } from "../../../components/KnowledgeSearchNotice";
 import { knowledgeBackendName, knowledgeBackendOptions } from "../../../lib/knowledge-backends";
 
 export const metadata: Metadata = { title: "Knowledge base" };
@@ -144,8 +143,6 @@ export default async function KnowledgePage() {
           </Card>
         </Grid>
       )}
-
-      <KnowledgeSearchNotice />
 
       {bases.length === 0 ? (
         <Card padding="none">

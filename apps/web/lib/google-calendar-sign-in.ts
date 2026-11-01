@@ -31,6 +31,12 @@ import { serverEnv } from "./env";
 export const GOOGLE_CALENDAR_FLOW_COOKIE = "voxai_google_calendar_flow";
 export const GOOGLE_CALENDAR_OUTCOME_COOKIE = "voxai_google_calendar_outcome";
 
+/**
+ * Where the outcome cookie is sent. The callback sets it with this path and Connections
+ * clears it with this path, and a delete only finds a cookie whose path matches.
+ */
+export const GOOGLE_CALENDAR_OUTCOME_PATH = "/connections";
+
 /** Where the flow cookie is sent: the two routes, and nowhere else. */
 export const GOOGLE_CALENDAR_ROUTE_PATH = "/api/calendar/google";
 

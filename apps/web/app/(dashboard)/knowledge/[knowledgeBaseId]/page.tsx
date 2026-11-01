@@ -54,7 +54,6 @@ import {
   EmbeddingSettingsForm,
   type EmbeddingCredentialOption,
 } from "../../../../components/EmbeddingSettingsForm";
-import { KnowledgeSearchNotice } from "../../../../components/KnowledgeSearchNotice";
 import {
   canAuthenticateEmbeddings,
   isBackendConnected,
@@ -271,8 +270,6 @@ export default async function KnowledgeBaseDetailPage({
           )}
         </Row>
       </Stack>
-
-      <KnowledgeSearchNotice />
 
       {backend.ok ? null : (
         <Callout tone="danger" title="Storage settings are invalid">

@@ -481,11 +481,6 @@ export function PlaceCallForm({
               <DescriptionList layout="rows" items={summary} />
             </Stack>
           </Card>
-
-          <Callout tone="info" title="This dials a real person">
-            The call goes out on the workspace's carrier account. Only an owner or admin can place
-            calls.
-          </Callout>
         </Stack>
       </Box>
     </Box>

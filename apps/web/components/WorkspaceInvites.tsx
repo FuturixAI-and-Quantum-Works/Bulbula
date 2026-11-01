@@ -5,9 +5,7 @@ import { Clock01Icon, Link01Icon } from "@hugeicons/core-free-icons";
 import {
   Badge,
   Button,
-  Callout,
   Card,
-  CopyField,
   Divider,
   Field,
   Form,
@@ -36,9 +34,9 @@ import { roleLabel, roleTone } from "./WorkspaceMembers";
  *
  * This deployment sends no email, so "invite" means "create a link": the invitation is
  * recorded, and the inviter hands the link over themselves. The link is therefore the
- * primary object here. It is shown the moment it exists, with the address and expiry it
- * works for, and every pending invitation keeps a Copy link action so a lost link is one
- * click to recover rather than a cancel-and-reinvite.
+ * primary object here. A toast announces it the moment it exists, with its expiry and a Copy
+ * link action, and every pending invitation keeps the same action, so a link missed in the
+ * toast is one click to recover rather than a cancel-and-reinvite.
  *
  * The link is built from the browser's own origin, so it is right behind a tunnel, a
  * preview deploy, or a custom domain without an `APP_URL` round trip.
@@ -84,14 +82,11 @@ const LONG_DAY = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
-type CreatedInvite = { id: string; email: string; expiresAt: Date };
-
 export function WorkspaceInvites({ invitations, canManage }: WorkspaceInvitesProps) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<string>("member");
   const [emailError, setEmailError] = useState<string | undefined>(undefined);
   const [isInviting, setIsInviting] = useState(false);
-  const [created, setCreated] = useState<CreatedInvite | null>(null);
   /** Which pending row has an action in flight. */
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -112,7 +107,12 @@ export function WorkspaceInvites({ invitations, canManage }: WorkspaceInvitesPro
     }
 
     setEmail("");
-    setCreated({ id: result.invitationId, email: result.email, expiresAt: result.expiresAt });
+    // The link is in the Pending invitations list from here on, so the toast only needs to
+    // hand it over once: its action copies it, and the row's Copy link does the same later.
+    toast.success(`Link ready for ${result.email}`, {
+      description: `Works only for that address. Expires ${LONG_DAY.format(result.expiresAt)}.`,
+      action: { label: "Copy link", onClick: () => void handleCopyLink(result.invitationId) },
+    });
   }
 
   async function handleCopyLink(invitationId: string): Promise<void> {
@@ -134,9 +134,6 @@ export function WorkspaceInvites({ invitations, canManage }: WorkspaceInvitesPro
     if (result.status === "error") {
       toast.error("Could not cancel that invitation", { description: result.message });
       return;
-    }
-    if (created?.id === invitationId) {
-      setCreated(null);
     }
     toast.success(`Invitation for ${invitedEmail} cancelled`);
   }
@@ -213,22 +210,6 @@ export function WorkspaceInvites({ invitations, canManage }: WorkspaceInvitesPro
             </Button>
           </Row>
         </Form>
-
-        {created === null ? null : (
-          <Callout
-            tone="success"
-            live
-            title={`Link ready for ${created.email}`}
-            icon={<Icon icon={Link01Icon} size="sm" />}
-          >
-            <Stack gap="sm">
-              <CopyField label="Invite link" value={invitationUrl(created.id)} />
-              <Text size="xs" tone="muted">
-                Works only for {created.email}, and expires {LONG_DAY.format(created.expiresAt)}.
-              </Text>
-            </Stack>
-          </Callout>
-        )}
 
         <Divider subtle />
 

@@ -1,4 +1,4 @@
-import { Button, Callout } from "@voxai/ui";
+import { Button, Row, Text } from "@voxai/ui";
 
 /**
  * Where the builder has folded settings away until advanced settings are on: says
@@ -16,18 +16,15 @@ export function AdvancedHint({
   readonly onShow?: () => void;
 }) {
   return (
-    <Callout
-      tone="info"
-      title="Set for you"
-      action={
-        onShow === undefined ? undefined : (
-          <Button variant="secondary" size="sm" onClick={onShow}>
-            Show advanced settings
-          </Button>
-        )
-      }
-    >
-      {children} Turn on advanced settings to change them.
-    </Callout>
+    <Row gap="md" align="center" justify="between" stackOnMobile>
+      <Text size="sm" tone="muted">
+        {children}
+      </Text>
+      {onShow === undefined ? null : (
+        <Button variant="secondary" size="sm" onClick={onShow}>
+          Show advanced settings
+        </Button>
+      )}
+    </Row>
   );
 }

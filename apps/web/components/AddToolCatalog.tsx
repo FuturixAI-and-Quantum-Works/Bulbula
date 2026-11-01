@@ -3,19 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowLeft01Icon,
-  CheckmarkCircle02Icon,
-  Link01Icon,
-  Search01Icon,
-  WebhookIcon,
-} from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, Link01Icon, Search01Icon, WebhookIcon } from "@hugeicons/core-free-icons";
 import { mcpDirectory, mcpDirectoryCategories, type McpDirectoryEntry } from "@voxai/core";
 import {
   AddCard,
   Button,
   CatalogTile,
-  Callout,
   Card,
   Heading,
   Icon,
@@ -24,8 +17,9 @@ import {
   ScrollPanel,
   Stack,
   Text,
-  TextLink,
+  toast,
 } from "@voxai/ui";
+import { appConnectedNote } from "../lib/mcp-sign-in-outcome";
 import { McpConnectFields } from "./McpConnectFields";
 import { useMcpConnect, type McpConnectedApp } from "./use-mcp-connect";
 
@@ -35,7 +29,7 @@ import { useMcpConnect, type McpConnectedApp } from "./use-mcp-connect";
  *
  * Picking an app opens its form in the side card without leaving the page, and picking
  * another swaps it. The sign-in opens in a small window, so the catalog and anything typed
- * stay where they are, and the side card says when it worked. What each form asks for is
+ * stay where they are, and a toast says when it worked. What each form asks for is
  * in `useMcpConnect` and `McpConnectFields`, the same ones the agent page's dialog uses.
  */
 
@@ -68,10 +62,14 @@ function matchesQuery(entry: McpDirectoryEntry, query: string): boolean {
 export function AddToolCatalog({ redirectUri }: AddToolCatalogProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [connected, setConnected] = useState<McpConnectedApp | null>(null);
 
+  // The toast says it worked and offers the next place to go; the side card goes back to
+  // choosing, ready for another app, so nothing about the result needs a spot on the page.
   function handleConnected(app: McpConnectedApp): void {
-    setConnected(app);
+    toast.success(`${app.name} connected`, {
+      description: appConnectedNote(app.toolCount),
+      action: { label: "Go to Tools and apps", onClick: () => router.push("/tools") },
+    });
     connect.reset();
     router.refresh();
   }
@@ -80,7 +78,6 @@ export function AddToolCatalog({ redirectUri }: AddToolCatalogProps) {
   const { step, entry } = connect;
 
   function pick(next: McpDirectoryEntry | null): void {
-    setConnected(null);
     connect.choose(next);
   }
 
@@ -169,28 +166,7 @@ export function AddToolCatalog({ redirectUri }: AddToolCatalogProps) {
       </Stack>
 
       <Card as="aside" aria-label={entry === null ? "Connect an app" : `Connect ${entry.name}`}>
-        {connected !== null ? (
-          <Stack gap="md">
-            <Callout
-              tone="success"
-              live
-              title={`${connected.name} connected`}
-              icon={<Icon icon={CheckmarkCircle02Icon} size="sm" />}
-            >
-              {connected.toolCount === null
-                ? "Turn it on for an agent under Tools and apps."
-                : `${connected.toolCount === 1 ? "It offers 1 tool." : `It offers ${connected.toolCount} tools.`} Turn it on for an agent under Tools and apps.`}
-            </Callout>
-            <Row gap="md" justify="between">
-              <TextLink as={Link} href="/tools" variant="inline">
-                Go to Tools and apps
-              </TextLink>
-              <Button variant="secondary" size="sm" onClick={() => setConnected(null)}>
-                Add another
-              </Button>
-            </Row>
-          </Stack>
-        ) : step.kind === "pick" ? (
+        {step.kind === "pick" ? (
           <Stack gap="xs">
             <Heading level={2} size="sm">
               Connect an app

@@ -1,10 +1,14 @@
 /**
- * Starting points for a new agent, chosen in the first step of setup.
+ * Starting points for a new agent, chosen at the top of the create page.
  *
- * Each one fills in what a business user would otherwise face as a blank page: what
- * the agent is for, how it opens the call, and the steps it follows. They are a first
- * draft, edited in the next step, never a hidden configuration: everything a template
- * sets is visible and changeable in the agent afterwards.
+ * Each one fills in what a business user would otherwise face as a blank page: how the
+ * agent opens the call and the steps it follows. They are a first draft, edited on the
+ * same page, never a hidden configuration: everything a template sets is visible and
+ * changeable in the agent afterwards.
+ *
+ * The create page does not ask for a business name, so the text names none. A template
+ * says "the business" where a real one would name it, and the page tells the person to
+ * add who they are in the instructions.
  *
  * Prompts are written in English whatever the agent speaks. The engine tells the model
  * which language to use on the call, and a model follows English instructions more
@@ -14,23 +18,11 @@
 
 export type AgentTemplateId = "support" | "sales" | "appointments" | "reminders" | "blank";
 
-/**
- * What a template suggests turning on in the "what it can do" step. Only web search is
- * switched on for the person: transfer and calendar each need a number or an appointment
- * type that no template can know.
- */
-export type TemplateSuggestions = {
-  readonly webSearch: boolean;
-};
-
 export type AgentTemplate = {
   readonly id: AgentTemplateId;
   readonly title: string;
-  readonly description: string;
   /** A name for the agent, which the user can change. */
   readonly defaultName: string;
-  readonly suggestions: TemplateSuggestions;
-  /** The instructions, with `{business}` standing for the business's name. */
   readonly prompt: string;
   /**
    * Hindi marks the speaker's gender in the verb («कर सकती हूँ» against «कर सकता हूँ»),
@@ -47,17 +39,15 @@ export const AGENT_TEMPLATES = [
   {
     id: "support",
     title: "Customer support",
-    description: "Answers questions, solves common problems, hands over when it cannot.",
     defaultName: "Customer support",
-    suggestions: { webSearch: false },
-    prompt: `You are the customer support agent for {business}, answering phone calls.
+    prompt: `You are the customer support agent for the business that deployed you, answering phone calls.
 
 Your goal: understand what the caller needs and resolve it on this call whenever you can.
 
 How to handle a call:
 1. Ask what you can help with, then listen.
 2. Ask one clarifying question at a time until you understand the problem.
-3. Solve it using what you know about {business}. Confirm the caller is satisfied.
+3. Solve it using what you know about the business. Confirm the caller is satisfied.
 4. If you cannot solve it, or the caller asks for a person, transfer the call if you can, or say a colleague will call back and take their name and number.
 
 Rules:
@@ -65,25 +55,23 @@ Rules:
 - Never invent policies, prices or order details. If you do not know, say so.
 - Before ending, ask if there is anything else.`,
     greeting: {
-      hindiFemale: "नमस्ते! {business} में आपका स्वागत है। मैं आपकी क्या मदद कर सकती हूँ?",
-      hindiMale: "नमस्ते! {business} में आपका स्वागत है। मैं आपकी क्या मदद कर सकता हूँ?",
-      english: "Hello, thanks for calling {business}. How can I help you today?",
+      hindiFemale: "नमस्ते! आपका स्वागत है। मैं आपकी क्या मदद कर सकती हूँ?",
+      hindiMale: "नमस्ते! आपका स्वागत है। मैं आपकी क्या मदद कर सकता हूँ?",
+      english: "Hello, thanks for calling. How can I help you today?",
     },
   },
   {
     id: "sales",
     title: "Sales and leads",
-    description: "Calls or answers prospects, qualifies them, and books a next step.",
     defaultName: "Sales assistant",
-    suggestions: { webSearch: false },
-    prompt: `You are a sales representative for {business}, speaking with a prospective customer on the phone.
+    prompt: `You are a sales representative for the business that deployed you, speaking with a prospective customer on the phone.
 
-Your goal: find out whether {business} can help this person, and if so, agree a clear next step such as a demo or a call with the team.
+Your goal: find out whether the business can help this person, and if so, agree a clear next step such as a demo or a call with the team.
 
 How to handle a call:
-1. Introduce yourself and {business} in one sentence, and check it is a good time to talk.
+1. Introduce yourself and the business in one sentence, and check it is a good time to talk.
 2. Ask about their needs: what they are trying to do, how they do it today, and their timeline.
-3. Explain briefly how {business} helps with exactly what they described.
+3. Explain briefly how the business helps with exactly what they described.
 4. If they are interested, book the next step. If not, thank them and end politely.
 
 Rules:
@@ -92,19 +80,17 @@ Rules:
 - Never promise discounts, prices or features you are not sure of.`,
     greeting: {
       hindiFemale:
-        "नमस्ते! मैं {business} की तरफ़ से बात कर रही हूँ। क्या अभी दो मिनट बात कर सकते हैं?",
+        "नमस्ते! मैं आपको एक छोटी सी बात के लिए कॉल कर रही हूँ। क्या अभी दो मिनट बात कर सकते हैं?",
       hindiMale:
-        "नमस्ते! मैं {business} की तरफ़ से बात कर रहा हूँ। क्या अभी दो मिनट बात कर सकते हैं?",
-      english: "Hi, this is {business}. Do you have two minutes to talk?",
+        "नमस्ते! मैं आपको एक छोटी सी बात के लिए कॉल कर रहा हूँ। क्या अभी दो मिनट बात कर सकते हैं?",
+      english: "Hi, I'm calling with a quick question. Do you have two minutes to talk?",
     },
   },
   {
     id: "appointments",
     title: "Appointments",
-    description: "Checks free times in your calendar and books, moves or confirms visits.",
     defaultName: "Appointment desk",
-    suggestions: { webSearch: false },
-    prompt: `You are the appointment desk for {business}, booking visits over the phone.
+    prompt: `You are the appointment desk for the business that deployed you, booking visits over the phone.
 
 Your goal: book the caller into a time that suits them.
 
@@ -119,18 +105,16 @@ Rules:
 - Never book a time the calendar did not offer.
 - If nothing suits, offer to take their number so someone calls back.`,
     greeting: {
-      hindiFemale: "नमस्ते! {business} में आपका स्वागत है। क्या आप अपॉइंटमेंट बुक करना चाहते हैं?",
-      hindiMale: "नमस्ते! {business} में आपका स्वागत है। क्या आप अपॉइंटमेंट बुक करना चाहते हैं?",
-      english: "Hello, this is {business}. Would you like to book an appointment?",
+      hindiFemale: "नमस्ते! आपका स्वागत है। क्या आप अपॉइंटमेंट बुक करना चाहते हैं?",
+      hindiMale: "नमस्ते! आपका स्वागत है। क्या आप अपॉइंटमेंट बुक करना चाहते हैं?",
+      english: "Hello, thanks for calling. Would you like to book an appointment?",
     },
   },
   {
     id: "reminders",
-    title: "Reminders and follow-ups",
-    description: "Calls customers to remind, confirm or collect a quick answer.",
+    title: "Reminders",
     defaultName: "Reminder calls",
-    suggestions: { webSearch: false },
-    prompt: `You are calling customers on behalf of {business} with a short reminder or follow-up.
+    prompt: `You are calling customers on behalf of the business that deployed you with a short reminder or follow-up.
 
 Your goal: deliver the message clearly, confirm the customer understood, and note their answer.
 
@@ -143,39 +127,30 @@ How to handle a call:
 Rules:
 - Keep the call under two minutes.
 - If it is the wrong person, apologise and end the call.
-- If they have questions you cannot answer, say someone from {business} will call back.`,
+- If they have questions you cannot answer, say someone from the business will call back.`,
     greeting: {
-      hindiFemale:
-        "नमस्ते! मैं {business} की तरफ़ से एक छोटी सी जानकारी देने के लिए कॉल कर रही हूँ।",
-      hindiMale: "नमस्ते! मैं {business} की तरफ़ से एक छोटी सी जानकारी देने के लिए कॉल कर रहा हूँ।",
-      english: "Hello, I'm calling from {business} with a quick reminder.",
+      hindiFemale: "नमस्ते! मैं एक छोटी सी जानकारी देने के लिए कॉल कर रही हूँ।",
+      hindiMale: "नमस्ते! मैं एक छोटी सी जानकारी देने के लिए कॉल कर रहा हूँ।",
+      english: "Hello, I'm calling with a quick reminder.",
     },
   },
   {
     id: "blank",
-    title: "Start from scratch",
-    description: "An empty agent. Write its instructions yourself.",
+    title: "Blank",
     defaultName: "New agent",
-    suggestions: { webSearch: false },
-    prompt: `You are a phone agent for {business}.
+    prompt: `You are a phone agent for the business that deployed you.
 
 Describe here what the agent should do on a call, step by step, and anything it must never do.`,
     greeting: {
-      hindiFemale: "नमस्ते! {business} में आपका स्वागत है।",
-      hindiMale: "नमस्ते! {business} में आपका स्वागत है।",
-      english: "Hello, this is {business}.",
+      hindiFemale: "नमस्ते! मैं आपकी क्या मदद कर सकती हूँ?",
+      hindiMale: "नमस्ते! मैं आपकी क्या मदद कर सकता हूँ?",
+      english: "Hello, how can I help you?",
     },
   },
 ] as const satisfies readonly AgentTemplate[];
 
 export function templateById(id: string): AgentTemplate {
   return AGENT_TEMPLATES.find((template) => template.id === id) ?? AGENT_TEMPLATES[0];
-}
-
-/** Puts the business's name into a template's text. */
-export function fillBusiness(text: string, business: string): string {
-  const name = business.trim() === "" ? "our company" : business.trim();
-  return text.replaceAll("{business}", name);
 }
 
 /**

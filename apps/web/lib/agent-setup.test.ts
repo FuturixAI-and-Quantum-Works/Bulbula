@@ -7,7 +7,7 @@ import {
   isIndic,
   type AgentSetupAnswers,
 } from "./agent-setup";
-import { AGENT_TEMPLATES, fillBusiness, templateGreeting } from "./agent-templates";
+import { AGENT_TEMPLATES, templateGreeting } from "./agent-templates";
 
 /**
  * The setup flow's choices: providers from what is connected, preferring the best for
@@ -43,21 +43,9 @@ test("the answers build a configuration the save path accepts", () => {
   const answers: AgentSetupAnswers = {
     name: "Order support",
     language: "hi-IN",
-    secondLanguage: "en-IN",
-    greeting: fillBusiness(templateGreeting(template, "hi-IN", "female"), "FuturixAI"),
-    prompt: fillBusiness(template.prompt, "FuturixAI"),
+    greeting: templateGreeting(template, "hi-IN", "female"),
+    prompt: template.prompt,
     voice: { voiceId: "aarti_hi_customer", voiceName: "Aarti", voiceGender: "female" },
-    transfer: { mode: "warm", destination: "+919876543210" },
-    calendar: null,
-    webSearch: false,
-    mcpServerIds: ["11111111-1111-4111-8111-111111111111"],
-    mcpToolChoices: [
-      { serverId: "11111111-1111-4111-8111-111111111111", tools: ["find_contact"] },
-      // A choice for a server the agent does not use is dropped.
-      { serverId: "22222222-2222-4222-8222-222222222222", tools: ["x"] },
-    ],
-    toolIds: [],
-    knowledgeBaseIds: [],
     telephonyProvider: "vobiz",
   };
   const chosen = chooseSetupProviders(["sarvam", "vobiz"], "hi-IN");
@@ -68,11 +56,9 @@ test("the answers build a configuration the save path accepts", () => {
   assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
   assert.equal(config.transcriber.language, "hi-IN");
   assert.equal(config.transcriber.endpointingMs, 500);
-  assert.deepEqual(config.additionalLanguages, ["en-IN"]);
-  assert.equal(config.conversation.welcomeMessage.includes("FuturixAI"), true);
   assert.equal(config.conversation.welcomeMessage.includes("सकती"), true);
-  assert.equal(config.mcpToolChoices.length, 1);
-  assert.equal(config.conversation.transfer?.destination, "+919876543210");
+  assert.equal(config.telephonyProvider, "vobiz");
+  assert.deepEqual(config.toolIds, []);
 });
 
 test("a male voice gets the masculine Hindi greeting", () => {

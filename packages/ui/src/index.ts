@@ -413,3 +413,9 @@ export { SheetFooter, type SheetFooterProps } from "./SheetFooter";
 export { CollapsibleCard, type CollapsibleCardProps } from "./CollapsibleCard";
 export { SheetBody, type SheetBodyProps } from "./SheetBody";
 export { SettingReset, type SettingResetProps } from "./SettingReset";
+
+// -- create page primitives
+// One choice from a short set as equal tiles with a glyph over a name, and a long form
+// beside a summary that stays in view while it scrolls.
+export { ChoiceTiles, type ChoiceTile, type ChoiceTilesProps } from "./ChoiceTiles";
+export { SplitLayout, type SplitLayoutProps } from "./SplitLayout";

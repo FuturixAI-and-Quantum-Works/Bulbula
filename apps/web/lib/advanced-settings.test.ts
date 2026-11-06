@@ -85,17 +85,9 @@ test("a Hindi agent made by setup does not start with changed settings", () => {
     {
       name: "Asha",
       language: "hi-IN",
-      secondLanguage: null,
       greeting: "Namaste",
       prompt: "Help callers.",
       voice: { voiceId: "anushka", voiceName: "Anushka", voiceGender: "female" },
-      transfer: null,
-      calendar: null,
-      webSearch: false,
-      mcpServerIds: [],
-      mcpToolChoices: [],
-      toolIds: [],
-      knowledgeBaseIds: [],
       telephonyProvider: "web",
     },
     {

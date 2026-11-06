@@ -1,13 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import {
-  calendarConfigSchema,
-  languageTagSchema,
-  mcpToolChoiceSchema,
-  runnableAgentConfigSchema,
-  transferConfigSchema,
-} from "@voxai/core";
+import { languageTagSchema, modelIdSchema, runnableAgentConfigSchema } from "@voxai/core";
 import { isUniqueViolation, listCredentials } from "@voxai/db";
 import { runAction } from "../../../lib/action";
 import { fieldErrorsFrom, type FormActionResult } from "../../../lib/action-result";
@@ -15,26 +9,26 @@ import {
   AGENT_NAME_INDEX,
   appendAgentVersion,
   createWorkspaceAgent,
-  setAgentNumber,
 } from "../../../lib/agent-lifecycle";
 import { buildSetupConfig, chooseSetupProviders } from "../../../lib/agent-setup";
 
 /**
- * Creating an agent from the setup flow, ready to take a call.
+ * Creating an agent from the create page, ready to take a call.
  *
- * Unlike the bare "name it" create, setup has collected a voice and everything else a
- * call needs, so the agent is created together with its first saved settings, in one
- * transaction: there is never a half-made agent if the save is refused. The speech and
- * model providers are chosen here from what the workspace has connected, which is why
- * the browser sends answers rather than a configuration.
+ * The page has collected a stack, a voice and what the agent says, so the agent is created
+ * together with its first saved settings, in one transaction: there is never a half-made
+ * agent if the save is refused. The browser sends answers rather than a configuration, and
+ * the stack is checked here against what the workspace has connected. Abilities and a phone
+ * number are added from the agent's own page afterwards.
  */
+
+const layerSchema = z.object({ provider: z.string().min(1).max(64), model: modelIdSchema });
 
 const voiceGenderSchema = z.enum(["female", "male", "neutral"]);
 
 const setupSchema = z.object({
   name: z.string().trim().min(1, "Give the agent a name.").max(100, "Use 100 characters or fewer."),
   language: languageTagSchema,
-  secondLanguage: languageTagSchema.nullable(),
   greeting: z.string().trim().min(1, "Write what the agent says first.").max(1000),
   prompt: z
     .string()
@@ -46,15 +40,11 @@ const setupSchema = z.object({
     voiceName: z.string().max(200).nullable(),
     voiceGender: voiceGenderSchema.optional(),
   }),
-  transfer: transferConfigSchema.nullable(),
-  calendar: calendarConfigSchema.nullable(),
-  webSearch: z.boolean(),
-  mcpServerIds: z.array(z.string().uuid()).max(10),
-  mcpToolChoices: z.array(mcpToolChoiceSchema).max(10),
-  toolIds: z.array(z.string().uuid()).max(50),
-  knowledgeBaseIds: z.array(z.string().uuid()).max(20),
-  telephonyProvider: z.string().min(1, "Choose how calls are carried."),
-  inboundNumberId: z.string().uuid().nullable(),
+  stack: z.object({
+    stt: layerSchema,
+    llm: layerSchema,
+    tts: layerSchema,
+  }),
 });
 
 export type AgentSetupInput = z.input<typeof setupSchema>;
@@ -62,11 +52,13 @@ export type AgentSetupInput = z.input<typeof setupSchema>;
 export type AgentSetupResult = FormActionResult<{
   readonly status: "created";
   readonly agentId: string;
-  /** Set when the agent was made but its number could not be attached. */
-  readonly numberWarning: string | null;
 }>;
 
-const LAYER_NAMES = { stt: "speech recognition", llm: "a language model", tts: "a voice" } as const;
+const LAYER_NAMES = {
+  stt: "speech to text",
+  llm: "a language model",
+  tts: "text to speech",
+} as const;
 
 export async function createAgentFromSetup(input: AgentSetupInput): Promise<AgentSetupResult> {
   return runAction(
@@ -83,32 +75,36 @@ export async function createAgentFromSetup(input: AgentSetupInput): Promise<Agen
       const answers = parsed.data;
 
       const credentials = await listCredentials({ workspaceId: context.workspace.id });
-      const chosen = chooseSetupProviders(
-        credentials.map((credential) => credential.provider),
-        answers.language,
+      const connected = new Set(credentials.map((credential) => credential.provider));
+      const unconnected = (["stt", "llm", "tts"] as const).filter(
+        (layer) => !connected.has(answers.stack[layer].provider),
       );
-      const { stt, llm, tts } = chosen;
-      if (stt === null || llm === null || tts === null) {
-        const missing = (["stt", "llm", "tts"] as const)
-          .filter((layer) => chosen[layer] === null)
-          .map((layer) => LAYER_NAMES[layer]);
+      if (unconnected.length > 0) {
         return {
           status: "error",
-          message: `Connect a provider for ${missing.join(" and ")} on the Connections page first.`,
+          message: `Connect the provider for ${unconnected.map((layer) => LAYER_NAMES[layer]).join(" and ")} on the Connections page first.`,
         };
       }
+      const carrier = chooseSetupProviders(
+        credentials.map((credential) => credential.provider),
+        answers.language,
+      ).telephony[0];
 
       const config = runnableAgentConfigSchema.safeParse(
         buildSetupConfig(
           {
-            ...answers,
+            name: answers.name,
+            language: answers.language,
+            greeting: answers.greeting,
+            prompt: answers.prompt,
+            telephonyProvider: carrier ?? "web",
             voice: {
               voiceId: answers.voice.voiceId,
               voiceName: answers.voice.voiceName,
               voiceGender: answers.voice.voiceGender,
             },
           },
-          { stt, llm, tts },
+          answers.stack,
         ),
       );
       if (!config.success) {
@@ -154,20 +150,8 @@ export async function createAgentFromSetup(input: AgentSetupInput): Promise<Agen
         throw new Error("Failed to create an agent from setup", { cause });
       }
 
-      let numberWarning: string | null = null;
-      if (answers.inboundNumberId !== null) {
-        const bound = await setAgentNumber(context.db, {
-          workspaceId: context.workspace.id,
-          agentId,
-          numberId: answers.inboundNumberId,
-        });
-        if (bound.status !== "bound") {
-          numberWarning = "The agent was created, but its phone number could not be attached.";
-        }
-      }
-
       context.revalidate("/agents");
-      return { status: "created", agentId, numberWarning };
+      return { status: "created", agentId };
     },
   );
 }

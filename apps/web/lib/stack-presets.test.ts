@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findProvider, isRunnable } from "@voxai/core";
-import { STACK_PRESETS, suggestedStacks, type StackSlots } from "./stack-presets";
+import { defaultAgentConfig, findProvider, isRunnable, type AgentConfig } from "@voxai/core";
+import {
+  applyStack,
+  STACK_PRESETS,
+  stackOf,
+  suggestedStacks,
+  type StackSlots,
+} from "./stack-presets";
 
 /**
  * Which stacks a workspace is offered, from the providers it has connected.
@@ -76,4 +82,51 @@ test("Indian-language presets lead for a Hindi agent and follow for an English o
 
 test("Sarvam end to end appears once Sarvam is the only connection", () => {
   assert.deepEqual(ids(["sarvam"], "hi-IN"), ["sarvam-end-to-end"]);
+});
+
+const withVoice: AgentConfig = {
+  ...defaultAgentConfig,
+  synthesizer: {
+    ...defaultAgentConfig.synthesizer,
+    voiceId: "rachel",
+    voiceName: "Rachel",
+    voiceGender: "female",
+  },
+};
+
+test("changing only the model keeps the chosen voice", () => {
+  const slots = stackOf(withVoice);
+  const next = applyStack(withVoice, { ...slots, llm: { provider: "openai", model: "gpt-4.1" } });
+  assert.equal(next.llm.model, "gpt-4.1");
+  assert.equal(next.synthesizer.voiceId, "rachel");
+  assert.equal(next.synthesizer.voiceGender, "female");
+});
+
+test("changing the voice provider clears the voice and keeps the voice tuning", () => {
+  const tuned: AgentConfig = {
+    ...withVoice,
+    synthesizer: { ...withVoice.synthesizer, speed: 1.2 },
+  };
+  const next = applyStack(tuned, {
+    ...stackOf(tuned),
+    tts: { provider: "cartesia", model: "sonic-3" },
+  });
+  assert.equal(next.synthesizer.provider, "cartesia");
+  assert.equal(next.synthesizer.voiceId, "");
+  assert.equal(next.synthesizer.voiceName, undefined);
+  assert.equal(next.synthesizer.voiceGender, undefined);
+  assert.equal(next.synthesizer.speed, 1.2);
+});
+
+test("moving to Sarvam speech lengthens the pause unless it was edited", () => {
+  const sarvam = {
+    ...stackOf(defaultAgentConfig),
+    stt: { provider: "sarvam", model: "saaras:v3-realtime" },
+  };
+  assert.equal(applyStack(defaultAgentConfig, sarvam).transcriber.endpointingMs, 500);
+  const edited: AgentConfig = {
+    ...defaultAgentConfig,
+    transcriber: { ...defaultAgentConfig.transcriber, endpointingMs: 900 },
+  };
+  assert.equal(applyStack(edited, sarvam).transcriber.endpointingMs, 900);
 });

@@ -1,4 +1,10 @@
-import { chooseSetupProviders, isIndic, type LayerChoice } from "./agent-setup";
+import type { AgentConfig } from "@voxai/core";
+import {
+  chooseSetupProviders,
+  isIndic,
+  transcriberBaseline,
+  type LayerChoice,
+} from "./agent-setup";
 
 /**
  * The speech-to-text, language model and text-to-speech combinations worth offering as
@@ -130,4 +136,45 @@ export function suggestedStacks(
       slots,
     },
   ];
+}
+
+/** The speech, model and voice an agent is configured with. */
+export function stackOf(config: AgentConfig): StackSlots {
+  return {
+    stt: { provider: config.transcriber.provider, model: config.transcriber.model },
+    llm: { provider: config.llm.provider, model: config.llm.model },
+    tts: { provider: config.synthesizer.provider, model: config.synthesizer.model },
+  };
+}
+
+/**
+ * The config with a different stack. Changing the voice provider clears the voice, since a
+ * voice id means nothing to another provider, and changing the speech provider moves the
+ * pause before a reply to the new provider's starting value unless it had been edited.
+ */
+export function applyStack(config: AgentConfig, slots: StackSlots): AgentConfig {
+  const sttChanged = config.transcriber.provider !== slots.stt.provider;
+  const language = config.primaryLanguage;
+  const wasStarting =
+    config.transcriber.endpointingMs ===
+    transcriberBaseline(language, config.transcriber.provider).endpointingMs;
+  const transcriber = {
+    ...config.transcriber,
+    provider: slots.stt.provider,
+    model: slots.stt.model,
+    endpointingMs:
+      sttChanged && wasStarting
+        ? transcriberBaseline(language, slots.stt.provider).endpointingMs
+        : config.transcriber.endpointingMs,
+  };
+  const { voiceName: _name, voiceGender: _gender, ...synthesizer } = config.synthesizer;
+  const ttsChanged = config.synthesizer.provider !== slots.tts.provider;
+  return {
+    ...config,
+    transcriber,
+    llm: { ...config.llm, provider: slots.llm.provider, model: slots.llm.model },
+    synthesizer: ttsChanged
+      ? { ...synthesizer, provider: slots.tts.provider, model: slots.tts.model, voiceId: "" }
+      : { ...config.synthesizer, model: slots.tts.model },
+  };
 }

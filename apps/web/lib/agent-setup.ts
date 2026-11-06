@@ -71,6 +71,16 @@ function modelsOf(provider: Provider): readonly string[] {
   return "models" in provider ? provider.models : [];
 }
 
+/** The model a provider starts on: its preferred one when it has one, else its first. */
+export function startingModel(kind: "stt" | "llm" | "tts", providerId: string): string | null {
+  const catalogue: readonly Provider[] = providers[kind];
+  const provider = catalogue.find((candidate) => candidate.id === providerId);
+  if (provider === undefined) return null;
+  const models = modelsOf(provider);
+  const preferred = PREFERRED_MODELS.get(`${kind}:${provider.id}`);
+  return preferred !== undefined && models.includes(preferred) ? preferred : (models[0] ?? null);
+}
+
 function chooseLayer(
   kind: "stt" | "llm" | "tts",
   connected: ReadonlySet<string>,
@@ -85,10 +95,8 @@ function chooseLayer(
   ];
   const chosen = ranked.find((provider) => provider.runnable && connected.has(provider.id));
   if (chosen === undefined) return null;
-  const models = modelsOf(chosen);
-  const preferred = PREFERRED_MODELS.get(`${kind}:${chosen.id}`);
-  const model = preferred !== undefined && models.includes(preferred) ? preferred : models[0];
-  return model === undefined ? null : { provider: chosen.id, model };
+  const model = startingModel(kind, chosen.id);
+  return model === null ? null : { provider: chosen.id, model };
 }
 
 /** The providers a new agent in `language` starts on, from what the workspace has connected. */

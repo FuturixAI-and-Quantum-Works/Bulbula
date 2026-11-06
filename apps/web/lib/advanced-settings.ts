@@ -33,6 +33,11 @@ export type AdvancedSetting = {
   readonly label: string;
   /** Other words someone might type to find it. */
   readonly keywords: readonly string[];
+  /**
+   * Paths of fields inside this setting that the save can refuse on their own, such as the
+   * hours inside the calling window. The setting's own path is always checked.
+   */
+  readonly errorPaths?: readonly string[];
 };
 
 export type AdvancedSection = {
@@ -42,7 +47,13 @@ export type AdvancedSection = {
   readonly settings: readonly AdvancedSetting[];
 };
 
-export const ADVANCED_SECTIONS: readonly AdvancedSection[] = [
+/**
+ * Kept as a literal (`as const`) before it is widened below, so the sections can type
+ * their control tables against the exact paths listed here: a registry row with no
+ * control, or a control with no row, is then a compile error instead of a setting that
+ * silently never shows or never counts. See `SectionPath`.
+ */
+const SECTION_TABLE = [
   {
     id: "listening",
     title: "Listening",
@@ -85,8 +96,8 @@ export const ADVANCED_SECTIONS: readonly AdvancedSection[] = [
       },
       {
         path: "config.transcriber.endOfTurnThreshold",
-        label: "End-of-turn confidence",
-        keywords: ["turn", "model", "sentence", "finished"],
+        label: "Provider's end-of-turn model",
+        keywords: ["turn", "model", "sentence", "finished", "confidence", "threshold"],
       },
       {
         path: "config.transcriber.endOfTurnTimeoutMs",
@@ -326,10 +337,45 @@ export const ADVANCED_SECTIONS: readonly AdvancedSection[] = [
           "start",
           "end",
         ],
+        errorPaths: [
+          "config.guardrails.callStartHour",
+          "config.guardrails.callEndHour",
+          "config.guardrails.fallbackTimezone",
+        ],
       },
     ],
   },
-];
+] as const satisfies readonly AdvancedSection[];
+
+export const ADVANCED_SECTIONS: readonly AdvancedSection[] = SECTION_TABLE;
+
+type Sections = typeof SECTION_TABLE;
+
+/** Every setting path in the table, as the literal strings. */
+export type AdvancedPath = Sections[number]["settings"][number]["path"];
+
+/** The paths of one section's settings. A control table typed with this must cover them all. */
+export type SectionPath<Id extends AdvancedSectionId> = Extract<
+  Sections[number],
+  { readonly id: Id }
+>["settings"][number]["path"];
+
+/** A section by id. Every id in `ADVANCED_SECTION_IDS` has one, so a miss is a broken table. */
+export function sectionById(id: AdvancedSectionId): AdvancedSection {
+  const found = ADVANCED_SECTIONS.find((section) => section.id === id);
+  if (found === undefined) {
+    throw new Error(`The advanced settings table has no "${id}" section.`);
+  }
+  return found;
+}
+
+export function findSetting(path: string): AdvancedSetting | undefined {
+  for (const section of ADVANCED_SECTIONS) {
+    const found = section.settings.find((setting) => setting.path === path);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
 
 // ------------------------------------------------------------------- reading
 
@@ -358,7 +404,7 @@ function readPath(root: JsonObject, path: string): JsonValue | undefined {
  * against that rather than the bare defaults keeps a Hindi agent's recognition language
  * and Sarvam's longer pause from reading as edits nobody made.
  */
-function baselineFor(config: AgentConfig): AgentConfig {
+export function baselineFor(config: AgentConfig): AgentConfig {
   const base = withAgentLanguage(defaultAgentConfig, config.primaryLanguage);
   return {
     ...base,
@@ -369,11 +415,26 @@ function baselineFor(config: AgentConfig): AgentConfig {
   };
 }
 
+const switchedOffWindowSchema = z.object({ enabled: z.literal(false) });
+
+/**
+ * What a setting amounts to, for comparing. A calling window that is switched off does
+ * nothing, which is what having no window means, so it reads as absent: switching it on
+ * and off again leaves nothing changed even though the hours chosen are kept in the config.
+ */
+function effectiveValue(root: JsonObject, path: string): JsonValue | undefined {
+  const value = readPath(root, path);
+  if (path === "config.guardrails" && switchedOffWindowSchema.safeParse(value).success) {
+    return undefined;
+  }
+  return value;
+}
+
 /** Whether a setting differs from the baseline. An unset optional equals an absent one. */
 function isChanged(current: JsonObject, baseline: JsonObject, setting: AdvancedSetting): boolean {
   return (
-    JSON.stringify(readPath(current, setting.path) ?? null) !==
-    JSON.stringify(readPath(baseline, setting.path) ?? null)
+    JSON.stringify(effectiveValue(current, setting.path) ?? null) !==
+    JSON.stringify(effectiveValue(baseline, setting.path) ?? null)
   );
 }
 
@@ -381,6 +442,16 @@ export function changedSettings(section: AdvancedSection, config: AgentConfig): 
   const current = toJson(config);
   const baseline = toJson(baselineFor(config));
   return section.settings.filter((setting) => isChanged(current, baseline, setting));
+}
+
+/** Whether the last refused save named a field in this section. */
+export function sectionHasError(
+  section: AdvancedSection,
+  errorFor: (path: string) => string | undefined,
+): boolean {
+  return section.settings.some((setting) =>
+    [setting.path, ...(setting.errorPaths ?? [])].some((path) => errorFor(path) !== undefined),
+  );
 }
 
 /** How many of a section's settings differ from the defaults: the "N changed" pill. */
@@ -408,8 +479,10 @@ function includesAll(haystack: string, words: readonly string[]): boolean {
  * The sections and settings matching what was typed in "Find a setting".
  *
  * Every word typed must appear in a setting's label, keywords or path, or in its section's
- * title, so "voicemail words" narrows rather than widens. A section whose own title or
- * summary matches shows whole. No query shows everything.
+ * title, so "voicemail words" narrows rather than widens. A section whose own title matches
+ * shows whole. Its summary does not count: it lists what is inside, so matching it would show
+ * all of Phone behaviour for "voicemail", when the person wants the voicemail settings. No
+ * query shows everything.
  */
 export function filterAdvancedSections(query: string): AdvancedMatch[] {
   const words = query
@@ -421,8 +494,7 @@ export function filterAdvancedSections(query: string): AdvancedMatch[] {
   }
   const matches: AdvancedMatch[] = [];
   for (const section of ADVANCED_SECTIONS) {
-    const sectionText = `${section.title} ${section.summary}`.toLowerCase();
-    if (includesAll(sectionText, words)) {
+    if (includesAll(section.title.toLowerCase(), words)) {
       matches.push({ section, settings: section.settings });
       continue;
     }

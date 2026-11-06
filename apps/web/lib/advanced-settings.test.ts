@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultAgentConfig, type AgentConfig } from "@voxai/core";
 import {
+  ADVANCED_SECTION_IDS,
   ADVANCED_SECTIONS,
   changedCount,
   filterAdvancedSections,
+  findSetting,
   resetAllAdvanced,
   resetSection,
+  sectionById,
   sectionForPath,
+  sectionHasError,
   totalChangedCount,
   type AdvancedSectionId,
 } from "./advanced-settings";
@@ -66,6 +70,14 @@ test("turning calling hours on is one change in Phone behaviour", () => {
     guardrails: { enabled: true, callStartHour: 10, callEndHour: 18, fallbackTimezone: "UTC" },
   };
   assert.equal(changedCount(section("phone-behaviour"), config), 1);
+});
+
+test("a calling window that is switched off again is not a change, though its hours are kept", () => {
+  const off: AgentConfig = {
+    ...defaultAgentConfig,
+    guardrails: { enabled: false, callStartHour: 10, callEndHour: 18, fallbackTimezone: "UTC" },
+  };
+  assert.equal(changedCount(section("phone-behaviour"), off), 0);
 });
 
 test("a Hindi agent made by setup does not start with changed settings", () => {
@@ -164,11 +176,49 @@ test("a search that names a section shows all of it, and a miss shows nothing", 
   assert.deepEqual(filterAdvancedSections("zzzz"), []);
 });
 
+test("a word only a section's summary uses finds that section's matching settings, not the whole section", () => {
+  const [match] = filterAdvancedSections("voicemail");
+  assert.equal(match?.section.id, "phone-behaviour");
+  assert.deepEqual(
+    match?.settings.map((setting) => setting.path),
+    [
+      "config.conversation.voicemailDetection",
+      "config.conversation.voicemailDetectionWindowSec",
+      "config.conversation.voicemailCheckIntervalSec",
+      "config.conversation.voicemailMinWords",
+    ],
+  );
+});
+
 test("a field error opens the section that holds the field", () => {
   assert.equal(sectionForPath("config.transcriber.endpointingMs"), "listening");
   assert.equal(sectionForPath("config.guardrails.callStartHour"), "phone-behaviour");
   assert.equal(sectionForPath("config.conversation.welcomeMessage"), undefined);
   assert.equal(sectionForPath("config.llm.provider"), undefined);
+});
+
+test("a refused field opens its section, including a field inside a setting", () => {
+  const errors = new Map([
+    ["config.guardrails.callEndHour", "Choose an hour."],
+    ["config.llm.temperature", "Use a number from 0 to 2."],
+  ]);
+  const errorFor = (path: string) => errors.get(path);
+  const hasError = (id: AdvancedSectionId) => sectionHasError(section(id), errorFor);
+  assert.equal(hasError("phone-behaviour"), true);
+  assert.equal(hasError("replies"), true);
+  assert.equal(hasError("listening"), false);
+});
+
+test("a setting is found by its path, and a path it does not list is not", () => {
+  assert.equal(findSetting("config.llm.temperature")?.label, "Variation (temperature)");
+  assert.equal(findSetting("config.llm.provider"), undefined);
+});
+
+test("every section id has a section in the table, in the order the sheet shows them", () => {
+  assert.deepEqual(
+    ADVANCED_SECTION_IDS.map((id) => sectionById(id).id),
+    ADVANCED_SECTIONS.map((entry) => entry.id),
+  );
 });
 
 test("no setting is listed in two sections", () => {

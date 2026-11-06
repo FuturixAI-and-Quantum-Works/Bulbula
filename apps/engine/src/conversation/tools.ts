@@ -691,9 +691,7 @@ async function executeCalendarTool(params: {
 
   const content =
     `Booked for ${spokenTime(booked.value.start, calendar.timeZone)} (${calendar.timeZone}).` +
-    (booking.value.email === undefined
-      ? ""
-      : ` A confirmation goes to ${booking.value.email}.`) +
+    (booking.value.email === undefined ? "" : ` A confirmation goes to ${booking.value.email}.`) +
     (booked.value.link === undefined ? "" : ` Meeting link: ${booked.value.link}`);
   return {
     invocation: invocationFor({ toolName: tool.name, toolArguments, durationMs, result: content }),

@@ -179,7 +179,10 @@ export function tallyOutcomes(
   for (const count of counts) {
     if (!count.analyzed) {
       pending += count.total;
-    } else if (count.outcome === null || !outcomes.some((outcome) => outcome.key === count.outcome)) {
+    } else if (
+      count.outcome === null ||
+      !outcomes.some((outcome) => outcome.key === count.outcome)
+    ) {
       unsorted += count.total;
     } else {
       byKey.set(count.outcome, (byKey.get(count.outcome) ?? 0) + count.total);

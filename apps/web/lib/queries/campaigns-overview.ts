@@ -93,7 +93,10 @@ export async function readCampaignsToday(params: {
     .select({ total: count() })
     .from(schema.campaign)
     .where(
-      and(eq(schema.campaign.workspaceId, params.workspaceId), eq(schema.campaign.status, "running")),
+      and(
+        eq(schema.campaign.workspaceId, params.workspaceId),
+        eq(schema.campaign.status, "running"),
+      ),
     );
 
   const [waiting] = await db

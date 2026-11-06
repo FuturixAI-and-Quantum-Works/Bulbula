@@ -23,14 +23,7 @@ export type SettingRowProps = {
   children?: React.ReactNode;
 };
 
-export function SettingRow({
-  icon,
-  title,
-  description,
-  note,
-  control,
-  children,
-}: SettingRowProps) {
+export function SettingRow({ icon, title, description, note, control, children }: SettingRowProps) {
   return (
     <li className="flex flex-col">
       <div className="flex items-center gap-4 px-5 py-4">

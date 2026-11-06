@@ -21,7 +21,10 @@ describe("finishing a Google Calendar sign-in", () => {
       state: "state-1",
       code: "code-1",
     });
-    assert.match(finished.ok ? "" : finished.error.message, /expired or was started somewhere else/);
+    assert.match(
+      finished.ok ? "" : finished.error.message,
+      /expired or was started somewhere else/,
+    );
   });
 
   it("refuses a state that is not the one it sent", async () => {
@@ -58,10 +61,7 @@ describe("finishing a Google Calendar sign-in", () => {
 describe("the sign-in outcome cookie", () => {
   it("round-trips, and anything else reads as no outcome", () => {
     const outcome = { ok: true, account: "clinic@example.com" } as const;
-    assert.deepEqual(
-      parseGoogleCalendarOutcome(serializeGoogleCalendarOutcome(outcome)),
-      outcome,
-    );
+    assert.deepEqual(parseGoogleCalendarOutcome(serializeGoogleCalendarOutcome(outcome)), outcome);
     assert.equal(parseGoogleCalendarOutcome('{"ok":true}'), null);
     assert.equal(parseGoogleCalendarOutcome("nonsense"), null);
     assert.equal(parseGoogleCalendarOutcome(undefined), null);

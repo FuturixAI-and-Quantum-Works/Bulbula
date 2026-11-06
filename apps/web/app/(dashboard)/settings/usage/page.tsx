@@ -90,10 +90,10 @@ export default async function UsagePage({ searchParams }: PageProps<"/settings/u
       )}
 
       <Text size="xs" tone="subtle" prose>
-        Usage is measured on each call: minutes of caller audio sent for transcription, model
-        tokens as the provider reports them, characters sent to the voice, and the length of the
-        call on the line. Analysing a campaign call afterwards uses a little more of the model,
-        which is not included. Only providers you have connected appear here. Add more on{" "}
+        Usage is measured on each call: minutes of caller audio sent for transcription, model tokens
+        as the provider reports them, characters sent to the voice, and the length of the call on
+        the line. Analysing a campaign call afterwards uses a little more of the model, which is not
+        included. Only providers you have connected appear here. Add more on{" "}
         <TextLink as={Link} href="/connections" variant="inline">
           Connections
         </TextLink>

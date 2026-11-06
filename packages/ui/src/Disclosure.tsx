@@ -118,7 +118,9 @@ export function Disclosure({
       </RadixCollapsible.Trigger>
       <RadixCollapsible.Content
         className={cn(
-          isPanel ? "p-4 border-t border-t-border-subtle bg-background-sunken rounded-b-lg" : "pt-3",
+          isPanel
+            ? "p-4 border-t border-t-border-subtle bg-background-sunken rounded-b-lg"
+            : "pt-3",
         )}
       >
         {children}

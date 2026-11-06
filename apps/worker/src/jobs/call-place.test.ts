@@ -117,11 +117,18 @@ describe(
       const { engine, requests } = engineAnswering(() =>
         ok({ callId: seeded.callId, reused: false }),
       );
-      const handler = createCallPlaceHandler({ engine, logger: createLogger("error"), now: () => now });
+      const handler = createCallPlaceHandler({
+        engine,
+        logger: createLogger("error"),
+        now: () => now,
+      });
 
       assert.deepEqual(await handler(job(seeded)), { status: "completed" });
       assert.equal(requests.length, 1);
-      assert.equal(requests[0]?.idempotencyKey, scheduledCallIdempotencyKey(seeded.scheduledCallId));
+      assert.equal(
+        requests[0]?.idempotencyKey,
+        scheduledCallIdempotencyKey(seeded.scheduledCallId),
+      );
       assert.equal(requests[0]?.toNumber, "+918766315644");
       assert.deepEqual(await statusOf(seeded.scheduledCallId), {
         status: "placed",
@@ -136,8 +143,14 @@ describe(
 
     it("does not dial a cancelled call", async () => {
       const seeded = await seed("canceled");
-      const { engine, requests } = engineAnswering(() => ok({ callId: seeded.callId, reused: false }));
-      const handler = createCallPlaceHandler({ engine, logger: createLogger("error"), now: () => now });
+      const { engine, requests } = engineAnswering(() =>
+        ok({ callId: seeded.callId, reused: false }),
+      );
+      const handler = createCallPlaceHandler({
+        engine,
+        logger: createLogger("error"),
+        now: () => now,
+      });
 
       assert.equal((await handler(job(seeded))).status, "skipped");
       assert.equal(requests.length, 0);
@@ -152,7 +165,11 @@ describe(
           }),
         ),
       );
-      const handler = createCallPlaceHandler({ engine, logger: createLogger("error"), now: () => now });
+      const handler = createCallPlaceHandler({
+        engine,
+        logger: createLogger("error"),
+        now: () => now,
+      });
 
       assert.equal((await handler(job(seeded))).status, "dead_letter");
       const row = await statusOf(seeded.scheduledCallId);

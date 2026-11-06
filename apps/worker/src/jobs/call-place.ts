@@ -60,7 +60,8 @@ export function createCallPlaceHandler(
       .where(scope)
       .limit(1);
     const scheduled = rows[0];
-    if (scheduled === undefined) return { status: "dead_letter", reason: "scheduled call not found" };
+    if (scheduled === undefined)
+      return { status: "dead_letter", reason: "scheduled call not found" };
     // A crashed earlier attempt left its claim; it carries on from there, and the engine's
     // idempotency key makes that safe.
     if (scheduled.status !== "pending" && scheduled.status !== "placing") {

@@ -10,17 +10,7 @@ import {
   Robot01Icon,
   SmartPhone01Icon,
 } from "@hugeicons/core-free-icons";
-import {
-  Badge,
-  ButtonLink,
-  Heading,
-  Icon,
-  LinkTile,
-  Ornament,
-  Row,
-  Stack,
-  Text,
-} from "@voxai/ui";
+import { Badge, ButtonLink, Heading, Icon, LinkTile, Ornament, Row, Stack, Text } from "@voxai/ui";
 
 /**
  * The content of a missing page, shared by the dashboard's `not-found.tsx` and the root
@@ -76,8 +66,11 @@ export function NotFoundBody() {
           We can&rsquo;t find that page
         </Heading>
         <Text tone="muted">
-          Nothing lives at <Text as="span" weight="medium">{pathname}</Text>. It may have been
-          moved or deleted, or the address may have a typo.
+          Nothing lives at{" "}
+          <Text as="span" weight="medium">
+            {pathname}
+          </Text>
+          . It may have been moved or deleted, or the address may have a typo.
         </Text>
       </Stack>
 

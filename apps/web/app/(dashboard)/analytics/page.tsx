@@ -37,9 +37,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
       <PageHeader
         title="Analytics"
         description={`How calls are going in ${workspace.name}, compared with the ${range.days} ${range.days === 1 ? "day" : "days"} before.`}
-        actions={
-          <RangePicker preset={range.preset} fromDay={range.fromDay} toDay={range.toDay} />
-        }
+        actions={<RangePicker preset={range.preset} fromDay={range.fromDay} toDay={range.toDay} />}
       />
       {/* Keyed by the range, so a new range shows the skeleton instead of stale figures. */}
       <Suspense key={rangeQuery(range)} fallback={<AnalyticsSkeleton />}>

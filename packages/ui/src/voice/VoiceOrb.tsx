@@ -87,8 +87,7 @@ const stateStyles = {
     body: "animate-orb-breathe-slow",
     swirlA: "animate-orb-swirl-a",
     swirlB: "animate-orb-swirl-b",
-    ringOne:
-      "border-listening animate-orb-listen motion-reduce:scale-115 motion-reduce:opacity-80",
+    ringOne: "border-listening animate-orb-listen motion-reduce:scale-115 motion-reduce:opacity-80",
     ringTwo: "border-listening animate-orb-listen-late",
   },
   thinking: {

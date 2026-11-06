@@ -1,16 +1,6 @@
 import Link from "next/link";
 import { Mic01Icon } from "@hugeicons/core-free-icons";
-import {
-  ButtonLink,
-  Card,
-  Heading,
-  Icon,
-  ProgressBar,
-  Row,
-  Stack,
-  Status,
-  Text,
-} from "@voxai/ui";
+import { ButtonLink, Card, Heading, Icon, ProgressBar, Row, Stack, Status, Text } from "@voxai/ui";
 import type { SetupStep } from "../lib/overview-metrics";
 
 /**
@@ -31,8 +21,12 @@ export type SetupChecklistProps = {
   steps: readonly SetupStep[];
 };
 
-const DISPLAY_ORDER = ["providers", "agent", "test-call", "number"] as const satisfies readonly
-  SetupStep["id"][];
+const DISPLAY_ORDER = [
+  "providers",
+  "agent",
+  "test-call",
+  "number",
+] as const satisfies readonly SetupStep["id"][];
 
 function inDisplayOrder(steps: readonly SetupStep[]): readonly SetupStep[] {
   return steps.toSorted(

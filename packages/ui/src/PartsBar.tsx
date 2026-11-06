@@ -59,10 +59,7 @@ export function PartsBar({ parts, className }: PartsBarProps) {
         </SeriesKey>
       ))}
       {total === 0 ? null : (
-        <span
-          aria-hidden="true"
-          className="flex h-1.5 w-18 shrink-0 overflow-hidden rounded-pill"
-        >
+        <span aria-hidden="true" className="flex h-1.5 w-18 shrink-0 overflow-hidden rounded-pill">
           {parts.map((part) => (
             <span
               key={part.label}

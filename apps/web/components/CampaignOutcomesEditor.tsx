@@ -43,8 +43,8 @@ export function CampaignOutcomesEditor({ value, onChange }: CampaignOutcomesEdit
     <Stack gap="md">
       {value.length === 0 ? (
         <Text size="sm" tone="muted">
-          No outcomes yet. Add the ways a call can end, such as "Promised to pay", "Wrong person"
-          or "Call back later", and mark the ones that count as a success.
+          No outcomes yet. Add the ways a call can end, such as "Promised to pay", "Wrong person" or
+          "Call back later", and mark the ones that count as a success.
         </Text>
       ) : null}
 
@@ -64,9 +64,7 @@ export function CampaignOutcomesEditor({ value, onChange }: CampaignOutcomesEdit
                     placeholder="Promised to pay"
                     maxLength={60}
                     value={outcome.label}
-                    onChange={(event) =>
-                      onChange(relabelOutcome(value, index, event.target.value))
-                    }
+                    onChange={(event) => onChange(relabelOutcome(value, index, event.target.value))}
                   />
                 )}
               </Field>

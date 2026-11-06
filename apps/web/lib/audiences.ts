@@ -111,7 +111,11 @@ export async function deleteWorkspaceAudience(
  */
 export async function copyAudienceIntoCampaign(
   db: DatabaseExecutor,
-  params: { readonly workspaceId: string; readonly audienceId: string; readonly campaignId: string },
+  params: {
+    readonly workspaceId: string;
+    readonly audienceId: string;
+    readonly campaignId: string;
+  },
 ): Promise<number> {
   const result = await db.execute(sql`
     insert into campaign_contact (campaign_id, to_number, variables, reference_id)

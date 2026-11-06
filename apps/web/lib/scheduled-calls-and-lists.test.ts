@@ -151,13 +151,19 @@ describe(
         .update(schema.scheduledCall)
         .set({ status: "placing" })
         .where(eq(schema.scheduledCall.id, id));
-      assert.equal((await cancelScheduledCall(db, { workspaceId, scheduledCallId: id })).status, "error");
+      assert.equal(
+        (await cancelScheduledCall(db, { workspaceId, scheduledCallId: id })).status,
+        "error",
+      );
 
       await db
         .update(schema.scheduledCall)
         .set({ status: "pending" })
         .where(eq(schema.scheduledCall.id, id));
-      assert.equal((await cancelScheduledCall(db, { workspaceId, scheduledCallId: id })).status, "ok");
+      assert.equal(
+        (await cancelScheduledCall(db, { workspaceId, scheduledCallId: id })).status,
+        "ok",
+      );
     });
 
     // ---------------------------------------------------------------- lists
@@ -201,10 +207,10 @@ describe(
         .select({ variables: schema.campaignContact.variables })
         .from(schema.campaignContact)
         .where(eq(schema.campaignContact.campaignId, campaignId));
-      assert.deepEqual(
-        contacts.map((contact) => contact.variables["name"]).toSorted(),
-        ["Priya", "Ravi"],
-      );
+      assert.deepEqual(contacts.map((contact) => contact.variables["name"]).toSorted(), [
+        "Priya",
+        "Ravi",
+      ]);
     });
 
     it("will not create a campaign from another workspace's list", async () => {

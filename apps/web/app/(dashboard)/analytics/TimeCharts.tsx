@@ -110,13 +110,17 @@ export function ResponseTimePanel({ data }: PanelProps) {
           {
             label: "Median",
             tone: "accent",
-            summary: summary.medianResponseMs === null ? undefined : formatLatency(summary.medianResponseMs),
+            summary:
+              summary.medianResponseMs === null
+                ? undefined
+                : formatLatency(summary.medianResponseMs),
           },
           {
             label: "Slowest (p95)",
             tone: "series2",
             dashed: true,
-            summary: summary.p95ResponseMs === null ? undefined : formatLatency(summary.p95ResponseMs),
+            summary:
+              summary.p95ResponseMs === null ? undefined : formatLatency(summary.p95ResponseMs),
           },
         ]}
         formatValue={formatLatency}

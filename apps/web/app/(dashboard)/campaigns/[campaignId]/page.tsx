@@ -678,11 +678,7 @@ export default async function CampaignDetailPage({
                       title="No contacts match"
                       description="Nothing in this campaign fits that search and state."
                       action={
-                        <ButtonLink
-                          as={Link}
-                          href={`/campaigns/${campaignId}`}
-                          variant="secondary"
-                        >
+                        <ButtonLink as={Link} href={`/campaigns/${campaignId}`} variant="secondary">
                           Clear filters
                         </ButtonLink>
                       }

@@ -51,9 +51,9 @@ const MIN_BAR_HEIGHT = 2;
 const BAR_WIDTH = 2;
 const BAR_GAP = 1;
 
-/** Seconds moved by an arrow key, and by Page Up / Page Down. */
+/** Seconds moved by an arrow key, and how many arrow steps a Page Up / Page Down moves. */
 const ARROW_STEP_SECONDS = 5;
-const PAGE_STEP_SECONDS = 30;
+const PAGE_STEP_MULTIPLE = 6;
 
 /**
  * The playhead's horizontal position, as a custom property.
@@ -147,6 +147,11 @@ export type WaveformScrubberProps = Omit<
   label?: string;
   /** Hides the elapsed and total time labels below the waveform. */
   hideTimes?: boolean;
+  /**
+   * Seconds an arrow key moves, with Page Up and Page Down moving six times that.
+   * Defaults to 5, which suits a recording of minutes and overshoots a clip of seconds.
+   */
+  stepSeconds?: number;
   /** Layout adjustments from the caller. Never a design value; lint enforces it. */
   className?: string;
 };
@@ -160,6 +165,7 @@ export function WaveformScrubber({
   playing = false,
   label = "Recording position",
   hideTimes = false,
+  stepSeconds = ARROW_STEP_SECONDS,
   className,
   ...rest
 }: WaveformScrubberProps) {
@@ -327,17 +333,17 @@ export function WaveformScrubber({
     switch (event.key) {
       case "ArrowRight":
       case "ArrowUp":
-        seekBy(ARROW_STEP_SECONDS);
+        seekBy(stepSeconds);
         return;
       case "ArrowLeft":
       case "ArrowDown":
-        seekBy(-ARROW_STEP_SECONDS);
+        seekBy(-stepSeconds);
         return;
       case "PageUp":
-        seekBy(PAGE_STEP_SECONDS);
+        seekBy(stepSeconds * PAGE_STEP_MULTIPLE);
         return;
       case "PageDown":
-        seekBy(-PAGE_STEP_SECONDS);
+        seekBy(-stepSeconds * PAGE_STEP_MULTIPLE);
         return;
       case "Home":
         event.preventDefault();

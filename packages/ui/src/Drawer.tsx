@@ -6,6 +6,7 @@ import { cn } from "./cn";
 import { Heading } from "./Heading";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
+import { Text } from "./Text";
 import { VisuallyHidden } from "./VisuallyHidden";
 
 /**
@@ -69,6 +70,13 @@ const sideSize = {
   bottom: "w-full",
 } satisfies Record<"start" | "end" | "bottom", string>;
 
+/**
+ * A panel for a form rather than a list of links: wide enough for a slider and its number
+ * box on one row, and the whole viewport where that is narrower, since a phone has no
+ * page behind a panel worth leaving visible.
+ */
+const wideSize = "w-(--container-aside) max-w-full";
+
 export type DrawerProps = {
   /** Whether the drawer is showing. Controlled; there is no uncontrolled mode. */
   open: boolean;
@@ -80,6 +88,17 @@ export type DrawerProps = {
    * where the content says what the panel is and a heading is redundant.
    */
   hideTitle?: boolean;
+  /**
+   * One line under the title saying what the panel is for, which also describes the panel
+   * to assistive technology. Painted with the title, and kept for a screen reader alone
+   * with `hideTitle`.
+   */
+  description?: string;
+  /**
+   * What stays pinned under the title while the content scrolls, such as a search field.
+   * Shown only with a painted title.
+   */
+  header?: React.ReactNode;
   children: React.ReactNode;
   /**
    * Which edge it comes from. `start` and `end` are writing-direction relative,
@@ -87,6 +106,11 @@ export type DrawerProps = {
    * Defaults to `start`, which is where a nav drawer belongs.
    */
   side?: "start" | "end" | "bottom";
+  /**
+   * `narrow` is the nav panel's width and the default. `wide` is for a panel that holds a
+   * form. Has no effect on a `bottom` sheet, which is always full width.
+   */
+  width?: "narrow" | "wide";
   /**
    * The control that opened the drawer, to return focus to on close.
    *
@@ -111,8 +135,11 @@ export function Drawer({
   onOpenChange,
   title,
   hideTitle = false,
+  description,
+  header,
   children,
   side = "start",
+  width = "narrow",
   restoreFocusTo,
   className,
 }: DrawerProps) {
@@ -140,7 +167,7 @@ export function Drawer({
             "overflow-y-auto overscroll-contain",
             "outline-none",
             sideClass[side],
-            sideSize[side],
+            side !== "bottom" && width === "wide" ? wideSize : sideSize[side],
             "ease-out fill-mode-forwards",
             "data-[state=open]:animate-in data-[state=open]:duration-slow",
             "data-[state=closed]:animate-out data-[state=closed]:duration-exit-slow",
@@ -174,24 +201,46 @@ export function Drawer({
             the focus trap unlabelled.
           */}
           {hideTitle ? (
-            <RadixDialog.Title asChild>
-              <VisuallyHidden as="span">{title}</VisuallyHidden>
-            </RadixDialog.Title>
-          ) : (
-            <div className="flex items-start justify-between gap-4 p-4">
+            <>
               <RadixDialog.Title asChild>
-                <Heading level={2} size="lg">
-                  {title}
-                </Heading>
+                <VisuallyHidden as="span">{title}</VisuallyHidden>
               </RadixDialog.Title>
-              <RadixDialog.Close asChild>
-                <IconButton
-                  label="Close"
-                  icon={<Icon icon={Cancel01Icon} size="sm" />}
-                  size="sm"
-                  variant="ghost"
-                />
-              </RadixDialog.Close>
+              {description === undefined ? null : (
+                <RadixDialog.Description asChild>
+                  <VisuallyHidden as="span">{description}</VisuallyHidden>
+                </RadixDialog.Description>
+              )}
+            </>
+          ) : (
+            // Pinned, so a long form scrolls under its title and the close button stays
+            // in reach. The rule below it is what separates the two once content slides
+            // underneath.
+            <div className="sticky top-0 z-10 flex flex-col gap-4 border-b border-border-default bg-surface-raised p-4">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <RadixDialog.Title asChild>
+                    <Heading level={2} size="lg">
+                      {title}
+                    </Heading>
+                  </RadixDialog.Title>
+                  {description === undefined ? null : (
+                    <RadixDialog.Description asChild>
+                      <Text size="sm" tone="muted">
+                        {description}
+                      </Text>
+                    </RadixDialog.Description>
+                  )}
+                </div>
+                <RadixDialog.Close asChild>
+                  <IconButton
+                    label="Close"
+                    icon={<Icon icon={Cancel01Icon} size="sm" />}
+                    size="sm"
+                    variant="ghost"
+                  />
+                </RadixDialog.Close>
+              </div>
+              {header}
             </div>
           )}
 

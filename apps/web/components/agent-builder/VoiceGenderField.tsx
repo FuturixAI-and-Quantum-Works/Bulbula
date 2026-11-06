@@ -6,7 +6,7 @@ import { guided, VOICE_GUIDANCE } from "../../lib/agent-guidance";
 
 /**
  * Whether the voice is a woman's or a man's, so the agent speaks of itself in matching
- * grammar. Shown beside the voice on both the Basics and the Voice tabs.
+ * grammar. Shown beside the voice, on the editor's Voice and stack card and in the create page.
  */
 
 /** "Not set" leaves the grammar to the model, which is the only choice for an unknown voice. */

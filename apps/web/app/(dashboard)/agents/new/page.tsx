@@ -1,39 +1,35 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { listCredentials } from "@voxai/db";
-import { PageBody } from "@voxai/ui";
-import { AgentSetup } from "../../../../components/agent-setup/AgentSetup";
-import {
-  listKnowledgeBases,
-  listMcpServerOptions,
-  listPhoneNumbers,
-  listTools,
-} from "../../../../lib/agent-queries";
-import { mcpRedirectUri } from "../../../../lib/mcp-oauth";
+import { ButtonLink, Icon, PageBody, PageHeader } from "@voxai/ui";
+import { AgentCreate } from "../../../../components/agent-create/AgentCreate";
 import { requireWorkspace } from "../../../../lib/session";
 
 export const metadata: Metadata = { title: "New agent" };
 
-/** Setting up a new agent. The flow, and the title that changes with each step, is `AgentSetup`. */
+/** Creating an agent: one page, from a starting point to a voice that can take a call. */
 export default async function NewAgentPage() {
   const { workspace } = await requireWorkspace("/agents/new");
-  const [credentials, numbers, mcpServers, tools, knowledgeBases] = await Promise.all([
-    listCredentials({ workspaceId: workspace.id }),
-    listPhoneNumbers(workspace.id),
-    listMcpServerOptions(workspace.id),
-    listTools(workspace.id),
-    listKnowledgeBases(workspace.id),
-  ]);
+  const credentials = await listCredentials({ workspaceId: workspace.id });
 
   return (
     <PageBody>
-      <AgentSetup
-        connectedProviders={credentials.map((credential) => credential.provider)}
-        numbers={numbers}
-        mcpServers={mcpServers}
-        tools={tools}
-        knowledgeBases={knowledgeBases}
-        redirectUri={mcpRedirectUri()}
+      <PageHeader
+        title="New agent"
+        description="Pick a starting point, check the voice, and create it. Everything here can be changed later."
+        actions={
+          <ButtonLink
+            as={Link}
+            href="/agents"
+            variant="ghost"
+            startIcon={<Icon icon={ArrowLeft01Icon} />}
+          >
+            All agents
+          </ButtonLink>
+        }
       />
+      <AgentCreate connectedProviders={credentials.map((credential) => credential.provider)} />
     </PageBody>
   );
 }

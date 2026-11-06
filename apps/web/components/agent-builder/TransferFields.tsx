@@ -35,8 +35,8 @@ export type TransferFieldsProps = {
 };
 
 const MODE_OPTIONS = [
-  { value: "warm", label: "Ring until answered" },
-  { value: "cold", label: "Hand over at once" },
+  { value: "warm", label: "Ring first" },
+  { value: "cold", label: "Hand over now" },
 ] as const satisfies readonly SegmentedOption<TransferConfig["mode"]>[];
 
 /** What switching transfer on starts from: ring until answered, no number yet. */

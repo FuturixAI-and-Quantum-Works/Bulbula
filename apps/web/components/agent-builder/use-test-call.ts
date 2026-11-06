@@ -96,7 +96,8 @@ export function useTestCall({ agentId }: { agentId: string }): TestCallSession {
         type: "failed",
         failure: {
           kind: "engine_error",
-          message: "This browser could not start audio for the call. Reload the page and try again.",
+          message:
+            "This browser could not start audio for the call. Reload the page and try again.",
         },
       });
       return;

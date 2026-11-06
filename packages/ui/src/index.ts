@@ -380,3 +380,42 @@ export {
   type VoiceOrbSize,
   type WaveformScrubberProps,
 } from "./voice";
+
+// Agent builder v2
+//
+// Each stream appends its own primitives under its own marker, so concurrent edits never
+// touch the same lines.
+
+// -- voice library primitives
+// A voice's face, the round control that plays it, the bars that show it speaking, and the
+// two ways to list voices: as rows in a long list and as tiles in a short row of suggestions.
+export { VoiceAvatar, type VoiceAvatarProps, type VoiceAvatarSize } from "./VoiceAvatar";
+export { PlayButton, type PlayButtonProps, type PlayButtonState } from "./PlayButton";
+export { BarVisualizer, type BarVisualizerProps } from "./BarVisualizer";
+export { VoiceRow, type VoiceRowProps } from "./VoiceRow";
+export { VoiceTile, type VoiceTileProps } from "./VoiceTile";
+export { ScrollRegion, type ScrollRegionProps } from "./ScrollRegion";
+
+// -- stack primitives
+// The first letter of a name in a square; one pill chosen from a short row; a search field
+// over a scrolling list in a panel that opens from a button, with the rows that go in it;
+// the actions pinned to the bottom of a drawer; and rows divided by hairlines inside a card.
+export { MonogramTile, type MonogramTileProps, type MonogramTileSize } from "./MonogramTile";
+export { RuleList, type RuleListProps } from "./RuleList";
+export { ChoiceChips, type ChoiceChip, type ChoiceChipsProps } from "./ChoiceChips";
+export { PickerPopover, type PickerPopoverProps } from "./PickerPopover";
+export { PickerOption, type PickerOptionProps } from "./PickerOption";
+export { SheetFooter, type SheetFooterProps } from "./SheetFooter";
+
+// -- advanced settings primitives
+// A card whose header opens it and keeps a state in view; the sunken surface a drawer's
+// stack of cards sits on; and the line under a setting that offers to put it back.
+export { CollapsibleCard, type CollapsibleCardProps } from "./CollapsibleCard";
+export { SheetBody, type SheetBodyProps } from "./SheetBody";
+export { SettingReset, type SettingResetProps } from "./SettingReset";
+
+// -- create page primitives
+// One choice from a short set as equal tiles with a glyph over a name, and a long form
+// beside a summary that stays in view while it scrolls.
+export { ChoiceTiles, type ChoiceTile, type ChoiceTilesProps } from "./ChoiceTiles";
+export { SplitLayout, type SplitLayoutProps } from "./SplitLayout";

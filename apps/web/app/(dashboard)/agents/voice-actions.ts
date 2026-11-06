@@ -5,6 +5,12 @@ import { getCredential } from "@voxai/db";
 import { synthesizerFor } from "@voxai/providers";
 import { runAction } from "../../../lib/action";
 import { loadVoices, type VoiceListResult } from "../../../lib/voice-catalog";
+import {
+  speakVoiceSample,
+  VOICE_SAMPLE_MAX_CHARACTERS,
+  type VoiceSampleRequest,
+  type VoiceSampleResult,
+} from "../../../lib/voice-sample";
 
 /**
  * The voices a provider offers this workspace.
@@ -31,6 +37,38 @@ export async function listProviderVoices(provider: string): Promise<VoiceListRes
       }
 
       return loadVoices(parsed.data, {
+        loadCredentials: (id) => getCredential({ workspaceId: workspace.id, provider: id }),
+        adapterFor: synthesizerFor,
+      });
+    },
+  );
+}
+
+const sampleSchema = z.object({
+  provider: providerSchema,
+  model: z.string().min(1).max(200),
+  voiceId: z.string().min(1).max(200),
+  text: z
+    .string()
+    .min(1)
+    .max(VOICE_SAMPLE_MAX_CHARACTERS * 4),
+  language: z.string().min(2).max(35).optional(),
+});
+
+/**
+ * A voice speaking a line, as a WAV data URL, for voices whose provider has no sample
+ * clip. Any member may call it: it spends the workspace's own provider quota on one
+ * short line and changes nothing.
+ */
+export async function previewVoiceLine(request: VoiceSampleRequest): Promise<VoiceSampleResult> {
+  return runAction(
+    { role: "member", returnTo: "/agents" },
+    async ({ workspace }): Promise<VoiceSampleResult> => {
+      const parsed = sampleSchema.safeParse(request);
+      if (!parsed.success)
+        return { status: "error", message: "Choose a voice and a line to hear." };
+
+      return speakVoiceSample(parsed.data, {
         loadCredentials: (id) => getCredential({ workspaceId: workspace.id, provider: id }),
         adapterFor: synthesizerFor,
       });

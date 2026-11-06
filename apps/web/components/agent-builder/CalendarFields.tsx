@@ -104,7 +104,8 @@ export function CalendarFields({
                 timeZone: value?.timeZone ?? defaultTimeZone,
               };
               // A calendar with no hours of its own starts open on a typical week.
-              if (needsSchedule(chosen.id)) next.schedule = value?.schedule ?? defaultCalendarSchedule;
+              if (needsSchedule(chosen.id))
+                next.schedule = value?.schedule ?? defaultCalendarSchedule;
               onChange(next);
             }}
           >

@@ -1033,6 +1033,23 @@
     }
   }
 
+  /* The bars beside "Playing" on a voice that is speaking. Three periods that do not
+   * divide each other, so five bars drift in and out of step instead of pulsing as one
+   * block. Each bar scales from its resting height, so there is no layout work. */
+  --animate-bar-slow: bar-bounce 1100ms ease-in-out infinite;
+  --animate-bar-mid: bar-bounce 900ms ease-in-out infinite;
+  --animate-bar-fast: bar-bounce 700ms ease-in-out infinite;
+
+  @keyframes bar-bounce {
+    0%,
+    100% {
+      transform: scaleY(0.35);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
   @keyframes orb-breathe {
     0%,
     100% {
@@ -1169,6 +1186,11 @@
    * to twenty thousand pixels. In `--spacing-*` so it feeds `h-` and `max-h-`. */
   --spacing-panel-scroll: 32rem;
 
+  /* The voice library's list of voices. It takes what the viewport leaves after the
+   * dialog's header, its text box, its filters and its footer, so the footer stays on
+   * screen while the list scrolls, and never shrinks below a few rows. */
+  --spacing-voice-list: clamp(14rem, calc(100dvh - 33rem), 32rem);
+
   /* The command palette: how far from the top of the viewport it opens, and how tall
    * its result list grows before it scrolls. Near the top rather than centred so the
    * field stays put as the list grows and shrinks under it while the user types. The
@@ -1226,6 +1248,9 @@
   /* The ceiling for a dialog that sizes to its content: the page column, or the
    * viewport less a one-rem margin each side where that is narrower. */
   --container-dialog: min(80rem, calc(100vw - 2rem));
+  /* The voice library: two columns of voices side by side, each wide enough for a name
+   * and a line of detail, plus the play control. */
+  --container-voice-library: min(57.5rem, calc(100vw - 2rem));
   /* The command palette: wide enough for a call's number and its agent on one row,
    * narrow enough to stay a launcher rather than a page. */
   --container-palette: min(40rem, calc(100vw - 2rem));

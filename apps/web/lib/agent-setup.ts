@@ -5,6 +5,7 @@ import {
   type CalendarConfig,
   type McpToolChoice,
   type Provider,
+  type TranscriberConfig,
   type TransferConfig,
 } from "@voxai/core";
 import { withAgentLanguage } from "./agent-languages";
@@ -107,6 +108,21 @@ export function chooseSetupProviders(
   };
 }
 
+/**
+ * What a new agent's recognition is tuned to, beyond the catalogue defaults: Indic speech
+ * is told its language, and Sarvam waits longer inside a sentence, because a short
+ * endpoint cut callers off mid-thought on live calls.
+ */
+export function transcriberBaseline(
+  language: string,
+  sttProvider: string,
+): Pick<TranscriberConfig, "languageHints" | "endpointingMs"> {
+  return {
+    languageHints: isIndic(language) ? [language] : [],
+    endpointingMs: sttProvider === "sarvam" ? 500 : defaultAgentConfig.transcriber.endpointingMs,
+  };
+}
+
 /** The voice chosen in setup. */
 export type SetupVoice = {
   readonly voiceId: string;
@@ -144,7 +160,6 @@ export function buildSetupConfig(
   chosen: { readonly stt: LayerChoice; readonly llm: LayerChoice; readonly tts: LayerChoice },
 ): AgentConfig {
   const base = withAgentLanguage(defaultAgentConfig, answers.language);
-  const indic = isIndic(answers.language);
   const config: ConfigDraft = {
     ...base,
     telephonyProvider: answers.telephonyProvider,
@@ -156,10 +171,7 @@ export function buildSetupConfig(
       ...base.transcriber,
       provider: chosen.stt.provider,
       model: chosen.stt.model,
-      languageHints: indic ? [answers.language] : [],
-      // Indic speech has longer pauses inside a sentence, and a short endpoint cut
-      // callers off mid-thought on live calls.
-      endpointingMs: chosen.stt.provider === "sarvam" ? 500 : base.transcriber.endpointingMs,
+      ...transcriberBaseline(answers.language, chosen.stt.provider),
     },
     llm: { ...base.llm, provider: chosen.llm.provider, model: chosen.llm.model },
     synthesizer: {

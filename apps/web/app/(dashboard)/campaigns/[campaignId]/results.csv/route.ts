@@ -114,7 +114,10 @@ export async function GET(
             row.callSeconds === null ? "" : String(row.callSeconds),
             ...(brief.outcomes.length === 0
               ? []
-              : [outcome?.label ?? "", outcome === undefined ? "" : outcome.isSuccess ? "yes" : "no"]),
+              : [
+                  outcome?.label ?? "",
+                  outcome === undefined ? "" : outcome.isSuccess ? "yes" : "no",
+                ]),
             ...brief.fields.map((field) => rawValue(row.data?.[field.key])),
             row.summary ?? "",
             row.callId ?? "",

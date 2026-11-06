@@ -62,7 +62,12 @@ export function OverviewAgents({ agents }: OverviewAgentsProps) {
                 <Stack gap="xs" className="min-w-0 flex-1">
                   <Row gap="sm" align="center" justify="between">
                     <Text as="span" size="sm" weight="medium" truncate>
-                      <TextLink as={Link} href={`/agents/${agent.id}`} tone="inherit" variant="quiet">
+                      <TextLink
+                        as={Link}
+                        href={`/agents/${agent.id}`}
+                        tone="inherit"
+                        variant="quiet"
+                      >
                         {agent.name}
                       </TextLink>
                     </Text>

@@ -81,7 +81,11 @@ test("freeSlots drops a visit that would run past closing", () => {
     fromDate: "2099-01-05",
     toDate: "2099-01-05",
     timeZone: "UTC",
-    schedule: { slotMinutes: 45, days: [0, 1, 2, 3, 4, 5, 6], windows: [{ start: "10:00", end: "11:30" }] },
+    schedule: {
+      slotMinutes: 45,
+      days: [0, 1, 2, 3, 4, 5, 6],
+      windows: [{ start: "10:00", end: "11:30" }],
+    },
     busy: [],
     nowMs: 0,
   });
@@ -126,9 +130,7 @@ test("free times come from freeBusy over the whole days, in the calendar's zone"
 });
 
 test("an access token is reused until it nears expiry", async () => {
-  const captured = fakeGoogle(() =>
-    Response.json({ calendars: { primary: { busy: [] } } }),
-  );
+  const captured = fakeGoogle(() => Response.json({ calendars: { primary: { busy: [] } } }));
   const params = {
     ...call(),
     eventTypeId: "primary",
@@ -144,7 +146,10 @@ test("an access token is reused until it nears expiry", async () => {
 
 test("a revoked sign-in says to connect again", async () => {
   mock.method(globalThis, "fetch", async () =>
-    Response.json({ error: "invalid_grant", error_description: "Token has been revoked." }, { status: 400 }),
+    Response.json(
+      { error: "invalid_grant", error_description: "Token has been revoked." },
+      { status: 400 },
+    ),
   );
   const times = await googleCalendarAdapter.availableTimes({
     ...call(),

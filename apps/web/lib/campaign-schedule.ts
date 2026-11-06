@@ -91,7 +91,9 @@ export function describeCampaignSchedule(input: ScheduleInput): CampaignSchedule
       return {
         primary: `Ended ${moment(endedAt, input.timezone)}`,
         secondary:
-          input.startedAt === null ? "Every contact reached" : describeRunLength(input.startedAt, endedAt),
+          input.startedAt === null
+            ? "Every contact reached"
+            : describeRunLength(input.startedAt, endedAt),
       };
     }
     case "aborted":

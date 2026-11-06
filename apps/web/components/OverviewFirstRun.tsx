@@ -46,7 +46,12 @@ export function OverviewFirstRun({ where, isClear }: OverviewFirstRunProps) {
         </Text>
       </Row>
 
-      <Card padding="none" as="section" aria-labelledby="overview-first-run" className="overflow-hidden">
+      <Card
+        padding="none"
+        as="section"
+        aria-labelledby="overview-first-run"
+        className="overflow-hidden"
+      >
         <Aura className="px-6 py-16">
           <Stack gap="lg" align="center" className="text-center">
             <Stack gap="md" align="center">
@@ -56,8 +61,8 @@ export function OverviewFirstRun({ where, isClear }: OverviewFirstRunProps) {
                 Your first call is one test away
               </Heading>
               <Text tone="muted" className="max-w-lg">
-                Talk to an agent from your browser, then read the transcript here when you hang
-                up. Live calls, the day&rsquo;s numbers and recent calls fill this page after that.
+                Talk to an agent from your browser, then read the transcript here when you hang up.
+                Live calls, the day&rsquo;s numbers and recent calls fill this page after that.
               </Text>
             </Stack>
             <Row gap="md" justify="center">

@@ -11,7 +11,10 @@ import { cn } from "./cn";
  */
 
 const avatar = cva(
-  ["inline-flex shrink-0 items-center justify-center select-none", "font-sans font-medium leading-none"],
+  [
+    "inline-flex shrink-0 items-center justify-center select-none",
+    "font-sans font-medium leading-none",
+  ],
   {
     variants: {
       size: {
@@ -41,7 +44,14 @@ export type AvatarProps = Omit<React.HTMLAttributes<HTMLSpanElement>, "className
     className?: string;
   };
 
-export function Avatar({ name, size, subject, decorative = false, className, ...rest }: AvatarProps) {
+export function Avatar({
+  name,
+  size,
+  subject,
+  decorative = false,
+  className,
+  ...rest
+}: AvatarProps) {
   const initial = name.trim().charAt(0).toLocaleUpperCase() || "?";
   return (
     <span

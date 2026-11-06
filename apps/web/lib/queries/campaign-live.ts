@@ -94,7 +94,9 @@ export async function readCampaignLiveCounts(params: {
     )
     .groupBy(schema.call.batchId);
 
-  return new Map(rows.flatMap((row) => (row.campaignId === null ? [] : [[row.campaignId, row.total]])));
+  return new Map(
+    rows.flatMap((row) => (row.campaignId === null ? [] : [[row.campaignId, row.total]])),
+  );
 }
 
 /**

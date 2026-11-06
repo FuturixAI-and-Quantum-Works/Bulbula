@@ -26,7 +26,11 @@ function Figure({ children }: { children: string }) {
   );
 }
 
-export function CampaignListProgress({ campaignName, progress, status }: CampaignListProgressProps) {
+export function CampaignListProgress({
+  campaignName,
+  progress,
+  status,
+}: CampaignListProgressProps) {
   if (progress.total === 0) {
     return (
       <Text size="sm" tone="subtle">

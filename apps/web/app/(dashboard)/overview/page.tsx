@@ -2,16 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Mic01Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { listCredentials } from "@voxai/db";
-import {
-  ButtonLink,
-  Icon,
-  PageBody,
-  PageHeader,
-  Row,
-  Status,
-  Text,
-  TextLink,
-} from "@voxai/ui";
+import { ButtonLink, Icon, PageBody, PageHeader, Row, Status, Text, TextLink } from "@voxai/ui";
 import { AttentionPanel } from "../../../components/AttentionPanel";
 import { AutoRefresh } from "../../../components/AutoRefresh";
 import { LiveCallsPanel } from "../../../components/LiveCallsPanel";
@@ -79,7 +70,9 @@ function Headline({ liveCount, attentionCount }: { liveCount: number; attentionC
         ? "An agent is on a call right now."
         : `${liveCount} calls are in progress right now.`;
   const attentionText =
-    attentionCount === 1 ? "One thing needs your attention." : `${attentionCount} things need your attention.`;
+    attentionCount === 1
+      ? "One thing needs your attention."
+      : `${attentionCount} things need your attention.`;
 
   return (
     <Row as="span" gap="md" align="center">

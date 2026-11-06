@@ -451,7 +451,13 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
                   ? "Agents with no saved version are listed but cannot be chosen."
                   : `Saved version ${agent.version}. Agents with no saved version are listed but cannot be chosen.`}
               </Text>
-              <TextLink as={Link} href="/agents/new" tone="accent" variant="inline" className="ms-auto">
+              <TextLink
+                as={Link}
+                href="/agents/new"
+                tone="accent"
+                variant="inline"
+                className="ms-auto"
+              >
                 Create an agent for this campaign
               </TextLink>
             </Row>
@@ -581,8 +587,8 @@ export function CampaignForm({ agents, numbers, audiences }: CampaignFormProps) 
 
             {columns.length === 0 ? (
               <HelpText>
-                Each column of your contact list can be used here as {"{column}"}, filled in for every
-                person.
+                Each column of your contact list can be used here as {"{column}"}, filled in for
+                every person.
               </HelpText>
             ) : (
               <Row gap="sm" align="center">

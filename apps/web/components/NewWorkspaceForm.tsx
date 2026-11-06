@@ -228,7 +228,10 @@ export function NewWorkspaceForm({
         canCopy={canCopy}
         connections={available.connections.count}
         agents={{ available: available.agents.count, copied: includeAgents }}
-        knowledgeBases={{ available: available.knowledgeBases.count, copied: includeKnowledgeBases }}
+        knowledgeBases={{
+          available: available.knowledgeBases.count,
+          copied: includeKnowledgeBases,
+        }}
       />
     </Row>
   );

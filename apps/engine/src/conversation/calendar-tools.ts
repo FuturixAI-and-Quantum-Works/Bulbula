@@ -107,9 +107,7 @@ const bookingArgumentsSchema = z.object({
   name: z.string().trim().min(1),
   // Optional, but one given and garbled is asked again rather than dropped: the caller
   // expects their confirmation to arrive.
-  email: z
-    .union([z.literal("").transform(() => undefined), z.string().trim().email()])
-    .optional(),
+  email: z.union([z.literal("").transform(() => undefined), z.string().trim().email()]).optional(),
   phone: z.string().transform(normalizePhone).optional().catch(undefined),
   notes: z.string().trim().max(500).optional().catch(undefined),
 });

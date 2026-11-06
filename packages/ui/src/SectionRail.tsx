@@ -91,8 +91,7 @@ export function SectionRail({
 }: SectionRailProps) {
   const isHorizontal = orientation === "horizontal";
   const isAdaptive = orientation === "adaptive";
-  const resolvedGroups: readonly SectionRailGroup[] =
-    groups ?? [{ label: "", items: items ?? [] }];
+  const resolvedGroups: readonly SectionRailGroup[] = groups ?? [{ label: "", items: items ?? [] }];
 
   const itemClass = (isCurrent: boolean): string =>
     cn(

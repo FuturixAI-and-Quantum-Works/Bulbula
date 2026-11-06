@@ -32,7 +32,10 @@ export default async function NewWorkspacePage() {
   const [connectionRows, agentCount, agentNames, knowledgeBaseCount, knowledgeBaseNames] =
     await Promise.all([
       db
-        .select({ provider: schema.providerCredential.provider, kind: schema.providerCredential.kind })
+        .select({
+          provider: schema.providerCredential.provider,
+          kind: schema.providerCredential.kind,
+        })
         .from(schema.providerCredential)
         .where(eq(schema.providerCredential.workspaceId, workspace.id)),
       db.select({ total: count() }).from(schema.agent).where(activeAgents),

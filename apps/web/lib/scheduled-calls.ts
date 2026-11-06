@@ -66,7 +66,11 @@ export async function scheduleWorkspaceCall(
     await loadAgentLifecycleState(db, { workspaceId, agentId: params.agentId }),
   );
   if (callability.status === "missing" || callability.status === "archived") {
-    return { status: "error", message: "That agent does not exist in this workspace.", field: "agentId" };
+    return {
+      status: "error",
+      message: "That agent does not exist in this workspace.",
+      field: "agentId",
+    };
   }
   if (callability.status === "draft") {
     return {

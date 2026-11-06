@@ -412,10 +412,7 @@ export const calendarScheduleSchema = z.object({
   /** How long one appointment is, and so how far apart free times are. */
   slotMinutes: z.number().int().min(5).max(480),
   /** The days it is open, 0 for Sunday to 6 for Saturday. */
-  days: z
-    .array(z.number().int().min(0).max(6))
-    .min(1, "Choose at least one day.")
-    .max(7),
+  days: z.array(z.number().int().min(0).max(6)).min(1, "Choose at least one day.").max(7),
   /** The sessions it is open each of those days, in the calendar's time zone. */
   windows: z
     .array(

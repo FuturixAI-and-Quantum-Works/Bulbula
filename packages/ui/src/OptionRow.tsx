@@ -44,9 +44,7 @@ export function OptionRow({
     <Element
       className={cn(
         "flex min-w-0 items-center gap-4 rounded-lg border px-4 py-3",
-        selected
-          ? "border-border-strong bg-surface-selected"
-          : "border-border-default bg-surface",
+        selected ? "border-border-strong bg-surface-selected" : "border-border-default bg-surface",
         className,
       )}
     >
@@ -67,7 +65,9 @@ export function OptionRow({
             {description}
           </Text>
         )}
-        {children === undefined ? null : <div className="mt-1 flex flex-wrap gap-2">{children}</div>}
+        {children === undefined ? null : (
+          <div className="mt-1 flex flex-wrap gap-2">{children}</div>
+        )}
       </div>
       {trailing === undefined ? null : <div className="shrink-0">{trailing}</div>}
     </Element>

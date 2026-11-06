@@ -62,8 +62,8 @@ export function DeleteAudienceButton({
         }
       >
         <Text size="sm" tone="muted">
-          Campaigns already made from this list keep their own copy of its contacts and carry on
-          as before.
+          Campaigns already made from this list keep their own copy of its contacts and carry on as
+          before.
         </Text>
       </Dialog>
     </>

@@ -377,7 +377,8 @@ export async function createWorkspaceCampaign(
       });
       // Checked non-empty above; a list emptied in between rolls the campaign back rather
       // than leaving one with nobody to call.
-      if (copied === 0) throw new Error("The contact list was emptied while the campaign was made.");
+      if (copied === 0)
+        throw new Error("The contact list was emptied while the campaign was made.");
     }
 
     // The scheduler would pick a running campaign up within five minutes anyway; queueing

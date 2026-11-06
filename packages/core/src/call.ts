@@ -244,7 +244,13 @@ export type PlaceCallRequest = z.infer<typeof placeCallRequestSchema>;
  * deliveries of the same job cannot both dial. Once `placed`, the call itself has a row
  * and its own status takes over.
  */
-export const scheduledCallStatuses = ["pending", "placing", "placed", "failed", "canceled"] as const;
+export const scheduledCallStatuses = [
+  "pending",
+  "placing",
+  "placed",
+  "failed",
+  "canceled",
+] as const;
 export const scheduledCallStatusSchema = z.enum(scheduledCallStatuses);
 export type ScheduledCallStatus = z.infer<typeof scheduledCallStatusSchema>;
 

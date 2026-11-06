@@ -4,7 +4,16 @@ import {
   MinusSignIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
-import { Avatar, Card, Divider, Row, Stack, SummaryList, Text, type SummaryListItem } from "@voxai/ui";
+import {
+  Avatar,
+  Card,
+  Divider,
+  Row,
+  Stack,
+  SummaryList,
+  Text,
+  type SummaryListItem,
+} from "@voxai/ui";
 import { pluralize } from "../lib/pluralize";
 
 /**

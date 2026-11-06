@@ -80,7 +80,11 @@ export function startGoogleCalendarSignIn(params: {
     return err(appError("invalid_input", GOOGLE_CALENDAR_SETUP_HINT, { retryable: false }));
   }
   const pkce = pkcePair();
-  const flow: Flow = { state: oauthState(), verifier: pkce.verifier, workspaceId: params.workspaceId };
+  const flow: Flow = {
+    state: oauthState(),
+    verifier: pkce.verifier,
+    workspaceId: params.workspaceId,
+  };
   return ok({
     url: googleAuthorizationUrl({
       clientId: client.clientId,
@@ -192,7 +196,9 @@ export function serializeGoogleCalendarOutcome(outcome: GoogleCalendarOutcome): 
 }
 
 /** The outcome in a cookie's value, or null when there is none or it does not parse. */
-export function parseGoogleCalendarOutcome(value: string | undefined): GoogleCalendarOutcome | null {
+export function parseGoogleCalendarOutcome(
+  value: string | undefined,
+): GoogleCalendarOutcome | null {
   if (value === undefined) return null;
   try {
     const parsed = outcomeSchema.safeParse(JSON.parse(value));

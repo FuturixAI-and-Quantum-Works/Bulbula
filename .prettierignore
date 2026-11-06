@@ -6,5 +6,8 @@ build/
 .turbo/
 coverage/
 
+# Written by drizzle-kit on every migration; formatting them only breaks the check again.
+packages/db/migrations/meta/
+
 # Vendored third-party lint plugin.
 tools/oxlint/anti-slop/

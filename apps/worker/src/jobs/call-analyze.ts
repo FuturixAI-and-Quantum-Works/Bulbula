@@ -121,7 +121,9 @@ export function createCallAnalyzeHandler(
         outcomes: schema.campaign.outcomes,
       })
       .from(schema.campaign)
-      .where(and(eq(schema.campaign.id, call.batchId), eq(schema.campaign.workspaceId, workspaceId)))
+      .where(
+        and(eq(schema.campaign.id, call.batchId), eq(schema.campaign.workspaceId, workspaceId)),
+      )
       .limit(1);
     const brief = campaignBriefSchema.safeParse(campaigns[0] ?? {});
     if (campaigns[0] === undefined || !brief.success) {
@@ -313,7 +315,9 @@ export function buildAnalysisMessages(params: {
     .map((turn) => `${turn.role === "user" ? "Person" : "Agent"}: ${turn.text}`);
 
   const user = [
-    ...(details.length === 0 ? [] : ["What was known about the person before the call:", ...details, ""]),
+    ...(details.length === 0
+      ? []
+      : ["What was known about the person before the call:", ...details, ""]),
     "Transcript:",
     ...transcript,
   ].join("\n");

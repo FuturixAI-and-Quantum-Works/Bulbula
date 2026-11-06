@@ -101,8 +101,8 @@ export async function AnalyticsBody({
       <DirectionPanel {...panel} />
 
       <Text size="xs" tone="subtle" prose>
-        Days are UTC days, the boundary the rollup counts on. Totals, answer rate, talk time and
-        the agent breakdown come from the worker&rsquo;s daily rollup
+        Days are UTC days, the boundary the rollup counts on. Totals, answer rate, talk time and the
+        agent breakdown come from the worker&rsquo;s daily rollup
         {lastRollupAt === null
           ? "."
           : `, last written at ${formatDateTimeParts(lastRollupAt, timeZone).time}.`}{" "}

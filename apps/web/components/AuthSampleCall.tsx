@@ -75,7 +75,10 @@ export function AuthSampleCall({ sample }: AuthSampleCallProps) {
           label={`${agent} is ${state === "talking" ? "talking" : "listening"}`}
         />
         <Text size="sm" tone="muted" className="text-center">
-          Sample call, {agent}, <Text as="span" mono>{elapsed}</Text>
+          Sample call, {agent},{" "}
+          <Text as="span" mono>
+            {elapsed}
+          </Text>
         </Text>
       </Stack>
 

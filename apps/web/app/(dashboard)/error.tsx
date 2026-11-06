@@ -118,9 +118,7 @@ export default function DashboardError({
             ]}
           />
 
-          {error.digest === undefined ? null : (
-            <CopyField label="Reference" value={error.digest} />
-          )}
+          {error.digest === undefined ? null : <CopyField label="Reference" value={error.digest} />}
 
           <Row gap="md">
             <Button

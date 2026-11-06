@@ -109,12 +109,7 @@ export function AudienceForm() {
           {parsed === null ? null : <ContactProblems parsed={parsed} />}
         </Stack>
 
-        <Stack
-          as="aside"
-          gap="lg"
-          aria-label="Summary"
-          className="min-w-0 lg:sticky lg:top-6"
-        >
+        <Stack as="aside" gap="lg" aria-label="Summary" className="min-w-0 lg:sticky lg:top-6">
           {parsed === null ? null : (
             <>
               <Card padding="lg" as="section" aria-labelledby="audience-split">

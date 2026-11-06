@@ -28,10 +28,7 @@ export function DangerZone({ title, description, children, className }: DangerZo
   return (
     <section
       aria-label={title}
-      className={cn(
-        "min-w-0 rounded-xl border border-danger-border bg-surface p-6",
-        className,
-      )}
+      className={cn("min-w-0 rounded-xl border border-danger-border bg-surface p-6", className)}
     >
       <Stack gap="md">
         <Stack gap="xs">

@@ -49,7 +49,10 @@ function nextSession(schedule: CalendarSchedule) {
   const last = schedule.windows.at(-1)?.end ?? "09:00";
   const [hours = 9, minutes = 0] = last.split(":").map(Number);
   const startHour = Math.min(hours + 1, 22);
-  return { start: `${pad(startHour)}:${pad(minutes)}`, end: `${pad(startHour + 1)}:${pad(minutes)}` };
+  return {
+    start: `${pad(startHour)}:${pad(minutes)}`,
+    end: `${pad(startHour + 1)}:${pad(minutes)}`,
+  };
 }
 
 export type CalendarScheduleFieldsProps = {

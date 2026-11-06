@@ -22,7 +22,7 @@ const CUSTOM = "custom";
 export type LanguageFieldProps = {
   /** The agent's own language, `config.primaryLanguage`. */
   value: string;
-  /** The transcriber's language, so a mismatch set on its tab can be pointed out. */
+  /** The transcriber's language, so a mismatch set in Advanced settings can be pointed out. */
   transcriberLanguage: string | undefined;
   onChange: (tag: string) => void;
   error: string | undefined;
@@ -72,8 +72,8 @@ export function LanguageField({ value, transcriberLanguage, onChange, error }: L
           ) : null}
           {transcriberDiffers ? (
             <HelpText>
-              The transcriber is set to listen for {languageLabel(transcriberLanguage)} on its own
-              card. Choosing a language here sets both.
+              The transcriber is set to listen for {languageLabel(transcriberLanguage)} in Advanced
+              settings. Choosing a language here sets both.
             </HelpText>
           ) : null}
         </Stack>

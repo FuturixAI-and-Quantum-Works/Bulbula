@@ -1,49 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { defaultAgentConfig } from "@voxai/core";
 import {
-  agentConfigSchema,
-  calendarConfigSchema,
-  callGuardrailsSchema,
-  conversationConfigSchema,
-  defaultAgentConfig,
-  llmConfigSchema,
-  synthesizerConfigSchema,
-  transcriberConfigSchema,
-} from "@voxai/core";
-import {
-  cardForPath,
-  cardsForPaths,
   fieldLabel,
   interpretSaveResult,
-  isAdvancedPath,
-  sectionForPath,
   standingErrors,
   versionAdoption,
   type AgentDraft,
   type SaveFailure,
 } from "../components/agent-builder/draft";
 
-/** The agent builder's save and error decisions, without rendering the builder. */
-
-/** Every setting the config schema defines, as a dotted path from the draft's root. */
-function configPaths(): string[] {
-  const nested = {
-    transcriber: transcriberConfigSchema,
-    llm: llmConfigSchema,
-    synthesizer: synthesizerConfigSchema,
-    conversation: conversationConfigSchema,
-    guardrails: callGuardrailsSchema,
-    calendar: calendarConfigSchema,
-  };
-  const nestedPaths = Object.entries(nested).flatMap(([section, schema]) =>
-    schema.keyof().options.map((key) => `config.${section}.${key}`),
-  );
-  const flatPaths = agentConfigSchema
-    .keyof()
-    .options.filter((key) => !(key in nested))
-    .map((key) => `config.${key}`);
-  return [...nestedPaths, ...flatPaths];
-}
+/** The agent editor's save and error decisions, without rendering the editor. */
 
 const draft: AgentDraft = {
   name: "Front desk",
@@ -93,55 +60,6 @@ describe("standingErrors", () => {
   });
 });
 
-describe("sectionForPath", () => {
-  it("sends a prompt-suffix error to the Prompt section", () => {
-    assert.equal(sectionForPath("config.llm.systemPromptSuffix"), "prompt");
-  });
-
-  it("sends a provider's model choice to Voice, where the providers are chosen", () => {
-    assert.equal(sectionForPath("config.llm.model"), "voice");
-  });
-
-  it("sends the model's own tuning to the Model section", () => {
-    assert.equal(sectionForPath("config.llm.temperature"), "model");
-  });
-
-  it("sends the transfer number and the call limits to Phone", () => {
-    assert.equal(sectionForPath("config.conversation.transfer.phoneNumber"), "phone");
-    assert.equal(sectionForPath("config.conversation.maxDurationSec"), "phone");
-  });
-
-  it("sends the greeting to Basics and interruptions to Conversation", () => {
-    assert.equal(sectionForPath("config.conversation.welcomeMessage"), "basics");
-    assert.equal(sectionForPath("config.conversation.welcomeMessageDelayMs"), "conversation");
-    assert.equal(sectionForPath("config.conversation.interruptionWordCount"), "conversation");
-  });
-
-  it("places every setting the builder can save on a section", () => {
-    // Settings with a language or a field below them are saved at a longer path.
-    const below = ["config.conversation.farewellMessage.en-US", "config.calendar.schedule.days"];
-    const paths = [...configPaths(), ...below, "name", "description", "systemPrompt"];
-    assert.deepEqual(
-      paths.filter((path) => sectionForPath(path) === undefined),
-      [],
-    );
-  });
-});
-
-describe("isAdvancedPath", () => {
-  it("shows advanced settings for tuning and keeps the always-visible fields out", () => {
-    assert.equal(isAdvancedPath("config.llm.temperature"), true);
-    assert.equal(isAdvancedPath("config.transcriber.endpointingMs"), true);
-    assert.equal(isAdvancedPath("config.conversation.maxDurationSec"), true);
-    assert.equal(isAdvancedPath("config.conversation.welcomeMessageDelayMs"), true);
-    assert.equal(isAdvancedPath("config.llm.model"), false);
-    assert.equal(isAdvancedPath("config.synthesizer.speed"), false);
-    assert.equal(isAdvancedPath("config.conversation.welcomeMessage"), false);
-    assert.equal(isAdvancedPath("config.conversation.recordCalls"), false);
-    assert.equal(isAdvancedPath("config.conversation.transfer.destination"), false);
-  });
-});
-
 describe("interpretSaveResult", () => {
   it("keeps the refused fields and the draft they were refused for", () => {
     const outcome = interpretSaveResult(
@@ -175,30 +93,15 @@ describe("interpretSaveResult", () => {
   });
 });
 
-describe("cards", () => {
-  it("puts the greeting and the provider choices on their own cards", () => {
-    assert.equal(cardForPath("config.conversation.welcomeMessage"), "greeting");
-    assert.equal(cardForPath("config.llm.model"), "providers");
-    assert.equal(cardForPath("config.synthesizer.provider"), "providers");
-    assert.equal(cardForPath("config.llm.temperature"), "model");
-    assert.equal(cardForPath("config.synthesizer.voiceId"), "voice");
-  });
-
-  it("lists the cards that changed once each, in page order", () => {
-    assert.deepEqual(
-      cardsForPaths([
-        "config.conversation.transfer.destination",
-        "systemPrompt",
-        "config.conversation.welcomeMessage",
-        "systemPrompt",
-      ]),
-      ["greeting", "prompt", "phone"],
-    );
-  });
-
+describe("fieldLabel", () => {
   it("names a field the way a person would", () => {
     assert.equal(fieldLabel("config.conversation.transfer.destination"), "Transfer number");
-    assert.equal(fieldLabel("config.conversation.hangupAfterSilenceSec"), "Hangup after silence sec");
+    assert.equal(fieldLabel("systemPrompt"), "Instructions");
+    assert.equal(fieldLabel("config.conversation.welcomeMessage"), "First line");
+  });
+
+  it("uses the name the Advanced settings sheet shows for a setting it holds", () => {
+    assert.equal(fieldLabel("config.conversation.hangupAfterSilenceSec"), "Hang up after silence");
   });
 });
 

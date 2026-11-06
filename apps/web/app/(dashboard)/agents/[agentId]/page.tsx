@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { findProvider } from "@voxai/core";
 import { listCredentials } from "@voxai/db";
 import { PageBody } from "@voxai/ui";
-import { AgentBuilder } from "../../../../components/agent-builder/AgentBuilder";
+import { AgentEditor } from "../../../../components/agent-builder/AgentEditor";
 import { draftFromAgent } from "../../../../components/agent-builder/draft";
 import {
   getAgentDetail,
@@ -19,7 +18,7 @@ import { requireWorkspace } from "../../../../lib/session";
 export const metadata: Metadata = { title: "Agent" };
 
 /**
- * The agent builder.
+ * The agent editor.
  *
  * The ownership check is the load-bearing part of this file. `agentId` arrives from
  * the URL, which is user input, and a query that fetches by id alone happily
@@ -52,36 +51,18 @@ export default async function AgentBuilderPage({ params }: PageProps<"/agents/[a
   }
 
   // The number side of the binding, because that is what routes an inbound call.
-  const inboundNumber = numbers.find((number) => number.inboundAgentId === agentId);
-  const inboundPhoneNumberId = inboundNumber?.id ?? null;
-  const carrier =
-    agent.live === null
-      ? null
-      : (findProvider("telephony", agent.live.config.telephonyProvider)?.name ??
-        agent.live.config.telephonyProvider);
-  // One line a business user reads first: is it working, and where does it pick up.
-  const summary =
-    agent.live === null
-      ? "A draft. Save it once and it can take calls."
-      : [
-          "Live",
-          inboundNumber === undefined ? "places calls" : `answers ${inboundNumber.e164}`,
-          carrier === null ? null : `on ${carrier}`,
-        ]
-          .filter((part) => part !== null)
-          .join(" · ");
+  const inboundPhoneNumberId =
+    numbers.find((number) => number.inboundAgentId === agentId)?.id ?? null;
 
   return (
     <PageBody>
       {/*
-        The title and its one line on whether the agent is working are drawn by the builder,
-        beside the advanced-settings switch they share a row with. The way back to the list
-        is the breadcrumb in the shell's header, which every page has.
+        The title, whether the agent is working, and where it picks up are drawn by the editor,
+        from the draft being edited. The way back to the list is the breadcrumb in the shell's
+        header, which every page has.
       */}
-      <AgentBuilder
+      <AgentEditor
         agentId={agentId}
-        agentName={agent.name}
-        summary={summary}
         connectedProviders={credentials.map((credential) => credential.provider)}
         initialDraft={draftFromAgent(agent)}
         liveVersion={agent.live?.version ?? null}

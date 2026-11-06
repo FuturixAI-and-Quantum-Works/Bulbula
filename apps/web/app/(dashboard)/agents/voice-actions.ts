@@ -48,7 +48,10 @@ const sampleSchema = z.object({
   provider: providerSchema,
   model: z.string().min(1).max(200),
   voiceId: z.string().min(1).max(200),
-  text: z.string().min(1).max(VOICE_SAMPLE_MAX_CHARACTERS * 4),
+  text: z
+    .string()
+    .min(1)
+    .max(VOICE_SAMPLE_MAX_CHARACTERS * 4),
   language: z.string().min(2).max(35).optional(),
 });
 
@@ -62,7 +65,8 @@ export async function previewVoiceLine(request: VoiceSampleRequest): Promise<Voi
     { role: "member", returnTo: "/agents" },
     async ({ workspace }): Promise<VoiceSampleResult> => {
       const parsed = sampleSchema.safeParse(request);
-      if (!parsed.success) return { status: "error", message: "Choose a voice and a line to hear." };
+      if (!parsed.success)
+        return { status: "error", message: "Choose a voice and a line to hear." };
 
       return speakVoiceSample(parsed.data, {
         loadCredentials: (id) => getCredential({ workspaceId: workspace.id, provider: id }),

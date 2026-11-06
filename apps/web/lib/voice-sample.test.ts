@@ -6,7 +6,10 @@ import { speakVoiceSample, wavFromChunks, type VoiceSampleDependencies } from ".
 
 const request = { provider: "sarvam", model: "bulbul:v2", voiceId: "anushka", text: "नमस्ते" };
 
-function adapterSpeaking(events: readonly SynthesisEvent[], spoken: string[] = []): SynthesizerAdapter {
+function adapterSpeaking(
+  events: readonly SynthesisEvent[],
+  spoken: string[] = [],
+): SynthesizerAdapter {
   return {
     providerId: "fake",
     listVoices: async () => ok([]),

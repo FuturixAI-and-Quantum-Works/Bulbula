@@ -107,7 +107,10 @@ export async function speakVoiceSample(
         : "The voice returned no audio.",
     };
   }
-  return { status: "ok", audio: `data:audio/wav;base64,${wavFromChunks(chunks).toString("base64")}` };
+  return {
+    status: "ok",
+    audio: `data:audio/wav;base64,${wavFromChunks(chunks).toString("base64")}`,
+  };
 }
 
 /** 16-bit mono PCM in a WAV container. Mu-law chunks are decoded on the way in. */

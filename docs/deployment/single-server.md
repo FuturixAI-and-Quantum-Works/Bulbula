@@ -26,8 +26,8 @@ git clone https://github.com/Aqua-123/VoxAI.git ~/VoxAI
 cd ~/VoxAI
 ```
 
-Only `docker-compose.yml` is needed to run the published images. The checkout also lets you build
-them yourself with `--build`.
+Only `docker-compose.yml` is needed to run the published image. The checkout also lets you build
+it yourself with `--build`.
 
 ### 2. Configure
 
@@ -113,5 +113,5 @@ recording, and the generated secrets. Do not run it on a server whose data you n
 | Deploy key name | `dev server (read-only)`    |
 
 The server runs other projects, which is why Bulbula publishes only the proxy port, on loopback.
-It builds its images from the checkout and keeps the older image names, so its `.env` also sets
-`BULBULA_IMAGE_PREFIX=voxai`.
+It builds its image from the checkout under a local name, so its `.env` also sets
+`BULBULA_IMAGE=voxai`.

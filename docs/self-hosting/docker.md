@@ -1,6 +1,6 @@
 # Running Bulbula with Docker
 
-Bulbula runs from published images in one of two ways. Both start with no setup step and no `.env`:
+Bulbula runs from one published image, `ghcr.io/aqua-123/bulbula`, in one of two ways. Both start with no setup step and no `.env`:
 the first start generates the secrets and keeps them, and every later start reuses them.
 
 |                   | All-in-one image                       | Docker Compose                                         |
@@ -65,7 +65,8 @@ docker compose up -d
 Or clone the repository and run `docker compose up -d` in it. Open <http://localhost:3000>.
 Needs Compose 2.24 or later.
 
-Compose runs one container per service:
+Compose runs one container per service. The Bulbula services all run the same image, each with
+its own command:
 
 | Service             | What it does                                                       |
 | ------------------- | ------------------------------------------------------------------ |
@@ -89,7 +90,7 @@ To see or back up the generated secrets:
 docker compose run --rm --no-deps --entrypoint cat init /run/bulbula/secrets.env
 ```
 
-To build the images from a checkout instead of pulling them, run `docker compose up -d --build`.
+To build the image from a checkout instead of pulling it, run `docker compose up -d --build`.
 
 ### Customising the compose stack
 
@@ -136,7 +137,7 @@ Every setting is optional. The full list, with what each does, is in
 | `PUBLIC_URL`                           | `http://localhost:3000`    | The address people and carriers reach Bulbula at. Carriers need public https. |
 | `BULBULA_PORT`                         | `3000`                     | Compose only: the published port. `127.0.0.1:3110` binds it to loopback.      |
 | `BULBULA_VERSION`                      | `latest`                   | Compose only: which image tag to run, such as `1.2`.                          |
-| `BULBULA_IMAGE_PREFIX`                 | `ghcr.io/aqua-123/bulbula` | Compose only: where the images come from.                                     |
+| `BULBULA_IMAGE`                        | `ghcr.io/aqua-123/bulbula` | Compose only: which image to run, or the name to build it under.              |
 | `LOG_LEVEL`                            | `info`                     | `debug`, `info`, `warn` or `error`.                                           |
 | `GOOGLE_CLIENT_ID` and secret          | unset                      | Shows "Sign in with Google".                                                  |
 | `GITHUB_CLIENT_ID` and secret          | unset                      | Shows "Sign in with GitHub".                                                  |
@@ -178,5 +179,8 @@ change:
 - The engine is no longer published on 3001. Everything goes through port 3000, so set
   `PUBLIC_URL` to your public address and remove `APP_URL`, `WEB_APP_ORIGIN` and
   `PUBLIC_ENGINE_URL` from `.env`, or set all three to that same address.
-- The images are pulled from `ghcr.io` by default. To keep building them locally under the old
-  names, set `BULBULA_IMAGE_PREFIX=voxai` and run `docker compose up -d --build`.
+- The image is pulled from `ghcr.io` by default. To keep building it locally, set
+  `BULBULA_IMAGE=voxai` and run `docker compose up -d --build`.
+- Compose used to run three images, `bulbula-web`, `bulbula-engine` and `bulbula-worker`. It now
+  runs the one `bulbula` image for every service, and the three are no longer published.
+  `BULBULA_IMAGE_PREFIX` is replaced by `BULBULA_IMAGE`.

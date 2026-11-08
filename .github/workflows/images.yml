@@ -1,11 +1,7 @@
 name: Images
 
-# Publishes the images docker-compose.yml and the all-in-one quickstart pull:
-#
-#   ghcr.io/<owner>/bulbula              everything in one container
-#   ghcr.io/<owner>/bulbula-web          the dashboard, also runs migrations
-#   ghcr.io/<owner>/bulbula-engine       the voice engine
-#   ghcr.io/<owner>/bulbula-worker       the worker, also runs the scheduler
+# Publishes ghcr.io/<owner>/bulbula, the one image that both `docker run` and
+# docker-compose.yml use.
 #
 # `latest` and `main` follow the main branch; a `v1.2.3` tag also publishes `1.2.3`
 # and `1.2`. linux/amd64 only for now, which Apple Silicon runs under emulation.
@@ -28,22 +24,6 @@ jobs:
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: bulbula
-            target: all-in-one
-            app: ""
-          - name: bulbula-web
-            target: web
-            app: web
-          - name: bulbula-engine
-            target: engine
-            app: engine
-          - name: bulbula-worker
-            target: worker
-            app: worker
 
     steps:
       - uses: actions/checkout@v6
@@ -59,7 +39,7 @@ jobs:
       # Registry paths must be lowercase, and an owner name need not be.
       - name: Image name
         id: image
-        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/bulbula" >> "$GITHUB_OUTPUT"
 
       - uses: docker/metadata-action@v5
         id: meta
@@ -75,11 +55,9 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          target: ${{ matrix.target }}
-          build-args: ${{ matrix.app != '' && format('APP={0}', matrix.app) || '' }}
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          cache-from: type=gha,scope=bulbula
+          cache-to: type=gha,mode=max,scope=bulbula

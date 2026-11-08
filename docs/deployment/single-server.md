@@ -26,8 +26,8 @@ git clone https://github.com/FuturixAI-and-Quantum-Works/Bulbula.git ~/bulbula
 cd ~/bulbula
 ```
 
-Only `docker-compose.yml` is needed to run the published images. The checkout also lets you build
-them yourself with `--build`.
+Only `docker-compose.yml` is needed to run the published image. The checkout also lets you build
+it yourself with `--build`.
 
 ### 2. Configure
 

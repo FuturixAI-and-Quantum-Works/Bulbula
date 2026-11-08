@@ -10,8 +10,9 @@
 # reuses them. To change anything, put it in a .env file next to this one; see
 # .env.example and docs/self-hosting/docker.md.
 #
-# Images are pulled from GitHub's registry. To build them from this checkout
-# instead, run `docker compose up -d --build`.
+# Every Bulbula service runs the one Bulbula image, each with its own command. It
+# is pulled from GitHub's registry. To build it from this checkout instead, run
+# `docker compose up -d --build`.
 #
 # Carriers cannot reach the engine until PUBLIC_URL is a public https address;
 # see docs/self-hosting/tunnels.md. For a single container instead of this file,
@@ -28,13 +29,23 @@ x-env-file: &env-file
     - path: .env
       required: false
 
-x-images:
-  web: &web-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/futurixai-and-quantum-works/bulbula}-web:${BULBULA_VERSION:-latest}
-  engine: &engine-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/futurixai-and-quantum-works/bulbula}-engine:${BULBULA_VERSION:-latest}
-  worker: &worker-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/futurixai-and-quantum-works/bulbula}-worker:${BULBULA_VERSION:-latest}
+# The image's own entrypoint starts the whole stack in one container; here each
+# service runs just its command, after the shared entrypoint fills in the
+# environment (see docker/env.sh).
+x-bulbula: &bulbula
+  <<: *env-file
+  image: ${BULBULA_IMAGE:-ghcr.io/futurixai-and-quantum-works/bulbula}:${BULBULA_VERSION:-latest}
+  build: .
+  entrypoint: ["tini", "--", "/repo/docker/entrypoint.sh"]
+  # The image declares these volumes for its single-container mode, which keeps
+  # Postgres and its data there. Nothing writes them here, and without this every
+  # container gets an anonymous volume for each that `down` leaves behind.
+  tmpfs:
+    - /data
+    - /var/lib/postgresql/data
 
 x-app: &app
-  <<: *env-file
+  <<: *bulbula
   restart: unless-stopped
   volumes:
     - secrets:/run/bulbula:ro
@@ -62,26 +73,12 @@ x-app-environment: &app-environment
   S3_REGION: ${S3_REGION:-us-east-1}
   S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-voxai}
 
-x-web-build: &web-build
-  context: .
-  target: web
-  args:
-    APP: web
-
-x-worker-build: &worker-build
-  context: .
-  target: worker
-  args:
-    APP: worker
-
 services:
   # Generates any missing secrets into the `secrets` volume, and puts the shared
   # entrypoint and the proxy's Caddyfile beside them for the images that are not
   # Bulbula's own. Then exits. Safe to rerun: an existing secret is never replaced.
   init:
-    <<: *env-file
-    image: *web-image
-    build: *web-build
+    <<: *bulbula
     user: root
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -142,14 +139,8 @@ services:
       - storage
 
   # Applies pending migrations, then exits. Every app waits for it.
-  #
-  # Its own image name when built here, though it builds the same target as `web`:
-  # two services that build into one name race when `up --build` builds them in
-  # parallel. Pulled, it is simply the web image.
   migrate:
-    <<: *env-file
-    image: *web-image
-    build: *web-build
+    <<: *bulbula
     environment: *app-environment
     working_dir: /repo/packages/db
     command: ["node_modules/.bin/drizzle-kit", "migrate"]
@@ -163,9 +154,9 @@ services:
 
   web:
     <<: *app
-    image: *web-image
-    build: *web-build
     environment: *app-environment
+    working_dir: /repo/apps/web
+    command: ["node_modules/.bin/next", "start", "-p", "3000"]
     healthcheck:
       test:
         [
@@ -180,15 +171,11 @@ services:
 
   engine:
     <<: *app
-    image: *engine-image
-    build:
-      context: .
-      target: engine
-      args:
-        APP: engine
     environment:
       <<: *app-environment
       PORT: 3001
+    working_dir: /repo/apps/engine
+    command: ["node", "dist/index.js"]
     # Live calls get time to finish after `docker compose stop`.
     stop_grace_period: 4m
     healthcheck:
@@ -207,9 +194,9 @@ services:
   # whatever else the web app and the scheduler enqueue.
   worker:
     <<: *app
-    image: *worker-image
-    build: *worker-build
     environment: *app-environment
+    working_dir: /repo/apps/worker
+    command: ["node", "--import", "tsx", "dist/index.js"]
     # An in-flight job gets time to finish after `docker compose stop`.
     stop_grace_period: 1m
 
@@ -217,9 +204,8 @@ services:
   # The tick only enqueues jobs; the worker above runs them.
   scheduler:
     <<: *app
-    image: *worker-image
-    build: *worker-build
     environment: *app-environment
+    working_dir: /repo/apps/worker
     command:
       [
         "sh",

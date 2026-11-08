@@ -2,7 +2,7 @@
 # The all-in-one image: Postgres, object storage, migrations, the dashboard, the
 # engine, the worker, the scheduler and the proxy, in one container.
 #
-#   docker run -d -p 3000:3000 -v bulbula:/data ghcr.io/aqua-123/bulbula
+#   docker run -d -p 3000:3000 -v bulbula:/data ghcr.io/futurixai-and-quantum-works/bulbula
 #
 # Everything Bulbula keeps lives in /data: the database, recordings and uploads,
 # and the generated secrets. Point DATABASE_URL at your own Postgres, or S3_ENDPOINT

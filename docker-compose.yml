@@ -34,7 +34,7 @@ x-env-file: &env-file
 # environment (see docker/env.sh).
 x-bulbula: &bulbula
   <<: *env-file
-  image: ${BULBULA_IMAGE:-ghcr.io/aqua-123/bulbula}:${BULBULA_VERSION:-latest}
+  image: ${BULBULA_IMAGE:-ghcr.io/futurixai-and-quantum-works/bulbula}:${BULBULA_VERSION:-latest}
   build: .
   entrypoint: ["tini", "--", "/repo/docker/entrypoint.sh"]
   # The image declares these volumes for its single-container mode, which keeps

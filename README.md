@@ -1,43 +1,173 @@
+<div align="center">
+
+<img src="./apps/web/app/icon.svg" alt="Bulbula logo" width="88" height="88">
+
 # Bulbula
 
-Bulbula is an open-source platform for building voice AI agents that answer and place real
-phone calls. You run it on your own infrastructure and bring your own provider accounts:
-speech-to-text, a language model, text-to-speech, and a phone carrier. Bulbula never holds a
-platform key. Each workspace stores its own provider keys, encrypted at rest.
+**Open-source voice AI agents that answer and place real phone calls.**
 
-Licensed under [Apache-2.0](./LICENSE).
+Self-hosted. Bring your own speech, model, voice and carrier. One `docker run` to start.
 
-## What works today
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
+[![CI](https://github.com/FuturixAI-and-Quantum-Works/Bulbula/actions/workflows/ci.yml/badge.svg)](https://github.com/FuturixAI-and-Quantum-Works/Bulbula/actions/workflows/ci.yml)
+[![Docker](https://img.shields.io/badge/docker-ghcr.io-2496ED?logo=docker&logoColor=white)](#-quickstart)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
 
-- **Agent builder.** Pick a transcriber, a language model, and a voice, and write the prompt
-  and the welcome message. Tune interruptions, endpointing, silence and maximum-duration
-  hangups, voicemail detection, and DTMF. Every save creates a new version. Each call is pinned
-  to the version it started on, and you can revert to any earlier version.
-- **Outbound campaigns.** Upload contacts as CSV, set concurrency and a retry policy, and
-  restrict dialling to calling hours in each contact's time zone.
-- **Inbound calls** on any Twilio, Plivo, Telnyx, Exotel, or Vonage number whose voice webhook
-  points at the engine.
-- **Phone numbers.** Import the numbers you already have on your own Twilio, Plivo, or Telnyx
-  account, and Bulbula points them at the engine. Exotel and Vonage numbers are added by hand.
-- **Call history and analytics.** Transcripts, hangup reasons, interruptions, talk ratio, and
-  per-stage latency (transcriber, model, voice) with p50 and p95.
-- **Workspaces.** Several per installation, each with members, roles, and invite links.
-- **Credential security.** Provider keys are envelope-encrypted with AES-256-GCM under a master
-  key you hold, and each key can be checked with a free, read-only request to the provider.
-- **No telemetry.** Bulbula sends nothing to us or to any analytics service. The Docker images
-  also turn off Next.js telemetry. For local development, run
-  `pnpm --filter @voxai/web exec next telemetry disable` once.
+[Quickstart](#-quickstart) · [Features](#-features) · [Providers](#-providers) · [Docs](./docs/README.md) · [Roadmap](#-roadmap) · [Contributing](./CONTRIBUTING.md)
 
-These features are not built yet: a browser test call in the dashboard, knowledge-base
-retrieval during a call, outbound webhooks, recording playback, setting a call-transfer number
-in the dashboard, creating custom tools in the dashboard, post-call summaries, and email (password reset and emailed
-invitations).
+<br>
 
-## Supported providers
+<img src="./docs/images/agent-editor.png" alt="The Bulbula agent editor: the agent's first line and instructions on the left, a test call panel on the right" width="900">
 
-Generated from the adapter registries in `packages/providers` by `pnpm docs:providers`. A
-provider under "Planned" appears in the catalogue but has no adapter, so a call that uses it
-fails at setup.
+</div>
+
+<br>
+
+Bulbula is a platform for building voice agents that talk to people over the phone. Pick a
+speech-to-text service, a language model, a voice and a phone carrier, write what the agent
+should do, and point a number at it. Bulbula runs the live call: it listens, works out when the
+caller has finished, thinks, speaks, handles interruptions, uses tools, and keeps a record of
+what happened.
+
+## ✨ Why Bulbula
+
+- **Yours to run.** It runs on your servers with your provider accounts. No platform key, no
+  per-minute markup, no telemetry.
+- **No lock-in.** 37 providers across speech-to-text, language models, voices and carriers.
+  Mix them freely, per agent.
+- **Real phone calls.** Inbound and outbound on Twilio, Plivo, Vobiz, Telnyx, Exotel and
+  Vonage, plus a browser test call that needs no carrier at all.
+- **Made for India too.** Ten Indian languages in the picker, Sarvam and Smallest for Indian
+  speech and voices, and Vobiz and Exotel for Indian numbers.
+- **Batteries included.** Campaigns, call history, analytics, workspaces and roles, in one
+  dashboard.
+
+## 🚀 Quickstart
+
+All you need is Docker.
+
+```sh
+docker run -d --name bulbula -p 3000:3000 -v bulbula:/data --stop-timeout 240 \
+  ghcr.io/futurixai-and-quantum-works/bulbula
+```
+
+Then:
+
+1. Open **<http://localhost:3000>** and create an account and a workspace.
+2. In **Connections**, add a key for each layer, for example Deepgram, OpenAI and ElevenLabs.
+   An OpenAI key alone covers all three.
+3. Create an agent from a template and press **Test call** to talk to it from your browser.
+
+That one container runs everything: Postgres, object storage, the dashboard, the engine, the
+worker and the scheduler. The first start generates the secrets and keeps them in the `bulbula`
+volume.
+
+> [!IMPORTANT]
+> Back up `CREDENTIAL_ENCRYPTION_KEY` from `/data/secrets.env` in the volume. Without it, no
+> stored provider key can be decrypted.
+
+**For production**, run one container per service with Docker Compose. There's no setup step
+here either:
+
+```sh
+curl -O https://raw.githubusercontent.com/FuturixAI-and-Quantum-Works/Bulbula/main/docker-compose.yml
+docker compose up -d
+```
+
+Ready for real calls? See [Taking phone calls](#-taking-phone-calls).
+
+## 🧩 Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🤖 Agents
+
+- **Agent builder** with templates for support, sales, appointments and reminders.
+- **Suggested stacks** from the providers you've connected, and a voice library with previews.
+- **Variables** such as `{caller_name}`, filled in on every call.
+- **16 languages** in the picker. An agent with several switches mid-call when the caller does.
+- **Versions.** Each call is pinned to the version it started on. Revert any time.
+- **Test call** from the browser with your microphone.
+
+</td>
+<td width="50%" valign="top">
+
+### 💬 Conversation
+
+- **Streaming.** Transcriber, model and voice run at once, so the agent starts speaking
+  before it has finished thinking.
+- **Endpointing** that uses the transcriber's own end-of-turn model where there is one.
+- **Barge-in** you can tune, which lets a caller's "mm-hm" or "haan" pass.
+- **Silence and duration limits**, an "are you still there?" check, and voicemail detection.
+- **Self-healing.** Stalled models are retried and dropped transcribers reopened mid-call.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🛠️ Tools during a call
+
+- Hang up, or transfer to a number, warm or cold.
+- Web search through Exa.
+- Check availability and book on Google Calendar, Cal.com or Calendly.
+- Your own **HTTP endpoints**, with a test panel in the dashboard.
+- Any **MCP server**, including ones that sign in with OAuth.
+- A short "one moment" while a lookup runs, so the caller never hears dead air.
+
+</td>
+<td valign="top">
+
+### 📣 Calls and campaigns
+
+- **Inbound** on any supported carrier, **outbound** now, later, or in bulk.
+- **Campaigns** from a CSV or a saved contact list, with concurrency, retries, and calling
+  hours in each contact's own time zone.
+- **Data collection.** Say what to gather and which outcomes count; each call gets a summary
+  and the results export as CSV.
+- **Numbers.** Import the numbers you already own and Bulbula points them at the engine.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📊 After the call
+
+- **Call history** with the transcript, the hangup reason, the talk-to-listen ratio and
+  interruptions.
+- **Latency per turn**, split into transcriber, model and voice, with the slowest stage named.
+- **Analytics.** Answer rate, talk time, and median and p95 response time, against the
+  previous period.
+- **Usage** by provider and agent, and **live calls** with a transcript that grows as they go.
+
+</td>
+<td valign="top">
+
+### 🔐 Running it
+
+- **Workspaces** with owner, admin and member roles, and invitation links.
+- **Envelope encryption.** Provider keys are sealed with AES-256-GCM under a key only you hold.
+- **Key checks.** Test any key with a free, read-only request before you rely on it.
+- **Sign-in** with email and password, and optionally Google or GitHub.
+- **⌘K search** across agents, calls, numbers and campaigns.
+- **No telemetry.** Nothing is sent to us or to any analytics service.
+
+</td>
+</tr>
+</table>
+
+<div align="center">
+<img src="./docs/images/agent-create.png" alt="Creating an agent: pick a template, a language and a suggested stack" width="49%">
+<img src="./docs/images/stack.png" alt="Choosing the speech-to-text, language model and voice for an agent" width="49%">
+</div>
+
+## 🔌 Providers
+
+Every provider runs on your own account. Keys are added per workspace on the **Connections**
+page, never in a config file.
 
 <!-- providers:start -->
 
@@ -53,149 +183,160 @@ fails at setup.
 
 <!-- providers:end -->
 
-"Browser call" has an adapter, but the dashboard has no button to start one yet.
+The table is generated from the adapter registries by `pnpm docs:providers`, so it always
+matches the code. "Browser call" powers **Test call**. Knowledge sources can be added and
+indexed today, but agents can't search them during a call yet.
 
-## Architecture
+**Missing one?** A provider is a catalogue entry plus an adapter.
+[CONTRIBUTING.md](./CONTRIBUTING.md#add-a-provider) walks you through it.
 
-```
-     browser            carrier (Twilio, Plivo, Telnyx)
-        |                  |  webhooks      |  call audio (WebSocket)
-        v                  v                v
-  +-----------+     +-----------------------------+   POST /calls   +-------------+
-  |    web    |     |           engine            | <-------------- |   worker    |
-  | dashboard |     |  STT -> LLM -> TTS per call |                 | + scheduler |
-  +-----------+     +-----------------------------+                 +-------------+
-        |                         |                                        |
-        v                         v                                        v
-  +-------------------------------------------------+     +---------------------------+
-  |              Postgres with pgvector             |     |  S3-compatible storage    |
-  +-------------------------------------------------+     +---------------------------+
-```
+## 📞 Taking phone calls
 
-- `apps/web` is the Next.js dashboard. It handles sign-in, workspaces, agents, campaigns,
-  numbers, and settings.
-- `apps/engine` runs live calls. Carriers post call events to it and stream call audio to it
-  over a WebSocket. For each call it runs the transcriber, the language model, and the voice,
-  and it places outbound calls when the worker asks.
-- `apps/worker` holds the background jobs: campaign dialling, call retries, recording download,
-  and usage rollups. The jobs live in a Postgres table, so they survive restarts. A scheduler
-  tick every five minutes enqueues them, and the long-running worker process runs them.
-- Postgres stores everything, with the pgvector extension for knowledge-base embeddings.
-- An S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) stores recordings and uploads.
-
-`packages/core` holds the shared schemas and the provider catalogue, `packages/db` the Drizzle
-schema and migrations, `packages/providers` the provider adapters, and `packages/ui` the
-interface primitives.
-
-## Quickstart
-
-All you need is Docker:
+A carrier reaches Bulbula over the internet, so set `PUBLIC_URL` to a public HTTPS address that
+leads to port 3000:
 
 ```sh
-docker run -d --name bulbula -p 3000:3000 -v bulbula:/data --stop-timeout 240 ghcr.io/aqua-123/bulbula
+docker run -d --name bulbula -p 3000:3000 -v bulbula:/data --stop-timeout 240 \
+  -e PUBLIC_URL=https://voice.example.com \
+  ghcr.io/futurixai-and-quantum-works/bulbula
 ```
 
-That one container runs everything: Postgres, storage, the dashboard, the engine, the worker and
-the scheduler. The first start generates the secrets into the `bulbula` volume and creates the
-database; later starts reuse both. When it is up:
+On a server, put a TLS-terminating proxy in front. On a laptop, use a tunnel such as
+`cloudflared` or `ngrok`. Then:
 
-1. Open <http://localhost:3000>, create an account, and create a workspace.
-2. In **Connections**, connect one provider of each kind from the "Works today"
-   column, for example Deepgram, OpenAI, ElevenLabs, and Twilio.
-3. Create an agent, and try it from the dashboard with **Talk to agent**.
-4. To take real phone calls, give Bulbula a public https address and set `PUBLIC_URL` to it. See
-   [Exposing the engine to carriers](./docs/self-hosting/tunnels.md).
+1. Add your carrier's credentials in **Connections**.
+2. Import your number on the **Phone numbers** page. For Twilio, Plivo, Vobiz and Telnyx,
+   Bulbula sets the number's voice webhook for you.
+3. Give the number an agent, and call it.
 
-For production, run one container per service with Docker Compose instead. No setup step either:
+Outbound calls need no carrier setup: Bulbula sends its addresses with every call. Every
+carrier webhook is verified before it's acted on, by the carrier's signature or, for Exotel,
+which signs nothing, by a per-workspace secret.
 
-```sh
-curl -O https://raw.githubusercontent.com/Aqua-123/VoxAI/main/docker-compose.yml
-docker compose up -d
+📖 [Exposing the engine to carriers](./docs/self-hosting/tunnels.md) has the console settings
+for each carrier and a troubleshooting list.
+
+## 🏗️ How it works
+
+```mermaid
+flowchart LR
+    caller(["📱 Caller"]) <--> carrier["Carrier<br/>Twilio, Plivo, Telnyx…"]
+    carrier <-->|"webhooks + audio"| engine
+    you(["🧑‍💻 You"]) --> web["<b>web</b><br/>dashboard"]
+    you -.->|"test call"| engine
+    web -->|"internal API"| engine["<b>engine</b><br/>live calls"]
+    worker["<b>worker</b> + scheduler<br/>campaigns, analysis"] -->|"place call"| engine
+    engine <--> ai["Speech-to-text<br/>Language model<br/>Text-to-speech"]
+    web & engine & worker --> db[("Postgres<br/>+ pgvector")]
+    worker --> s3[("S3-compatible<br/>storage")]
 ```
 
-To check either, run `curl http://localhost:3000/health`, which returns
-`{"status":"ok","activeCalls":0}`.
+Each turn of a call streams through three providers at once:
 
-[Running Bulbula with Docker](./docs/self-hosting/docker.md) covers configuration, using your own
-Postgres or S3 bucket, backups, and updating. Back up `CREDENTIAL_ENCRYPTION_KEY` from the
-generated secrets: without it, no stored provider key can be decrypted.
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant E as Engine
+    participant S as Speech-to-text
+    participant L as Language model
+    participant T as Text-to-speech
+    C->>E: Audio, streamed
+    E->>S: Audio
+    S-->>E: Transcript, as it's spoken
+    Note over E: Endpointing decides the caller has finished
+    E->>L: Conversation and tools
+    L-->>E: Reply, token by token
+    E->>T: Each sentence as soon as it's complete
+    T-->>E: Speech
+    E-->>C: The agent speaks
+    Note over C,E: If the caller talks over the agent, playback stops
+```
 
-### Local development
+| Part                                         | What it does                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [`apps/web`](./apps/web)                     | The Next.js dashboard: agents, tools, knowledge, numbers, campaigns, calls, analytics, usage.  |
+| [`apps/engine`](./apps/engine)               | Runs live calls: carrier webhooks, call audio, turn-taking, tools, transfers and dialling.     |
+| [`apps/worker`](./apps/worker)               | Jobs from a Postgres queue: campaigns, scheduled calls, recordings, analysis, indexing, usage. |
+| [`packages/core`](./packages/core)           | Shared schemas and the provider catalogue.                                                     |
+| [`packages/db`](./packages/db)               | The Drizzle schema and migrations.                                                             |
+| [`packages/providers`](./packages/providers) | Every adapter: speech-to-text, models, voices, carriers, calendars, knowledge, MCP.            |
+| [`packages/ui`](./packages/ui)               | The interface primitives and design tokens.                                                    |
 
-Run the datastores in Docker and the apps on your machine. You need Node 22 or later and
-pnpm 11:
+The job queue lives in Postgres, so there's no Redis to run. Recordings go to any S3-compatible
+bucket: AWS S3, Cloudflare R2 or the bundled MinIO.
+
+## 📚 Documentation
+
+| Guide                                                              | Covers                                                                       |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| [Running Bulbula with Docker](./docs/self-hosting/docker.md)       | The all-in-one image and Compose, your own Postgres or S3, scaling, updates. |
+| [Exposing the engine to carriers](./docs/self-hosting/tunnels.md)  | Tunnels, `PUBLIC_URL`, and the console settings for each carrier.            |
+| [Deploying to a single server](./docs/deployment/single-server.md) | Compose behind a Cloudflare tunnel, with backups and day-to-day operations.  |
+| [Configuration](./docs/configuration.md)                           | Every environment variable, which app reads it, and its default.             |
+| [Contributing](./CONTRIBUTING.md)                                  | Development setup, the checks a PR must pass, and adding a provider.         |
+
+## 🧑‍💻 Development
+
+You need Node 22+, pnpm 11 and Docker with Compose 2.24+.
 
 ```sh
+git clone https://github.com/FuturixAI-and-Quantum-Works/Bulbula.git
+cd Bulbula
 pnpm install
-pnpm setup
+pnpm run setup            # writes .env with generated secrets
 docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d postgres storage storage-bootstrap
 set -a; . ./.env; set +a
 pnpm db:migrate
 pnpm dev
 ```
 
-The web app listens on port 3000 and the engine on 3001. `pnpm check` runs the type checker
-and the linters, and `pnpm test` runs the tests. Read [CONTRIBUTING.md](./CONTRIBUTING.md)
-before opening a pull request.
+The dashboard runs on <http://localhost:3000> and the engine on <http://localhost:3001>. Set
+`ENGINE_STUB_PROVIDERS=1` to try the call path with no provider keys at all.
 
-## Configuration
+| Command               | What it does                                                  |
+| --------------------- | ------------------------------------------------------------- |
+| `pnpm dev`            | Runs every app in watch mode.                                 |
+| `pnpm check`          | Types, lint, design-token and contrast rules, provider table. |
+| `pnpm test`           | Every test, with `node --test`.                               |
+| `pnpm db:generate`    | Generates a migration after a schema change.                  |
+| `pnpm db:studio`      | Opens Drizzle Studio on your database.                        |
+| `pnpm docs:providers` | Regenerates the provider table in this README.                |
 
-Every setting is an environment variable, documented in [`.env.example`](./.env.example). With
-Docker, none is required: `PUBLIC_URL` sets `APP_URL`, `WEB_APP_ORIGIN` and `PUBLIC_ENGINE_URL`
-together, and the secrets are generated on first start. Compose passes `.env` to every app
-container and overrides `NODE_ENV`, the engine's `PORT`, and the in-network addresses
-(`DATABASE_URL`, `ENGINE_INTERNAL_URL`, `S3_ENDPOINT`).
+## 🧭 Roadmap
 
-| Variable                                                                               | Read by             | Required           | Purpose                                                                                                     |
-| -------------------------------------------------------------------------------------- | ------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_URL`                                                                           | Docker images       | no                 | The one public address of a Docker install. Sets the three public origins below unless they are set.        |
-| `DATABASE_URL`                                                                         | web, engine, worker | yes                | Postgres connection string. Add `?sslmode=disable` for a server without TLS on a host other than localhost. |
-| `DATABASE_POOL_MAX`                                                                    | web, engine, worker | no, default 5      | Connections per process.                                                                                    |
-| `APP_URL`                                                                              | web                 | yes                | The dashboard's public origin. Must match the browser's address bar.                                        |
-| `BETTER_AUTH_SECRET`                                                                   | web                 | yes, generated     | Signs session cookies. At least 32 characters.                                                              |
-| `CREDENTIAL_ENCRYPTION_KEY`                                                            | web, engine, worker | yes, generated     | Base64 of 32 random bytes. Encrypts every stored provider key.                                              |
-| `PUBLIC_ENGINE_URL`                                                                    | web, engine         | yes                | The engine's public origin, which carriers call.                                                            |
-| `ENGINE_INTERNAL_URL`                                                                  | worker, web         | yes                | Where the worker and the web app reach the engine privately.                                                |
-| `ENGINE_INTERNAL_TOKEN`                                                                | engine, worker, web | yes, generated     | Bearer token the worker and the web app send on the engine's internal API, to place a call or a test call.  |
-| `WEBHOOK_SIGNING_SECRET`                                                               | worker              | no, generated      | Reserved for signing outbound webhooks, which are not built yet. At least 32 characters.                    |
-| `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`                   | worker, web         | for recordings     | Object storage. The secret is generated for the bundled storage.                                            |
-| `S3_ENDPOINT`                                                                          | worker              | no                 | Set for R2, MinIO, or any non-AWS endpoint.                                                                 |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | web                 | no                 | Social sign-in. Set both halves of a pair.                                                                  |
-| `PORT`                                                                                 | web, engine         | no                 | Listening port. Defaults are 3000 for web and 3001 for the engine.                                          |
-| `DRAIN_TIMEOUT_SEC`                                                                    | engine              | no, default 210    | How long live calls may continue after SIGTERM.                                                             |
-| `MAX_CONCURRENT_CALLS`                                                                 | engine              | no, default 200    | Calls one engine accepts at once.                                                                           |
-| `WEB_APP_ORIGIN`                                                                       | engine              | for test calls     | The dashboard's origin. Browser test calls are refused while it is unset.                                   |
-| `MAX_WEB_CALLS_PER_WORKSPACE`                                                          | engine              | no, default 2      | Browser test calls one workspace may run at once.                                                           |
-| `ENGINE_STUB_PROVIDERS`                                                                | engine              | no                 | `1` runs every call on keyless stub providers. Refused in production.                                       |
-| `WORKER_CONCURRENCY`                                                                   | worker              | no, default 4      | Jobs one worker process runs at once.                                                                       |
-| `LOG_LEVEL`                                                                            | web, engine, worker | no, default `info` | `debug`, `info`, `warn`, or `error`.                                                                        |
+- [ ] **Knowledge-base answers during a call.** Sources are added and indexed today; agents
+      can't search them mid-call yet.
+- [ ] **Recording playback** in the dashboard, and recording inbound calls. Outbound calls are
+      recorded and stored today.
+- [ ] **Summaries for every call.** Today they're made for campaign calls.
+- [ ] **File uploads** to the knowledge base. Sources are added by URL today.
+- [ ] **Outbound webhooks** to your own systems.
+- [ ] **Email** for password resets and invitations. Invitation links are copied by hand today.
+- [ ] **A public REST API** with API keys.
+- [ ] **SIP trunks**, so any carrier can connect. See the [design note](./docs/design/generic-sip.md).
+- [ ] The providers under "Planned" above.
 
-The code also reads `REDIS_URL`, `RESEND_API_KEY`, and `EMAIL_FROM`, but none of them does
-anything yet: there is no Redis queue and no email sending.
+Want to pick one up? Open an issue first so we can agree on the approach.
 
-## How carriers reach your engine
+## 🤝 Contributing
 
-A carrier connects to the engine three ways, all built from `PUBLIC_ENGINE_URL`:
+Bug reports, provider adapters, fixes and docs are all welcome.
 
-- `POST /webhook/<carrier>/incoming` when someone calls one of your numbers.
-- `POST /webhook/<carrier>/status` when a call changes state.
-- `wss://.../media/<callId>?token=...` for the call audio, authenticated by a per-call token.
+1. Read [CONTRIBUTING.md](./CONTRIBUTING.md) for setup and the step-by-step provider guide.
+2. Read [AGENTS.md](./AGENTS.md) for the code conventions review enforces.
+3. Make sure `pnpm check` and `pnpm test` pass, then open a pull request.
 
-For outbound calls the engine sends these URLs to the carrier with each call, so the carrier
-console needs no setup. For inbound calls, the number's voice webhook must point at the
-`incoming` route. On a server, put the engine behind HTTPS on a public hostname. On a laptop,
-use a tunnel. [docs/self-hosting/tunnels.md](./docs/self-hosting/tunnels.md) covers both, with
-the settings for Twilio, Plivo, and Telnyx.
+## 🔒 Security
 
-For Twilio and Plivo, the engine verifies each webhook signature against `PUBLIC_ENGINE_URL`
-plus the request path, so if `PUBLIC_ENGINE_URL` differs from the URL the carrier called, every
-webhook is rejected. Telnyx signs only the request body.
+Please don't report a vulnerability in a public issue. Use **Report a vulnerability** on the
+[Security tab](https://github.com/FuturixAI-and-Quantum-Works/Bulbula/security) instead. See
+[SECURITY.md](./SECURITY.md) for what's in scope and how to harden an install.
 
-## Deploying to Render
+## 📄 License
 
-`render.yaml` is a Render Blueprint for the same services. Apply it from the Render dashboard,
-then set the secrets it prompts for.
+Bulbula is licensed under the [Apache License 2.0](./LICENSE).
 
-## License
-
-Apache-2.0. See [LICENSE](./LICENSE).
+<div align="center">
+<br>
+<sub>Built by <a href="https://futurixai.com">FuturixAI</a>. If Bulbula is useful to you, a ⭐ helps others find it.</sub>
+</div>

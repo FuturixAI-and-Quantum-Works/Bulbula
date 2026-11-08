@@ -1,6 +1,7 @@
 # Running Bulbula with Docker
 
-Bulbula runs from one published image, `ghcr.io/aqua-123/bulbula`, in one of two ways. Both start with no setup step and no `.env`:
+Bulbula runs from one published image, `ghcr.io/futurixai-and-quantum-works/bulbula`, in one of
+two ways. Both start with no setup step and no `.env`:
 the first start generates the secrets and keeps them, and every later start reuses them.
 
 |                   | All-in-one image                       | Docker Compose                                         |
@@ -21,18 +22,18 @@ docker run -d --name bulbula \
   -p 3000:3000 \
   -v bulbula:/data \
   --stop-timeout 240 \
-  ghcr.io/aqua-123/bulbula
+  ghcr.io/futurixai-and-quantum-works/bulbula
 ```
 
 Open <http://localhost:3000>, sign up, and create a workspace. The container runs Postgres with
-pgvector, MinIO for recordings and uploads, the migrations, the dashboard, the engine, the worker,
+pgvector, MinIO for call recordings, the migrations, the dashboard, the engine, the worker,
 the scheduler and the proxy. Everything it keeps is in `/data`:
 
 | Path                | What                                                       |
 | ------------------- | ---------------------------------------------------------- |
 | `/data/secrets.env` | the generated secrets; back up `CREDENTIAL_ENCRYPTION_KEY` |
 | `/data/postgres`    | the database                                               |
-| `/data/storage`     | recordings and knowledge-base uploads                      |
+| `/data/storage`     | call recordings                                            |
 
 `--stop-timeout 240` gives live calls time to finish when you stop or update the container. If any
 service inside exits, the container exits, so add `--restart unless-stopped` to have Docker bring
@@ -50,15 +51,15 @@ Updating is pulling the new image and starting a new container on the same volum
 on every start:
 
 ```sh
-docker pull ghcr.io/aqua-123/bulbula
+docker pull ghcr.io/futurixai-and-quantum-works/bulbula
 docker stop bulbula && docker rm bulbula
-docker run -d --name bulbula -p 3000:3000 -v bulbula:/data --stop-timeout 240 ghcr.io/aqua-123/bulbula
+docker run -d --name bulbula -p 3000:3000 -v bulbula:/data --stop-timeout 240 ghcr.io/futurixai-and-quantum-works/bulbula
 ```
 
 ## Docker Compose
 
 ```sh
-curl -O https://raw.githubusercontent.com/Aqua-123/VoxAI/main/docker-compose.yml
+curl -O https://raw.githubusercontent.com/FuturixAI-and-Quantum-Works/Bulbula/main/docker-compose.yml
 docker compose up -d
 ```
 
@@ -72,7 +73,7 @@ its own command:
 | ------------------- | ------------------------------------------------------------------ |
 | `init`              | generates missing secrets into the `secrets` volume, then exits    |
 | `postgres`          | Postgres 17 with pgvector                                          |
-| `storage`           | MinIO, for recordings and uploads                                  |
+| `storage`           | MinIO, for call recordings                                         |
 | `storage-bootstrap` | creates the bucket, then exits                                     |
 | `migrate`           | applies database migrations, then exits; the apps wait for it      |
 | `web`               | the dashboard                                                      |
@@ -130,21 +131,21 @@ The database needs the pgvector extension available. For AWS S3, set `BULBULA_S3
 ## Settings
 
 Every setting is optional. The full list, with what each does, is in
-[`.env.example`](../../.env.example).
+[Configuration](../configuration.md) and [`.env.example`](../../.env.example).
 
-| Setting                                | Default                    | What it does                                                                  |
-| -------------------------------------- | -------------------------- | ----------------------------------------------------------------------------- |
-| `PUBLIC_URL`                           | `http://localhost:3000`    | The address people and carriers reach Bulbula at. Carriers need public https. |
-| `BULBULA_PORT`                         | `3000`                     | Compose only: the published port. `127.0.0.1:3110` binds it to loopback.      |
-| `BULBULA_VERSION`                      | `latest`                   | Compose only: which image tag to run, such as `1.2`.                          |
-| `BULBULA_IMAGE`                        | `ghcr.io/aqua-123/bulbula` | Compose only: which image to run, or the name to build it under.              |
-| `LOG_LEVEL`                            | `info`                     | `debug`, `info`, `warn` or `error`.                                           |
-| `GOOGLE_CLIENT_ID` and secret          | unset                      | Shows "Sign in with Google".                                                  |
-| `GITHUB_CLIENT_ID` and secret          | unset                      | Shows "Sign in with GitHub".                                                  |
-| `GOOGLE_CALENDAR_CLIENT_ID` and secret | unset                      | Lets workspaces connect Google Calendar for bookings.                         |
-| `MAX_CONCURRENT_CALLS`                 | `200`                      | Calls one engine accepts at once.                                             |
-| `WORKER_CONCURRENCY`                   | `4`                        | Jobs one worker runs at once.                                                 |
-| `ENGINE_STUB_PROVIDERS`                | unset                      | `1` runs calls on stub providers that need no keys. Not in production.        |
+| Setting                                | Default                                       | What it does                                                                  |
+| -------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------- |
+| `PUBLIC_URL`                           | `http://localhost:3000`                       | The address people and carriers reach Bulbula at. Carriers need public https. |
+| `BULBULA_PORT`                         | `3000`                                        | Compose only: the published port. `127.0.0.1:3110` binds it to loopback.      |
+| `BULBULA_VERSION`                      | `latest`                                      | Compose only: which image tag to run, such as `1.2`.                          |
+| `BULBULA_IMAGE`                        | `ghcr.io/futurixai-and-quantum-works/bulbula` | Compose only: which image to run, or the name to build it under.              |
+| `LOG_LEVEL`                            | `info`                                        | `debug`, `info`, `warn` or `error`.                                           |
+| `GOOGLE_CLIENT_ID` and secret          | unset                                         | Shows "Sign in with Google".                                                  |
+| `GITHUB_CLIENT_ID` and secret          | unset                                         | Shows "Sign in with GitHub".                                                  |
+| `GOOGLE_CALENDAR_CLIENT_ID` and secret | unset                                         | Lets workspaces connect Google Calendar for bookings.                         |
+| `MAX_CONCURRENT_CALLS`                 | `200`                                         | Calls one engine accepts at once.                                             |
+| `WORKER_CONCURRENCY`                   | `4`                                           | Jobs one worker runs at once.                                                 |
+| `ENGINE_STUB_PROVIDERS`                | unset                                         | `1` runs calls on stub providers that need no keys. Not in production.        |
 
 Provider keys (Deepgram, OpenAI, ElevenLabs, Twilio and the rest) are not settings: each workspace
 adds its own on the **Connections** page, encrypted with `CREDENTIAL_ENCRYPTION_KEY`.
@@ -156,7 +157,7 @@ adds its own on the **Connections** page, encrypted with `CREDENTIAL_ENCRYPTION_
 | `CREDENTIAL_ENCRYPTION_KEY` | Encrypts stored provider keys. Losing it makes them unreadable. |
 | `BETTER_AUTH_SECRET`        | Signs session cookies. Changing it signs everyone out.          |
 | `ENGINE_INTERNAL_TOKEN`     | Authenticates the dashboard and worker to the engine.           |
-| `WEBHOOK_SIGNING_SECRET`    | Signs outbound webhooks.                                        |
+| `WEBHOOK_SIGNING_SECRET`    | Reserved for signing outbound webhooks, not configurable yet.   |
 | `S3_SECRET_ACCESS_KEY`      | The bundled MinIO's password.                                   |
 | `POSTGRES_PASSWORD`         | All-in-one only: the bundled database's password.               |
 
@@ -172,15 +173,15 @@ carriers](./tunnels.md).
 
 ## Upgrading from an earlier compose setup
 
-Earlier versions published the dashboard on 3000 and the engine on 3001, and needed `pnpm setup`.
-Your existing `.env` keeps working, and its secrets keep winning over generated ones. Two things
+Earlier versions published the dashboard on 3000 and the engine on 3001, and needed a setup step.
+Your existing `.env` keeps working, and its secrets keep winning over generated ones. Three things
 change:
 
 - The engine is no longer published on 3001. Everything goes through port 3000, so set
   `PUBLIC_URL` to your public address and remove `APP_URL`, `WEB_APP_ORIGIN` and
   `PUBLIC_ENGINE_URL` from `.env`, or set all three to that same address.
-- The image is pulled from `ghcr.io` by default. To keep building it locally, set
-  `BULBULA_IMAGE=voxai` and run `docker compose up -d --build`.
+- The image is pulled from `ghcr.io` by default. To keep building it from your checkout under a
+  local name, set `BULBULA_IMAGE` to that name and run `docker compose up -d --build`.
 - Compose used to run three images, `bulbula-web`, `bulbula-engine` and `bulbula-worker`. It now
   runs the one `bulbula` image for every service, and the three are no longer published.
   `BULBULA_IMAGE_PREFIX` is replaced by `BULBULA_IMAGE`.

@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Bulbula does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. For a security problem, do not use this form:
+        report it privately from the Security tab instead.
+
+        Never paste an API key, a `.env` file or a call recording here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create an agent with Deepgram, OpenAI and ElevenLabs
+        2. Call its Twilio number
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run Bulbula
+      options:
+        - All-in-one image (docker run)
+        - Docker Compose
+        - Render
+        - pnpm dev (from source)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag, or the commit you built from.
+      placeholder: latest, 1.2, or a commit hash
+  - type: input
+    id: providers
+    attributes:
+      label: Providers involved
+      description: The carrier, speech-to-text, model and voice in use, if the bug is in a call.
+      placeholder: Twilio, Deepgram nova-3, OpenAI gpt-4.1-mini, ElevenLabs
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines from `docker compose logs engine web worker`. Check them for secrets first.
+      render: text

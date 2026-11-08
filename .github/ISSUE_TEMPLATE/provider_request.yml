@@ -1,0 +1,41 @@
+name: Provider request
+description: Ask for a speech-to-text, language model, voice or phone carrier Bulbula does not support yet.
+labels: ["provider"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Adding a provider is a catalogue entry and an adapter. CONTRIBUTING.md walks through it,
+        so if you can write it yourself, a pull request is the fastest way to get it in.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Speech-to-text
+        - Language model
+        - Text-to-speech
+        - Phone carrier
+        - Calendar
+        - Knowledge base storage
+        - Web search
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider
+      placeholder: Name and link to its API docs
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: Languages, regions, price or latency it would help with.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to write the adapter myself.

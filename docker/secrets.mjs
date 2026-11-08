@@ -1,5 +1,5 @@
 /**
- * The secrets Bulbula generates for itself, shared by `pnpm setup` and the containers.
+ * The secrets Bulbula generates for itself, shared by `pnpm run setup` and the containers.
  *
  * One list, so a secret added for one way of running Bulbula is not missing from the
  * other. Each generator makes a value the app's own validation accepts.

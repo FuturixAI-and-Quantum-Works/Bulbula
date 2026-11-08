@@ -12,7 +12,7 @@ You need Node 22 or later, pnpm 11, and Docker with Compose 2.24 or later.
 
 ```sh
 pnpm install
-pnpm setup
+pnpm run setup
 docker compose -f docker-compose.yml -f docker/compose.dev.yml up -d postgres storage storage-bootstrap
 set -a; . ./.env; set +a
 pnpm db:migrate
@@ -46,8 +46,12 @@ pnpm check
 pnpm test
 ```
 
-`pnpm check` runs the type checker, oxlint with the project's plugins, the design-token checks,
-and a check that the provider table in `README.md` matches the code. Both commands must pass.
+`pnpm check` runs the type checker, oxlint with the project's plugins, the design-token, theme
+and contrast checks, and a check that the provider table in `README.md` matches the code. Both
+commands must pass.
+
+`pnpm run setup` needs `run`: plain `pnpm setup` is a built-in pnpm command that sets up pnpm
+itself, and does not write `.env`.
 
 Write commit messages as one sentence that says what changed and why, in the style of
 `git log --oneline`.

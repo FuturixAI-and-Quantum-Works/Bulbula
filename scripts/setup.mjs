@@ -1,7 +1,8 @@
 /**
  * Creates `.env` from `.env.example` and fills in the secrets Bulbula needs.
  *
- * Run with `pnpm setup`.
+ * Run with `pnpm run setup`. Plain `pnpm setup` is pnpm's own built-in command, which
+ * sets up pnpm itself and never reaches this script.
  *
  * Safe to run any number of times. A secret that already has a value is never
  * touched, because replacing CREDENTIAL_ENCRYPTION_KEY makes every stored provider

@@ -1,8 +1,8 @@
 # Deploying to a single server
 
 This guide runs the whole Bulbula stack with Docker Compose on one Linux server and serves it from
-one hostname through a Cloudflare tunnel. It is how the dev server at `vox.futurixai.com` runs.
-For what each setting does, see [Running Bulbula with Docker](../self-hosting/docker.md).
+one hostname through a Cloudflare tunnel. The examples use `voice.example.com`; replace it with your
+own hostname. For what each setting does, see [Running Bulbula with Docker](../self-hosting/docker.md).
 
 The compose file's proxy serves the dashboard and the engine from one port, so one hostname and
 one tunnel route cover everything:
@@ -22,8 +22,8 @@ one tunnel route cover everything:
 ### 1. Get the compose file
 
 ```sh
-git clone https://github.com/Aqua-123/VoxAI.git ~/VoxAI
-cd ~/VoxAI
+git clone https://github.com/FuturixAI-and-Quantum-Works/Bulbula.git ~/bulbula
+cd ~/bulbula
 ```
 
 Only `docker-compose.yml` is needed to run the published images. The checkout also lets you build
@@ -34,7 +34,7 @@ them yourself with `--build`.
 Create `.env` with the hostname, and bind the proxy to loopback so only the tunnel reaches it:
 
 ```sh
-PUBLIC_URL=https://vox.futurixai.com
+PUBLIC_URL=https://voice.example.com
 BULBULA_PORT=127.0.0.1:3110
 ```
 
@@ -72,7 +72,7 @@ TLS, and tunnels pass the WebSocket upgrades that call audio needs. Then check f
 server:
 
 ```sh
-curl https://vox.futurixai.com/health
+curl https://voice.example.com/health
 ```
 
 Open the dashboard, sign up to create the first account, and connect providers on the
@@ -102,16 +102,7 @@ minutes to finish live calls before it stops.
 `docker compose down -v` also deletes the volumes, which removes every workspace, call and
 recording, and the generated secrets. Do not run it on a server whose data you need.
 
-## The dev server
+## Sharing the server with other projects
 
-| Setting         | Value                       |
-| --------------- | --------------------------- |
-| SSH host        | `dev`                       |
-| Checkout        | `~/VoxAI`                   |
-| Proxy port      | `127.0.0.1:3110`            |
-| Hostname        | `https://vox.futurixai.com` |
-| Deploy key name | `dev server (read-only)`    |
-
-The server runs other projects, which is why Bulbula publishes only the proxy port, on loopback.
-It builds its images from the checkout and keeps the older image names, so its `.env` also sets
-`BULBULA_IMAGE_PREFIX=voxai`.
+Binding the proxy to `127.0.0.1:3110`, as above, publishes nothing to the network: only the
+tunnel reaches Bulbula. Pick any free port, and change the tunnel's route to match.

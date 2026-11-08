@@ -18,13 +18,15 @@ is `PUBLIC_ENGINE_URL`. The examples below use the Docker port; for `pnpm dev`, 
 
 Every URL is built from `PUBLIC_ENGINE_URL`, which a Docker install takes from `PUBLIC_URL`:
 
-| Route                                       | Used for                                                                    |
-| ------------------------------------------- | --------------------------------------------------------------------------- |
-| `POST /webhook/<carrier>/incoming`          | Someone called one of your numbers. Telnyx also sends its call events here. |
-| `POST /webhook/<carrier>/status`            | A call changed state.                                                       |
-| `GET /media/<callId>?token=...` (WebSocket) | The call audio, authenticated by a per-call token.                          |
+| Route                                     | Used for                                                                     |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `POST /webhook/<carrier>/incoming`        | Someone called one of your numbers. Telnyx also sends its call events here.  |
+| `POST /webhook/<carrier>/status`          | A call changed state.                                                        |
+| `GET /media/<callId>/<token>` (WebSocket) | The call audio, authenticated by a per-call token.                           |
+| `/telephony/<carrier>/...`                | Call instructions Plivo and Vobiz fetch during outbound calls and transfers. |
 
-`<carrier>` is `twilio`, `plivo`, or `telnyx`.
+`<carrier>` is `twilio`, `plivo`, `vobiz`, `telnyx`, `exotel` or `vonage`. The webhook routes
+also accept `GET`, which Exotel and Vonage use.
 
 ## 1. Start a tunnel to port 3000
 
@@ -78,7 +80,7 @@ curl https://<id>.ngrok-free.app/health
 
 The response is `{"status":"ok","activeCalls":0}`.
 
-`PUBLIC_ENGINE_URL` must be the exact address the carrier calls. For Twilio and Plivo, the
+`PUBLIC_ENGINE_URL` must be the exact address the carrier calls. For Twilio, Plivo and Vobiz, the
 engine checks each webhook's signature against `PUBLIC_ENGINE_URL` plus the request path, so a
 different scheme or hostname makes every webhook fail with 403. When a quick tunnel restarts
 with a new address, update `PUBLIC_ENGINE_URL` and every carrier setting below.
@@ -99,8 +101,8 @@ Treat those logs as sensitive, and rotate the secret if they leak.
 with every call it places.
 
 **Inbound calls need the number's voice webhook to point at the engine.** Bulbula does not buy
-numbers. You import the numbers already on your carrier account on the **Numbers** page. For
-Twilio and Plivo, Bulbula sets the number's webhook to the engine when you import it. For
+numbers. You import the numbers already on your carrier account on the **Phone numbers** page.
+For Twilio, Plivo and Vobiz, Bulbula sets the number's webhook to the engine when you import it. For
 Telnyx, it assigns the number to the Call Control application in your credentials, so that
 application's webhook must point at the engine (see below). Exotel and Vonage numbers are
 added by hand, and you set their webhook yourself. Every number needs its webhook set again
@@ -137,7 +139,7 @@ signatures.
 
 ## Troubleshooting
 
-- **The carrier reports 403 on every webhook.** For Twilio or Plivo, `PUBLIC_ENGINE_URL` does
+- **The carrier reports 403 on every webhook.** For Twilio, Plivo or Vobiz, `PUBLIC_ENGINE_URL` does
   not match the address the carrier called. Otherwise, the carrier's credentials in Bulbula are for a different account.
 - **The call connects, then goes silent.** The carrier could not open the audio WebSocket.
   Check that the tunnel or proxy passes WebSocket upgrades and that `PUBLIC_ENGINE_URL` uses

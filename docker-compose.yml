@@ -29,9 +29,9 @@ x-env-file: &env-file
       required: false
 
 x-images:
-  web: &web-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/aqua-123/bulbula}-web:${BULBULA_VERSION:-latest}
-  engine: &engine-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/aqua-123/bulbula}-engine:${BULBULA_VERSION:-latest}
-  worker: &worker-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/aqua-123/bulbula}-worker:${BULBULA_VERSION:-latest}
+  web: &web-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/futurixai-and-quantum-works/bulbula}-web:${BULBULA_VERSION:-latest}
+  engine: &engine-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/futurixai-and-quantum-works/bulbula}-engine:${BULBULA_VERSION:-latest}
+  worker: &worker-image ${BULBULA_IMAGE_PREFIX:-ghcr.io/futurixai-and-quantum-works/bulbula}-worker:${BULBULA_VERSION:-latest}
 
 x-app: &app
   <<: *env-file

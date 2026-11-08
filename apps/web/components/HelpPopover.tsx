@@ -13,7 +13,7 @@ import { ExternalLink, Icon, IconButton, Kbd, Popover, Row, Stack, Text } from "
  */
 
 /** Where the written docs live: the repository's own `docs` folder. */
-const DOCS_URL = "https://github.com/Aqua-123/VoxAI/tree/main/docs";
+const DOCS_URL = "https://github.com/FuturixAI-and-Quantum-Works/Bulbula/tree/main/docs";
 
 export type HelpPopoverProps = {
   /** The key cap for the search shortcut, such as "⌘K". Null until the platform is known. */

@@ -26,10 +26,7 @@ test("a mixed stack names each layer's provider", () => {
     tts: { provider: "elevenlabs", model: "eleven_turbo_v2_5" },
   };
   const summary = summarizeStack(stack, ["openai", "deepgram", "elevenlabs"]);
-  assert.equal(
-    summary.line,
-    "Hears with Deepgram · Thinks with OpenAI · Speaks with ElevenLabs",
-  );
+  assert.equal(summary.line, "Hears with Deepgram · Thinks with OpenAI · Speaks with ElevenLabs");
   assert.equal(summary.problem, null);
 });
 

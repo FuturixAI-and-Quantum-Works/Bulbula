@@ -13,10 +13,7 @@ export default async function NewAgentPage() {
 
   return (
     <PageBody>
-      <PageHeader
-        title="New agent"
-        description="Everything here can be changed later."
-      />
+      <PageHeader title="New agent" description="Everything here can be changed later." />
       <AgentCreate connectedProviders={credentials.map((credential) => credential.provider)} />
     </PageBody>
   );

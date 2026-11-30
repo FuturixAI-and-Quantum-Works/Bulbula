@@ -54,9 +54,7 @@ export function CurrentVoice({
           )}
         </Text>
       </Stack>
-      {hasVoice ? (
-        <PlayButton state={playback.status} subject={name} onPress={onToggle} />
-      ) : null}
+      {hasVoice ? <PlayButton state={playback.status} subject={name} onPress={onToggle} /> : null}
       <Button variant={hasVoice ? "secondary" : "primary"} size="sm" onClick={onBrowse}>
         {hasVoice ? "Change voice" : "Choose a voice"}
       </Button>

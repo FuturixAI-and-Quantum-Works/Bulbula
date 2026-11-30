@@ -27,12 +27,12 @@ export function summarizeStack(
   );
 
   const [first] = names;
-  const isOneProvider = first !== null && first !== undefined && names.every((name) => name === first);
+  const isOneProvider =
+    first !== null && first !== undefined && names.every((name) => name === first);
   const line = isOneProvider
     ? `${first} for ${JOBS.stt}, ${JOBS.llm} and ${JOBS.tts}`
     : STACK_KINDS.map(
-        (kind, index) =>
-          `${STACK_LAYER_COPY[kind].role} with ${names[index] ?? "nothing yet"}`,
+        (kind, index) => `${STACK_LAYER_COPY[kind].role} with ${names[index] ?? "nothing yet"}`,
       ).join(" · ");
 
   let problem: string | null = null;

@@ -501,8 +501,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
     endingTone === "danger" ||
     endingTone === "warning" ||
     (call.hangupReason === null && outcomeSentence !== null);
-  const calloutTone =
-    call.errorMessage !== null || endingTone === "danger" ? "danger" : "warning";
+  const calloutTone = call.errorMessage !== null || endingTone === "danger" ? "danger" : "warning";
   const calloutTitle =
     call.hangupReason === null ? shownStatus.label : hangupLabel(call.hangupReason);
 
@@ -694,7 +693,13 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
             />
           </Text>
           {call.durationSec === 0 ? null : (
-            <Text as="span" size="sm" tone="muted" mono aria-label={spokenDuration(call.durationSec)}>
+            <Text
+              as="span"
+              size="sm"
+              tone="muted"
+              mono
+              aria-label={spokenDuration(call.durationSec)}
+            >
               {formatDuration(call.durationSec)}
             </Text>
           )}

@@ -277,7 +277,11 @@ export default async function CallsPage({ searchParams }: PageProps<"/calls">) {
           )}
 
           {history.rows.length === 0 ? null : (
-            <Stack as="section" gap="sm" aria-labelledby={liveRows.length > 0 ? "history-heading" : undefined}>
+            <Stack
+              as="section"
+              gap="sm"
+              aria-labelledby={liveRows.length > 0 ? "history-heading" : undefined}
+            >
               {/*
                 The label only when there is a live list above it to separate from. A
                 "History" heading over the only list on the page would split nothing.

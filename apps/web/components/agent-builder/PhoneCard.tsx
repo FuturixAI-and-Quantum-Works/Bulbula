@@ -163,7 +163,10 @@ export function PhoneCard({
           an encoding surprise is the first thing to check when a call connects and the
           transcript is nonsense.
         */}
-        <Disclosure label="Carrier details" meta={`${audio.encoding}, ${audio.sampleRate / 1000} kHz`}>
+        <Disclosure
+          label="Carrier details"
+          meta={`${audio.encoding}, ${audio.sampleRate / 1000} kHz`}
+        >
           <Row gap="sm" align="center" wrap className="pt-2">
             <Badge tone="neutral">{audio.encoding}</Badge>
             <Badge tone="neutral">{audio.sampleRate / 1000} kHz</Badge>

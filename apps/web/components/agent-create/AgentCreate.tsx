@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Callout, Form, SectionCard, SplitLayout, toast } from "@voxai/ui";
+import { Callout, Divider, Form, SectionCard, Stack, toast } from "@voxai/ui";
 import {
   createAgentFromSetup,
   type AgentSetupInput,
@@ -11,7 +11,6 @@ import {
 import {
   chooseVoice,
   createProblems,
-  firstProblem,
   followConnections,
   initialCreateState,
   mapServerErrors,
@@ -27,23 +26,24 @@ import {
   type CreateState,
 } from "../../lib/agent-create";
 import { slotStatus } from "../../lib/stack-layers";
-import { StackSection } from "../stack/StackSection";
+import { StackSummary } from "../stack/StackSummary";
 import type { ConnectActions } from "../stack/use-connect-provider";
 import { VoiceSection } from "../voice-library";
 import { CreateFooter } from "./CreateFooter";
-import { PreviewCard } from "./PreviewCard";
 import { ScriptSection } from "./ScriptSection";
 import { TemplateSection } from "./TemplateSection";
 import { VoicePending } from "./VoicePending";
 
 /**
- * Creating an agent on one page: pick a starting point, name it, choose its language, speech,
- * model and voice from what the workspace has connected, hear the voices, and create it.
+ * Creating an agent on one page: pick a starting point, name it, choose its language and
+ * voice, check the models, and create it.
  *
- * Everything the agent needs to take its first call is on this page. A phone number, tools and
- * knowledge are added from the agent's own page afterwards. The rules for what follows what
- * live in `lib/agent-create.ts`; this component holds the state, asks the server, and lays
- * the cards out.
+ * One column of three cards. There is no preview beside the form: everything it showed (the
+ * name, the language, the voice, the providers) is already on the form, and its Test call did
+ * what Create does. The voice library and the model pickers open in sheets, so the page holds
+ * the decisions and not the catalogues. A phone number, tools and knowledge are added from the
+ * agent's own page afterwards. The rules for what follows what live in `lib/agent-create.ts`;
+ * this component holds the state, asks the server, and lays the cards out.
  */
 
 export type AgentCreateActions = {
@@ -92,7 +92,6 @@ export function AgentCreate({ connectedProviders, actions }: AgentCreateProps) {
   }, [errors]);
 
   const problems = createProblems(state, connectedProviders);
-  const blocker = firstProblem(problems);
   const hasVoiceProvider = slotStatus("tts", state.stack.tts, connectedProviders) === "connected";
 
   function change(next: (current: CreateState) => CreateState, field?: CreateField): void {
@@ -130,7 +129,7 @@ export function AgentCreate({ connectedProviders, actions }: AgentCreateProps) {
         return;
       }
       toast.success(`${state.name.trim()} is ready`, {
-        description: "Press Talk to agent to try it.",
+        description: "Press Test call to try it.",
       });
       router.push(`/agents/${result.agentId}`);
     });
@@ -148,53 +147,27 @@ export function AgentCreate({ connectedProviders, actions }: AgentCreateProps) {
   }
 
   return (
-    <SplitLayout
-      asideLabel="Preview"
-      aside={
-        <PreviewCard
-          name={state.name}
-          language={state.language}
-          voiceName={state.voice.voiceName}
-          stack={state.stack}
-          blocker={blocker}
-          isCreating={isCreating}
-          onTestCall={createAgent}
-        />
-      }
-    >
-      <Form ref={formRef} className="gap-6" onSubmit={submit} noValidate>
-        <TemplateSection
-          templateId={state.templateId}
-          name={state.name}
-          language={state.language}
-          nameError={errors.name}
-          languageError={errors.language}
-          onTemplate={(templateId) => change((current) => pickTemplate(current, templateId))}
-          onName={(name) => change((current) => setName(current, name), "name")}
-          onLanguage={(language) =>
-            change((current) => setLanguage(current, language, connectedProviders), "language")
-          }
-        />
+    <Form ref={formRef} className="max-w-(--container-column) gap-6" onSubmit={submit} noValidate>
+      <TemplateSection
+        templateId={state.templateId}
+        name={state.name}
+        language={state.language}
+        nameError={errors.name}
+        languageError={errors.language}
+        onTemplate={(templateId) => change((current) => pickTemplate(current, templateId))}
+        onName={(name) => change((current) => setName(current, name), "name")}
+        onLanguage={(language) =>
+          change((current) => setLanguage(current, language, connectedProviders), "language")
+        }
+      />
 
-        <SectionCard
-          id="stack"
-          title="Stack"
-          description="What listens, what thinks, and what speaks."
-        >
-          <StackSection
-            value={state.stack}
-            onChange={(stack) => change((current) => setStack(current, stack, connectedProviders))}
-            connectedProviders={connectedProviders}
-            language={state.language}
-            actions={actions?.connect}
-          />
-        </SectionCard>
-
-        <SectionCard
-          id="voice"
-          title="Voice"
-          description="Press play to hear it say your first line. Try the others without leaving the page."
-        >
+      {/*
+        The voice and the models in one card, one row each. The voice is the choice people
+        come here to make, so it leads, and it keeps its play button; the models open in a
+        sheet because most agents keep the suggestion.
+      */}
+      <SectionCard id="voice" title="Voice">
+        <Stack gap="lg">
           {hasVoiceProvider ? (
             <VoiceSection
               tts={state.stack.tts}
@@ -210,27 +183,35 @@ export function AgentCreate({ connectedProviders, actions }: AgentCreateProps) {
           ) : (
             <VoicePending />
           )}
-        </SectionCard>
+          <Divider />
+          <StackSummary
+            value={state.stack}
+            onChange={(stack) => change((current) => setStack(current, stack, connectedProviders))}
+            connectedProviders={connectedProviders}
+            language={state.language}
+            actions={actions?.connect}
+          />
+        </Stack>
+      </SectionCard>
 
-        <ScriptSection
-          templateId={state.templateId}
-          language={state.language}
-          greeting={state.greeting}
-          prompt={state.prompt}
-          greetingError={errors.greeting}
-          promptError={errors.prompt}
-          onGreeting={(greeting) => change((current) => setGreeting(current, greeting), "greeting")}
-          onPrompt={(prompt) => change((current) => setPrompt(current, prompt), "prompt")}
-        />
+      <ScriptSection
+        templateId={state.templateId}
+        language={state.language}
+        greeting={state.greeting}
+        prompt={state.prompt}
+        greetingError={errors.greeting}
+        promptError={errors.prompt}
+        onGreeting={(greeting) => change((current) => setGreeting(current, greeting), "greeting")}
+        onPrompt={(prompt) => change((current) => setPrompt(current, prompt), "prompt")}
+      />
 
-        {formError === null ? null : (
-          <Callout tone="danger" title="Not created" live>
-            {formError}
-          </Callout>
-        )}
+      {formError === null ? null : (
+        <Callout tone="danger" title="Not created" live>
+          {formError}
+        </Callout>
+      )}
 
-        <CreateFooter blocker={problems.stack} isCreating={isCreating} />
-      </Form>
-    </SplitLayout>
+      <CreateFooter blocker={problems.stack} isCreating={isCreating} />
+    </Form>
   );
 }

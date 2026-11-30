@@ -28,7 +28,7 @@ type CaseProps = {
   readonly start: Chosen;
   readonly tts: VoiceSectionProps["tts"];
   readonly connected?: readonly string[];
-  /** Press Browse voices once on mount, which is how `?open=1` shows the dialog. */
+  /** Press Change voice once on mount, which is how `?open=1` shows the library sheet. */
   readonly opensLibrary?: boolean;
 };
 
@@ -44,8 +44,10 @@ function VoiceCase({
 
   useEffect(() => {
     if (!opensLibrary) return;
-    const browse = [...(frame.current?.querySelectorAll("button") ?? [])].find((button) =>
-      button.textContent?.includes("Browse voices"),
+    const browse = [...(frame.current?.querySelectorAll("button") ?? [])].find(
+      (button) =>
+        button.textContent?.includes("Change voice") === true ||
+        button.textContent?.includes("Choose a voice") === true,
     );
     browse?.click();
   }, [opensLibrary]);
@@ -103,7 +105,7 @@ export function VoiceLibraryPreview({ opensLibrary }: { readonly opensLibrary: b
       <SectionCard
         id="error"
         title="A provider list that fails"
-        description="Deepgram's list errors, so the card offers Try again and the library still opens."
+        description="Deepgram's list errors, so the library offers Try again and still takes a typed id."
       >
         <VoiceCase start={NO_VOICE} tts={DEEPGRAM} connected={["deepgram"]} />
       </SectionCard>

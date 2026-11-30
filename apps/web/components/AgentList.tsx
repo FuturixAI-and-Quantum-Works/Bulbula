@@ -61,6 +61,12 @@ export function AgentList({ agents }: AgentListProps) {
     [agents, query, status, language, sort],
   );
   const isFiltering = query.trim() !== "" || status !== "all" || language !== ALL_LANGUAGES;
+  // A filter that cannot narrow the list is one more control to read past. The status
+  // filter shows once agents differ in status, the language filter once they differ in
+  // language, and each stays while it is narrowing so it can be undone.
+  const statusKinds = [summary.live, summary.attention, summary.draft].filter((n) => n > 0);
+  const showsStatus = statusKinds.length > 1 || status !== "all";
+  const showsLanguage = languages.length > 1 || language !== ALL_LANGUAGES;
 
   function clearFilters(): void {
     setQuery("");
@@ -70,7 +76,7 @@ export function AgentList({ agents }: AgentListProps) {
 
   return (
     <Stack gap="lg">
-      <Stack gap="md">
+      <Stack gap="sm">
         <Row as="div" role="search" gap="md" align="center">
           <Input
             type="search"
@@ -82,30 +88,34 @@ export function AgentList({ agents }: AgentListProps) {
             startAdornment={<Icon icon={Search01Icon} />}
             wrapperClassName="grow basis-48 min-w-0"
           />
-          <SegmentedControl
-            label="Filter by status"
-            value={status}
-            onChange={setStatus}
-            options={[
-              { value: "all", label: "All", count: summary.total },
-              { value: "live", label: "Live", count: summary.live },
-              { value: "attention", label: "Needs attention", count: summary.attention },
-              { value: "draft", label: "Draft", count: summary.draft },
-            ]}
-          />
-          <Select
-            aria-label="Filter by language"
-            value={language}
-            onChange={(event) => setLanguage(event.target.value)}
-            wrapperClassName="w-44"
-          >
-            <option value={ALL_LANGUAGES}>All languages</option>
-            {languages.map((option) => (
-              <option key={option.tag} value={option.tag}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
+          {showsStatus ? (
+            <SegmentedControl
+              label="Filter by status"
+              value={status}
+              onChange={setStatus}
+              options={[
+                { value: "all", label: "All", count: summary.total },
+                { value: "live", label: "Live", count: summary.live },
+                { value: "attention", label: "Needs attention", count: summary.attention },
+                { value: "draft", label: "Draft", count: summary.draft },
+              ]}
+            />
+          ) : null}
+          {showsLanguage ? (
+            <Select
+              aria-label="Filter by language"
+              value={language}
+              onChange={(event) => setLanguage(event.target.value)}
+              wrapperClassName="w-44"
+            >
+              <option value={ALL_LANGUAGES}>All languages</option>
+              {languages.map((option) => (
+                <option key={option.tag} value={option.tag}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          ) : null}
           <Select
             aria-label="Sort agents"
             value={sort}
@@ -126,9 +136,12 @@ export function AgentList({ agents }: AgentListProps) {
         {/*
           Announced politely so a screen reader user typing in the search hears how many
           agents remain, which is the feedback a sighted user gets from the rows moving.
+          Empty until something narrows the list: before that the rows and the status
+          counts already say what the workspace has. The region stays mounted so the first
+          change is announced.
         */}
         <Text size="xs" tone="subtle" role="status" aria-live="polite">
-          {isFiltering ? `${visible.length} of ${summaryLine(summary)}` : summaryLine(summary)}
+          {isFiltering ? `${visible.length} of ${summaryLine(summary)}` : null}
         </Text>
       </Stack>
 

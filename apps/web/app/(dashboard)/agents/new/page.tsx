@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { listCredentials } from "@voxai/db";
-import { ButtonLink, Icon, PageBody, PageHeader } from "@voxai/ui";
+import { PageBody, PageHeader } from "@voxai/ui";
 import { AgentCreate } from "../../../../components/agent-create/AgentCreate";
 import { requireWorkspace } from "../../../../lib/session";
 
@@ -17,17 +15,7 @@ export default async function NewAgentPage() {
     <PageBody>
       <PageHeader
         title="New agent"
-        description="Pick a starting point, check the voice, and create it. Everything here can be changed later."
-        actions={
-          <ButtonLink
-            as={Link}
-            href="/agents"
-            variant="ghost"
-            startIcon={<Icon icon={ArrowLeft01Icon} />}
-          >
-            All agents
-          </ButtonLink>
-        }
+        description="Everything here can be changed later."
       />
       <AgentCreate connectedProviders={credentials.map((credential) => credential.provider)} />
     </PageBody>

@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { startTestCall } from "../../app/(dashboard)/agents/[agentId]/test-call-actions";
+import { announceLiveCallsChanged } from "../../lib/live-call-signal";
 import { initialTestCallState, isActive, reduceTestCall } from "../../lib/test-call/call-state";
 import { silentLevels, TestCallConnection, type CallLevels } from "../../lib/test-call/connection";
 import {
@@ -127,6 +128,16 @@ export function useTestCall({ agentId }: { agentId: string }): TestCallSession {
   );
 
   const isCallActive = isActive(call);
+
+  // The sidebar's live count otherwise learns of this call's start and end on its next
+  // poll, which kept "1 live" up for several seconds after hanging up.
+  const wasCallActive = useRef(isCallActive);
+  useEffect(() => {
+    if (wasCallActive.current === isCallActive) return;
+    wasCallActive.current = isCallActive;
+    announceLiveCallsChanged();
+  }, [isCallActive]);
+
   const turns = useMemo(() => visibleTurns(transcript, isCallActive), [transcript, isCallActive]);
 
   return {

@@ -5,7 +5,7 @@ import { formatCount } from "../lib/format";
 
 /**
  * One-click views of the call log: the questions people open this page to ask,
- * as links, above the full filter bar. Each is a URL, so it can be bookmarked and the
+ * as links, beside the search and the filters panel. Each is a URL, so it can be bookmarked and the
  * browser's back button works, and the one matching the current filters is marked.
  */
 
@@ -52,6 +52,9 @@ export function CallQuickViews({ params, liveCount }: CallQuickViewsProps) {
       {VIEWS.map((view) => {
         const current = isCurrent(view, params);
         const showCount = "showsLiveCount" in view && liveCount > 0;
+        // "Live now" only while something is live, or while it is the view being shown:
+        // a standing link to an empty list is one more thing to read for nothing.
+        if ("showsLiveCount" in view && liveCount === 0 && !current) return null;
         return (
           <ButtonLink
             key={view.label}

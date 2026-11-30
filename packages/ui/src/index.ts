@@ -152,6 +152,7 @@ export { SettingRow, type SettingRowProps } from "./SettingRow";
 export { ReviewRow, type ReviewRowProps } from "./ReviewRow";
 // A row you open rather than toggle: a provider, a step. It never grows in place.
 export { ItemRow, type ItemRowProps } from "./ItemRow";
+export { LinkRow, type LinkRowProps } from "./LinkRow";
 export { StepIndicator, type StepIndicatorProps } from "./StepIndicator";
 // The enclosed, vertical form of `NumberedSteps`, for a narrow panel beside a form,
 // with the reader's current step marked.

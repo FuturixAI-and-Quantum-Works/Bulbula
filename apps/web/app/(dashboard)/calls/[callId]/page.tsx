@@ -11,18 +11,16 @@ import {
 } from "@hugeicons/core-free-icons";
 import {
   Badge,
-  Box,
   ButtonLink,
+  Callout,
   Card,
   CopyField,
   DescriptionList,
-  Divider,
   Heading,
   Icon,
   PageBody,
   Row,
   Stack,
-  StatTile,
   Status,
   Text,
   TextLink,
@@ -33,6 +31,7 @@ import {
 import { findProvider, type CallDirection, type CallUsage, type JsonValue } from "@voxai/core";
 import { z } from "zod";
 import { AutoRefresh } from "../../../../components/AutoRefresh";
+import { CallDetailsSheet } from "../../../../components/CallDetailsSheet";
 import { CallPlaybackProvider } from "../../../../components/CallPlayback";
 import { CallTranscript } from "../../../../components/CallTranscript";
 import { LiveCallView } from "../../../../components/LiveCallView";
@@ -95,14 +94,17 @@ const NO_ADJACENT_CALLS = { newer: null, older: null } as const;
  *
  * ## What this page is for
  *
- * Someone opens it because a call went wrong and they need to know why. So the
- * order answers that: how it ended first, in one card, because it is the summary and
- * is stated once; then the conversation itself, with the recording pinned above it
- * so it stays in reach while the transcript scrolls past; and the mechanical facts in
- * a rail beside it, needed occasionally and scanned rarely.
+ * Someone opens it because a call went wrong and they need to know why, so it reads
+ * top to bottom as one column. The header says who, when, how long and how it ended in
+ * one line. A callout follows only when the ending needs a look; a call that ended
+ * normally gets no box saying so. Then what the call produced (the summary, and the
+ * campaign's answers when there is a campaign), then the conversation itself, with the
+ * recording pinned above it so it stays in reach while the transcript scrolls past.
  *
- * The transcript flows with the page. It used to scroll inside a fixed-height box,
- * which clipped turns mid-line and fought the page's own scrollbar.
+ * The mechanical facts (carrier ids, reply-time figures, variables, usage, the call id)
+ * are behind a Details button in a side panel. They used to be four cards in a rail and
+ * four figure tiles above the fold, which put the facts needed on a support ticket ahead
+ * of the conversation everyone else came for.
  */
 
 /** Per-direction glyph, beside the direction word. */
@@ -298,15 +300,15 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
 
   /**
    * The far end of the call: who was dialled, or who rang in. Our own number is a
-   * fact in the details rail; the person on the other end is the call's identity.
+   * fact in the details panel; the person on the other end is the call's identity.
    */
   const counterparty = call.direction === "inbound" ? call.fromNumber : call.toNumber;
   const ours = call.direction === "inbound" ? call.toNumber : call.fromNumber;
 
   /**
-   * What the recording row of the details says when there is no player to show.
+   * What the details say about the recording when there is no player to show.
    *
-   * Said once, in the rail, rather than as a tall empty card: a call with no
+   * Said once, in the details, rather than as a tall empty card: a call with no
    * recording is common, and a card that exists to say "nothing here" takes the
    * place of the transcript above the fold.
    */
@@ -356,7 +358,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
   /*
     The campaign's fields with this call's answers, in the campaign's order and wording,
     and the outcome it was sorted into: undefined when the campaign defines no outcomes,
-    null when none fitted. Extracted values no field names are listed separately below.
+    null when none fitted. Extracted values no field names are listed separately.
   */
   const brief = call.campaignBrief;
   const collected: DescriptionItem[] = brief.fields.map((field) => {
@@ -383,6 +385,7 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
   const otherExtracted = Object.entries(call.extractedData ?? {}).filter(
     ([key]) => !fieldKeys.has(key),
   );
+  const hasCampaignAnswers = campaignOutcome !== undefined || collected.length > 0;
 
   if (call.batchId !== null) {
     facts.push({
@@ -435,11 +438,55 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
     ),
   });
 
+  if (call.providerHangupCode !== null) {
+    facts.push({ term: "Hangup code", value: call.providerHangupCode });
+  }
+
+  if (call.answeredByVoicemail) {
+    facts.push({ term: "Answered by", value: "An answering machine" });
+  }
+
   if (recordingNote !== null) {
     facts.push({ term: "Recording", value: recordingNote });
   }
 
-  /** The line under the outcome: what happened, in a sentence. */
+  /**
+   * How the conversation went, in figures. In the details rather than as four tiles at
+   * the top: they explain a slow or lopsided call once someone is looking for that, and
+   * the transcript already marks each slow turn where it happened.
+   */
+  const conversation: DescriptionItem[] =
+    call.durationSec === 0
+      ? []
+      : [
+          { term: "Exchanges", value: String(call.turnCount) },
+          ...(call.talkToListenRatio === null
+            ? []
+            : [
+                {
+                  term: "Talk to listen",
+                  value: `The agent talked ${call.talkToListenRatio.toFixed(1)}× as much as it listened`,
+                },
+              ]),
+          ...(call.medianResponseMs === null
+            ? []
+            : [{ term: "Typical reply", value: formatLatency(call.medianResponseMs) }]),
+          ...(call.p95ResponseMs === null
+            ? []
+            : [
+                {
+                  term: "Slowest replies",
+                  value: `${formatLatency(call.p95ResponseMs)}, 1 in 20 took longer`,
+                },
+              ]),
+        ];
+
+  /**
+   * Whether the ending needs a look. A call that ended the ordinary way says so in the
+   * header and gets no callout; an unusual or failed ending, an error, or a call that
+   * never reported its end gets one, because that is why the page was opened.
+   */
+  const endingTone = call.hangupReason === null ? null : hangupTextTone(call.hangupReason);
   const outcomeSentence =
     call.hangupReason !== null
       ? hangupDetail(call.hangupReason)
@@ -448,6 +495,16 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
         : call.status === "completed"
           ? null
           : callStatusExplanation(call.status);
+  const needsCallout =
+    call.errorMessage !== null ||
+    isUnfinished ||
+    endingTone === "danger" ||
+    endingTone === "warning" ||
+    (call.hangupReason === null && outcomeSentence !== null);
+  const calloutTone =
+    call.errorMessage !== null || endingTone === "danger" ? "danger" : "warning";
+  const calloutTitle =
+    call.hangupReason === null ? shownStatus.label : hangupLabel(call.hangupReason);
 
   return (
     <PageBody>
@@ -496,19 +553,116 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
       </Row>
 
       <Stack gap="sm" as="header">
-        {/*
-          The far end of the call is its identity, far more than its uuid is. Set in
-          the same mono formatter the list uses, so a number reads identically on both
-          screens.
-        */}
-        <Heading level={1} size="xl">
-          {call.direction === "web" ? (
-            `Test call with ${call.agentName}`
-          ) : (
-            <PhoneNumber value={counterparty} fallback="Unknown number" size="figure" />
-          )}
-        </Heading>
+        <Row gap="md" align="start" justify="between" wrap={false}>
+          {/*
+            The far end of the call is its identity, far more than its uuid is. Set in
+            the same mono formatter the list uses, so a number reads identically on both
+            screens.
+          */}
+          <Heading level={1} size="xl">
+            {call.direction === "web" ? (
+              `Test call with ${call.agentName}`
+            ) : (
+              <PhoneNumber value={counterparty} fallback="Unknown number" size="figure" />
+            )}
+          </Heading>
+          <CallDetailsSheet>
+            <Stack gap="xl">
+              {conversation.length === 0 ? null : (
+                <Stack gap="sm">
+                  <Heading level={3} size="sm">
+                    Conversation
+                  </Heading>
+                  <DescriptionList layout="rows" items={conversation} />
+                </Stack>
+              )}
 
+              <Stack gap="sm">
+                <Heading level={3} size="sm">
+                  Call
+                </Heading>
+                <DescriptionList layout="rows" items={facts} />
+              </Stack>
+
+              {/* Values the engine extracted that no campaign field names, as they were stored. */}
+              {otherExtracted.length === 0 ? null : (
+                <Stack gap="sm">
+                  <Heading level={3} size="sm">
+                    Extracted data
+                  </Heading>
+                  <DescriptionList
+                    layout="rows"
+                    items={otherExtracted.map(([key, value]) => ({
+                      term: key,
+                      value: (
+                        <Text as="span" size="data" mono>
+                          {extractedValueText(value)}
+                        </Text>
+                      ),
+                    }))}
+                  />
+                </Stack>
+              )}
+
+              {Object.keys(call.variables).length === 0 ? null : (
+                <Stack gap="sm">
+                  <Heading level={3} size="sm">
+                    Prompt variables
+                  </Heading>
+                  <DescriptionList
+                    layout="rows"
+                    items={Object.entries(call.variables).map(([key, value]) => ({
+                      term: key,
+                      value: (
+                        <Text as="span" size="sm" mono>
+                          {value}
+                        </Text>
+                      ),
+                    }))}
+                  />
+                </Stack>
+              )}
+
+              {/*
+                What the call used, by provider, in minutes, tokens and characters. No
+                money: the product does not see what any provider charges this workspace,
+                so a total here would be a guess presented as a bill.
+              */}
+              {usage.length === 0 ? null : (
+                <Stack gap="sm">
+                  <Heading level={3} size="sm">
+                    Providers and usage
+                  </Heading>
+                  <DescriptionList
+                    layout="rows"
+                    items={usage.map((row) => ({
+                      term: row.part,
+                      value: (
+                        <Stack gap="none">
+                          <Text as="span" size="sm">
+                            {row.provider ?? "Not recorded"}
+                          </Text>
+                          <Text as="span" size="data" mono tone="subtle">
+                            {row.quantity}
+                          </Text>
+                        </Stack>
+                      ),
+                    }))}
+                  />
+                </Stack>
+              )}
+
+              {/*
+                The id, with a button to copy it. It is what an API call and a support
+                conversation both need, and a page that keeps it secret makes the user dig
+                it out of the URL bar.
+              */}
+              <CopyField label="Call id" value={call.id} />
+            </Stack>
+          </CallDetailsSheet>
+        </Row>
+
+        {/* Who, when, how long and how it ended, in one line. */}
         <Row gap="md" align="center" wrap>
           <Status tone={shownStatus.tone}>{shownStatus.label}</Status>
           <Row gap="xs" align="center" wrap={false}>
@@ -539,347 +693,161 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[call
               absolute={formatDateTime(call.createdAt, workspace.timezone)}
             />
           </Text>
+          {call.durationSec === 0 ? null : (
+            <Text as="span" size="sm" tone="muted" mono aria-label={spokenDuration(call.durationSec)}>
+              {formatDuration(call.durationSec)}
+            </Text>
+          )}
+          {call.hangupReason === null || needsCallout ? null : (
+            <Text as="span" size="sm" tone="muted">
+              {hangupLabel(call.hangupReason)}
+            </Text>
+          )}
         </Row>
       </Stack>
 
       {/*
-        How it ended, stated once. The status and the hangup reason used to appear in
-        the header and again in a card; the header now carries the status as a
-        label, and this card carries the reason and the numbers. "The agent hung up"
-        and "the caller hung up" are the same duration and opposite problems, so the
-        reason is a sentence and not just an enum name.
+        How it ended, when that needs a look. "The agent hung up" and "the caller hung up"
+        are the same duration and opposite problems, so the reason is a sentence, and on a
+        failed call the error is the answer to why the page was opened.
       */}
-      <Card>
-        <Stack gap="lg">
+      {needsCallout ? (
+        <Callout tone={calloutTone} title={calloutTitle}>
           <Stack gap="xs">
-            <Row gap="sm" align="baseline" wrap>
-              <Heading level={2} size="lg">
-                {call.hangupReason === null ? "Outcome" : hangupLabel(call.hangupReason)}
-              </Heading>
-              {call.hangupReason === null ? null : (
-                <Badge
-                  size="sm"
-                  tone={
-                    hangupTextTone(call.hangupReason) === "danger"
-                      ? "danger"
-                      : hangupTextTone(call.hangupReason) === "warning"
-                        ? "warning"
-                        : "success"
-                  }
-                >
-                  {hangupTextTone(call.hangupReason) === "danger"
-                    ? "Needs a look"
-                    : hangupTextTone(call.hangupReason) === "warning"
-                      ? "Unusual ending"
-                      : "Ended normally"}
-                </Badge>
-              )}
-            </Row>
-
             {outcomeSentence === null ? null : (
-              <Text size="sm" tone="muted" prose>
+              <Text size="sm" prose>
                 {outcomeSentence}
               </Text>
             )}
-
-            {/*
-              The error, in the outcome card and in the danger tone. On a failed call
-              this is the answer to why the user opened the page, so it sits with the
-              reason rather than in a list of facts below the fold.
-            */}
             {call.errorMessage === null ? null : (
-              <Text size="sm" tone="danger" prose>
+              <Text size="sm" prose>
                 {call.errorMessage}
               </Text>
             )}
-            {call.answeredByVoicemail ? (
-              <Text size="sm" tone="muted">
-                An answering machine was detected on this call.
-              </Text>
-            ) : null}
-            {call.providerHangupCode === null ? null : (
-              <Text size="xs" tone="subtle">
-                {`Carrier hangup code ${call.providerHangupCode}`}
-              </Text>
-            )}
           </Stack>
+        </Callout>
+      ) : null}
 
-          <Divider subtle />
-
-          <Box className="grid grid-cols-2 gap-6 lg:grid-cols-4">
-            <StatTile
-              label="Duration"
-              value={call.durationSec === 0 ? "—" : formatDuration(call.durationSec)}
-              detail={call.durationSec === 0 ? "Never connected" : spokenDuration(call.durationSec)}
-            />
-            <StatTile
-              label="Exchanges"
-              value={String(call.turnCount)}
-              detail={
-                call.talkToListenRatio === null
-                  ? "Back-and-forth in the conversation"
-                  : // Above about 3 the agent is lecturing rather than conversing,
-                    // whatever the transcript says.
-                    call.talkToListenRatio > 3
-                    ? `The agent talked ${call.talkToListenRatio.toFixed(1)}× as much as the caller`
-                    : `The agent talked ${call.talkToListenRatio.toFixed(1)}× as much as it listened`
-              }
-            />
-            <StatTile
-              label="Typical reply time"
-              value={call.medianResponseMs === null ? "—" : formatLatency(call.medianResponseMs)}
-              detail="From the caller stopping to the agent speaking"
-            />
-            <StatTile
-              label="Slowest replies"
-              value={call.p95ResponseMs === null ? "—" : formatLatency(call.p95ResponseMs)}
-              detail="Only 1 in 20 replies took longer"
-            />
-          </Box>
+      {/* What the call produced: the summary, then the campaign's answers. */}
+      {call.summary === null ? null : (
+        <Stack as="section" gap="xs" aria-labelledby="summary-heading">
+          <Heading level={2} size="sm" id="summary-heading">
+            Summary
+          </Heading>
+          <Text prose>{call.summary}</Text>
         </Stack>
-      </Card>
+      )}
 
-      <Box className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-        {/*
-          The conversation. When there is a stored recording, the player is pinned to
-          the top of this column and shares a playback store with the transcript, so
-          the turn being heard is marked and any turn can start playback from itself.
-          Without one, the provider is absent and the turns carry no play controls.
-        */}
-        <CallPlaybackProvider enabled={hasPlayableRecording}>
-          <Stack gap="lg" className="lg:col-span-2">
-            {hasPlayableRecording ? (
-              /*
-              Served through our own route rather than the carrier's URL. The
-              provider's link is time-limited and some are signed to expire sooner
-              than their retention window, so linking it directly gives a player that
-              works today and breaks silently next week.
+      {/*
+        What the campaign asked this call to find out, named and formatted as the
+        campaign defined it. A campaign call that has not been read yet says so, since
+        its results arrive a minute or so after it ends.
+      */}
+      {hasCampaignAnswers ? (
+        <Stack as="section" gap="xs" aria-labelledby="answers-heading">
+          <Heading level={2} size="sm" id="answers-heading">
+            {call.campaignName === null ? "Campaign answers" : `Answers for ${call.campaignName}`}
+          </Heading>
+          {!call.isAnalyzed ? (
+            <Text size="sm" tone="muted">
+              {call.endedAt === null
+                ? "The call's answers are read once it ends."
+                : "Reading the call's answers. They usually arrive within a minute."}
+            </Text>
+          ) : (
+            <DescriptionList
+              layout="rows"
+              items={[
+                ...(campaignOutcome === undefined
+                  ? []
+                  : [
+                      {
+                        term: "Outcome",
+                        value:
+                          campaignOutcome === null ? (
+                            <Text as="span" size="sm" tone="muted">
+                              None of the campaign's outcomes fitted
+                            </Text>
+                          ) : (
+                            <Status tone={campaignOutcome.isSuccess ? "success" : "neutral"}>
+                              {campaignOutcome.label}
+                            </Status>
+                          ),
+                      },
+                    ]),
+                ...collected,
+              ]}
+            />
+          )}
+        </Stack>
+      ) : null}
+
+      {/*
+        The conversation. When there is a stored recording, the player is pinned to the
+        top of the column and shares a playback store with the transcript, so the turn
+        being heard is marked and any turn can start playback from itself. Without one,
+        the provider is absent and the turns carry no play controls.
+      */}
+      <CallPlaybackProvider enabled={hasPlayableRecording}>
+        <Stack as="section" gap="md" aria-labelledby="transcript-heading">
+          <Row gap="md" justify="between" align="center" wrap>
+            <Heading level={2} size="sm" id="transcript-heading">
+              Transcript
+            </Heading>
+            {/*
+              Interruption counts and languages beside the heading, because they are a
+              property of the conversation and this is where someone reading it wants
+              them. Only shown when non-zero: a row of zeros is noise.
+            */}
+            <Row gap="sm" align="center" wrap>
+              {call.agentInterruptedUser > 0 && turns.length > 0 ? (
+                <Badge size="sm" tone="warning">
+                  {`Agent cut in ${call.agentInterruptedUser}×`}
+                </Badge>
+              ) : null}
+              {call.userInterruptedAgent > 0 && turns.length > 0 ? (
+                <Badge size="sm" tone="neutral">
+                  {`Caller cut in ${call.userInterruptedAgent}×`}
+                </Badge>
+              ) : null}
+              {languages.map((code) => (
+                <Badge key={code} size="sm" tone="info">
+                  {languageName(code)}
+                </Badge>
+              ))}
+            </Row>
+          </Row>
+
+          {hasPlayableRecording ? (
+            /*
+              Served through our own route rather than the carrier's URL. The provider's
+              link is time-limited and some are signed to expire sooner than their
+              retention window, so linking it directly gives a player that works today
+              and breaks silently next week.
             */
-              <Card padding="sm" className="sticky top-0 z-10">
-                <RecordingPlayer
-                  src={`/api/calls/${call.id}/recording`}
-                  // The turns' own timing when there are turns, else the (empty) stored peaks.
-                  peaks={activity.hasSpeech ? activity.peaks : getRecordingPeaks()}
-                  {...(activity.hasSpeech ? { lanes: activity.lanes } : {})}
-                  durationSec={call.durationSec}
-                />
-              </Card>
-            ) : null}
-
-            <Card>
-              <Stack gap="md">
-                <Row gap="md" justify="between" align="center" wrap>
-                  <Heading level={2} size="lg">
-                    Transcript
-                  </Heading>
-                  {/*
-                  Interruption counts beside the heading rather than buried in the
-                  figures above, because they are a property of the conversation and
-                  this is where someone reading it will want them. Only shown when
-                  non-zero: a row of zeros is noise.
-                */}
-                  <Row gap="sm" align="center" wrap>
-                    {call.agentInterruptedUser > 0 ? (
-                      <Badge size="sm" tone="warning">
-                        {`Agent cut in ${call.agentInterruptedUser}×`}
-                      </Badge>
-                    ) : null}
-                    {call.userInterruptedAgent > 0 ? (
-                      <Badge size="sm" tone="neutral">
-                        {`Caller cut in ${call.userInterruptedAgent}×`}
-                      </Badge>
-                    ) : null}
-                    {languages.map((code) => (
-                      <Badge key={code} size="sm" tone="info">
-                        {languageName(code)}
-                      </Badge>
-                    ))}
-                  </Row>
-                </Row>
-
-                <CallTranscript
-                  turns={turns}
-                  agentName={call.agentName}
-                  isLive={false}
-                  emptyReason={
-                    isUnfinished ? UNFINISHED_CALL_EXPLANATION : emptyTranscriptReason(call.status)
-                  }
-                  connectedNote={connectedNote}
-                  endedNote={endedNote}
-                />
-              </Stack>
+            <Card padding="sm" className="sticky top-0 z-10">
+              <RecordingPlayer
+                src={`/api/calls/${call.id}/recording`}
+                // The turns' own timing when there are turns, else the (empty) stored peaks.
+                peaks={activity.hasSpeech ? activity.peaks : getRecordingPeaks()}
+                {...(activity.hasSpeech ? { lanes: activity.lanes } : {})}
+                durationSec={call.durationSec}
+              />
             </Card>
-          </Stack>
-        </CallPlaybackProvider>
+          ) : null}
 
-        <Stack gap="lg">
-          {/* What the call produced, first: the summary, then what was extracted from it. */}
-          {call.summary === null ? null : (
-            <Card>
-              <Stack gap="md">
-                <Heading level={2} size="lg">
-                  Summary
-                </Heading>
-                <Text size="sm" prose>
-                  {call.summary}
-                </Text>
-                <Text size="xs" tone="subtle">
-                  Generated after the call from the transcript.
-                </Text>
-              </Stack>
-            </Card>
-          )}
-
-          {/*
-            What the campaign asked this call to find out, named and formatted as the
-            campaign defined it, then any extracted value no campaign field names. A
-            campaign call that has not been read yet says so, since its results arrive a
-            minute or so after it ends.
-          */}
-          {campaignOutcome === undefined &&
-          collected.length === 0 &&
-          otherExtracted.length === 0 ? null : (
-            <Card>
-              <Stack gap="md">
-                <Row gap="sm" align="baseline" justify="between" wrap>
-                  <Heading level={2} size="lg">
-                    Extracted data
-                  </Heading>
-                  {call.campaignName === null ? null : (
-                    <Text as="span" size="xs" tone="subtle">
-                      {call.campaignName}
-                    </Text>
-                  )}
-                </Row>
-                {campaignOutcome === undefined &&
-                collected.length === 0 ? null : !call.isAnalyzed ? (
-                  <Text size="sm" tone="muted">
-                    {call.endedAt === null
-                      ? "The call's answers are read once it ends."
-                      : "Reading the call's answers. They usually arrive within a minute."}
-                  </Text>
-                ) : (
-                  <DescriptionList
-                    layout="rows"
-                    items={[
-                      ...(campaignOutcome === undefined
-                        ? []
-                        : [
-                            {
-                              term: "Outcome",
-                              value:
-                                campaignOutcome === null ? (
-                                  <Text as="span" size="sm" tone="muted">
-                                    None of the campaign's outcomes fitted
-                                  </Text>
-                                ) : (
-                                  <Status tone={campaignOutcome.isSuccess ? "success" : "neutral"}>
-                                    {campaignOutcome.label}
-                                  </Status>
-                                ),
-                            },
-                          ]),
-                      ...collected,
-                    ]}
-                  />
-                )}
-
-                {/* Values the engine extracted that no campaign field names, as they were stored. */}
-                {otherExtracted.length === 0 ? null : (
-                  <Stack gap="sm">
-                    {campaignOutcome === undefined && collected.length === 0 ? null : (
-                      <Divider subtle />
-                    )}
-                    <Text eyebrow size="xs" tone="subtle">
-                      Also extracted
-                    </Text>
-                    <DescriptionList
-                      layout="rows"
-                      items={otherExtracted.map(([key, value]) => ({
-                        term: key,
-                        value: (
-                          <Text as="span" size="data" mono>
-                            {extractedValueText(value)}
-                          </Text>
-                        ),
-                      }))}
-                    />
-                  </Stack>
-                )}
-              </Stack>
-            </Card>
-          )}
-
-          {/* The mechanical facts. Needed occasionally, scanned rarely. */}
-          <Card>
-            <Stack gap="md">
-              <Heading level={2} size="lg">
-                Call details
-              </Heading>
-              <DescriptionList layout="rows" items={facts} />
-
-              {Object.keys(call.variables).length === 0 ? null : (
-                <Stack gap="sm">
-                  <Divider subtle />
-                  <Text eyebrow size="xs" tone="subtle">
-                    Prompt variables
-                  </Text>
-                  <DescriptionList
-                    layout="rows"
-                    items={Object.entries(call.variables).map(([key, value]) => ({
-                      term: key,
-                      value: (
-                        <Text as="span" size="sm" mono>
-                          {value}
-                        </Text>
-                      ),
-                    }))}
-                  />
-                </Stack>
-              )}
-
-              <Divider subtle />
-              {/*
-                The id, shown rather than hidden, with a button to copy it. It is what an
-                API call and a support conversation both need, and a page that keeps it
-                secret makes the user dig it out of the URL bar.
-              */}
-              <CopyField label="Call id" value={call.id} />
-            </Stack>
-          </Card>
-
-          {/*
-            What the call used, by provider, in minutes, tokens and characters. No money: the
-            product does not see what any provider charges this workspace, so a total here
-            would be a guess presented as a bill.
-          */}
-          {usage.length === 0 ? null : (
-            <Card>
-              <Stack gap="md">
-                <Heading level={2} size="lg">
-                  Providers and usage
-                </Heading>
-                <DescriptionList
-                  layout="rows"
-                  items={usage.map((row) => ({
-                    term: row.part,
-                    value: (
-                      <Stack gap="none">
-                        <Text as="span" size="sm">
-                          {row.provider ?? "Not recorded"}
-                        </Text>
-                        <Text as="span" size="data" mono tone="subtle">
-                          {row.quantity}
-                        </Text>
-                      </Stack>
-                    ),
-                  }))}
-                />
-              </Stack>
-            </Card>
-          )}
+          <CallTranscript
+            turns={turns}
+            agentName={call.agentName}
+            isLive={false}
+            emptyReason={
+              isUnfinished ? UNFINISHED_CALL_EXPLANATION : emptyTranscriptReason(call.status)
+            }
+            connectedNote={connectedNote}
+            endedNote={endedNote}
+          />
         </Stack>
-      </Box>
+      </CallPlaybackProvider>
     </PageBody>
   );
 }

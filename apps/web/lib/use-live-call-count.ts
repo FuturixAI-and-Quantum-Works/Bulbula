@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { onLiveCallsChanged } from "./live-call-signal";
 import { liveCallsSchema } from "./shell-search-schema";
 
 /**
@@ -19,6 +20,9 @@ import { liveCallsSchema } from "./shell-search-schema";
 
 /** Gap between checks, in milliseconds. Matches the live pages' own refresh. */
 const POLL_INTERVAL_MS = 10_000;
+
+/** The second look after a call in this tab ends, once the engine has recorded the end. */
+const SETTLE_DELAY_MS = 1500;
 
 export function useLiveCallCount(initial: number): number {
   const [count, setCount] = useState(initial);
@@ -58,8 +62,19 @@ export function useLiveCallCount(initial: number): number {
     const handleVisibility = () => void refresh();
     document.addEventListener("visibilitychange", handleVisibility);
 
+    // A call in this tab started or ended: ask now, and once more shortly after, since
+    // the engine writes the call's end a moment after the browser hangs up.
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    const stopListening = onLiveCallsChanged(() => {
+      void refresh();
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => void refresh(), SETTLE_DELAY_MS);
+    });
+
     return () => {
       clearInterval(timer);
+      clearTimeout(settleTimer);
+      stopListening();
       document.removeEventListener("visibilitychange", handleVisibility);
       controller?.abort();
     };

@@ -1,8 +1,8 @@
 "use client";
 
-import { Badge, HelpText, SectionCard, Stack } from "@voxai/ui";
+import { Badge, Divider, HelpText, SectionCard, Stack } from "@voxai/ui";
 import { applyStack, stackOf, type StackSlots } from "../../lib/stack-presets";
-import { StackSection } from "../stack/StackSection";
+import { StackSummary } from "../stack/StackSummary";
 import { VoiceSection } from "../voice-library";
 import { withVoice, withVoiceGender } from "./config-edits";
 import type { AgentDraft } from "./draft";
@@ -12,13 +12,14 @@ import type { ConfigUpdate } from "./use-agent-draft";
 import { VoiceGenderField } from "./VoiceGenderField";
 
 /**
- * Voice and stack: the speech-to-text, model and text-to-speech an agent runs on, and the
+ * Voice and models: the speech-to-text, model and text-to-speech an agent runs on, and the
  * voice it speaks with.
  *
- * The stack comes first because the voice depends on it: a voice belongs to its provider,
- * and changing that provider clears the voice, which is `applyStack`'s job. The gender sits
- * with the voice because it decides the grammar the agent uses about itself in every
- * sentence.
+ * The voice leads, as one row with its play button, because it is what people come back to
+ * change. The models are one summary line under it whose Change button opens the pickers in
+ * a sheet. A voice belongs to its provider, and changing that provider clears the voice,
+ * which is `applyStack`'s job. The gender sits with the voice because it decides the grammar
+ * the agent uses about itself in every sentence.
  */
 
 export type StackCardProps = {
@@ -55,7 +56,6 @@ export function StackCard({
     <SectionCard
       id="voice"
       title={EDITOR_CARD_LABELS.voice}
-      description="What it hears with, thinks with and speaks with."
       aside={
         isEdited ? (
           <Badge size="sm" tone="warning">
@@ -64,21 +64,7 @@ export function StackCard({
         ) : undefined
       }
     >
-      <Stack gap="xl">
-        <StackSection
-          value={stack}
-          onChange={(next: StackSlots) => updateConfig((current) => applyStack(current, next))}
-          connectedProviders={connectedProviders}
-          language={config.primaryLanguage}
-          actions={connect}
-        />
-        {STACK_PATHS.map((path) =>
-          errorFor(path) === undefined ? null : (
-            <HelpText key={path} tone="error" role="alert">
-              {errorFor(path)}
-            </HelpText>
-          ),
-        )}
+      <Stack gap="lg">
         <Stack gap="md">
           <VoiceSection
             tts={stack.tts}
@@ -98,6 +84,23 @@ export function StackCard({
             onChange={(gender) => updateConfig((current) => withVoiceGender(current, gender))}
             error={errorFor("config.synthesizer.voiceGender")}
           />
+        </Stack>
+        <Divider />
+        <Stack gap="sm">
+          <StackSummary
+            value={stack}
+            onChange={(next: StackSlots) => updateConfig((current) => applyStack(current, next))}
+            connectedProviders={connectedProviders}
+            language={config.primaryLanguage}
+            actions={connect}
+          />
+          {STACK_PATHS.map((path) =>
+            errorFor(path) === undefined ? null : (
+              <HelpText key={path} tone="error" role="alert">
+                {errorFor(path)}
+              </HelpText>
+            ),
+          )}
         </Stack>
       </Stack>
     </SectionCard>

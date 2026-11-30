@@ -4,6 +4,7 @@ import Link from "next/link";
 import { audioProfileFor, findProvider, telephonyProviders } from "@voxai/core";
 import {
   Badge,
+  Disclosure,
   Field,
   HelpText,
   Row,
@@ -11,7 +12,6 @@ import {
   Select,
   Stack,
   Status,
-  Text,
   TextLink,
 } from "@voxai/ui";
 import { guided, TELEPHONY_GUIDANCE } from "../../lib/agent-guidance";
@@ -68,7 +68,6 @@ export function PhoneCard({
     <SectionCard
       id="phone"
       title={EDITOR_CARD_LABELS.phone}
-      description="Which carrier places and answers calls, and which number rings this agent."
       aside={
         isEdited ? (
           <Badge size="sm" tone="warning">
@@ -150,38 +149,39 @@ export function PhoneCard({
           </Row>
         )}
 
-        {/*
-          Derived, not chosen. Shown because the engine branches on these values rather than
-          on the provider's name, so an encoding surprise here is the first thing to check
-          when a call connects and the transcript is nonsense.
-        */}
-        <Row gap="sm" align="center" wrap>
-          <Text as="span" size="xs" tone="muted">
-            This carrier fixes
-          </Text>
-          <Badge tone="neutral">{audio.encoding}</Badge>
-          <Badge tone="neutral">{audio.sampleRate / 1000} kHz</Badge>
-          {supportsDtmf ? (
-            <Badge tone="success">Keypad input</Badge>
-          ) : (
-            <Badge tone="neutral">No keypad</Badge>
-          )}
-          {supportsTransfer ? (
-            <Badge tone="success">Call transfer</Badge>
-          ) : (
-            <Badge tone="neutral">No transfer</Badge>
-          )}
-        </Row>
         {telephonyProvider === "web" ? (
           <HelpText>
             A browser call has no phone leg, so nobody can reach it by dialling a number.
           </HelpText>
-        ) : null}
+        ) : (
+          <HelpText>Choosing a number links it at once and takes it from any other agent.</HelpText>
+        )}
 
-        <HelpText>
-          The number is linked as soon as you choose it, without Save changes. One number rings one
-          agent, so choosing it here takes it from any agent that had it.
-        </HelpText>
+        {/*
+          Derived, not chosen, so folded: nobody decides anything here. Kept one click away
+          because the engine branches on these values rather than on the provider's name, so
+          an encoding surprise is the first thing to check when a call connects and the
+          transcript is nonsense.
+        */}
+        <Disclosure
+          label="Carrier details"
+          meta={`${audio.encoding}, ${audio.sampleRate / 1000} kHz`}
+        >
+          <Row gap="sm" align="center" wrap className="pt-2">
+            <Badge tone="neutral">{audio.encoding}</Badge>
+            <Badge tone="neutral">{audio.sampleRate / 1000} kHz</Badge>
+            {supportsDtmf ? (
+              <Badge tone="success">Keypad input</Badge>
+            ) : (
+              <Badge tone="neutral">No keypad</Badge>
+            )}
+            {supportsTransfer ? (
+              <Badge tone="success">Call transfer</Badge>
+            ) : (
+              <Badge tone="neutral">No transfer</Badge>
+            )}
+          </Row>
+        </Disclosure>
       </Stack>
     </SectionCard>
   );

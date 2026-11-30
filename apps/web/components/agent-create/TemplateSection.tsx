@@ -1,23 +1,6 @@
 "use client";
 
-import {
-  Calendar03Icon,
-  CustomerService01Icon,
-  File01Icon,
-  Notification03Icon,
-  Target02Icon,
-} from "@hugeicons/core-free-icons";
-import {
-  ChoiceTiles,
-  Field,
-  Grid,
-  Icon,
-  Input,
-  SectionCard,
-  Select,
-  Stack,
-  type IconSvgElement,
-} from "@voxai/ui";
+import { ChoiceChips, Field, Grid, Input, SectionCard, Select, Stack } from "@voxai/ui";
 import { AGENT_LANGUAGES } from "../../lib/agent-languages";
 import { AGENT_TEMPLATES, type AgentTemplateId } from "../../lib/agent-templates";
 
@@ -25,15 +8,10 @@ import { AGENT_TEMPLATES, type AgentTemplateId } from "../../lib/agent-templates
  * The first card of the create page: what the agent is for, what it is called, and the
  * language it speaks. The template writes the name, the first line and the instructions
  * further down until the person edits them.
+ *
+ * The templates are a row of pills rather than a grid of tiles: five short words are the
+ * whole choice, and the instructions they fill in further down show what each one means.
  */
-
-const TEMPLATE_ICONS = {
-  support: CustomerService01Icon,
-  sales: Target02Icon,
-  appointments: Calendar03Icon,
-  reminders: Notification03Icon,
-  blank: File01Icon,
-} satisfies Record<AgentTemplateId, IconSvgElement>;
 
 export type TemplateSectionProps = {
   templateId: AgentTemplateId;
@@ -57,11 +35,10 @@ export function TemplateSection({
   onLanguage,
 }: TemplateSectionProps) {
   return (
-    <SectionCard id="start" title="Start from">
+    <SectionCard id="start" title="Agent">
       <Stack gap="lg">
-        <ChoiceTiles
-          label="Template"
-          labelHidden
+        <ChoiceChips
+          label="Start from"
           value={templateId}
           onChange={(value) => {
             const template = AGENT_TEMPLATES.find((candidate) => candidate.id === value);
@@ -70,7 +47,6 @@ export function TemplateSection({
           options={AGENT_TEMPLATES.map((template) => ({
             value: template.id,
             label: template.title,
-            icon: <Icon icon={TEMPLATE_ICONS[template.id]} />,
           }))}
         />
 
@@ -86,12 +62,7 @@ export function TemplateSection({
               />
             )}
           </Field>
-          <Field
-            label="Language"
-            hint="What it speaks and listens for first."
-            required
-            error={languageError}
-          >
+          <Field label="Language" required error={languageError}>
             {(control) => (
               <Select
                 {...control}

@@ -462,6 +462,113 @@ export function matchesQuery(
 }
 
 /**
+ * One provider as the Connections list shows it: one row however many jobs its key does.
+ *
+ * Credentials are stored one row per provider id, so connecting OpenAI connects it for the
+ * model, listening and voice at once. The page used to show it once per job, three times
+ * over; an entry is that one connection, with the jobs it does listed on it.
+ */
+export type ProviderEntry = {
+  readonly id: string;
+  /** The provider's name. Where its jobs carry product names, the words they share. */
+  readonly name: string;
+  /** The jobs this provider does, in layer order. */
+  readonly kinds: readonly ProviderKind[];
+  /** The item its drawer saves, tests and removes through: the first job it does. */
+  readonly primary: ConnectionItem;
+  readonly items: readonly ConnectionItem[];
+  readonly isConnected: boolean;
+  /** Agents using it for any job, each named once. */
+  readonly agentNames: readonly string[];
+};
+
+/** "Google" from "Google Gemini" and "Google Speech-to-Text"; the one name when they agree. */
+function sharedName(names: readonly string[]): string {
+  const [first, ...rest] = names;
+  if (first === undefined) return "";
+  if (rest.every((name) => name === first)) return first;
+  const words = first.split(" ");
+  let count = words.length;
+  for (const name of rest) {
+    const other = name.split(" ");
+    let same = 0;
+    while (same < count && words[same] === other[same]) same += 1;
+    count = same;
+  }
+  return count === 0 ? first : words.slice(0, count).join(" ");
+}
+
+/** Every provider once, with the jobs it does, in the order its first job's layer comes. */
+export function providerEntries(items: readonly ConnectionItem[]): readonly ProviderEntry[] {
+  const byId = new Map<string, ConnectionItem[]>();
+  for (const layer of LAYERS) {
+    for (const item of items.filter((candidate) => candidate.kind === layer.kind)) {
+      const group = byId.get(item.id);
+      if (group === undefined) byId.set(item.id, [item]);
+      else group.push(item);
+    }
+  }
+  return [...byId.values()].flatMap((group): ProviderEntry[] => {
+    const [primary] = group;
+    if (primary === undefined) return [];
+    return [
+      {
+        id: primary.id,
+        name: sharedName(group.map((item) => item.name)),
+        kinds: group.map((item) => item.kind),
+        primary,
+        items: group,
+        isConnected: group.some((item) => item.isConnected),
+        agentNames: [...new Set(group.flatMap((item) => item.agentNames))],
+      },
+    ];
+  });
+}
+
+/** Which providers the list shows: all of them, one job's, or the optional jobs'. */
+export type ConnectionFilter = "all" | "llm" | "stt" | "tts" | "telephony" | "optional";
+
+export function entryMatchesFilter(entry: ProviderEntry, filter: ConnectionFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "optional") return entry.kinds.some((kind) => !layerFor(kind).isRequired);
+  return entry.kinds.includes(filter);
+}
+
+/** A search matches an entry when it matches any of the jobs the entry does. */
+export function entryMatchesQuery(entry: ProviderEntry, query: string): boolean {
+  return entry.items.some((item) => matchesQuery(item, query));
+}
+
+/**
+ * Connected first, then the starter set and the OpenAI-compatible endpoint, then providers
+ * for the jobs a call needs, then the optional ones. Inside each group the registry's order is kept, because it already
+ * puts the most common choice first.
+ */
+export function orderEntries(entries: readonly ProviderEntry[]): ProviderEntry[] {
+  const rank = (entry: ProviderEntry): number => {
+    if (entry.isConnected) return 0;
+    // The OpenAI-compatible endpoint is how Ollama, vLLM and any proxy connect, so it
+    // never sits behind "Show all".
+    if (entry.items.some(isStarter) || entry.id === "custom") return 1;
+    if (entry.kinds.some((kind) => layerFor(kind).isRequired)) return 2;
+    return 3;
+  };
+  return entries
+    .map((entry, index) => ({ entry, index, rank: rank(entry) }))
+    .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ entry }) => entry);
+}
+
+/** "Model, listening and voice": the jobs one key covers, as a phrase. */
+export function jobsPhrase(kinds: readonly ProviderKind[]): string {
+  const phrase = joinNames(
+    kinds.map((kind) => layerFor(kind).short.toLowerCase()),
+    kinds.length,
+  );
+  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
+}
+
+/**
  * What disconnecting breaks, as a clause to follow "Disconnecting deletes the stored
  * key". Null when nothing depends on the provider. A knowledge store's dependants are
  * the bases kept in it, not agents.

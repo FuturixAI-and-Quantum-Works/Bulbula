@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Voice } from "@voxai/providers";
-import { Stack, TabPanel, Tabs, Text, TextLink } from "@voxai/ui";
+import { Disclosure, Stack, TabPanel, Tabs, Text, TextLink } from "@voxai/ui";
 import Link from "next/link";
 import { HearThemSay } from "./HearThemSay";
 import type { VoiceLists } from "./use-voice-lists";
@@ -22,12 +22,12 @@ import {
 } from "./voice-text";
 
 /**
- * Everything inside the library dialog: the line to hear, the filters, the providers'
+ * Everything inside the library sheet: the line to hear, the filters, the providers'
  * voices and the box for an id typed by hand.
  *
- * Mounted only while the dialog is open, so each opening starts clean: the search is empty,
+ * Mounted only while the sheet is open, so each opening starts clean: the search is empty,
  * the first tab is showing and the text is the agent's greeting again. The choice itself
- * lives in the dialog, whose footer has to act on it.
+ * lives in the sheet, whose footer has to act on it.
  */
 
 export type VoiceDraft = VoiceChoice & { readonly provider: string };
@@ -125,13 +125,22 @@ export function VoiceLibraryContent({
 
   return (
     <Stack gap="lg">
-      <HearThemSay
-        mode={mode}
-        onModeChange={setMode}
-        text={text}
-        onTextChange={setText}
-        language={language}
-      />
+      {/*
+        Folded: the voices already say the agent's first line, which is what most people want
+        to judge them on. Changing the words or hearing the providers' own clips is a detour.
+      */}
+      <Disclosure
+        label="What the voices say"
+        meta={mode === "greeting" ? "Your first line" : "Provider samples"}
+      >
+        <HearThemSay
+          mode={mode}
+          onModeChange={setMode}
+          text={text}
+          onTextChange={setText}
+          language={language}
+        />
+      </Disclosure>
       <VoiceFilters filter={effectiveFilter} onChange={setFilter} languages={languages} />
       {choices.length > 1 ? (
         <Tabs

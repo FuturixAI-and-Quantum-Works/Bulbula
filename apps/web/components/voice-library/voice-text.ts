@@ -11,11 +11,9 @@ import type { VoiceGender } from "./voice-selection";
 /**
  * What the voice library says about voices, and how it orders and narrows them.
  *
- * Pure, so the choices (which four voices to suggest, which voices a filter keeps, what a
- * failed sample tells the person) are checkable without a browser.
+ * Pure, so the choices (which voices come first, which voices a filter keeps, what a failed
+ * sample tells the person) are checkable without a browser.
  */
-
-export const SUGGESTION_COUNT = 4;
 
 const GENDER_LABEL = {
   female: "Female",
@@ -80,23 +78,6 @@ export function orderForLanguage(voices: readonly Voice[], language: string): re
     ...voices.filter((voice) => speaksLanguage(voice, language)),
     ...voices.filter((voice) => !speaksLanguage(voice, language)),
   ];
-}
-
-/**
- * The few voices to put in front of someone choosing: the one already chosen, then those
- * that speak the agent's language, then whatever else the provider offers.
- */
-export function suggestVoices(
-  voices: readonly Voice[],
-  language: string,
-  chosenId: string,
-): readonly Voice[] {
-  const chosen = voices.filter((voice) => voice.id === chosenId);
-  const others = orderForLanguage(
-    voices.filter((voice) => voice.id !== chosenId),
-    language,
-  );
-  return [...chosen, ...others].slice(0, SUGGESTION_COUNT);
 }
 
 /** Neutral voices show under `any`: the filter offers the two a caller can name. */

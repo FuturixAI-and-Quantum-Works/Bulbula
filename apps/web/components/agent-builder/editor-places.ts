@@ -19,7 +19,7 @@ export type EditorCardId = (typeof EDITOR_CARD_IDS)[number];
 /** The cards' names, as the page titles them and the unsaved bar lists them. */
 export const EDITOR_CARD_LABELS = {
   says: "What it says",
-  voice: "Voice and stack",
+  voice: "Voice and models",
   abilities: "Abilities",
   phone: "Phone",
 } as const satisfies Record<EditorCardId, string>;

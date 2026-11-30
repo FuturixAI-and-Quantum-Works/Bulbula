@@ -1,20 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Voice } from "@voxai/providers";
 import { HelpText, Stack } from "@voxai/ui";
-import { ChooseVoicePrompt } from "./ChooseVoicePrompt";
 import { CurrentVoice } from "./CurrentVoice";
-import { SuggestedVoices } from "./SuggestedVoices";
 import { useVoiceLists } from "./use-voice-lists";
 import { useVoicePlayback } from "./use-voice-playback";
-import { VoiceLibraryDialog } from "./VoiceLibraryDialog";
-import {
-  selectionFor,
-  type VoiceChoice,
-  type VoiceGender,
-  type VoiceSelection,
-} from "./voice-selection";
+import { VoiceLibrarySheet } from "./VoiceLibrarySheet";
+import { type VoiceGender, type VoiceSelection } from "./voice-selection";
 import {
   defaultSampleLine,
   providerName,
@@ -28,16 +20,16 @@ import {
 export type { VoiceSelection } from "./voice-selection";
 
 /**
- * The body of the voice card, shared by the create page and the editor: the voice the agent
- * has, four to try, and the library behind a button.
+ * The voice, shared by the create page and the editor: one row for the voice the agent has,
+ * and the library in a sheet behind its button.
  *
- * The parent supplies the card's frame and title. This owns the audio and the voice lists
- * for the card and for the library it opens, so only one sample plays at a time across
- * both, and the list that fills the four suggestions is the one the library shows first.
+ * The parent supplies the card's frame. This owns the audio and the voice lists for the row
+ * and for the library it opens, so only one sample plays at a time across both, and a list
+ * fetched for the row is not fetched again when the sheet opens.
  *
- * Pressing a suggestion chooses it. Choosing from another provider's tab in the library
- * moves the voice to that provider, so `onChange` carries the provider and model with the
- * voice and the parent merges all of it into its stack.
+ * Choosing from another provider's tab in the library moves the voice to that provider, so
+ * `onChange` carries the provider and model with the voice and the parent merges all of it
+ * into its stack.
  */
 
 export type VoiceSectionProps = {
@@ -81,7 +73,6 @@ export function VoiceSection({
     text: hasGreeting ? greeting : defaultSampleLine(language),
   };
 
-  const hasVoice = value.voiceId !== "";
   const catalogued =
     list.status === "ok" ? list.voices.find((voice) => voice.id === value.voiceId) : undefined;
   const name = value.voiceName ?? catalogued?.name ?? value.voiceId;
@@ -97,31 +88,16 @@ export function VoiceSection({
     hasGreeting ? "greeting" : "clip",
   );
 
-  const choose = (voice: Voice) => {
-    const choice: VoiceChoice = {
-      voiceId: voice.id,
-      voiceName: voice.name,
-      voiceGender: voice.gender,
-    };
-    onChange(selectionFor(tts, tts.provider, choice));
-  };
-
   return (
-    <Stack gap="xl">
-      {hasVoice ? (
-        <CurrentVoice
-          voiceId={value.voiceId}
-          name={name}
-          detail={detail}
-          playback={playback.stateOf(featuredId)}
-          peaks={playback.peaksFor(featuredId)}
-          onToggle={() => playback.toggle(featuredId, featuredSample)}
-          onSeek={playback.seek}
-          onBrowse={() => setIsLibraryOpen(true)}
-        />
-      ) : (
-        <ChooseVoicePrompt onBrowse={() => setIsLibraryOpen(true)} />
-      )}
+    <Stack gap="sm">
+      <CurrentVoice
+        voiceId={value.voiceId}
+        name={name}
+        detail={detail}
+        playback={playback.stateOf(featuredId)}
+        onToggle={() => playback.toggle(featuredId, featuredSample)}
+        onBrowse={() => setIsLibraryOpen(true)}
+      />
 
       {playback.failure?.id === featuredId ? (
         <HelpText tone="error" role="alert">
@@ -129,23 +105,13 @@ export function VoiceSection({
         </HelpText>
       ) : null}
 
-      <SuggestedVoices
-        list={list}
-        provider={tts.provider}
-        context={context}
-        chosenId={value.voiceId}
-        playback={playback}
-        onChoose={choose}
-        onRetry={() => lists.retry(tts.provider)}
-      />
-
       {error === undefined ? null : (
         <HelpText tone="error" role="alert">
           {error}
         </HelpText>
       )}
 
-      <VoiceLibraryDialog
+      <VoiceLibrarySheet
         open={isLibraryOpen}
         onOpenChange={setIsLibraryOpen}
         tts={tts}

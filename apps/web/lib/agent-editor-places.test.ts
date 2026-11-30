@@ -51,7 +51,7 @@ describe("placeForPath", () => {
     }
   });
 
-  it("puts each service's provider and model, and the voice, on Voice and stack", () => {
+  it("puts each service's provider and model, and the voice, on Voice and models", () => {
     for (const path of [
       "config.transcriber.provider",
       "config.llm.model",

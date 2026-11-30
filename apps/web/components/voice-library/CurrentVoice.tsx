@@ -1,41 +1,28 @@
 "use client";
 
-import { useMemo } from "react";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import {
-  Button,
-  Card,
-  Icon,
-  PlayButton,
-  Row,
-  ShimmeringText,
-  Stack,
-  Text,
-  VoiceAvatar,
-  WaveformScrubber,
-} from "@voxai/ui";
-import { placeholderPeaks } from "./decode-peaks";
+import { Button, PlayButton, Row, ShimmeringText, Stack, Text, VoiceAvatar } from "@voxai/ui";
 import type { PlaybackOf } from "./use-voice-playback";
-import { clock } from "./voice-text";
 
 /**
- * The voice the agent has now: its name, who provides it, and a player that says the first
- * line in it.
+ * The voice the agent has now, as one row: its face, its name, who provides it, a play
+ * control that says the first line in it, and the button that opens the library.
  *
- * The waveform is the real sample once it has played, and a stand-in drawn from the voice's
- * id until then, so the player has a shape before it has any sound. It is the same strip
- * the call recordings use, so it scrubs by pointer and by keyboard.
+ * Hearing the voice is the one preview that helps a decision, so it stays on the row. The
+ * waveform, the four suggestions and the invitation card that used to sit around it all
+ * said the same thing in more space; the library sheet holds the other voices now.
+ *
+ * With no voice chosen the row says so and its button becomes the primary action, since an
+ * agent without a voice cannot be created.
  */
 
 export type CurrentVoiceProps = {
+  /** Empty while no voice is chosen. */
   voiceId: string;
   name: string;
   /** Language, gender and provider on one line. */
   detail: string;
   playback: PlaybackOf;
-  peaks: readonly number[] | null;
   onToggle: () => void;
-  onSeek: (seconds: number) => void;
   onBrowse: () => void;
 };
 
@@ -44,60 +31,33 @@ export function CurrentVoice({
   name,
   detail,
   playback,
-  peaks,
   onToggle,
-  onSeek,
   onBrowse,
 }: CurrentVoiceProps) {
-  const stand = useMemo(() => placeholderPeaks(voiceId), [voiceId]);
-  const isHeard = playback.status === "playing" || playback.status === "paused";
+  const hasVoice = voiceId !== "";
 
   return (
-    <Stack gap="lg">
-      <Row gap="lg">
-        <VoiceAvatar seed={voiceId} size="lg" />
-        <Stack gap="none" grow className="basis-40">
-          <Text size="lg" weight="medium" truncate>
-            {name}
-          </Text>
-          <Text size="sm" tone="muted" truncate>
-            {detail}
-          </Text>
-        </Stack>
-        <Button
-          variant="secondary"
-          size="sm"
-          endIcon={<Icon icon={ArrowRight01Icon} />}
-          onClick={onBrowse}
-        >
-          Browse voices
-        </Button>
-      </Row>
-      <Card variant="sunken" padding="sm">
-        <Row gap="md">
-          <PlayButton size="lg" state={playback.status} subject={name} onPress={onToggle} />
-          <WaveformScrubber
-            peaks={peaks ?? stand}
-            duration={playback.duration}
-            currentTime={playback.currentTime}
-            onSeek={onSeek}
-            playing={playback.status === "playing"}
-            label={`Playback position of ${name}`}
-            stepSeconds={1}
-            hideTimes
-            className="min-w-0 flex-1 basis-40"
-          />
-          <Text as="span" size="data" mono tone="muted" className="w-24 shrink-0 text-end">
-            {playback.status === "loading" ? (
-              <ShimmeringText>Generating…</ShimmeringText>
-            ) : isHeard ? (
-              `${clock(playback.currentTime)} / ${clock(playback.duration)}`
-            ) : (
-              "Press play"
-            )}
-          </Text>
-        </Row>
-      </Card>
-    </Stack>
+    <Row gap="md" align="center" wrap={false}>
+      <VoiceAvatar seed={hasVoice ? voiceId : "choose a voice"} size="md" />
+      <Stack gap="none" grow className="min-w-0">
+        <Text size="sm" weight="medium" truncate>
+          {hasVoice ? name : "No voice yet"}
+        </Text>
+        {/* Wraps rather than cuts off: on a phone the hint is the whole point of the row. */}
+        <Text size="sm" tone="subtle">
+          {!hasVoice ? (
+            "Pick one to hear it say your first line."
+          ) : playback.status === "loading" ? (
+            <ShimmeringText>Generating the first line…</ShimmeringText>
+          ) : (
+            detail
+          )}
+        </Text>
+      </Stack>
+      {hasVoice ? <PlayButton state={playback.status} subject={name} onPress={onToggle} /> : null}
+      <Button variant={hasVoice ? "secondary" : "primary"} size="sm" onClick={onBrowse}>
+        {hasVoice ? "Change voice" : "Choose a voice"}
+      </Button>
+    </Row>
   );
 }

@@ -1,4 +1,4 @@
-import { Card, DeltaChip, Row, StatTile } from "@voxai/ui";
+import { DeltaChip, StatStrip, StatTile } from "@voxai/ui";
 import { formatCount, formatDuration, splitLatency } from "../lib/format";
 import {
   computeDelta,
@@ -8,7 +8,8 @@ import {
 } from "../lib/overview-metrics";
 
 /**
- * The four headline figures for the last 24 hours.
+ * The four headline figures for the last 24 hours, as one strip rather than four cards,
+ * so they read as one reading of the day and leave the page's weight to the calls.
  *
  * Each says what it measures in its own caption, because a bare "62%" invites the
  * question of 62% of what. None of them is money: this product has no billing.
@@ -105,28 +106,27 @@ function hasTrend(metric: StatMetric): boolean {
 
 export function OverviewStats({ stats }: OverviewStatsProps) {
   return (
-    <Row gap="md" align="stretch" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+    <StatStrip label="The last 24 hours">
       {TILES.map((tile) => {
         const metric = stats[tile.key];
         const chip = deltaChip(tile.kind, metric);
         const figure = metric.value === null ? null : tile.format(metric.value);
         const isShare = "isShare" in tile;
         return (
-          <Card key={tile.key} padding="md" className="min-w-0">
-            <StatTile
-              label={tile.label}
-              value={figure === null ? "—" : figure.value}
-              detail={figure === null ? tile.emptyDetail : tile.detail(stats)}
-              {...(figure?.unit === undefined ? {} : { unit: figure.unit })}
-              {...(chip === undefined ? {} : { delta: chip })}
-              {...(isShare && metric.value !== null
-                ? { meter: { fraction: metric.value, label: tile.label } }
-                : {})}
-              {...(!isShare && hasTrend(metric) ? { trend: metric.series } : {})}
-            />
-          </Card>
+          <StatTile
+            key={tile.key}
+            label={tile.label}
+            value={figure === null ? "—" : figure.value}
+            detail={figure === null ? tile.emptyDetail : tile.detail(stats)}
+            {...(figure?.unit === undefined ? {} : { unit: figure.unit })}
+            {...(chip === undefined ? {} : { delta: chip })}
+            {...(isShare && metric.value !== null
+              ? { meter: { fraction: metric.value, label: tile.label } }
+              : {})}
+            {...(!isShare && hasTrend(metric) ? { trend: metric.series } : {})}
+          />
         );
       })}
-    </Row>
+    </StatStrip>
   );
 }

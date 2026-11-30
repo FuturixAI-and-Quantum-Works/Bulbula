@@ -32,14 +32,15 @@ export const metadata: Metadata = { title: "Home" };
  *
  * Someone who opens this every morning wants two answers before they read anything:
  * is something happening on the phones right now, and did anything break. The greeting
- * answers both in one sentence; then live calls, the 24-hour figures, the newest calls
+ * answers both in one sentence; then live calls while there are any (an empty panel
+ * repeated what the greeting had just said), the 24-hour figures, the newest calls
  * beside the agents that took them, and what needs fixing, each item ending in a link to
  * where the fix is made. A row of starting points closes the page.
  *
  * A workspace with no agent and no call sees the first-run hero and the setup path in
  * place of all that: a page of empty figures would say "broken" where it should say
- * "not started". A workspace part-way through setup keeps the full page with the path on
- * top, and the path disappears once every step is real. Nothing here is a placeholder: a
+ * "not started". A workspace part-way through setup keeps the full page with the path as
+ * one line on top, and the path disappears once every step is real. Nothing here is a placeholder: a
  * figure with no data behind it says so, because a fake "142 calls today" cannot be told
  * from a real one at a glance and someone will screenshot it.
  *
@@ -175,9 +176,12 @@ export default async function OverviewPage() {
         }
       />
 
-      {isSetupComplete(setup) ? null : <SetupChecklist steps={setup} />}
+      {isSetupComplete(setup) ? null : <SetupChecklist steps={setup} isCompact />}
 
-      <LiveCallsPanel live={live} asOf={now.toISOString()} timeZone={workspace.timezone} />
+      {/* Only while a call is live. Otherwise the headline already says none is. */}
+      {live.total === 0 ? null : (
+        <LiveCallsPanel live={live} asOf={now.toISOString()} timeZone={workspace.timezone} />
+      )}
 
       <OverviewStats stats={stats} />
 

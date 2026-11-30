@@ -7,13 +7,18 @@ import {
   connectedFirst,
   connectionState,
   disconnectConsequence,
+  entryMatchesFilter,
+  jobsPhrase,
   joinNames,
   matchesQuery,
   missingLayerNotice,
+  orderEntries,
   orderLayer,
   otherKindsServedBy,
+  providerEntries,
   providerNote,
   usageSummary,
+  type ConnectionItem,
 } from "./connections";
 
 describe("connectionState", () => {
@@ -290,5 +295,93 @@ describe("catalogue helpers", () => {
     const ids = new Set(comingSoonItems().map((item) => item.id));
     assert.ok(ids.has("polly"));
     assert.ok(!ids.has("groq"));
+  });
+});
+
+function listItem(
+  kind: ProviderKind,
+  id: string,
+  name: string,
+  isConnected = false,
+): ConnectionItem {
+  return {
+    kind,
+    id,
+    name,
+    fields: [],
+    docsUrl: null,
+    isConnected,
+    displayHint: null,
+    verifiedAt: null,
+    lastErrorMessage: null,
+    isTestable: true,
+    untestableReason: null,
+    agentCount: 0,
+    agentNames: [],
+    note: null,
+    knowledgeBaseCount: 0,
+    alsoCovers: [],
+    signIn: null,
+  };
+}
+
+describe("providerEntries", () => {
+  it("shows a provider once with every job its key does", () => {
+    const entries = providerEntries([
+      listItem("tts", "openai", "OpenAI"),
+      listItem("llm", "openai", "OpenAI"),
+      listItem("stt", "deepgram", "Deepgram"),
+      listItem("stt", "openai", "OpenAI"),
+    ]);
+    assert.deepEqual(
+      entries.map((entry) => [entry.id, entry.kinds]),
+      [
+        ["openai", ["llm", "stt", "tts"]],
+        ["deepgram", ["stt"]],
+      ],
+    );
+    assert.equal(entries[0]?.primary.kind, "llm");
+  });
+
+  it("names a provider by the words its product names share", () => {
+    const [google] = providerEntries([
+      listItem("llm", "google", "Google Gemini"),
+      listItem("stt", "google", "Google Speech-to-Text"),
+    ]);
+    assert.equal(google?.name, "Google");
+  });
+
+  it("orders connected, then the starter set, then the rest, then optional jobs", () => {
+    const ordered = orderEntries(
+      providerEntries([
+        listItem("calendar", "cal-com", "Cal.com"),
+        listItem("llm", "anthropic", "Anthropic"),
+        listItem("telephony", "twilio", "Twilio"),
+        listItem("stt", "deepgram", "Deepgram", true),
+      ]),
+    );
+    assert.deepEqual(
+      ordered.map((entry) => entry.id),
+      ["deepgram", "twilio", "anthropic", "cal-com"],
+    );
+  });
+
+  it("filters to a job, or to the optional jobs", () => {
+    const [openai, calendar] = providerEntries([
+      listItem("llm", "openai", "OpenAI"),
+      listItem("tts", "openai", "OpenAI"),
+      listItem("calendar", "cal-com", "Cal.com"),
+    ]);
+    assert.ok(openai !== undefined && calendar !== undefined);
+    assert.ok(entryMatchesFilter(openai, "tts"));
+    assert.ok(!entryMatchesFilter(openai, "telephony"));
+    assert.ok(entryMatchesFilter(calendar, "optional"));
+    assert.ok(!entryMatchesFilter(openai, "optional"));
+  });
+});
+
+describe("jobsPhrase", () => {
+  it("says what one key covers", () => {
+    assert.equal(jobsPhrase(["llm", "stt", "tts"]), "Model, listening and voice");
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { Card, HelpText, Label, Row, SegmentedControl, Stack, Textarea } from "@voxai/ui";
+import { HelpText, Label, Row, SegmentedControl, Stack, Textarea } from "@voxai/ui";
 import { VOICE_SAMPLE_MAX_CHARACTERS } from "../../lib/voice-sample";
 import type { SampleMode } from "./voice-text";
 
@@ -42,27 +42,25 @@ export function HearThemSay({
 }: HearThemSayProps) {
   const textId = useId();
   return (
-    <Card variant="sunken" padding="md">
-      <Stack gap="sm">
-        <Row gap="md" justify="between">
-          <Label htmlFor={textId}>Hear them say</Label>
-          <SegmentedControl
-            label="What the voices say"
-            options={MODE_OPTIONS}
-            value={mode}
-            onChange={onModeChange}
-          />
-        </Row>
-        <Textarea
-          id={textId}
-          rows={2}
-          lang={language}
-          maxLength={VOICE_SAMPLE_MAX_CHARACTERS}
-          value={text}
-          onChange={(event) => onTextChange(event.target.value)}
+    <Stack gap="sm">
+      <Row gap="md" justify="between">
+        <Label htmlFor={textId}>Hear them say</Label>
+        <SegmentedControl
+          label="What the voices say"
+          options={MODE_OPTIONS}
+          value={mode}
+          onChange={onModeChange}
         />
-        <HelpText>{HINTS[mode]}</HelpText>
-      </Stack>
-    </Card>
+      </Row>
+      <Textarea
+        id={textId}
+        rows={2}
+        lang={language}
+        maxLength={VOICE_SAMPLE_MAX_CHARACTERS}
+        value={text}
+        onChange={(event) => onTextChange(event.target.value)}
+      />
+      <HelpText>{HINTS[mode]}</HelpText>
+    </Stack>
   );
 }

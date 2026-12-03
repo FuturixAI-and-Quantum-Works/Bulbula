@@ -17,7 +17,7 @@ Self-hosted. Bring your own speech, model, voice and carrier. One `docker run` t
 
 <br>
 
-<img src="./docs/images/agent-editor.png" alt="The Bulbula agent editor: the agent's first line and instructions on the left, a test call panel on the right" width="900">
+<img src="./docs/images/agent.png" alt="The Bulbula dashboard: an agent's first line, instructions, voice and models, with a test call panel on the right" width="900">
 
 </div>
 
@@ -160,8 +160,7 @@ Ready for real calls? See [Taking phone calls](#-taking-phone-calls).
 </table>
 
 <div align="center">
-<img src="./docs/images/agent-create.png" alt="Creating an agent: pick a template, a language and a suggested stack" width="49%">
-<img src="./docs/images/stack.png" alt="Choosing the speech-to-text, language model and voice for an agent" width="49%">
+<img src="./docs/images/call.png" alt="A call in Bulbula: its summary, a timeline of who spoke when, and the transcript with each reply's latency split into heard, thought and spoke" width="900">
 </div>
 
 ## 🔌 Providers

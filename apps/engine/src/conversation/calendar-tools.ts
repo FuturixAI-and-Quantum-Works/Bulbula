@@ -88,8 +88,8 @@ const E164 = /^\+[1-9]\d{7,14}$/;
 /**
  * A phone number as E.164, or undefined when it cannot be one.
  *
- * Models and carriers both drop the "+": the first booking call passed "8766315644", and
- * Vobiz reports callers as "918766315644". A number without a country code is taken as
+ * Models and carriers both drop the "+": the first booking call passed "9123456789", and
+ * Vobiz reports callers as "919123456789". A number without a country code is taken as
  * Indian (+91) when it is ten digits starting 6 to 9, alone or after a trunk 0 or 91,
  * which is how every Indian mobile number is written. Anything else without a "+" is
  * dropped rather than guessed at.

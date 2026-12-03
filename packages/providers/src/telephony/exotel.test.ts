@@ -47,7 +47,7 @@ test("Exotel placeCall: sends the exact Calls/connect form", async (t) => {
 
   const placed = await exotelAdapter.placeCall({
     to: "+919876543210",
-    from: "+918030752400",
+    from: "+918012345678",
     credentials,
     streamUrl,
     statusCallbackUrl: "https://engine.voxai.test/webhook/exotel/status",
@@ -71,7 +71,7 @@ test("Exotel placeCall: sends the exact Calls/connect form", async (t) => {
     [...new URLSearchParams(z.string().parse(request.init?.body))],
     [
       ["From", "+919876543210"],
-      ["CallerId", "+918030752400"],
+      ["CallerId", "+918012345678"],
       [
         "StreamUrl",
         "wss://engine.voxai.test/media/9e8d7c6b-5a49-4382-a716-f5e4d3c2b1a0/abc.DEF_123-x",
@@ -95,7 +95,7 @@ test("Exotel placeCall: refuses to send credentials to a host that is not Exotel
   const captured = captureFetch(t, () => Response.json({}));
   const placed = await exotelAdapter.placeCall({
     to: "+919876543210",
-    from: "+918030752400",
+    from: "+918012345678",
     credentials: { ...credentials, subdomain: "attacker.example.com" },
     streamUrl,
     statusCallbackUrl: "https://engine.voxai.test/webhook/exotel/status",
@@ -202,7 +202,7 @@ test("Exotel webhook: a stored secret shorter than 32 characters verifies nothin
 
 test("Exotel applet lookup: a query string is an incoming call in E.164", () => {
   const query =
-    "CallSid=sid-in&CallFrom=09876543210&CallTo=08030752400&From=09876543210&To=08030752400&Direction=incoming";
+    "CallSid=sid-in&CallFrom=09876543210&CallTo=08012345678&From=09876543210&To=08012345678&Direction=incoming";
   const result = exotelAdapter.parseWebhook({
     rawBody: `secret=${credentials.webhookSecret}&${query}`,
     headers: {},
@@ -214,7 +214,7 @@ test("Exotel applet lookup: a query string is an incoming call in E.164", () => 
     type: "incoming_call",
     providerCallId: "sid-in",
     from: "+919876543210",
-    to: "+918030752400",
+    to: "+918012345678",
   });
 });
 
@@ -241,8 +241,8 @@ test("Exotel stream URL: oversize custom parameters are dropped, not truncated",
 });
 
 test("Exotel numbers: national, 91-prefixed and E.164 forms all become E.164", () => {
-  assert.equal(exotelNumberToE164("08030752400"), "+918030752400");
-  assert.equal(exotelNumberToE164("918030752400"), "+918030752400");
+  assert.equal(exotelNumberToE164("08012345678"), "+918012345678");
+  assert.equal(exotelNumberToE164("918012345678"), "+918012345678");
   assert.equal(exotelNumberToE164("9876543210"), "+919876543210");
   assert.equal(exotelNumberToE164("+14155550123"), "+14155550123");
   assert.equal(exotelNumberToE164("anonymous"), "anonymous");
@@ -259,7 +259,7 @@ test("Exotel frames: start, media, dtmf, mark and stop", () => {
         call_sid: "sid-in",
         account_sid: "voxaitest1",
         from: "09876543210",
-        to: "08030752400",
+        to: "08012345678",
         custom_parameters: { callId: "9e8d7c6b" },
         media_format: { encoding: "base64", sample_rate: "8000", bit_rate: "128kbps" },
       },
@@ -271,7 +271,7 @@ test("Exotel frames: start, media, dtmf, mark and stop", () => {
     streamId: "stream-1",
     audio: { encoding: "linear16", sampleRate: 8000 },
     from: "+919876543210",
-    to: "+918030752400",
+    to: "+918012345678",
     customParameters: { callId: "9e8d7c6b" },
   });
 
@@ -349,7 +349,7 @@ test("Exotel routing: a terminal callback routes by the call the verified event 
 
 test("Exotel routing: an applet lookup routes by the number the verified event names", () => {
   const query =
-    "CallSid=sid-in&CallFrom=09876543210&CallTo=08030752400&From=09876543210&To=08030752400&Direction=incoming";
+    "CallSid=sid-in&CallFrom=09876543210&CallTo=08012345678&From=09876543210&To=08012345678&Direction=incoming";
   const rawBody = `secret=${credentials.webhookSecret}&${query}`;
   const parsed = exotelAdapter.parseWebhook({
     rawBody,
@@ -367,18 +367,18 @@ test("Exotel routing: an applet lookup routes by the number the verified event n
 test("Exotel routing: CallTo stands in for a missing To, in E.164", () => {
   assert.deepEqual(
     exotelAdapter.routeWebhook({
-      rawBody: "CallSid=sid-in&CallFrom=09876543210&CallTo=08030752400",
+      rawBody: "CallSid=sid-in&CallFrom=09876543210&CallTo=08012345678",
       headers: {},
       endpoint: "incoming",
     }),
-    { kind: "number", dialled: "+918030752400" },
+    { kind: "number", dialled: "+918012345678" },
   );
 });
 
 test("Exotel routing: a lowercase to, an empty CallSid or no key routes nowhere", () => {
   assert.equal(
     exotelAdapter.routeWebhook({
-      rawBody: JSON.stringify({ CallSid: "sid-in", to: "08030752400" }),
+      rawBody: JSON.stringify({ CallSid: "sid-in", to: "08012345678" }),
       headers: { "content-type": "application/json" },
       endpoint: "incoming",
     }),

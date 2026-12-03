@@ -37,7 +37,7 @@ describe("coerceCollectedValue", () => {
   it("normalises times, phones and emails, and refuses what is not one", () => {
     assert.equal(coerceCollectedValue(field("time"), "9:05"), "09:05");
     assert.equal(coerceCollectedValue(field("time"), "25:00"), null);
-    assert.equal(coerceCollectedValue(field("phone"), "+91 87663 15644"), "+918766315644");
+    assert.equal(coerceCollectedValue(field("phone"), "+91 91234 56789"), "+919123456789");
     assert.equal(coerceCollectedValue(field("phone"), "123"), null);
     assert.equal(coerceCollectedValue(field("email"), " Ravi@Example.COM "), "ravi@example.com");
     assert.equal(coerceCollectedValue(field("email"), "ravi at example"), null);

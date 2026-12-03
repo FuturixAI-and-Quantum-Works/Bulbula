@@ -249,7 +249,7 @@ export function PlaceCallForm({
 
               <Field
                 label="Number to call"
-                hint="With the country code, for example +91 87663 15644."
+                hint="With the country code, for example +91 91234 56789."
                 required
                 error={errorFor("toNumber")}
               >
@@ -259,7 +259,7 @@ export function PlaceCallForm({
                     mono
                     type="tel"
                     autoComplete="off"
-                    placeholder="+91 87663 15644"
+                    placeholder="+91 91234 56789"
                     value={toNumber}
                     onChange={(event) => setToNumber(event.target.value)}
                   />

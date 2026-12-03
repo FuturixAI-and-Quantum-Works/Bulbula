@@ -366,7 +366,7 @@ test("placeOutbound with no fromNumber and no number on the agent's carrier refu
 test("placeOutbound with no fromNumber dials from the agent's own number", async () => {
   // The live call that needed this: a test call placed by hand was refused for want of a
   // number the workspace plainly had.
-  defaultFromNumber = "+918065354620";
+  defaultFromNumber = "+918011112222";
   const result = await setup.placeOutbound({
     workspaceId,
     agentId,
@@ -375,8 +375,8 @@ test("placeOutbound with no fromNumber dials from the agent's own number", async
   });
 
   assert.equal(result.ok, true);
-  assert.equal(seen.outboundCalls[0]?.fromNumber, "+918065354620");
-  assert.equal(seen.placed[0]?.from, "+918065354620");
+  assert.equal(seen.outboundCalls[0]?.fromNumber, "+918011112222");
+  assert.equal(seen.placed[0]?.from, "+918011112222");
 });
 
 test("placeOutbound refuses an agent whose carrier has no adapter, before creating a call", async () => {

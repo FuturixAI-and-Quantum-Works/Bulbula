@@ -383,7 +383,7 @@ const authParityRows: readonly AuthParityRow[] = [
       awaitRequest(
         telephonyFor("exotel")?.placeCall({
           to: "+919876543210",
-          from: "+918030752400",
+          from: "+918012345678",
           credentials,
           streamUrl: "wss://engine.voxai.test/media/call-id?token=abc",
           statusCallbackUrl: "https://engine.voxai.test/webhook/exotel/status",

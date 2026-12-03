@@ -94,7 +94,7 @@ describe("csvCell", () => {
     assert.equal(csvCell("plain"), "plain");
     assert.equal(csvCell('said "yes", then no'), '"said ""yes"", then no"');
     assert.equal(csvCell("=HYPERLINK(1)"), "'=HYPERLINK(1)");
-    assert.equal(csvCell("+918766315644"), "+918766315644");
+    assert.equal(csvCell("+919123456789"), "+919123456789");
     assert.equal(csvCell("-12.5"), "-12.5");
   });
 });

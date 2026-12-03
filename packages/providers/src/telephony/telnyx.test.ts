@@ -393,8 +393,8 @@ test("frame: start uses snake_case and reports the call control id", () => {
       start: {
         call_control_id: "v2:abc",
         call_session_id: "ff55a038-6f5d-11ef-9692-02420aeffb1f",
-        from: "+13122010094",
-        to: "+13122123456",
+        from: "+13125550123",
+        to: "+13125550199",
         media_format: { encoding: "L16", sample_rate: 8000, channels: 1 },
       },
     }),
@@ -406,7 +406,7 @@ test("frame: start uses snake_case and reports the call control id", () => {
   assert.equal(event.streamId, "32DE0DEA-53CB-4B21-89A4-9E1819C043BC");
   // `L16` is linear PCM; `PCMU` would be μ-law.
   assert.deepEqual(event.audio, { encoding: "linear16", sampleRate: 8000 });
-  assert.equal(event.from, "+13122010094");
+  assert.equal(event.from, "+13125550123");
 });
 
 test("frame: PCMU is reported as μ-law rather than silently as linear16", () => {

@@ -483,11 +483,11 @@ test("the Plivo transfer endpoint refuses a destination that is not a phone numb
 });
 
 test("the Vobiz transfer endpoint is served like Plivo's", async () => {
-  const response = await fetch(`${baseUrl}/telephony/vobiz/transfer?to=%2B918766315644&mode=cold`);
+  const response = await fetch(`${baseUrl}/telephony/vobiz/transfer?to=%2B919123456789&mode=cold`);
   const xml = await response.text();
 
   assert.equal(response.status, 200);
-  assert.match(xml, /<Dial><Number>\+918766315644<\/Number><\/Dial>/);
+  assert.match(xml, /<Dial><Number>\+919123456789<\/Number><\/Dial>/);
 });
 
 test("an outbound Vobiz call's answer URL serves the stream XML for that call's socket", async () => {
@@ -569,16 +569,16 @@ test("a Plivo inbound call with a bare To is looked up in E.164", async () => {
 const exotelStreamSchema = z.object({ url: z.string() });
 
 test("an Exotel applet lookup is answered with a stream URL carrying the token in its path", async () => {
-  ourNumber = "+918030752400";
+  ourNumber = "+918012345678";
   // The Voicebot applet's GET, with the secret the user put in the applet URL. Exotel writes
   // numbers in Indian national format.
   const query = new URLSearchParams({
     secret: credentials.webhookSecret,
     CallSid: "b6cfaf1c2e3d4f5a6b7c8d9e0f1a2b3c",
     CallFrom: "09876543210",
-    CallTo: "08030752400",
+    CallTo: "08012345678",
     From: "09876543210",
-    To: "08030752400",
+    To: "08012345678",
     Direction: "incoming",
   });
 
@@ -593,16 +593,16 @@ test("an Exotel applet lookup is answered with a stream URL carrying the token i
   assert.equal(id, callId);
   assert.ok(token !== undefined && token.length > 0, "the token is in the path");
   assert.equal(stream.searchParams.get("token"), null, "and not in the query string");
-  assert.deepEqual(seen.findInboundAgent.slice(0, 1), ["+918030752400"], "routed in E.164");
+  assert.deepEqual(seen.findInboundAgent.slice(0, 1), ["+918012345678"], "routed in E.164");
 });
 
 test("an Exotel request without the webhook secret is refused", async () => {
-  ourNumber = "+918030752400";
+  ourNumber = "+918012345678";
   const query = new URLSearchParams({
     secret: "guess",
     CallSid: "b6cfaf1c2e3d4f5a6b7c8d9e0f1a2b3c",
     From: "09876543210",
-    To: "08030752400",
+    To: "08012345678",
   });
 
   const response = await fetch(`${baseUrl}/webhook/exotel/incoming?${query.toString()}`);
@@ -756,7 +756,7 @@ test("an unsigned Vonage event is refused before it changes anything", async () 
 // making the pre-verification routing and the adapter's verified parse read different fields.
 
 test("cross-tenant: an Exotel lookup routed by `to` cannot answer for a different `CallTo`", async () => {
-  ourNumber = "+918030752400";
+  ourNumber = "+918012345678";
   theirNumber = "+918030752499";
   const query = new URLSearchParams({
     secret: credentials.webhookSecret,
@@ -827,7 +827,7 @@ test("cross-tenant: a Vonage status routed by CallSid cannot update another call
 });
 
 test("cross-tenant: another workspace's Exotel secret does not verify for this workspace's number", async () => {
-  ourNumber = "+918030752400";
+  ourNumber = "+918012345678";
   const query = new URLSearchParams({
     secret: otherCredentials.webhookSecret,
     To: ourNumber,

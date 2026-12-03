@@ -46,8 +46,8 @@ test("a call is placed with Vobiz's auth headers, the engine's answer URL and a 
   }));
 
   const placed = await vobizAdapter.placeCall({
-    to: "+918766315644",
-    from: "+918071387423",
+    to: "+919123456789",
+    from: "+918023456789",
     credentials,
     streamUrl: "wss://engine.example.com/media/call-1/token",
     answerUrl: "https://engine.example.com/telephony/vobiz/answer/call-1/token",
@@ -71,8 +71,8 @@ test("a call is placed with Vobiz's auth headers, the engine's answer URL and a 
 test("a call without an answer URL is refused before Vobiz is asked", async (t) => {
   const sent = scriptFetch(t, () => ({ json: {} }));
   const placed = await vobizAdapter.placeCall({
-    to: "+918766315644",
-    from: "+918071387423",
+    to: "+919123456789",
+    from: "+918023456789",
     credentials,
     streamUrl: "wss://engine.example.com/media/call-1/token",
     statusCallbackUrl: statusUrl,
@@ -142,8 +142,8 @@ test("the answer webhook is an incoming call even though Vobiz sends a status wi
       CallUUID: "c-1",
       Event: "StartApp",
       CallStatus: "in-progress",
-      From: "918766315644",
-      To: "918071387423",
+      From: "919123456789",
+      To: "918023456789",
     }),
     headers: {},
     credentials,
@@ -154,8 +154,8 @@ test("the answer webhook is an incoming call even though Vobiz sends a status wi
     value: {
       type: "incoming_call",
       providerCallId: "c-1",
-      from: "+918766315644",
-      to: "+918071387423",
+      from: "+919123456789",
+      to: "+918023456789",
     },
   });
 });
@@ -216,7 +216,7 @@ test("numbers are listed by page and routed through an application", async (t) =
         json: {
           items: [
             {
-              e164: "+918071387423",
+              e164: "+918023456789",
               capabilities: { voice: true, sms: false },
               application_id: "111",
             },
@@ -243,8 +243,8 @@ test("numbers are listed by page and routed through an application", async (t) =
     ok: true,
     value: [
       {
-        phoneNumber: "+918071387423",
-        providerNumberId: "+918071387423",
+        phoneNumber: "+918023456789",
+        providerNumberId: "+918023456789",
         label: null,
         capabilities: { voice: true, sms: false },
         inboundUrl: tokened,
@@ -255,12 +255,12 @@ test("numbers are listed by page and routed through an application", async (t) =
 
   const routed = await vobizAdapter.setInboundUrl?.({
     credentials,
-    providerNumberId: "+918071387423",
+    providerNumberId: "+918023456789",
     url: engineIncoming,
   });
   assert.deepEqual(routed, { ok: true, value: undefined });
   const attach = sent.at(-1);
   assert.equal(attach?.method, "POST");
-  assert.equal(attach?.url, `${account}/numbers/%2B918071387423/application`);
+  assert.equal(attach?.url, `${account}/numbers/%2B918023456789/application`);
   assert.deepEqual(JSON.parse(attach?.body ?? "{}"), { application_id: "111" });
 });

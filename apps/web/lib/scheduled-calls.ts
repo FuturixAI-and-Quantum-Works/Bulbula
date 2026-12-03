@@ -43,7 +43,7 @@ export async function scheduleWorkspaceCall(
   if (!toNumber.success) {
     return {
       status: "error",
-      message: "Enter the number with its country code, for example +91 87663 15644.",
+      message: "Enter the number with its country code, for example +91 91234 56789.",
       field: "toNumber",
     };
   }

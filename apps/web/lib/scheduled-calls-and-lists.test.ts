@@ -83,7 +83,7 @@ describe(
         workspaceId,
         userId,
         agentId,
-        toNumber: "+91 87663-15644",
+        toNumber: "+91 91234-56789",
         fromNumberId: null,
         variables: { name: "Ravi" },
         scheduledAt: at,
@@ -96,7 +96,7 @@ describe(
         .select()
         .from(schema.scheduledCall)
         .where(eq(schema.scheduledCall.id, id));
-      assert.equal(row?.toNumber, "+918766315644");
+      assert.equal(row?.toNumber, "+919123456789");
       assert.equal(row?.status, "pending");
       const [job] = await db
         .select({ runAt: schema.job.runAt })
@@ -119,14 +119,14 @@ describe(
 
       const noCountry = await scheduleWorkspaceCall(db, {
         ...base,
-        toNumber: "8766315644",
+        toNumber: "9123456789",
         scheduledAt: now,
       });
       assert.equal(noCountry.status === "error" ? noCountry.field : null, "toNumber");
 
       const past = await scheduleWorkspaceCall(db, {
         ...base,
-        toNumber: "+918766315644",
+        toNumber: "+919123456789",
         scheduledAt: new Date(now.getTime() - 3_600_000),
       });
       assert.equal(past.status === "error" ? past.field : null, "scheduledAt");
@@ -139,7 +139,7 @@ describe(
         workspaceId,
         userId,
         agentId,
-        toNumber: "+918766315644",
+        toNumber: "+919123456789",
         fromNumberId: null,
         variables: {},
         scheduledAt: now,
@@ -176,7 +176,7 @@ describe(
         userId,
         name: "Overdue EMIs",
         contacts: [
-          { toNumber: "+918766315644", variables: { name: "Ravi", amount_due: "4500" } },
+          { toNumber: "+919123456789", variables: { name: "Ravi", amount_due: "4500" } },
           { toNumber: "+919845012345", variables: { name: "Priya", amount_due: "1200" } },
         ],
       });
@@ -219,7 +219,7 @@ describe(
         workspaceId: owner,
         userId,
         name: "Theirs",
-        contacts: [{ toNumber: "+918766315644", variables: {} }],
+        contacts: [{ toNumber: "+919123456789", variables: {} }],
       });
       const audienceId = saved.status === "created" ? saved.audienceId : "";
       const intruder = await createWorkspace();

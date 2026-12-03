@@ -13,11 +13,11 @@ const now = new Date("2026-10-25T20:00:00Z"); // 26 Oct, 01:30 in Kolkata
 
 test("a phone number becomes E.164, with +91 for an Indian number written without it", () => {
   const cases: readonly (readonly [string | null, string | undefined])[] = [
-    ["+918766315644", "+918766315644"],
-    ["8766315644", "+918766315644"],
-    ["918766315644", "+918766315644"],
-    ["08766315644", "+918766315644"],
-    ["+91 87663-15644", "+918766315644"],
+    ["+919123456789", "+919123456789"],
+    ["9123456789", "+919123456789"],
+    ["919123456789", "+919123456789"],
+    ["09123456789", "+919123456789"],
+    ["+91 91234-56789", "+919123456789"],
     ["0044 20 7946 0958", "+442079460958"],
     ["+14155550199", "+14155550199"],
     // Ten digits that are no Indian mobile, and a short code: dropped, not guessed at.
@@ -69,13 +69,13 @@ test("free times read as the caller hears them, with the exact value to book", (
 
 test("a booking needs no email, and an empty one counts as none", () => {
   for (const args of [
-    { start: "2026-10-30T04:30:00Z", name: "Ravi", phone: "+918766315644" },
-    { start: "2026-10-30T04:30:00Z", name: "Ravi", phone: "+918766315644", email: "" },
+    { start: "2026-10-30T04:30:00Z", name: "Ravi", phone: "+919123456789" },
+    { start: "2026-10-30T04:30:00Z", name: "Ravi", phone: "+919123456789", email: "" },
   ]) {
     const parsed = parseBookingArguments(args, now);
     assert.ok(parsed.ok);
     assert.equal(parsed.value.email, undefined);
-    assert.equal(parsed.value.phone, "+918766315644");
+    assert.equal(parsed.value.phone, "+919123456789");
   }
 });
 

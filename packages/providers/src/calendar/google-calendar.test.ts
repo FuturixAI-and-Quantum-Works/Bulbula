@@ -175,7 +175,7 @@ test("a booking checks the time is still free, then adds the event", async () =>
     eventTypeId: "clinic@x",
     schedule: everyDay,
     start: "2099-01-05T10:00:00+05:30",
-    attendee: { name: "Ravi Kumar", phone: "+918766315644", timeZone: "Asia/Kolkata" },
+    attendee: { name: "Ravi Kumar", phone: "+919123456789", timeZone: "Asia/Kolkata" },
     notes: "Toothache, lower left",
   });
 
@@ -188,7 +188,7 @@ test("a booking checks the time is still free, then adds the event", async () =>
   assert.deepEqual(JSON.parse(insert?.body ?? "{}"), {
     summary: "Appointment: Ravi Kumar",
     description:
-      "Booked on a phone call with the Bulbula agent.\nPhone: +918766315644\n\nToothache, lower left",
+      "Booked on a phone call with the Bulbula agent.\nPhone: +919123456789\n\nToothache, lower left",
     start: { dateTime: "2099-01-05T04:30:00.000Z", timeZone: "Asia/Kolkata" },
     end: { dateTime: "2099-01-05T05:00:00.000Z", timeZone: "Asia/Kolkata" },
   });

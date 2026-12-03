@@ -204,7 +204,7 @@ function fakeCall(params: {
     workspaceId: "workspace-1",
     direction: "outbound",
     // As Vobiz reports it, without the "+".
-    callerNumber: "918766315644",
+    callerNumber: "919123456789",
     config: params.config,
     basePrompt: "You are a helpful agent.",
     localizedPrompts: {},
@@ -1136,7 +1136,7 @@ test("with a calendar the agent can check free times and book one, in the calend
       attendee: {
         name: "Priya",
         email: "priya@example.com",
-        phone: "+918766315644",
+        phone: "+919123456789",
         timeZone: "Asia/Kolkata",
       },
     },

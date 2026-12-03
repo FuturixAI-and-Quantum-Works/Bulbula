@@ -72,7 +72,7 @@ import {
  * 8kHz) and requires multiples of 320 bytes, so `writeAudio` buffers rather than sending each
  * synthesiser chunk as it arrives. See `chunkAudio`.
  *
- * **Numbers arrive in Indian national format**, such as `08030752400`, rather than E.164.
+ * **Numbers arrive in Indian national format**, such as `08012345678`, rather than E.164.
  * See `exotelNumberToE164`.
  */
 
@@ -233,7 +233,7 @@ function withSecret(url: string, secret: string): string {
 /**
  * Exotel's number formats, rewritten as E.164.
  *
- * Exotel reports Indian numbers in national format with a trunk `0` (`08030752400`), and
+ * Exotel reports Indian numbers in national format with a trunk `0` (`08012345678`), and
  * sometimes as `91` followed by ten digits. Stored numbers are E.164, so without this an
  * inbound call to an ExoPhone never finds its workspace. Anything already carrying a `+`,
  * or not shaped like an Indian number, is returned unchanged rather than guessed at.

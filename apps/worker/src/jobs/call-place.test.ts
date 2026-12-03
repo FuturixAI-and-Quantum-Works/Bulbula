@@ -89,7 +89,7 @@ describe(
         .values({
           workspaceId: workspace.id,
           agentId: agent.id,
-          toNumber: "+918766315644",
+          toNumber: "+919123456789",
           variables: { name: "Ravi" },
           scheduledAt: now,
           status,
@@ -129,7 +129,7 @@ describe(
         requests[0]?.idempotencyKey,
         scheduledCallIdempotencyKey(seeded.scheduledCallId),
       );
-      assert.equal(requests[0]?.toNumber, "+918766315644");
+      assert.equal(requests[0]?.toNumber, "+919123456789");
       assert.deepEqual(await statusOf(seeded.scheduledCallId), {
         status: "placed",
         callId: seeded.callId,

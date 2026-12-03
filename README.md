@@ -54,8 +54,9 @@ docker run -d --name bulbula -p 3000:3000 -v bulbula:/data --stop-timeout 240 \
 Then:
 
 1. Open **<http://localhost:3000>** and create an account and a workspace.
-2. In **Connections**, add a key for each layer, for example Deepgram, OpenAI and ElevenLabs.
-   An OpenAI key alone covers all three.
+2. In **Connections**, connect a provider for each job a call needs: listening, the model and
+   the voice, for example Deepgram, OpenAI and ElevenLabs. An OpenAI key alone covers all
+   three, and the page shows which jobs are still missing.
 3. Create an agent from a template and press **Test call** to talk to it from your browser.
 
 That one container runs everything: Postgres, object storage, the dashboard, the engine, the
@@ -84,11 +85,15 @@ Ready for real calls? See [Taking phone calls](#-taking-phone-calls).
 
 ### 🤖 Agents
 
-- **Agent builder** with templates for support, sales, appointments and reminders.
-- **Suggested stacks** from the providers you've connected, and a voice library with previews.
+- **One-page agent editor**: what it says, its voice and models, abilities and phone. Start
+  from a template for support, sales, appointments or reminders.
+- **Suggested stacks** from the providers you've connected, changed in one sheet.
+- **Voice library** that plays a voice's sample, or has any voice speak your greeting.
+- **Voice gender**, so the agent speaks of itself in matching grammar, as Hindi needs.
+- **Advanced settings** in one searchable sheet, with a reset for each section.
 - **Variables** such as `{caller_name}`, filled in on every call.
 - **16 languages** in the picker. An agent with several switches mid-call when the caller does.
-- **Versions.** Each call is pinned to the version it started on. Revert any time.
+- **Versions.** Each call is pinned to the version it started on. Revert or duplicate any time.
 - **Test call** from the browser with your microphone.
 
 </td>
@@ -136,8 +141,10 @@ Ready for real calls? See [Taking phone calls](#-taking-phone-calls).
 
 ### 📊 After the call
 
-- **Call history** with the transcript, the hangup reason, the talk-to-listen ratio and
-  interruptions.
+- **Call history** you can filter by agent, status, direction and date, with live calls on top.
+- **Call detail** with the summary, a timeline of who spoke when, and the transcript with
+  interruption counts. The hangup reason, talk-to-listen ratio and extracted data sit in a
+  details drawer.
 - **Latency per turn**, split into transcriber, model and voice, with the slowest stage named.
 - **Analytics.** Answer rate, talk time, and median and p95 response time, against the
   previous period.
@@ -148,6 +155,8 @@ Ready for real calls? See [Taking phone calls](#-taking-phone-calls).
 
 ### 🔐 Running it
 
+- **Home** with setup progress, live calls while they happen, and the last day's numbers.
+- **Connections** shows which jobs a call needs are covered, with keys in a side drawer.
 - **Workspaces** with owner, admin and member roles, and invitation links.
 - **Envelope encryption.** Provider keys are sealed with AES-256-GCM under a key only you hold.
 - **Key checks.** Test any key with a free, read-only request before you rely on it.

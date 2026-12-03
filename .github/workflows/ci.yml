@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Blacksmith runners, as the org's other repos use.
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 15
 
     # A throwaway Postgres for the job queue tests, which need a real database to show

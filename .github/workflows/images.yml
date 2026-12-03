@@ -22,7 +22,8 @@ permissions:
 
 jobs:
   image:
-    runs-on: ubuntu-latest
+    # Blacksmith runners, as the org's other repos use.
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     timeout-minutes: 45
 
     steps:
